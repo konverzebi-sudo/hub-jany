@@ -45,6 +45,9 @@
   // Las campañas de temporada también se listan y al elegir una abren Jefe de Temporada con esa campaña (así no se duplica la estrategia).
   // window.__focoConfig.pagina: '366' | 'temporada' | cualquier otra cosa.
   var soloCompletos = !!(window.__focoConfig && window.__focoConfig.soloCompletos366);
+  // OPCIONAL (window.__focoConfig.soloActivos366): además de lo anterior, NO muestra "Ver otros productos" (borradores y sin empezar):
+  // la lista queda solo con los productos que tienen su 366 activo y las campañas de temporada.
+  var soloActivos = !!(window.__focoConfig && window.__focoConfig.soloActivos366);
   // OPCIONAL (window.__focoConfig.marcarDesglose; también se activa con soloCompletos366): en la lista, los productos con
   // desglose registrado llevan una palomita: su 366 completo (ficha, cliente ideal, sistema y comunicación) o una campaña
   // de Jefe de Temporada que ya trae el "por qué este producto hace sentido". No esconde nada; solo marca.
@@ -701,7 +704,7 @@
       menu.appendChild(qm);
     }
 
-    if (otros.length) {
+    if (otros.length && !soloActivos) {
       var mas = document.createElement('button');
       mas.type = 'button';
       mas.className = 'foco-mas';
