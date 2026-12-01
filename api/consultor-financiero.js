@@ -557,7 +557,7 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina) {
   lineas.push('Dirección de arte: moderna y actual, composición editorial limpia con mucho espacio negativo, luz natural suave, colores bien contrastados y aspecto auténtico de contenido real de redes sociales (no foto de stock, ni ilustración genérica, ni 3D plástico). Si hay texto, grande, legible y con buen contraste.');
   const guiaEstilo = estilo && typeof estilo.guia === 'string' ? estilo.guia.trim().slice(0, 1500) : '';
   if (guiaEstilo) lineas.push(`Estilo de referencia de la marca (destilado de los diseños que a esta persona le gustan; síguelo):\n${guiaEstilo}`);
-  lineas.push('No inventes precios, promociones ni textos que no se pidieron.');
+  lineas.push('No inventes precios ni promociones que no se pidieron. Los textos sí se escriben cuando la instrucción los pide.');
   lineas.push('Márgenes: todo texto, logo o elemento importante va al menos a un 8% de distancia de cualquier orilla; ningún texto pegado al borde ni cortado.');
   if (tamano === 'cuadrado') lineas.push('Formato cuadrado (1:1) para el feed: composición centrada y equilibrada.');
   else if (tamano === 'post') lineas.push('Formato de post vertical para el feed (4:5): composición vertical con todo lo importante en el centro (los bordes pueden recortarse un poco).');
@@ -670,6 +670,14 @@ async function handleDisenoImagen(req, res, body) {
     extraTexto = `\n\nLa imagen adjunta «extra» es material adicional de esta publicación.${instr ? ` Qué hacer con ella: ${instr}` : ' Úsala como referencia de la publicación.'}`;
   }
   const textoRefs = referenciasExtra.length ? `\n\nLas imágenes «referencia-2»${referenciasExtra.length > 1 ? ' y «referencia-3»' : ''} son referencias adicionales del mismo producto o persona: conserva sus rasgos igual que en la primera referencia.` : '';
+  // Calidad: que la imagen cumpla la instrucción al pie de la letra (frase, dolor, llamado al taller) y use todo el contexto.
+  const pideTexto = /\b(frase|gancho|texto|titular|leyenda|eslogan|slogan|llamado|escrib\w*|pon\w*\s+(una|un|el|la)?\s*(frase|texto))\b/i.test(prompt || '');
+  const usaTodasRefs = referenciasExtra.length > 0;
+  const textoPedido = '\n\nSIGUE LA INSTRUCCIÓN AL PIE DE LA LETRA: todo lo que la persona pide aparece de forma visible en la imagen (un dolor de su cliente, una frase, un objeto, un llamado a la acción).'
+    + (pideTexto ? '\n\nLA INSTRUCCIÓN PIDE TEXTO: escribe en la imagen la frase gancho (la que indique la persona o, si no la dio, una frase corta y potente que una el dolor del cliente con el llamado a la acción). Debe leerse claramente, en grande, con la tipografía de la marca, sin faltas de ortografía y sin cortar.' : '')
+    + (usaTodasRefs ? '\n\nUsa TODAS las imágenes de referencia adjuntas (la primera y las que siguen): cada una aporta algo al resultado.' : '');
+  const ctxPost = body.post && typeof body.post.contexto === 'string' ? body.post.contexto.trim().slice(0, 1500) : '';
+  const textoContexto = ctxPost ? '\n\nCONTEXTO DE LA PUBLICACIÓN (úsalo para el mensaje, el dolor del cliente, los beneficios y las especificaciones del diseño):\n' + ctxPost : '';
   const textoEstilo = estiloElegido ? `\n\nESTILO ELEGIDO («${estiloElegido.nombre}»). Aplica este estilo:\n${completarMarcadores(estiloElegido.texto, prompt)}` : '';
   const textoBanco = bancoOk.length ? `\n\nLas imágenes «${bancoOk.join('», «')}» son referencias de tipo de imagen y estilo que la marca ya aprobó: toma su composición, su luz y su estilo gráfico. NO copies su contenido ni su persona.` : '';
   const llamarOpenAI = async (model, quality, fidelidad) => {
@@ -678,7 +686,7 @@ async function handleDisenoImagen(req, res, body) {
       // Con referencia: endpoint de edicion de OpenAI (multipart) -- la imagen subida guia estilo y composicion.
       const form = new FormData();
       form.append('model', model);
-      form.append('prompt', `${base}${referencia ? (rescatar ? `\n\nLa primera imagen adjunta es material real de la persona. De ese material hay que rescatar y respetar: ${rescatar}. Todo lo demás se crea nuevo, con la identidad de la marca.` : '\n\nLa primera imagen adjunta es una referencia visual: genera una imagen NUEVA y similar (misma idea, estilo, composición y colores).') + '\n\nPERSONAS: si en la primera imagen aparece una persona real, conserva EXACTAMENTE su rostro, facciones, edad, tono de piel, cabello, lentes y expresión, y su pose y ropa: no la rediseñes, no la embellezcas ni la sustituyas por otra. Solo se cambia lo que se pidió.' : ''}${textoGuia}${textoBanco}${textoRefs}${textoEstilo}${extraTexto}${prompt ? `\n\nInstrucción principal: ${prompt}` : ''}`);
+      form.append('prompt', `${base}${referencia ? (rescatar ? `\n\nLa primera imagen adjunta es material real de la persona. De ese material hay que rescatar y respetar: ${rescatar}. Todo lo demás se crea nuevo, con la identidad de la marca.` : '\n\nLa primera imagen adjunta es una referencia visual: genera una imagen NUEVA y similar (misma idea, estilo, composición y colores).') + '\n\nPERSONAS: si en la primera imagen aparece una persona real, conserva EXACTAMENTE su rostro, facciones, edad, tono de piel, cabello, lentes y expresión, y su pose y ropa: no la rediseñes, no la embellezcas ni la sustituyas por otra. Solo se cambia lo que se pidió.' : ''}${textoGuia}${textoBanco}${textoRefs}${textoEstilo}${textoPedido}${textoContexto}${extraTexto}${prompt ? `\n\nInstrucción principal: ${prompt}` : ''}`);
       form.append('size', ind.size);
       form.append('quality', quality);
       form.append('n', '1');
@@ -699,7 +707,7 @@ async function handleDisenoImagen(req, res, body) {
         },
         body: JSON.stringify({
           model,
-          prompt: `${base}${textoEstilo}\n\n${prompt}`,
+          prompt: `${base}${textoEstilo}${textoPedido}${textoContexto}\n\n${prompt}`,
           size: ind.size,
           quality,
           n: 1,
