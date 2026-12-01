@@ -67,8 +67,9 @@ const DEFAULT_CLIENTE_IMGGEN = 'rancho-seco'; // unica marca donde se activa por
 const IMGGEN_DAILY_CAP = 15; // tope duro por marca por dia -- ajustable segun costo real observado
 // Mismo modelo que usa ChatGPT para crear imágenes (alias de OpenAI) y calidad alta. Se puede cambiar sin tocar código
 // con las variables IMGGEN_MODEL / IMGGEN_QUALITY (low | medium | high). Si la cuenta aún no tiene acceso al modelo, se usa el de respaldo.
-const IMGGEN_MODEL = process.env.IMGGEN_MODEL || 'chatgpt-image-latest';
-const IMGGEN_MODEL_RESPALDO = 'gpt-image-1';
+// Nombres vigentes según la documentación de OpenAI (1 dic 2026). gpt-image-1 ya se apagó: la API responde "does not exist".
+const IMGGEN_MODEL = process.env.IMGGEN_MODEL || 'gpt-image-2.6-sunburst';
+const IMGGEN_MODEL_RESPALDO = 'gpt-image-2';
 // Para las medidas exactas (4:5 y 9:16) hace falta un modelo que acepte medidas libres; se cambia con IMGGEN_MODEL_MEDIDA.
 const IMGGEN_MODEL_MEDIDA = process.env.IMGGEN_MODEL_MEDIDA || 'gpt-image-2';
 const IMGGEN_SIZE = '1024x1024';
