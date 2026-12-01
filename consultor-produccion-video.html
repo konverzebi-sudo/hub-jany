@@ -443,6 +443,19 @@
   .cant-row{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:10px;}
   .cant-row button{border:1px solid var(--line);background:var(--surface);color:#333;border-radius:100px;min-width:44px;padding:7px 14px;font-family:'Barlow',sans-serif;font-weight:700;font-size:14px;cursor:pointer;transition:.15s;}
   .cant-row button.on{background:var(--accent);border-color:var(--accent);color:#1A1A1A;}
+  .tipo-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:640px;margin:0 auto 14px;}
+  .tipo-card{position:relative;display:flex;align-items:center;gap:10px;text-align:left;background:var(--surface);border:1.5px solid var(--line);border-radius:16px;padding:12px 14px;cursor:pointer;font-family:'Barlow',sans-serif;color:#333;}
+  .tipo-card b{display:block;font-size:15px;}
+  .tipo-card small{display:block;font-size:12px;color:var(--text-dim);}
+  .tipo-card.on{border-color:var(--accent);background:var(--accent-soft);}
+  .tipo-card:disabled{opacity:.55;cursor:not-allowed;}
+  .tipo-ico{font-size:20px;flex:none;}
+  .tipo-check{position:absolute;top:8px;right:10px;width:20px;height:20px;border-radius:50%;background:var(--accent);color:#1A1A1A;font-size:12px;display:none;align-items:center;justify-content:center;}
+  .tipo-card.on .tipo-check{display:inline-flex;}
+  .paso-2 .fmt-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-width:640px;margin:0 auto;}
+  .paso-2 .fmt-b{border-radius:14px;padding:10px 6px;font-size:13px;}
+  .paso-2 .fmt-b small{display:block;font-size:11px;font-weight:400;opacity:.8;}
+  .paso-2 .ref-row{border:1.5px dashed #BDBDBD;border-radius:16px;padding:14px;max-width:640px;margin:12px auto 0;background:var(--surface-2);}
   .paso-sub{margin:14px 0 8px;text-align:center;font-family:'Barlow',sans-serif;font-weight:700;font-size:14px;color:#333;}
   .paso-sub span{font-weight:400;color:var(--text-dim);}
   .banco-box,.extra-box{margin-top:6px;}
@@ -522,7 +535,12 @@
           <span class="mode-status" id="chat-status"></span>
         </div>
         <div class="paso-2" id="paso-2" style="display:none;">
-          <p class="paso-titulo"><b>2</b> Elige cómo la quieres</p>
+          <p class="paso-titulo"><b>1</b> ¿Qué quieres crear?</p>
+          <div class="tipo-row" role="radiogroup" aria-label="Qué quieres crear">
+            <button type="button" class="tipo-card on" role="radio" aria-checked="true"><span class="tipo-ico">🖼️</span><span><b>Imagen</b><small>Fotos, diseños, posts, carruseles</small></span><span class="tipo-check" aria-hidden="true">✓</span></button>
+            <button type="button" class="tipo-card" role="radio" aria-checked="false" disabled title="Próximamente"><span class="tipo-ico">▶</span><span><b>Video</b><small>Reels, anuncios, videos cortos · próximamente</small></span></button>
+          </div>
+          <p class="paso-titulo"><b>2</b> Formato de contenido</p>
           <div class="ref-row" id="ref-row" style="display:none;">
             <span class="ref-hint" id="ref-hint">Foto de referencia (opcional): clip 📎 o Ctrl+V</span>
             <span class="ref-preview" id="ref-preview"><img alt=""><span></span><button type="button" id="ref-quitar" title="Quitar imagen" aria-label="Quitar imagen">✕</button></span>
@@ -962,6 +980,9 @@ let refImagen = null; // { mediaType, data (base64), dataUrl, nombre }
 // ── Formato de la imagen nueva (cuadrada, portada de reel, historia o carrusel) ──
 var FI = window.FormatosImagen;
 var fmtSuelto = 'cuadrada', lamSuelto = FI ? FI.LAMINAS.inicial : 3, fmtTocado = false;
+// Orden y nombres del paso 2 (como el diseño de Jany): Post, Carrusel, Historia, Portada / Miniatura.
+const ORDEN_FMT_UI = ['cuadrada', 'carrusel', 'historia', 'portada'];
+const ETIQ_FMT_UI = { cuadrada: 'Post <small>(1 imagen)</small>', carrusel: 'Carrusel <small>(múltiples)</small>', historia: 'Historia / Story', portada: 'Portada / Miniatura' };
 function pintarFmt(){
   const row = $('fmt-row'); if (!FI || !row) return;
   row.style.display = modo === 'imagen' ? '' : 'none';
@@ -970,7 +991,7 @@ function pintarFmt(){
     const sel = itemPx();
     if (!fmtTocado && sel) fmtSuelto = FI.formatoDePost(trabajoPx.tab === 'campanas' ? ((sel.raw || {}).formato || '') : (sel.formato || (trabajoPx.tab === 'historias' ? 'historia' : 'reel')));
   } catch (e) { /* la lista de posts todavía no carga */ }
-  row.innerHTML = FI.ORDEN.map((k) => `<button type="button" class="fmt-b${k === fmtSuelto ? ' on' : ''}" data-fmt="${k}" role="radio" aria-checked="${k === fmtSuelto}" title="${FI.FORMATOS[k].w}×${FI.FORMATOS[k].h} · ${FI.FORMATOS[k].uso}">${FI.figura(k)}${FI.FORMATOS[k].nombre}</button>`).join('')
+  row.innerHTML = ORDEN_FMT_UI.map((k) => `<button type="button" class="fmt-b${k === fmtSuelto ? ' on' : ''}" data-fmt="${k}" role="radio" aria-checked="${k === fmtSuelto}" title="${FI.FORMATOS[k].w}×${FI.FORMATOS[k].h} · ${FI.FORMATOS[k].uso}">${FI.figura(k)}${ETIQ_FMT_UI[k]}</button>`).join('')
     + (fmtSuelto === 'carrusel' ? `<span class="fmt-lam"><button type="button" data-lam="-1" aria-label="Menos láminas">−</button><b>${lamSuelto} láminas</b><button type="button" data-lam="1" aria-label="Más láminas">+</button></span>` : '');
 }
 if (FI) {
