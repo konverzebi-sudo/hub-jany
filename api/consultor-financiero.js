@@ -635,13 +635,27 @@ async function handleDisenoImagen(req, res, body) {
   const textoGuia = (guiaLamina ? `\n\nLa imagen adjunta «lamina-1» es la portada de este mismo carrusel: toma de ella SOLO la paleta, las letras y el estilo gráfico para que se vea de la misma serie. NO copies su composición, su escena, su persona ni su titular: esta lámina es de otro tipo.${lamina && ['texto', 'dato', 'objeto', 'cta'].includes(lamina.tipo.id) ? ' En esta lámina no aparece ninguna persona.' : ''}` : '')
     + (muestraLetras ? `\n\nLa imagen adjunta «letras» es la muestra de las letras REALES de la marca${ind.fuente ? ` (${ind.fuente[0]} para títulos y ${ind.fuente[1]} para texto)` : ''}: los textos de la imagen van con esas mismas formas de letra. No copies su contenido ni la pongas en la imagen.` : '');
   if (ind.logo) adjuntas.push({ ...ind.logo, nombre: 'logo' });
+  // Banco de referencias del hub (tipos y estilos que la marca ya subió; hasta 3) y material extra de esta publicación (una imagen + instrucción).
+  const bancoOk = [];
+  (Array.isArray(body.banco) ? body.banco : []).slice(0, 3).forEach((b, i) => {
+    const t = ((b && b.mediaType) || '').toString(), d = ((b && b.data) || '').toString();
+    if (IMGGEN_REF_TIPOS[t] && d && d.length <= IMGGEN_REF_MAX_B64) { adjuntas.push({ tipo: t, ext: IMGGEN_REF_TIPOS[t], buffer: Buffer.from(d, 'base64'), nombre: 'banco-' + (i + 1) }); bancoOk.push('banco-' + (i + 1)); }
+  });
+  let extraTexto = '';
+  if (body.extra && IMGGEN_REF_TIPOS[(body.extra.mediaType || '').toString()] && (body.extra.data || '').toString().length <= IMGGEN_REF_MAX_B64) {
+    const t = body.extra.mediaType.toString();
+    adjuntas.push({ tipo: t, ext: IMGGEN_REF_TIPOS[t], buffer: Buffer.from(body.extra.data.toString(), 'base64'), nombre: 'extra' });
+    const instr = ((body.extra.instruccion || '').toString()).trim().slice(0, 600);
+    extraTexto = `\n\nLa imagen adjunta «extra» es material adicional de esta publicación.${instr ? ` Qué hacer con ella: ${instr}` : ' Úsala como referencia de la publicación.'}`;
+  }
+  const textoBanco = bancoOk.length ? `\n\nLas imágenes «${bancoOk.join('», «')}» son referencias de tipo de imagen y estilo que la marca ya aprobó: toma su composición, su luz y su estilo gráfico. NO copies su contenido ni su persona.` : '';
   const llamarOpenAI = async (model, quality, fidelidad) => {
     let openaiRes;
     if (adjuntas.length) {
       // Con referencia: endpoint de edicion de OpenAI (multipart) -- la imagen subida guia estilo y composicion.
       const form = new FormData();
       form.append('model', model);
-      form.append('prompt', `${base}${referencia ? (rescatar ? `\n\nLa primera imagen adjunta es material real de la persona. De ese material hay que rescatar y respetar: ${rescatar}. Todo lo demás se crea nuevo, con la identidad de la marca.` : '\n\nLa primera imagen adjunta es una referencia visual: genera una imagen NUEVA y similar (misma idea, estilo, composición y colores).') + '\n\nPERSONAS: si en la primera imagen aparece una persona real, conserva EXACTAMENTE su rostro, facciones, edad, tono de piel, cabello, lentes y expresión, y su pose y ropa: no la rediseñes, no la embellezcas ni la sustituyas por otra. Solo se cambia lo que se pidió.' : ''}${textoGuia}${prompt ? `\n\nInstrucción principal: ${prompt}` : ''}`);
+      form.append('prompt', `${base}${referencia ? (rescatar ? `\n\nLa primera imagen adjunta es material real de la persona. De ese material hay que rescatar y respetar: ${rescatar}. Todo lo demás se crea nuevo, con la identidad de la marca.` : '\n\nLa primera imagen adjunta es una referencia visual: genera una imagen NUEVA y similar (misma idea, estilo, composición y colores).') + '\n\nPERSONAS: si en la primera imagen aparece una persona real, conserva EXACTAMENTE su rostro, facciones, edad, tono de piel, cabello, lentes y expresión, y su pose y ropa: no la rediseñes, no la embellezcas ni la sustituyas por otra. Solo se cambia lo que se pidió.' : ''}${textoGuia}${textoBanco}${extraTexto}${prompt ? `\n\nInstrucción principal: ${prompt}` : ''}`);
       form.append('size', ind.size);
       form.append('quality', quality);
       form.append('n', '1');
