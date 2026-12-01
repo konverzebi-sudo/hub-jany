@@ -211,6 +211,16 @@
   .apps-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 14px;background:var(--surface-2);border-radius:16px;padding:14px;}
   .apps-form input{border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-family:'Barlow',sans-serif;font-size:14px;background:var(--surface);}
   .apps-form[hidden]{display:none;}
+  .apps-form select{border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-family:'Barlow',sans-serif;font-size:14px;background:var(--surface);}
+  .ap-grupo{font-family:'Inter Tight',sans-serif;font-weight:800;font-size:18px;margin:6px 0 12px;}
+  .ap-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:16px 12px;margin-bottom:22px;}
+  .ap-tile{display:flex;flex-direction:column;align-items:center;gap:8px;text-decoration:none;color:#1A1A1A;background:none;border:none;cursor:pointer;font-family:'Barlow',sans-serif;padding:0;}
+  .ap-img{width:84px;height:84px;border-radius:22px;object-fit:cover;box-shadow:0 8px 20px rgba(0,0,0,.14);}
+  .ap-img.glifo{object-fit:contain;padding:10px;background:#fff;border:1px solid var(--line);}
+  .ap-emoji{width:84px;height:84px;border-radius:22px;display:flex;align-items:center;justify-content:center;font-size:40px;background:#F6F8EC;}
+  .ap-nombre{font-size:14px;font-weight:700;text-align:center;line-height:1.2;}
+  .ap-mas-ico{width:84px;height:84px;border-radius:22px;display:flex;align-items:center;justify-content:center;font-size:46px;font-weight:800;line-height:1;background:var(--accent);color:#1A1A1A;box-shadow:0 8px 20px rgba(0,0,0,.10);}
+  .ap-mas:hover .ap-mas-ico{filter:brightness(1.05);transform:translateY(-2px);}
   .apps-form button{grid-column:1/-1;justify-self:start;}
   .apps-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;}
   .app-card{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:18px;padding:14px;box-shadow:0 6px 18px rgba(0,0,0,.06);}
@@ -598,6 +608,7 @@
   <script src="/js/storage-client.js"></script>
   <script src="/js/formatos-imagen.js"></script>
   <script src="/js/estilos-imagen.js"></script>
+  <script src="/js/herramientas-apps-base.js"></script>
   <script>window.__focoConfig = { grupos: true, productos366: true, soloCompletos366: true, campanaLocal: true, pagina: 'productor' }; // la pastilla también deja elegir un grupo completo</script>
   <script src="/js/jefes-foco.js"></script>
   <script>(async function(){
@@ -788,53 +799,55 @@ function renderTipos(){
       </article>`).join('')}</div>`;
 }
 
-// Apps para editar: las que trae el Jefe + las que agregue la persona (se guardan aparte, en su hub).
-const APPS_VIDEO_BASE = [
-  { nombre: 'CapCut', logo: 'capcut', glifo: true, color: '#2B2B2F', desc: 'Edita tus videos cortos con cortes, subtítulos y música.', links: [['Web', 'https://www.capcut.com/']] },
-  { nombre: 'Canva', logo: 'canva', color: '#00A6C2', desc: 'Diseña posts, historias y portadas con plantillas.', links: [['Web', 'https://www.canva.com/']] },
-  { nombre: 'Higgsfield', logo: 'higgsfield', color: '#C0F800', desc: 'Producción de video pro con IA.', links: [['Web', 'https://higgsfield.ai/']] },
-];
-var appsExtra = [];
-function appCardHtml(a){
-  const logo = a.logo
-    ? `<img class="app-prev-img${a.glifo ? ' glifo' : ''}" src="/img/apps/${escHtml(a.logo)}.png" alt="" loading="lazy">`
-    : `<span class="app-prev-emoji">${escHtml(a.emoji || '🧩')}</span>`;
-  const links = (a.links || []).map((l) => `<a class="app-link" href="${escHtml(l[1])}" target="_blank" rel="noopener">${escHtml(l[0])} ↗</a>`).join('');
-  return `<article class="app-card" style="--c:${escHtml(a.color || '#C0F800')}">
-    <div class="app-prev">${logo}</div>
-    <h3 class="app-nombre">${escHtml(a.nombre)}</h3>
-    ${a.desc ? `<p class="app-desc">${escHtml(a.desc)}</p>` : ''}
-    <div class="app-links">${links}</div>
-  </article>`;
+// Apps para editar: la misma lista que Herramientas (se guarda en el hub: <hub>:herramientas-apps).
+const KEY_HERRAMIENTAS = CLIENTE_ID + ':herramientas-apps';
+const SECCION_EDITAR = '📱 Apps para editar';
+const SECCION_EDITAR_IA = '✨ Apps para editar con IA';
+var appsLista = null; // lo guardado en el hub (si lo hay); si no, la lista base de Herramientas
+function listaApps(){ return appsLista || (window.HerramientasAppsBase || []); }
+async function cargarApps(){
+  try { const r = await window.storage.get(KEY_HERRAMIENTAS); const d = r && r.value ? JSON.parse(r.value) : null; appsLista = Array.isArray(d) && d.length ? d : null; }
+  catch (e) { appsLista = null; }
+  pintarApps();
 }
-function pintarAppsVideo(){
+function tileApp(a){
+  const img = a.logo
+    ? `<img class="ap-img${a.glifo ? ' glifo' : ''}" src="/img/apps/${escHtml(a.logo)}.png" alt="" loading="lazy">`
+    : `<span class="ap-emoji">${escHtml(a.emoji || '🧩')}</span>`;
+  const href = (a.links && a.links[0] && a.links[0][1]) || '#';
+  return `<a class="ap-tile" href="${escHtml(href)}" target="_blank" rel="noopener" title="${escHtml(a.desc || a.nombre)}">${img}<span class="ap-nombre">${escHtml(a.nombre)}</span></a>`;
+}
+function grupoApps(titulo){
+  const sec = listaApps().find((s) => s.titulo === titulo);
+  const apps = sec ? sec.apps : [];
+  return `<h3 class="ap-grupo">${escHtml(titulo)}</h3><div class="ap-grid">${apps.map(tileApp).join('')}<button type="button" class="ap-tile ap-mas" data-agregar="${escHtml(titulo)}" aria-label="Agregar app a ${escHtml(titulo)}" title="Agregar app"><span class="ap-mas-ico">+</span><span class="ap-nombre">Agregar</span></button></div>`;
+}
+function pintarApps(){
   const cont = $('apps-lista'); if (!cont) return;
-  cont.innerHTML = APPS_VIDEO_BASE.concat(appsExtra).map(appCardHtml).join('');
+  cont.innerHTML = grupoApps(SECCION_EDITAR) + grupoApps(SECCION_EDITAR_IA);
 }
-async function cargarAppsExtra(){
-  try { const r = await window.storage.get(CLIENTE_ID + ':productor-apps-video'); appsExtra = r && r.value ? JSON.parse(r.value) : []; }
-  catch (e) { appsExtra = []; }
-  pintarAppsVideo();
-}
-function appsFormularioAbrir(){
-  const f = $('apps-form'); f.hidden = !f.hidden;
-}
-function appsGuardarExtra(e){
+async function guardarAppNueva(e){
   e.preventDefault();
   const nombre = $('app-nombre').value.trim().slice(0, 60);
   const url = $('app-url').value.trim();
   if (!nombre) { setStatus('⚠️ Escribe el nombre de la app.', true); return; }
   if (!/^https:\/\//i.test(url)) { setStatus('⚠️ El enlace debe empezar con https://', true); return; }
-  const nueva = { nombre, desc: $('app-desc').value.trim().slice(0, 200), emoji: ($('app-emoji').value.trim() || '🧩').slice(0, 4), color: '#C0F800', links: [['Web', url]] };
-  appsExtra = appsExtra.concat([nueva]);
-  window.storage.set(CLIENTE_ID + ':productor-apps-video', JSON.stringify(appsExtra)).catch(() => {});
+  const titulo = $('app-sector').value;
+  const copia = listaApps().map((s) => ({ titulo: s.titulo, apps: s.apps.map((a) => Object.assign({}, a)) }));
+  let sec = copia.find((s) => s.titulo === titulo);
+  if (!sec) { sec = { titulo, apps: [] }; copia.push(sec); }
+  sec.apps.push({ nombre, desc: $('app-desc').value.trim().slice(0, 200), color: '#C0F800', emoji: ($('app-emoji').value.trim() || '🧩').slice(0, 4), links: [['Web', url]] });
+  appsLista = copia;
   e.target.reset();
   $('apps-form').hidden = true;
-  pintarAppsVideo();
-  setStatus('✅ App agregada.');
+  pintarApps();
+  try {
+    await window.storage.set(KEY_HERRAMIENTAS, JSON.stringify(copia));
+    setStatus('✅ App agregada. También aparece en Jefe de Herramientas.');
+  } catch (err) { setStatus('⚠️ No se pudo guardar la app. Intenta de nuevo.', true); }
 }
 
-// ─── MÓDULOS siempre abiertos (sin botones): Checklist · Apps · Tipos de grabación ───
+// ─── MÓDULOS (Checklist · Apps · Tipos de grabación): ocultables con ▾ ───
 function renderContenido(){
   const hrefHerramientas = window.__hub.prefijo() + '/herramientas';
   $('content').innerHTML = `
@@ -842,25 +855,26 @@ function renderContenido(){
       <h2 class="seccion-h"><button type="button" class="seccion-toggle" id="check-toggle" aria-expanded="false" aria-controls="check-body">📋 Checklist antes de grabar <span class="chev" aria-hidden="true">▾</span></button></h2>
       <div id="check-body" hidden>${renderChecklist()}</div>
     </section>
-    <section class="seccion" id="sec-apps">
-      <div class="apps-cab">
-        <h2 class="seccion-h">📱 Apps para editar</h2>
-        <div class="apps-acc">
-          <button type="button" class="link-btn" id="app-agregar">+ Agregar app</button>
-          <a class="enlace-pill" href="${hrefHerramientas}">Jefe de Herramientas →</a>
-        </div>
+    <section class="seccion cerrado" id="sec-apps">
+      <h2 class="seccion-h"><button type="button" class="seccion-toggle" id="apps-toggle" aria-expanded="false" aria-controls="apps-body">📱 Apps para editar <span class="chev" aria-hidden="true">▾</span></button></h2>
+      <div id="apps-body" hidden>
+        <div class="apps-cab"><a class="enlace-pill" href="${hrefHerramientas}">Jefe de Herramientas →</a></div>
+        <form class="apps-form" id="apps-form" hidden>
+          <select id="app-sector" aria-label="Dónde va la app">
+            <option value="${escHtml(SECCION_EDITAR)}">📱 Para editar</option>
+            <option value="${escHtml(SECCION_EDITAR_IA)}">✨ Para editar con IA</option>
+          </select>
+          <input type="text" id="app-nombre" maxlength="60" placeholder="Nombre de la app" required>
+          <input type="url" id="app-url" placeholder="https://… (enlace)" required>
+          <input type="text" id="app-desc" maxlength="200" placeholder="Para qué sirve (opcional)">
+          <input type="text" id="app-emoji" maxlength="4" placeholder="Ícono, ej. 🎬 (opcional)">
+          <button type="submit" class="btn btn-solid">Guardar app</button>
+        </form>
+        <div id="apps-lista"></div>
       </div>
-      <form class="apps-form" id="apps-form" hidden>
-        <input type="text" id="app-nombre" maxlength="60" placeholder="Nombre de la app" required>
-        <input type="url" id="app-url" placeholder="https://… (enlace)" required>
-        <input type="text" id="app-desc" maxlength="200" placeholder="Para qué sirve (opcional)">
-        <input type="text" id="app-emoji" maxlength="4" placeholder="Ícono, ej. 🎬 (opcional)">
-        <button type="submit" class="btn btn-solid">Guardar app</button>
-      </form>
-      <div class="apps-row" id="apps-lista"></div>
     </section>
     <section class="seccion" id="sec-tipos">
-      <button type="button" class="tipos-burbuja" id="tipos-burbuja" aria-expanded="false" aria-controls="tipos-body">
+      <button type="button" class="tipos-burbuja enlace-seccion" id="tipos-burbuja" aria-expanded="false" aria-controls="tipos-body">
         <span class="tb-titulo">🎥 ¡NADA MÁS PODEROSO COMO VERTE A TI EN CÁMARA!</span>
         <span class="tb-sub">Mira los 5 formatos que más funcionan · toca para ver</span>
         <span class="chev" aria-hidden="true">▾</span>
@@ -873,17 +887,28 @@ function renderContenido(){
     $('check-body').hidden = !abrir;
     $('sec-checklist').classList.toggle('cerrado', !abrir);
   });
-  $('app-agregar').addEventListener('click', appsFormularioAbrir);
-  $('apps-form').addEventListener('submit', appsGuardarExtra);
+  $('apps-toggle').addEventListener('click', () => {
+    const abrir = $('apps-toggle').getAttribute('aria-expanded') !== 'true';
+    $('apps-toggle').setAttribute('aria-expanded', abrir ? 'true' : 'false');
+    $('apps-body').hidden = !abrir;
+    $('sec-apps').classList.toggle('cerrado', !abrir);
+  });
+  $('apps-lista').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-agregar]'); if (!b) return;
+    $('app-sector').value = b.dataset.agregar;
+    $('apps-form').hidden = false;
+    $('app-nombre').focus();
+  });
+  $('apps-form').addEventListener('submit', guardarAppNueva);
   $('tipos-burbuja').addEventListener('click', () => {
     const abrir = $('tipos-burbuja').getAttribute('aria-expanded') !== 'true';
     $('tipos-burbuja').setAttribute('aria-expanded', abrir ? 'true' : 'false');
     $('tipos-body').hidden = !abrir;
     $('sec-tipos').classList.toggle('abierta', abrir);
   });
-  pintarAppsVideo();
-  cargarAppsExtra();
+  cargarApps();
 }
+
 
 // ─── BUSCADOR: modo Guía (chat con memoria) o Crear imagen ─────────────────
 let modo = 'guia';
