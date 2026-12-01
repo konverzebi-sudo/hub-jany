@@ -1054,7 +1054,7 @@
     html += '</div><div class="jn-foot"><button type="button" class="jn-toggle" aria-label="Mostrar u ocultar la barra de Jefes">' +
       chevron() + '<span>Ocultar barra</span></button>' +
       '<a class="jn-pie-btn jn-pie-adn" href="' + prefix + '/adn" title="ADN del negocio" aria-label="ADN del negocio">🧬</a>' +
-      '<button type="button" class="jn-pie-btn jn-pie-ayuda" hidden title="Guía de uso" aria-label="Ver la guía de uso">?</button></div>';
+      '<button type="button" class="jn-pie-btn jn-pie-ayuda" title="Guía de uso" aria-label="Ver la guía de uso">?</button></div>';
 
     nav.innerHTML = html;
     montarRedes(nav);
@@ -1095,10 +1095,24 @@
       pintarLabel();
     });
 
-    // El ? abre la guía de uso de este Jefe (solo aparece si la página tiene guía).
+    // El ? está en todos los Jefes (junto al ADN). Si la pantalla tiene guía, la abre; si no, avisa que aún no la tiene.
     var ayuda = nav.querySelector('.jn-pie-ayuda');
-    setTimeout(function () { if (ayuda && window.GuiaJefe && window.GuiaJefe.tiene && window.GuiaJefe.tiene()) ayuda.hidden = false; }, 1500);
-    if (ayuda) ayuda.addEventListener('click', function () { if (window.GuiaJefe && window.GuiaJefe.ayuda) window.GuiaJefe.ayuda(); });
+    function sinGuia() {
+      if (document.getElementById('jn-singuia')) return;
+      var o = document.createElement('div');
+      o.id = 'jn-singuia';
+      o.style.cssText = 'position:fixed;inset:0;z-index:99995;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;';
+      o.innerHTML = '<div style="background:#fff;color:#111;border-radius:16px;padding:18px 20px;max-width:360px;font:400 14px/1.5 Inter,system-ui,sans-serif;box-shadow:0 14px 40px rgba(0,0,0,.3)">' +
+        '<h4 style="margin:0 0 6px;font:700 16px/1.25 Sora,Inter,system-ui,sans-serif">Todavía no hay guía en esta pantalla</h4>' +
+        '<p style="margin:0 0 14px">Este Jefe aún no tiene su recorrido. Mientras tanto, pregúntale a tu Jefe en el chat.</p>' +
+        '<button type="button" style="border:0;border-radius:9px;padding:9px 16px;font:700 13px Inter,sans-serif;background:#B8F725;color:#111;cursor:pointer">Entendido</button></div>';
+      o.addEventListener('click', function (e) { if (e.target === o || e.target.tagName === 'BUTTON') o.remove(); });
+      document.body.appendChild(o);
+    }
+    if (ayuda) ayuda.addEventListener('click', function () {
+      if (window.GuiaJefe && window.GuiaJefe.tiene && window.GuiaJefe.tiene()) { window.GuiaJefe.ayuda(); return; }
+      sinGuia();
+    });
 
     function abrir(v) { document.body.classList.add('jn-anim'); document.body.classList.toggle('jn-open', v); }
     fab.addEventListener('click', function () { abrir(true); });
