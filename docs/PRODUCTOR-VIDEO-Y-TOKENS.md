@@ -41,6 +41,13 @@ Antes de comprar o presupuestar, confirmar en la página oficial. No se usó nin
 
 Costos aproximados de un video de 8 s: Veo Lite ≈ $0.40 · Veo Fast ≈ $0.80 · Kling ≈ $0.72–1.12 · Veo Standard ≈ $3.20 (720p en Veo; Kling sin resolución confirmada). Son cálculos con las cifras de arriba, no precios confirmados.
 
+### Estado del código (1 dic 2026)
+
+- Ya está listo en `api/consultor-financiero.js` (agente `diseno-video`): dos pasos, iniciar y consultar. Devuelve el video en base64 si pesa menos de 4 MB.
+- **Desactivado**: sin `GEMINI_API_KEY` responde 503. El botón Video del panel sigue deshabilitado hasta encenderlo.
+- Modelo: variable `GEMINI_VIDEO_MODEL` (por defecto `veo-3.1-generate-preview`, que la documentación dice que se apagó el 22 oct 2026). **Antes de encender, poner el modelo activo** (por ejemplo `gemini-omni-1.1-flash`, según la documentación).
+- Sin probar contra la API real: falta la clave y el modelo confirmado.
+
 ## 2. Propuesta de ahorro de tokens (sin bajar calidad)
 
 El chat del Productor **ya usa caché de prompts** de Anthropic (`api/_lib/cache-claude.js`) y ya recorta el historial (`MAX_MESSAGES`). Lo que sigue es lo que más pesa en este Jefe: **las imágenes**, que cuestan más que el texto.

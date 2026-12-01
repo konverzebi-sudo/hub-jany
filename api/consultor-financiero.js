@@ -41,6 +41,15 @@ const { sql } = require('@vercel/postgres');
 const { sumarAlMes } = require('./_lib/uso-mensual');
 const { revisar: revisarSaldo, cobrar: cobrarSaldo } = require('./_lib/saldo');
 const { systemConCache, historialConCache, camposUso } = require('./_lib/cache-claude');
+// Catálogo de estilos de imagen (27, tal cual; js/estilos-imagen.js).
+const ESTILOS_IMAGEN = require('../js/estilos-imagen.js');
+// Los marcadores del catálogo los completa el servidor: colores y letra vienen del ADN de la marca; la frase, de la descripción.
+function completarMarcadores(texto, frase) {
+  return texto
+    .replace(/\[COLORES DE MI MARCA\]/g, 'los colores principales de la marca (los del ADN)')
+    .replace(/\[LETRA DE MI MARCA\]/g, 'la tipografía de la marca (la del ADN)')
+    .replace(/\[ESCRIBE AQUÍ TU FRASE\]/g, frase ? `«${frase.slice(0, 200)}»` : 'la frase que indique la persona');
+}
 
 const PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-consultor-financiero.md');
 const DEFAULT_CLIENTE = 'jefeshub';
@@ -594,6 +603,16 @@ async function handleDisenoImagen(req, res, body) {
     }
     referencia = { tipo, ext: IMGGEN_REF_TIPOS[tipo], buffer: Buffer.from(b64ref, 'base64') };
   }
+  // Más referencias (hasta 2 más, en body.imagenes). Las que no sean válidas se ignoran.
+  const referenciasExtra = [];
+  if (referencia && Array.isArray(body.imagenes)) {
+    for (const it of body.imagenes.slice(0, 2)) {
+      const t = ((it && it.mediaType) || '').toString(), d = ((it && it.data) || '').toString();
+      if (IMGGEN_REF_TIPOS[t] && d && d.length <= IMGGEN_REF_MAX_B64) referenciasExtra.push({ tipo: t, ext: IMGGEN_REF_TIPOS[t], buffer: Buffer.from(d, 'base64') });
+    }
+  }
+  // Estilo creativo del catálogo, elegido por id.
+  const estiloElegido = typeof body.estiloId === 'string' ? ESTILOS_IMAGEN.find((e) => e.id === body.estiloId) : null;
   if (!prompt && !referencia && !(body.post && body.post.titulo)) return res.status(400).json({ error: 'Falta describir la imagen que quieres generar.' });
 
   const capKey = `${clienteId}:jefe-diseno-imagenes-${fechaKeyHoyUtc()}`;
@@ -630,6 +649,7 @@ async function handleDisenoImagen(req, res, body) {
   // Imágenes que van adjuntas: la de referencia (si subiste una) y el logo real del ADN.
   const adjuntas = [];
   if (referencia) adjuntas.push({ ...referencia, nombre: 'referencia' });
+  referenciasExtra.forEach((r, i) => adjuntas.push({ ...r, nombre: 'referencia-' + (i + 2) }));
   if (guiaLamina) adjuntas.push({ ...guiaLamina, nombre: 'lamina-1' });
   if (muestraLetras) adjuntas.push({ ...muestraLetras, nombre: 'letras' });
   const textoGuia = (guiaLamina ? `\n\nLa imagen adjunta «lamina-1» es la portada de este mismo carrusel: toma de ella SOLO la paleta, las letras y el estilo gráfico para que se vea de la misma serie. NO copies su composición, su escena, su persona ni su titular: esta lámina es de otro tipo.${lamina && ['texto', 'dato', 'objeto', 'cta'].includes(lamina.tipo.id) ? ' En esta lámina no aparece ninguna persona.' : ''}` : '')
@@ -648,6 +668,8 @@ async function handleDisenoImagen(req, res, body) {
     const instr = ((body.extra.instruccion || '').toString()).trim().slice(0, 600);
     extraTexto = `\n\nLa imagen adjunta «extra» es material adicional de esta publicación.${instr ? ` Qué hacer con ella: ${instr}` : ' Úsala como referencia de la publicación.'}`;
   }
+  const textoRefs = referenciasExtra.length ? `\n\nLas imágenes «referencia-2»${referenciasExtra.length > 1 ? ' y «referencia-3»' : ''} son referencias adicionales del mismo producto o persona: conserva sus rasgos igual que en la primera referencia.` : '';
+  const textoEstilo = estiloElegido ? `\n\nESTILO ELEGIDO («${estiloElegido.nombre}»). Aplica este estilo:\n${completarMarcadores(estiloElegido.texto, prompt)}` : '';
   const textoBanco = bancoOk.length ? `\n\nLas imágenes «${bancoOk.join('», «')}» son referencias de tipo de imagen y estilo que la marca ya aprobó: toma su composición, su luz y su estilo gráfico. NO copies su contenido ni su persona.` : '';
   const llamarOpenAI = async (model, quality, fidelidad) => {
     let openaiRes;
@@ -655,7 +677,7 @@ async function handleDisenoImagen(req, res, body) {
       // Con referencia: endpoint de edicion de OpenAI (multipart) -- la imagen subida guia estilo y composicion.
       const form = new FormData();
       form.append('model', model);
-      form.append('prompt', `${base}${referencia ? (rescatar ? `\n\nLa primera imagen adjunta es material real de la persona. De ese material hay que rescatar y respetar: ${rescatar}. Todo lo demás se crea nuevo, con la identidad de la marca.` : '\n\nLa primera imagen adjunta es una referencia visual: genera una imagen NUEVA y similar (misma idea, estilo, composición y colores).') + '\n\nPERSONAS: si en la primera imagen aparece una persona real, conserva EXACTAMENTE su rostro, facciones, edad, tono de piel, cabello, lentes y expresión, y su pose y ropa: no la rediseñes, no la embellezcas ni la sustituyas por otra. Solo se cambia lo que se pidió.' : ''}${textoGuia}${textoBanco}${extraTexto}${prompt ? `\n\nInstrucción principal: ${prompt}` : ''}`);
+      form.append('prompt', `${base}${referencia ? (rescatar ? `\n\nLa primera imagen adjunta es material real de la persona. De ese material hay que rescatar y respetar: ${rescatar}. Todo lo demás se crea nuevo, con la identidad de la marca.` : '\n\nLa primera imagen adjunta es una referencia visual: genera una imagen NUEVA y similar (misma idea, estilo, composición y colores).') + '\n\nPERSONAS: si en la primera imagen aparece una persona real, conserva EXACTAMENTE su rostro, facciones, edad, tono de piel, cabello, lentes y expresión, y su pose y ropa: no la rediseñes, no la embellezcas ni la sustituyas por otra. Solo se cambia lo que se pidió.' : ''}${textoGuia}${textoBanco}${textoRefs}${textoEstilo}${extraTexto}${prompt ? `\n\nInstrucción principal: ${prompt}` : ''}`);
       form.append('size', ind.size);
       form.append('quality', quality);
       form.append('n', '1');
@@ -676,7 +698,7 @@ async function handleDisenoImagen(req, res, body) {
         },
         body: JSON.stringify({
           model,
-          prompt: `${base}\n\n${prompt}`,
+          prompt: `${base}${textoEstilo}\n\n${prompt}`,
           size: ind.size,
           quality,
           n: 1,
@@ -737,6 +759,50 @@ async function handleDisenoImagen(req, res, body) {
   return res.status(200).json({ image: `data:image/png;base64,${b64}`, usadasHoy: nuevoConteo, limiteDiario: IMGGEN_DAILY_CAP, modelo, calidad, tamanoPedido: ind.size, ...(lamina ? { laminaTipo: lamina.tipo.nombre } : {}) });
 }
 
+// ── Video con Gemini (dejado listo; desactivado hasta poner GEMINI_API_KEY en Vercel) ──
+// Dos pasos: 1) se manda el pedido y regresa un identificador de operación; 2) el navegador consulta cada pocos segundos
+// hasta que esté listo. El modelo se elige con GEMINI_VIDEO_MODEL (Veo 3.1 de vista previa se apagó el 22 oct 2026;
+// revisar en ai.google.dev el modelo activo antes de encender). Las respuestas se leen con los dos formatos conocidos.
+const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+const VIDEO_MAX_BYTES = 4 * 1024 * 1024; // respuesta de Vercel: si el video pesa más, no se devuelve
+async function handleDisenoVideo(req, res, body) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return res.status(503).json({ error: 'El video todavía no está activado. Falta conectar la clave de Gemini.' });
+  const modelo = (process.env.GEMINI_VIDEO_MODEL || 'veo-3.1-generate-preview').replace(/[^\w.-]/g, '');
+  const cabeceras = { 'x-goog-api-key': key, 'Content-Type': 'application/json' };
+
+  // Paso 2: consultar una operación y, si ya terminó, traer el video.
+  if (body.operacion) {
+    const op = String(body.operacion);
+    if (!/^[\w\/.-]{3,200}$/.test(op)) return res.status(400).json({ error: 'Operación no válida.' });
+    const r = await fetch(`${GEMINI_BASE}/${op}`, { headers: { 'x-goog-api-key': key } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return res.status(502).json({ error: 'No se pudo consultar el video. Intenta de nuevo.' });
+    if (!d.done) return res.status(200).json({ listo: false });
+    const uri = (d.response && d.response.generateVideoResponse && d.response.generateVideoResponse.generatedSamples && d.response.generateVideoResponse.generatedSamples[0] && d.response.generateVideoResponse.generatedSamples[0].video && d.response.generateVideoResponse.generatedSamples[0].video.uri)
+      || (d.response && d.response.generatedVideos && d.response.generatedVideos[0] && d.response.generatedVideos[0].video && d.response.generatedVideos[0].video.uri);
+    if (!uri) return res.status(502).json({ error: 'El video no salió. Prueba con otra descripción.' });
+    const v = await fetch(uri, { headers: { 'x-goog-api-key': key }, redirect: 'follow' });
+    if (!v.ok) return res.status(502).json({ error: 'No se pudo descargar el video.' });
+    const buf = Buffer.from(await v.arrayBuffer());
+    if (buf.length > VIDEO_MAX_BYTES) return res.status(413).json({ error: 'El video pesa demasiado para entregarlo por aquí. Pide una duración menor.' });
+    return res.status(200).json({ listo: true, video: { mediaType: v.headers.get('content-type') || 'video/mp4', data: buf.toString('base64') } });
+  }
+
+  // Paso 1: mandar el pedido.
+  const prompt = ((body.prompt || '') + '').trim().slice(0, 1000);
+  if (!prompt) return res.status(400).json({ error: 'Falta describir el video.' });
+  const formato = body.formato === 'horizontal' ? '16:9' : '9:16';
+  const segundos = Math.min(8, Math.max(4, parseInt(body.segundos, 10) || 5));
+  const r = await fetch(`${GEMINI_BASE}/models/${modelo}:predictLongRunning`, {
+    method: 'POST', headers: cabeceras,
+    body: JSON.stringify({ instances: [{ prompt }], parameters: { aspectRatio: formato, durationSeconds: segundos } }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.name) return res.status(502).json({ error: 'No se pudo empezar el video. Revisa la clave y la facturación de Gemini.' });
+  return res.status(200).json({ operacion: d.name });
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store, max-age=0');
 
@@ -763,6 +829,7 @@ module.exports = async function handler(req, res) {
 
   try {
     if (agente === 'diseno-imagen') return await handleDisenoImagen(req, res, body);
+    if (agente === 'diseno-video') return await handleDisenoVideo(req, res, body);
 
     if (!process.env.ANTHROPIC_API_KEY) {
       return res.status(500).json({ error: 'Falta configurar ANTHROPIC_API_KEY en el servidor.' });
