@@ -70,6 +70,13 @@ Este documento es el respaldo del trabajo hecho en el chat. Con esto se puede re
 10. **Video de entrada** en la portada de El Pre (el espacio ya está; falta grabarlo).
 11. **Liberar espacio en C:**: pendiente general.
 
+## Brief por cuenta y respuestas en el panel (2026-12-01)
+
+- El brief **pide entrar** (correo y contraseña) también en `brief.html`: se guarda en la cuenta (tabla `respuestas`, actividad `prework`), así que celular y computadora ven lo mismo.
+- Mientras escribe, se guarda solo en la nube 2 s después de dejar de escribir (el bloque se marca listo solo con su botón). El borrador local se usa solo si es más nuevo que lo de la nube.
+- Quien lo llenó antes sin cuenta: al entrar **en ese mismo equipo**, lo escrito se sube solo (`rescatarBriefLocal`). Las fotos de entonces no se pueden recuperar: tiene que volver a subirlas.
+- Panel de ponente (`jefeshub.com/taller-app/`, entrar con cuenta de rol ponente) → **🗂️ Respuestas del brief**: cada inscrito con sus respuestas completas, fotos, buscador, copiar y descargar todo en Excel (CSV).
+
 ## Reglas de trabajo (de Jany)
 
 - Textos en primera persona de Jany, español sencillo. "Jefe", nunca "agente". Cambios aditivos.
