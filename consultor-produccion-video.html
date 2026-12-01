@@ -436,6 +436,13 @@
   .imggen-acciones{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
   .imggen-usar{border:1px solid #CFCFCF;background:var(--surface);color:#333;border-radius:100px;padding:7px 14px;font-family:'Barlow',sans-serif;font-weight:700;font-size:13px;cursor:pointer;transition:.15s;}
   .imggen-usar:hover{border-color:var(--accent-text);color:var(--accent-text);background:var(--accent-soft);}
+  /* Paso 2 del buscador (Crear imagen): cómo la quieres */
+  .paso-2{margin-top:12px;padding-top:14px;border-top:1px dashed var(--line);scroll-margin-top:90px;}
+  .paso-titulo{margin:0 0 8px;text-align:center;font-family:'Barlow',sans-serif;font-weight:700;font-size:14px;color:var(--text-dim);}
+  .paso-titulo b{display:inline-grid;place-items:center;width:22px;height:22px;margin-right:6px;border-radius:50%;background:var(--accent);color:#1A1A1A;font-size:12px;}
+  .cant-row{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:10px;}
+  .cant-row button{border:1px solid var(--line);background:var(--surface);color:#333;border-radius:100px;min-width:44px;padding:7px 14px;font-family:'Barlow',sans-serif;font-weight:700;font-size:14px;cursor:pointer;transition:.15s;}
+  .cant-row button.on{background:var(--accent);border-color:var(--accent);color:#1A1A1A;}
 
   @media (max-width:720px){
     .hero-search textarea{font-size:16px;}
@@ -503,11 +510,15 @@
         <div class="hero-meta">
           <span class="mode-status" id="chat-status"></span>
         </div>
-        <div class="ref-row" id="ref-row" style="display:none;">
-          <span class="ref-hint" id="ref-hint">Foto de referencia (opcional): clip 📎 o Ctrl+V</span>
-          <span class="ref-preview" id="ref-preview"><img alt=""><span></span><button type="button" id="ref-quitar" title="Quitar imagen" aria-label="Quitar imagen">✕</button></span>
+        <div class="paso-2" id="paso-2" style="display:none;">
+          <p class="paso-titulo"><b>2</b> Elige cómo la quieres</p>
+          <div class="ref-row" id="ref-row" style="display:none;">
+            <span class="ref-hint" id="ref-hint">Foto de referencia (opcional): clip 📎 o Ctrl+V</span>
+            <span class="ref-preview" id="ref-preview"><img alt=""><span></span><button type="button" id="ref-quitar" title="Quitar imagen" aria-label="Quitar imagen">✕</button></span>
+          </div>
+          <div class="fmt-row" id="fmt-row" role="radiogroup" aria-label="Formato de la imagen" style="display:none;"></div>
+          <div class="cant-row" id="cant-row" role="radiogroup" aria-label="Cantidad de propuestas" style="display:none;"></div>
         </div>
-        <div class="fmt-row" id="fmt-row" role="radiogroup" aria-label="Formato de la imagen" style="display:none;"></div>
       </div>
     </div>
     <div class="px-chat-box" id="px-chat-box" hidden>
@@ -803,6 +814,7 @@ function setModo(m){
   document.querySelector('.chat-hero').classList.toggle('modo-imagen', m === 'imagen');
   pintarRef();
   $('imggen-result').style.display = m === 'imagen' ? '' : 'none';
+  $('paso-2').style.display = m === 'imagen' ? '' : 'none';
   setStatus(m === 'imagen' && imggenUsadas != null ? `${imggenUsadas}/${imggenLimite} usadas hoy` : '');
   ubicarComposer();
   pintarSugerencias();
@@ -943,12 +955,35 @@ if (FI) {
     else if (l) lamSuelto = Math.min(FI.LAMINAS.max, Math.max(FI.LAMINAS.min, lamSuelto + (+l.dataset.lam)));
     else return;
     pintarFmt();
+    pintarCant();
   });
+}
+
+// Cantidad de propuestas (1, 2 o 4). El carrusel usa sus propias láminas, así que aquí no aparece.
+var cantSuelta = 1;
+function pintarCant(){
+  const row = $('cant-row'); if (!row) return;
+  const ver = modo === 'imagen' && fmtSuelto !== 'carrusel';
+  row.style.display = ver ? '' : 'none';
+  if (!ver) return;
+  row.innerHTML = '<span class="ref-hint">Cuántas propuestas:</span>' + [1, 2, 4].map((n) =>
+    `<button type="button" class="${n === cantSuelta ? 'on' : ''}" data-cant="${n}" role="radio" aria-checked="${n === cantSuelta}">${n}</button>`).join('');
+}
+$('cant-row').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cant]'); if (!b) return;
+  cantSuelta = +b.dataset.cant; pintarCant();
+});
+
+// Paso 2: al tocar la barrita en modo Crear imagen, la pantalla baja sola hasta las opciones.
+function irAPaso2(){
+  const p = $('paso-2'); if (!p || modo !== 'imagen' || p.style.display === 'none') return;
+  p.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function pintarRef(){
   $('ref-row').style.display = modo === 'imagen' ? '' : 'none';
   pintarFmt();
+  pintarCant();
   $('ref-hint').style.display = refImagen ? 'none' : '';
   const pv = $('ref-preview');
   pv.style.display = refImagen ? 'inline-flex' : 'none';
@@ -1018,16 +1053,17 @@ async function generarImagen(){
   const galeria = $('imggen-result');
   const conReferencia = !!refImagen;
   const fmt = FI ? fmtSuelto : '';
-  const total = fmt === 'carrusel' ? lamSuelto : 1;
+  const esCarrusel = fmt === 'carrusel';
+  const total = esCarrusel ? lamSuelto : cantSuelta;
   const f = FI && FI.FORMATOS[fmt];
 
   imggenBusy = true; setBusy(true);
-  setStatus(total > 1 ? `⏳ Creando tu carrusel de ${total} láminas…` : '⏳ Generando imagen… puede tardar unos segundos.');
+  setStatus(esCarrusel && total > 1 ? `⏳ Creando tu carrusel de ${total} láminas…` : total > 1 ? `⏳ Creando ${total} propuestas… puede tardar un poco.` : '⏳ Generando imagen… puede tardar unos segundos.');
   // Un lugar por imagen (en carrusel, una tira con todas las láminas en orden).
   const serie = document.createElement('div');
   serie.className = total > 1 ? 'imggen-serie' : 'imggen-sola';
   if (total === 1) serie.style.display = 'contents';
-  serie.innerHTML = Array.from({ length: total }, (_, i) => `<div class="imggen-spinner" data-slot="${i}">${total > 1 ? 'Lámina ' + (i + 1) + '…' : 'Generando imagen...'}</div>`).join('');
+  serie.innerHTML = Array.from({ length: total }, (_, i) => `<div class="imggen-spinner" data-slot="${i}">${esCarrusel && total > 1 ? 'Lámina ' + (i + 1) + '…' : total > 1 ? 'Propuesta ' + (i + 1) + '…' : 'Generando imagen...'}</div>`).join('');
   galeria.insertAdjacentElement('afterbegin', serie);
   pintarSugerencias();
 
@@ -1056,7 +1092,7 @@ async function generarImagen(){
     const card = document.createElement('div');
     card.className = 'imggen-card';
     const titulo = prompt || (sel ? 'Imagen para «' + (sel.gancho || 'tu post') + '»' : 'Parecida a la imagen de referencia');
-    const etiqueta = (total > 1 ? `Lámina ${i + 1}/${total}${tipo ? ' (' + tipo + ')' : ''} · ` : '') + (f ? f.nombre + ' ' + f.w + '×' + f.h : '');
+    const etiqueta = (esCarrusel && total > 1 ? `Lámina ${i + 1}/${total}${tipo ? ' (' + tipo + ')' : ''} · ` : total > 1 ? `Propuesta ${i + 1}/${total} · ` : '') + (f ? f.nombre + ' ' + f.w + '×' + f.h : '');
     card.innerHTML = `<img src="${img}" alt="${escHtml(titulo)}">
       <p class="imggen-prompt">${etiqueta ? '<b>' + escHtml(etiqueta) + '</b> · ' : ''}${conReferencia ? '📎 ' : ''}${sel && prompt ? '📌 ' + escHtml(sel.gancho || '') + ' — ' : ''}${escHtml(titulo.length > 140 ? titulo.slice(0, 140) + '…' : titulo)}</p>
       <div class="imggen-acciones">
@@ -1090,9 +1126,15 @@ async function generarImagen(){
 
   let ultimoError = '';
   try {
-    const primera = await pedirUna(total > 1 ? { lamina: { n: 1, total } } : null);
+    const primera = await pedirUna(esCarrusel && total > 1 ? { lamina: { n: 1, total } } : null);
     tarjeta(primera.image, 0, primera.laminaTipo);
-    if (total > 1) {
+    if (total > 1 && !esCarrusel) {
+      // Propuestas sueltas: cada una sale sola, con el mismo pedido.
+      await Promise.all(Array.from({ length: total - 1 }, (_, k) => k + 1).map((i) =>
+        pedirUna(null)
+          .then((d) => tarjeta(d.image, i))
+          .catch((e) => { ultimoError = e.message; fallo(i, e.message || 'No salió esta propuesta.'); })));
+    } else if (total > 1) {
       // Las demás láminas salen juntas, con la portada como guía para que todo el carrusel combine.
       const guia = await FI.chica(primera.image, 768);
       await Promise.all(Array.from({ length: total - 1 }, (_, k) => k + 1).map((i) =>
@@ -1102,7 +1144,7 @@ async function generarImagen(){
     }
     $('chat-input').placeholder = placeholderActual();
     if (ultimoError) setStatus(ultimoError, true);
-    else setStatus(`✅ ${total > 1 ? 'Carrusel listo' : 'Imagen lista'}${imggenUsadas != null ? ` · ${imggenUsadas}/${imggenLimite} usadas hoy` : ''}`);
+    else setStatus(`✅ ${esCarrusel && total > 1 ? 'Carrusel listo' : total > 1 ? total + ' propuestas listas' : 'Imagen lista'}${imggenUsadas != null ? ` · ${imggenUsadas}/${imggenLimite} usadas hoy` : ''}`);
   } catch (err) {
     serie.remove();
     setStatus(err && err.message ? err.message : '⚠️ Hubo un error de conexión. Intenta de nuevo en un momento.', true);
@@ -1116,6 +1158,8 @@ function enviarDelBuscador(){ return modo === 'guia' ? enviarMensajeChat() : gen
 $('chat-send-btn').addEventListener('click', enviarDelBuscador);
 $('chat-input').addEventListener('input', () => { autoAlto(); pintarSugerencias(); });
 $('chat-input').addEventListener('focus', pintarSugerencias);
+// Tocar la barrita (con mouse o dedo) baja al paso 2. No se usa al enfocar por código, para no pelear con otros desplazamientos.
+$('chat-input').addEventListener('click', irAPaso2);
 $('chat-input').addEventListener('blur', ocultarSugerencias);
 $('chat-input').addEventListener('keydown', (e) => {
   if (!$('sug-lista').hidden && sugLista.length) {
