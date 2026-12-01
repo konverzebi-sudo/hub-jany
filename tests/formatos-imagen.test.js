@@ -31,7 +31,8 @@ test('Formatos: recorte centrado sin deformar (1024×1536 → 9:16 y 4:5)', () =
 });
 
 // OpenAI simulado: guarda lo que se habría mandado y responde una imagen falsa.
-function conOpenAI() {
+// Con sinMedidaLibre, rechaza las medidas que no sean las fijas (como el modelo viejo).
+function conOpenAI({ sinMedidaLibre } = {}) {
   const pedidos = [];
   const fetchBase = global.fetch;
   global.fetch = async (url, op) => {
@@ -40,6 +41,9 @@ function conOpenAI() {
       if (op.body instanceof FormData) { cuerpo = {}; for (const [k, v] of op.body.entries()) cuerpo[k] = typeof v === 'string' ? v : (cuerpo[k] ? cuerpo[k] + ',' : '') + v.name; }
       else cuerpo = JSON.parse(op.body);
       pedidos.push({ url: String(url), cuerpo });
+      if (sinMedidaLibre && !['1024x1024', '1024x1536', '1536x1024'].includes(cuerpo.size)) {
+        return { ok: false, status: 400, json: async () => ({ error: { message: `Invalid value: '${cuerpo.size}'. Supported values are: '1024x1024', '1024x1536', '1536x1024', and 'auto'. (param: size)` } }) };
+      }
       return { ok: true, status: 200, json: async () => ({ data: [{ b64_json: 'QUJD' }] }) };
     }
     return fetchBase(url, op);
@@ -54,8 +58,9 @@ test('Generador: historia y portada salen verticales con su zona segura', async 
   try {
     let r = await S.llamar('api/consultor-financiero.js', { agente: 'diseno-imagen', cliente: 'demo', prompt: 'Café en la mañana', tamano: 'historia' });
     assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
-    assert.equal(o.pedidos[0].cuerpo.size, '1024x1536');
+    assert.equal(o.pedidos[0].cuerpo.size, '1088x1920'); // proporción casi exacta 9:16 (múltiplos de 16)
     assert.match(o.pedidos[0].cuerpo.prompt, /Historia \(9:16/);
+    assert.match(o.pedidos[0].cuerpo.prompt, /8% de distancia de cualquier orilla/);
     r = await S.llamar('api/consultor-financiero.js', { agente: 'diseno-imagen', cliente: 'demo', prompt: 'Café', tamano: 'portada' });
     assert.equal(r.codigo, 200);
     assert.match(o.pedidos[1].cuerpo.prompt, /Portada de Reel/);
@@ -80,7 +85,65 @@ test('Generador: carrusel por láminas; desde la 2 manda la portada como guía y
     assert.ok(p.url.endsWith('/images/edits'));
     assert.match(p.cuerpo['image[]'], /lamina-1/);
     assert.match(p.cuerpo.prompt, /lámina 2 de 4/);
-    assert.match(p.cuerpo.prompt, /NO repitas su contenido/);
+    assert.match(p.cuerpo.prompt, /NO copies su composición/);
     assert.doesNotMatch(p.cuerpo.prompt, /exactamente este texto: «3 errores/);
+    assert.equal(p.cuerpo.size, '1088x1360'); // 4:5 exacto
   } finally { o.fin(); }
+});
+
+test('Generador: si el modelo no acepta la medida exacta, pide la fija', async () => {
+  process.env.OPENAI_API_KEY = 'prueba-sin-uso';
+  S.reiniciar({ datos: {} });
+  const o = conOpenAI({ sinMedidaLibre: true });
+  try {
+    const r = await S.llamar('api/consultor-financiero.js', { agente: 'diseno-imagen', cliente: 'demo', prompt: 'Café', tamano: 'carrusel' });
+    assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
+    assert.deepEqual(o.pedidos.map((p) => p.cuerpo.size), ['1088x1360', '1024x1536']);
+  } finally { o.fin(); }
+});
+
+test('Generador: las láminas del carrusel son de tipos distintos y terminan en cierre', async () => {
+  process.env.OPENAI_API_KEY = 'prueba-sin-uso';
+  S.reiniciar({ datos: {} });
+  const o = conOpenAI();
+  try {
+    const post = { titulo: 'Cómo vender más', contexto: 'Punto 1, punto 2, punto 3, punto 4' };
+    const tipos = [];
+    for (let n = 1; n <= 6; n++) {
+      const r = await S.llamar('api/consultor-financiero.js', { agente: 'diseno-imagen', cliente: 'demo', tamano: 'carrusel', lamina: { n, total: 6 }, post,
+        imagen: { mediaType: 'image/jpeg', data: 'QUJD' }, ...(n > 1 ? { estilo: { mediaType: 'image/jpeg', data: 'QUJD' } } : {}) });
+      assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
+      tipos.push(r.cuerpo.laminaTipo);
+    }
+    assert.deepEqual(tipos, ['Portada', 'Solo texto', 'Dato o lista', 'Persona', 'Producto recortado', 'Cierre']);
+    // La lámina de solo texto no lleva la foto de referencia ni personas.
+    const texto = o.pedidos[1].cuerpo;
+    assert.doesNotMatch(texto['image[]'], /referencia/);
+    assert.match(texto.prompt, /no aparece ninguna persona/);
+    // La de persona sí usa la foto.
+    assert.match(o.pedidos[3].cuerpo['image[]'], /referencia/);
+    assert.match(o.pedidos[5].cuerpo.prompt, /UNA sola llamada a la acción/);
+  } finally { o.fin(); }
+});
+
+test('Generador: la muestra de letras del ADN va adjunta con los nombres de las fuentes', async () => {
+  process.env.OPENAI_API_KEY = 'prueba-sin-uso';
+  S.reiniciar({ datos: { 'demo:brand-book.visual': { tipografia_combo: 'modern-clean', paleta: ['#111111'] } } });
+  const o = conOpenAI();
+  try {
+    const r = await S.llamar('api/consultor-financiero.js', { agente: 'diseno-imagen', cliente: 'demo', prompt: 'Café', tamano: 'cuadrado', letras: { mediaType: 'image/jpeg', data: 'QUJD' } });
+    assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
+    const p = o.pedidos[0].cuerpo;
+    assert.match(p['image[]'], /letras/);
+    assert.match(p.prompt, /letras REALES de la marca \(Montserrat para títulos y Lato para texto\)/);
+    assert.equal(p.size, '1024x1024');
+  } finally { o.fin(); }
+});
+
+test('Formatos: las letras del ADN coinciden con las del generador', () => {
+  const fs = require('fs');
+  const api = fs.readFileSync(require('path').join(__dirname, '..', 'api', 'consultor-financiero.js'), 'utf8');
+  for (const [id, [t, x]] of Object.entries(F.LETRAS)) {
+    assert.ok(api.includes(`'${id}': ['${t[0]}', '${x[0]}']`), id);
+  }
 });

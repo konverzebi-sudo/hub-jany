@@ -62,6 +62,9 @@ const IMGGEN_MODEL = process.env.IMGGEN_MODEL || 'chatgpt-image-latest';
 const IMGGEN_MODEL_RESPALDO = 'gpt-image-1';
 const IMGGEN_SIZE = '1024x1024';
 const IMGGEN_SIZE_VERTICAL = '1024x1536'; // lo más cercano a un reel (9:16) que da gpt-image-1
+// Medida a la medida (múltiplos de 16, como piden los modelos nuevos de OpenAI) con la proporción exacta de cada red:
+// así casi no se recorta y el texto no se pierde. Si el modelo no las acepta, se usa la medida fija de arriba.
+const IMGGEN_SIZE_EXACTA = { carrusel: '1088x1360', post: '1088x1360', historia: '1088x1920', portada: '1088x1920', reel: '1088x1920' };
 const IMGGEN_FORMATOS_CUADRADOS = ['carrusel', 'imagen']; // el resto (reel, video, historia, campaña) sale vertical
 // Debe reflejar los mismos ids/fuentes que FONT_COMBOS en ADN.html (paso "Logo y Colores").
 // Combinación de letras del ADN (paso Logo y Colores): [títulos, texto].
@@ -490,6 +493,31 @@ function logoDesdeDataUrl(d) {
   return { tipo: m[1], ext: IMGGEN_REF_TIPOS[m[1]], buffer: Buffer.from(m[2], 'base64') };
 }
 
+// Receta del carrusel: cada lámina es de un tipo distinto para que no se vean todas iguales (estructura que mejor
+// funciona en carruseles: gancho → valor variado, una idea por lámina → cierre con UNA llamada a la acción).
+const LAMINA_TIPOS = {
+  portada: { id: 'portada', nombre: 'Portada', texto: 'Tipo PORTADA: escena con persona o producto protagonista y titular enorme de máximo 8 palabras que abra la curiosidad (que solo se resuelva deslizando). Agrega una flecha o un «Desliza →» pequeño.' },
+  texto: { id: 'texto', nombre: 'Solo texto', texto: 'Tipo SOLO TEXTO: sin personas ni fotos. Fondo liso en el color principal de la marca y una frase grande y contundente (máximo 14 palabras) con la palabra clave resaltada en el color de acento.' },
+  dato: { id: 'dato', nombre: 'Dato o lista', texto: 'Tipo DATO O LISTA: un número o dato gigante como protagonista, o una lista corta de 3 puntos con íconos simples. Fondo claro o en un color secundario de la marca, sin personas.' },
+  persona: { id: 'persona', nombre: 'Persona', texto: 'Tipo PERSONA: una persona en acción, natural y cercana (foto real, no de stock), con una frase corta tipo cita o «mito vs. realidad» en una barra o globo.' },
+  objeto: { id: 'objeto', nombre: 'Producto recortado', texto: 'Tipo PRODUCTO RECORTADO: el producto o un objeto del tema recortado como PNG (sin fondo propio), grande, sobre fondo de color sólido de la marca con sombra suave y una etiqueta breve.' },
+  cta: { id: 'cta', nombre: 'Cierre', texto: 'Tipo CIERRE: fondo en el color de la marca, el logo grande y centrado y UNA sola llamada a la acción breve (guárdalo, compártelo, coméntame o escríbeme) con una flecha o ícono. Sin personas.' },
+};
+const LAMINA_RECETA = {
+  2: ['portada', 'cta'],
+  3: ['portada', 'texto', 'cta'],
+  4: ['portada', 'texto', 'persona', 'cta'],
+  5: ['portada', 'texto', 'dato', 'persona', 'cta'],
+  6: ['portada', 'texto', 'dato', 'persona', 'objeto', 'cta'],
+};
+function tipoDeLamina(n, total) {
+  const receta = LAMINA_RECETA[total] || ['portada'].concat(Array.from({ length: Math.max(0, total - 2) }, (_, i) => ['texto', 'dato', 'persona', 'objeto'][i % 4]), ['cta']);
+  const tipo = LAMINA_TIPOS[receta[n - 1]] || LAMINA_TIPOS.texto;
+  // Las láminas del medio desarrollan los puntos del contenido en orden.
+  if (tipo.id === 'portada' || tipo.id === 'cta') return tipo;
+  return { ...tipo, texto: `${tipo.texto} Desarrolla el punto ${n - 1} del contenido de la publicación.` };
+}
+
 // Tamaños que se pueden pedir (los mismos de js/formatos-imagen.js; 'reel' y 'post' quedan por compatibilidad).
 const IMGGEN_TAMANOS = ['cuadrado', 'post', 'reel', 'historia', 'portada', 'carrusel'];
 
@@ -518,13 +546,12 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina) {
   const guiaEstilo = estilo && typeof estilo.guia === 'string' ? estilo.guia.trim().slice(0, 1500) : '';
   if (guiaEstilo) lineas.push(`Estilo de referencia de la marca (destilado de los diseños que a esta persona le gustan; síguelo):\n${guiaEstilo}`);
   lineas.push('No inventes precios, promociones ni textos que no se pidieron.');
+  lineas.push('Márgenes: todo texto, logo o elemento importante va al menos a un 8% de distancia de cualquier orilla; ningún texto pegado al borde ni cortado.');
   if (tamano === 'cuadrado') lineas.push('Formato cuadrado (1:1) para el feed: composición centrada y equilibrada.');
   else if (tamano === 'post') lineas.push('Formato de post vertical para el feed (4:5): composición vertical con todo lo importante en el centro (los bordes pueden recortarse un poco).');
   else if (tamano === 'carrusel') {
     lineas.push('Formato de carrusel para el feed (4:5, 1080×1350): todo lo importante en el centro; la franja de arriba y la de abajo se recortan.');
-    if (lamina) lineas.push(lamina.n === 1
-      ? `Es la lámina 1 de ${lamina.total} del carrusel: la PORTADA. Titular grande que enganche y den ganas de deslizar.`
-      : `Es la lámina ${lamina.n} de ${lamina.total} del mismo carrusel: misma estética, colores, letras y tratamiento que las demás, pero con contenido distinto. ${lamina.n === lamina.total ? 'Es la última: cierre con una llamada a la acción breve.' : `Desarrolla el punto ${lamina.n - 1} del contenido de la publicación con un texto breve (máximo 10 palabras).`}`);
+    if (lamina) lineas.push(`Es la lámina ${lamina.n} de ${lamina.total} del carrusel. ${lamina.tipo.texto} Misma paleta y letras que las demás láminas (que se vea de la misma serie), pero con una composición DISTINTA: no repitas el acomodo de otra lámina.`);
   } else if (tamano === 'portada') lineas.push('Portada de Reel (9:16, 1080×1920): titular muy grande y legible. Todo lo importante (titular, rostro, producto) va en el centro de la imagen, porque el perfil la recorta a 3:4 y el feed a 4:5; arriba y abajo solo fondo.');
   else if (tamano === 'historia') lineas.push('Formato de Historia (9:16, 1080×1920): composición vertical. Deja libre la franja superior (~14%) y la inferior (~20%), que tapan la app; ahí no va texto ni nada importante.');
   else if (vertical) lineas.push('Formato vertical tipo Reel/Historia (9:16): composición vertical y deja libre la franja superior y la inferior (zonas que tapan las apps) sin elementos importantes.');
@@ -541,7 +568,8 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina) {
     if (!lamina || lamina.n === 1) lineas.push(`Incluye como titular, bien legible y sin errores de ortografía, exactamente este texto: «${titulo}».`);
     else lineas.push('Los textos van en español, bien legibles y sin errores de ortografía.');
   }
-  return { size: vertical ? IMGGEN_SIZE_VERTICAL : IMGGEN_SIZE, texto: lineas.join('\n'), conPost: !!titulo || !!lamina, logo };
+  const sizeFija = vertical ? IMGGEN_SIZE_VERTICAL : IMGGEN_SIZE;
+  return { size: IMGGEN_SIZE_EXACTA[tamano] || sizeFija, sizeFija, texto: lineas.join('\n'), conPost: !!titulo || !!lamina, logo, fuente };
 }
 
 async function handleDisenoImagen(req, res, body) {
@@ -578,10 +606,20 @@ async function handleDisenoImagen(req, res, body) {
   const total = Math.min(10, Math.max(1, parseInt((body.lamina || {}).total, 10) || 0));
   const lamina = tamano === 'carrusel' && total > 1
     ? { n: Math.min(total, Math.max(1, parseInt(body.lamina.n, 10) || 1)), total } : null;
+  if (lamina) lamina.tipo = tipoDeLamina(lamina.n, lamina.total);
+  // En láminas sin foto (texto, dato, cierre) la foto de referencia no se manda: así no se cuela la misma escena.
+  if (lamina && ['texto', 'dato', 'cta'].includes(lamina.tipo.id)) referencia = null;
   let guiaLamina = null;
   if (lamina && lamina.n > 1 && body.estilo) {
     const tipoE = (body.estilo.mediaType || '').toString(), b64e = (body.estilo.data || '').toString();
     if (IMGGEN_REF_TIPOS[tipoE] && b64e && b64e.length <= IMGGEN_REF_MAX_B64) guiaLamina = { tipo: tipoE, ext: IMGGEN_REF_TIPOS[tipoE], buffer: Buffer.from(b64e, 'base64') };
+  }
+  // Muestra de las letras reales de la marca (el navegador la dibuja con las fuentes del ADN): el modelo no puede
+  // instalar una fuente, pero viéndola la imita mucho mejor que solo con el nombre.
+  let muestraLetras = null;
+  if (body.letras) {
+    const tipoL = (body.letras.mediaType || '').toString(), b64l = (body.letras.data || '').toString();
+    if (IMGGEN_REF_TIPOS[tipoL] && b64l && b64l.length <= IMGGEN_LOGO_MAX_B64) muestraLetras = { tipo: tipoL, ext: IMGGEN_REF_TIPOS[tipoL], buffer: Buffer.from(b64l, 'base64') };
   }
   const ind = await indicacionesImagen(clienteId, body.post, body.usar_estilo, tamano, lamina);
   const base = 'Genera una imagen de alta calidad, lista para usar en redes sociales o anuncios.'
@@ -591,7 +629,9 @@ async function handleDisenoImagen(req, res, body) {
   const adjuntas = [];
   if (referencia) adjuntas.push({ ...referencia, nombre: 'referencia' });
   if (guiaLamina) adjuntas.push({ ...guiaLamina, nombre: 'lamina-1' });
-  const textoGuia = guiaLamina ? '\n\nLa imagen adjunta «lamina-1» es la portada de este mismo carrusel: copia su estilo, colores, letras y acomodo para que se vea de la misma serie, pero NO repitas su contenido ni su titular.' : '';
+  if (muestraLetras) adjuntas.push({ ...muestraLetras, nombre: 'letras' });
+  const textoGuia = (guiaLamina ? `\n\nLa imagen adjunta «lamina-1» es la portada de este mismo carrusel: toma de ella SOLO la paleta, las letras y el estilo gráfico para que se vea de la misma serie. NO copies su composición, su escena, su persona ni su titular: esta lámina es de otro tipo.${lamina && ['texto', 'dato', 'objeto', 'cta'].includes(lamina.tipo.id) ? ' En esta lámina no aparece ninguna persona.' : ''}` : '')
+    + (muestraLetras ? `\n\nLa imagen adjunta «letras» es la muestra de las letras REALES de la marca${ind.fuente ? ` (${ind.fuente[0]} para títulos y ${ind.fuente[1]} para texto)` : ''}: los textos de la imagen van con esas mismas formas de letra. No copies su contenido ni la pongas en la imagen.` : '');
   if (ind.logo) adjuntas.push({ ...ind.logo, nombre: 'logo' });
   const llamarOpenAI = async (model, quality, fidelidad) => {
     let openaiRes;
@@ -635,6 +675,12 @@ async function handleDisenoImagen(req, res, body) {
   try {
     openaiRes = await llamarOpenAI(modelo, calidad, fidelidad);
     data = await openaiRes.json();
+    // Si el modelo no acepta la medida a la medida, se pide la fija (el front recorta al tamaño exacto).
+    if (!openaiRes.ok && ind.size !== ind.sizeFija && openaiRes.status === 400 && /size|dimension/i.test(data?.error?.message || '')) {
+      ind.size = ind.sizeFija;
+      openaiRes = await llamarOpenAI(modelo, calidad, fidelidad);
+      data = await openaiRes.json();
+    }
     // Si el modelo no acepta la fidelidad alta, se reintenta sin ella en vez de fallar.
     if (!openaiRes.ok && fidelidad && /input_fidelity|unknown parameter|unrecognized|not supported/i.test(data?.error?.message || '')) {
       fidelidad = false;
@@ -644,6 +690,7 @@ async function handleDisenoImagen(req, res, body) {
     // Si la cuenta todavía no tiene acceso al modelo de ChatGPT, se usa el de respaldo en vez de fallar.
     if (!openaiRes.ok && modelo !== IMGGEN_MODEL_RESPALDO && [400, 403, 404].includes(openaiRes.status) && /model|not found|does not exist|verif|access/i.test(data?.error?.message || '')) {
       modelo = IMGGEN_MODEL_RESPALDO;
+      ind.size = ind.sizeFija; // el modelo de respaldo solo acepta las medidas fijas
       openaiRes = await llamarOpenAI(modelo, calidad, fidelidad);
       data = await openaiRes.json();
     }
@@ -664,7 +711,7 @@ async function handleDisenoImagen(req, res, body) {
     // No bloquear la respuesta al usuario si falla el conteo del tope diario.
   }
 
-  return res.status(200).json({ image: `data:image/png;base64,${b64}`, usadasHoy: nuevoConteo, limiteDiario: IMGGEN_DAILY_CAP, modelo, calidad });
+  return res.status(200).json({ image: `data:image/png;base64,${b64}`, usadasHoy: nuevoConteo, limiteDiario: IMGGEN_DAILY_CAP, modelo, calidad, tamanoPedido: ind.size, ...(lamina ? { laminaTipo: lamina.tipo.nombre } : {}) });
 }
 
 module.exports = async function handler(req, res) {

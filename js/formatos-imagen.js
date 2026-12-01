@@ -73,6 +73,54 @@
     });
   }
 
+  // Letras del ADN (mismos ids que FONT_COMBOS en ADN.html): [familia, peso, consulta de Google Fonts].
+  const LETRAS = {
+    'bold-impact': [['Bebas Neue', 400, 'Bebas+Neue'], ['Inter', 400, 'Inter:wght@400']],
+    'modern-clean': [['Montserrat', 800, 'Montserrat:wght@800'], ['Lato', 400, 'Lato:wght@400']],
+    'elegant-luxury': [['Playfair Display', 700, 'Playfair+Display:wght@700'], ['Raleway', 400, 'Raleway:wght@400']],
+    'sporty-dynamic': [['Oswald', 700, 'Oswald:wght@700'], ['Roboto', 400, 'Roboto:wght@400']],
+    'varsity-sport': [['Anton', 400, 'Anton'], ['Barlow', 400, 'Barlow:wght@400']],
+    'western-rustic': [['Rye', 400, 'Rye'], ['Roboto Slab', 400, 'Roboto+Slab:wght@400']],
+    'friendly-rounded': [['Quicksand', 700, 'Quicksand:wght@700'], ['Nunito', 400, 'Nunito:wght@400']],
+    'tech-digital': [['Space Grotesk', 700, 'Space+Grotesk:wght@700'], ['Inter', 400, 'Inter:wght@400']],
+    'warm-editorial': [['DM Serif Display', 400, 'DM+Serif+Display'], ['DM Sans', 400, 'DM+Sans:wght@400']],
+  };
+  // Muestra de las letras reales de la marca (se dibuja aquí con la fuente cargada y se manda como imagen al generador,
+  // que no puede instalar fuentes pero así las imita mucho mejor). Una vez por página.
+  const muestras = {};
+  function muestraLetras(hub) {
+    if (muestras[hub]) return muestras[hub];
+    muestras[hub] = (async () => {
+      if (typeof document === 'undefined' || !g.storage) return null;
+      const r = await g.storage.get(hub + ':brand-book.visual');
+      const v = r && r.value ? JSON.parse(r.value) : null;
+      const par = v && LETRAS[v.tipografia_combo]; if (!par) return null;
+      const id = 'fi-letras-' + v.tipografia_combo;
+      if (!document.getElementById(id)) {
+        const l = document.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        l.href = 'https://fonts.googleapis.com/css2?' + par.map((f) => 'family=' + f[2]).join('&') + '&display=swap';
+        document.head.appendChild(l);
+        await new Promise((ok) => { l.onload = ok; l.onerror = ok; setTimeout(ok, 4000); });
+      }
+      const [t, x] = par;
+      await Promise.all([document.fonts.load(`${t[1]} 120px "${t[0]}"`), document.fonts.load(`${x[1]} 40px "${x[0]}"`)]);
+      if (!document.fonts.check(`${t[1]} 120px "${t[0]}"`)) return null;
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 640;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.fillStyle = '#111111'; ctx.textBaseline = 'top';
+      ctx.font = `${t[1]} 120px "${t[0]}"`; ctx.fillText('Titular Ñ 2026', 56, 50);
+      ctx.font = `${t[1]} 76px "${t[0]}"`; ctx.fillText('ABCDEFG abcdefg ¿!', 56, 200);
+      ctx.font = `${x[1]} 40px "${x[0]}"`;
+      ['Texto chico de la marca: así se escriben', 'los párrafos, las listas y los datos.', 'áéíóú ñ 0123456789 · %$@'].forEach((s, i) => ctx.fillText(s, 56, 340 + i * 58));
+      ctx.font = '600 24px sans-serif'; ctx.fillStyle = '#888888';
+      ctx.fillText(`Títulos: ${t[0]} · Texto: ${x[0]}`, 56, 580);
+      const url = c.toDataURL('image/jpeg', 0.85);
+      return { mediaType: 'image/jpeg', data: url.split(',')[1], familias: [t[0], x[0]] };
+    })().catch(() => null);
+    return muestras[hub];
+  }
+
   // Estilos de las figuritas (una sola vez por página).
   function estilos() {
     if (typeof document === 'undefined' || document.getElementById('fi-css')) return;
@@ -86,7 +134,7 @@
     document.head.appendChild(s);
   }
 
-  const api = { FORMATOS, ORDEN, LAMINAS, formatoDePost, recorte, figura, ajustar, chica, estilos };
+  const api = { FORMATOS, ORDEN, LAMINAS, LETRAS, formatoDePost, recorte, figura, ajustar, chica, estilos, muestraLetras };
   g.FormatosImagen = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
