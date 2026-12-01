@@ -76,6 +76,11 @@ Este documento es el respaldo del trabajo hecho en el chat. Con esto se puede re
 - Mientras escribe, se guarda solo en la nube 2 s después de dejar de escribir (el bloque se marca listo solo con su botón). El borrador local se usa solo si es más nuevo que lo de la nube.
 - Quien lo llenó antes sin cuenta: al entrar **en ese mismo equipo**, lo escrito se sube solo (`rescatarBriefLocal`). Las fotos de entonces no se pueden recuperar: tiene que volver a subirlas.
 - Panel de ponente (`jefeshub.com/taller-app/`, entrar con cuenta de rol ponente) → **🗂️ Respuestas del brief**: cada inscrito con sus respuestas completas, fotos, buscador, copiar y descargar todo en Excel (CSV).
+## Diseños navideños (2026-12-01)
+
+- Etapa nueva en Imágenes IA, después de "Diseños de referencia": **Diseños navideños** (`ESTILOS_NAVIDAD`, mismo formato que `ESTILOS_IMAGEN`; las tarjetas abren con `data-estilo="n<índice>"`). Numeración N1, N2…
+- N1 Muñeco de jengibre (`img/estilos/navidad-01-*`). Se agregó la línea de adornos del árbol con `[COLORES DE MI MARCA]`; el resto del escenario se dejó cálido y dorado.
+- Jany va a mandar 5 en total.
 
 ## Reglas de trabajo (de Jany)
 
