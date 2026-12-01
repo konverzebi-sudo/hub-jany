@@ -99,14 +99,14 @@ test('Generador: la medida exacta va con el modelo nuevo; si no se puede, el de 
     await S.llamar('api/consultor-financiero.js', { agente: 'diseno-imagen', cliente: 'demo', prompt: 'Café', tamano: 'carrusel' });
     assert.equal(o.pedidos[0].cuerpo.model, 'gpt-image-2');
     await S.llamar('api/consultor-financiero.js', { agente: 'diseno-imagen', cliente: 'demo', prompt: 'Café', tamano: 'cuadrado' });
-    assert.equal(o.pedidos[1].cuerpo.model, 'chatgpt-image-latest'); // el cuadrado no necesita medida libre
+    assert.equal(o.pedidos[1].cuerpo.model, 'gpt-image-2.6-sunburst'); // el cuadrado no necesita medida libre
   } finally { o.fin(); }
   S.reiniciar({ datos: {} });
   o = conOpenAI({ sinMedidaLibre: true }); // el error de OpenAI ni siquiera dice "size" en el mensaje
   try {
     const r = await S.llamar('api/consultor-financiero.js', { agente: 'diseno-imagen', cliente: 'demo', prompt: 'Café', tamano: 'carrusel' });
     assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
-    assert.deepEqual(o.pedidos.map((p) => [p.cuerpo.model, p.cuerpo.size]), [['gpt-image-2', '1088x1360'], ['chatgpt-image-latest', '1024x1536']]);
+    assert.deepEqual(o.pedidos.map((p) => [p.cuerpo.model, p.cuerpo.size]), [['gpt-image-2', '1088x1360'], ['gpt-image-2.6-sunburst', '1024x1536']]);
     assert.equal(r.cuerpo.tamanoPedido, '1024x1536');
   } finally { o.fin(); }
 });
