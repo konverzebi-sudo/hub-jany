@@ -80,6 +80,7 @@ Este documento es el respaldo del trabajo hecho en el chat. Con esto se puede re
 
 - Etapa nueva en Imágenes IA, después de "Diseños de referencia": **Diseños navideños** (`ESTILOS_NAVIDAD`, mismo formato que `ESTILOS_IMAGEN`; las tarjetas abren con `data-estilo="n<índice>"`). Numeración N1, N2…
 - N1 Muñeco de jengibre (`img/estilos/navidad-01-*`). Se agregó la línea de adornos del árbol con `[COLORES DE MI MARCA]`; el resto del escenario se dejó cálido y dorado.
+- N2 En las manos de Santa (`img/estilos/navidad-02-*`): sin token de colores (el fondo rojo de terciopelo es parte del concepto).
 - Jany va a mandar 5 en total.
 
 ## Reglas de trabajo (de Jany)
