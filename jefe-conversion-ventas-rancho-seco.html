@@ -54,6 +54,9 @@
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
         <input type="file" id="liveImage" accept="image/*" hidden>
       </label>
+      <button type="button" class="chat-ib" id="liveMic" title="Dictar con la voz" aria-label="Dictar con la voz" hidden>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>
+      </button>
       <button class="chat-send" id="askBtn" type="button" onclick="askAgent()" aria-label="Preguntar al Jefe" title="Preguntar al Jefe de WhatsApp y Ventas">
         <img src="/img/jefe-whatsapp-logo-negro.webp" alt="" aria-hidden="true">
       </button>
@@ -310,7 +313,7 @@
 <footer>Jefe WhatsApp y Ventas · Rancho Seco</footer>
 
 <script src="/js/storage-client.js"></script>
-<script>window.__focoConfig = { grupos: true, productos366: true, campanas: true, soloCompletos366: true, pagina: 'conversion' }; // la pastilla también deja elegir un grupo completo</script>
+<script>window.__focoConfig = { grupos: true, productos366: true, campanas: true, soloCompletos366: true, soloActivos366: true, pagina: 'conversion' }; // la pastilla también deja elegir un grupo completo</script>
 <script src="/js/jefes-foco.js"></script>
 <script src="/js/guia-jefe.js"></script>
 <script>
@@ -428,6 +431,27 @@ document.getElementById('liveInput').addEventListener('keydown', (e) => {
   }
 });
 
+// Dictado por voz: el micrófono llena el cuadro en lugar de escribir. Solo aparece en navegadores que lo soportan (Chrome, Edge).
+(function(){
+  const btn = document.getElementById('liveMic');
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!btn || !SR) return;
+  btn.hidden = false;
+  const campo = document.getElementById('liveInput');
+  let rec = null, base = '';
+  const paraDe = () => { rec = null; btn.classList.remove('grab'); };
+  const detener = () => { try{ if(rec) rec.stop(); }catch(e){} paraDe(); };
+  btn.addEventListener('click', () => {
+    if(rec){ detener(); return; }
+    rec = new SR(); rec.lang = 'es-MX'; rec.interimResults = true; rec.continuous = false;
+    base = campo.value ? campo.value.replace(/\s+$/,'') + ' ' : '';
+    rec.onresult = (e) => { let t=''; for(let i=0;i<e.results.length;i++) t += e.results[i][0].transcript; campo.value = base + t; campo.dispatchEvent(new Event('input')); };
+    rec.onend = paraDe;
+    rec.onerror = (e) => { paraDe(); if(e && e.error === 'not-allowed') alert('Para dictar, permite el micrófono en tu navegador.'); };
+    btn.classList.add('grab');
+    try{ rec.start(); }catch(err){ paraDe(); }
+  });
+})();
 document.getElementById('liveInput').addEventListener('paste', (e) => {
   const item = Array.from(e.clipboardData?.items || []).find((i) => i.type.startsWith('image/'));
   if(!item) return;
