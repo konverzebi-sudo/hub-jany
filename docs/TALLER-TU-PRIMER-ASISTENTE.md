@@ -70,6 +70,12 @@ Este documento es el respaldo del trabajo hecho en el chat. Con esto se puede re
 10. **Video de entrada** en la portada de El Pre (el espacio ya está; falta grabarlo).
 11. **Liberar espacio en C:**: pendiente general.
 
+## Diseños navideños (2026-12-01)
+
+- Etapa nueva en Imágenes IA, después de "Diseños de referencia": **Diseños navideños** (`ESTILOS_NAVIDAD`, mismo formato que `ESTILOS_IMAGEN`; las tarjetas abren con `data-estilo="n<índice>"`). Numeración N1, N2…
+- N1 Muñeco de jengibre (`img/estilos/navidad-01-*`). Se agregó la línea de adornos del árbol con `[COLORES DE MI MARCA]`; el resto del escenario se dejó cálido y dorado.
+- Jany va a mandar 5 en total.
+
 ## Reglas de trabajo (de Jany)
 
 - Textos en primera persona de Jany, español sencillo. "Jefe", nunca "agente". Cambios aditivos.
