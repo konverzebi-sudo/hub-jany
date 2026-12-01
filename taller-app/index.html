@@ -303,6 +303,18 @@
   .dk div { padding: 12px; border-radius: 12px; background: var(--card-2); }
   .dk b { display: block; font: 800 24px 'Sora', sans-serif; color: var(--purple-d); }
   .dk small { color: var(--dim); }
+  /* Respuestas del brief (panel de ponente) */
+  details.bf summary { cursor: pointer; list-style: none; gap: 12px; }
+  details.bf summary::-webkit-details-marker { display: none; }
+  .bf-h { font-size: 16px; margin: 18px 0 8px; }
+  .bf-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+  .bf-c { padding: 10px 12px; border-radius: 12px; background: var(--card-2); }
+  .bf-c small { display: block; color: var(--dim); font-size: 12px; margin-bottom: 2px; }
+  .bf-c p { margin: 0; white-space: pre-wrap; word-break: break-word; }
+  .bf-item { margin-bottom: 10px; } .bf-item > b { display: block; margin: 6px 0; }
+  .bf-col { display: inline-block; width: 26px; height: 26px; border-radius: 8px; margin-right: 6px; border: 1px solid rgba(0,0,0,.15); vertical-align: middle; }
+  .bf-fotos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .bf-fotos img { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; display: block; }
   .dbtns { gap: 8px; }
   .btn.danger { color: var(--bad); border-color: #F2C4C4; }
   .dres { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
@@ -1807,7 +1819,8 @@ function montarPrepara() {
   const soloLectura = a.estado !== 'abierta';
   // Que el brief se quede donde se quedó: borrador de lo escrito y último bloque (aunque se recargue o la guía lo vuelva a cargar)
   const BORR = 'taller-prepara-borrador-' + a.id, PASO = 'taller-prepara-paso';
-  if (!soloLectura) { try { Object.assign(D, JSON.parse(localStorage.getItem(BORR) || 'null') || {}); } catch (e) {} }
+  // El borrador local solo se usa si es más nuevo que lo guardado en la nube (si lo llenó después en otro equipo, gana la nube)
+  if (!soloLectura) { try { const b = JSON.parse(localStorage.getItem(BORR) || 'null'); const tNube = Date.parse(r?.actualizado_en || '') || 0; if (b && (!tNube || (b._t || 0) > tNube)) { delete b._t; Object.assign(D, b); } else if (b) localStorage.removeItem(BORR); } catch (e) {} }
   if (UI.pasoRestaurado !== a.id) {
     UI.pasoRestaurado = a.id;
     try { const p = Number(localStorage.getItem(PASO)); if (Number.isInteger(p) && p >= 0 && p <= 6) UI.paso = p; } catch (e) {}
@@ -1826,7 +1839,22 @@ function montarPrepara() {
   pintarPasos();
   $('#steps').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { if (!soloLectura && UI.paso < 6) leerBloque(BLOQUES[UI.paso].k, D); UI.paso = +b.dataset.p; render(); } };
   const box = $('#bloque');
-  if (box && !soloLectura) box.oninput = () => { if (UI.paso < 6) { leerBloque(BLOQUES[UI.paso].k, D); try { localStorage.setItem(BORR, JSON.stringify(Object.assign({}, D, { _ok: undefined }))); } catch (e) {} } };
+  // Mientras escribe: borrador en este equipo al instante y, 2 s después de dejar de escribir, se guarda en su cuenta
+  // (sin marcar el bloque como listo: eso sigue siendo el botón de guardar)
+  if (box && !soloLectura) box.oninput = () => {
+    if (UI.paso >= 6) return;
+    leerBloque(BLOQUES[UI.paso].k, D);
+    try { localStorage.setItem(BORR, JSON.stringify(Object.assign({}, D, { _ok: undefined, _t: Date.now() }))); } catch (e) {}
+    clearTimeout(UI.autoBrief);
+    UI.autoBrief = setTimeout(async () => {
+      try {
+        const completo = 'ABCDE'.split('').every(x => D._ok[x]);
+        await api.responder(a.id, D, completo);
+        try { localStorage.removeItem(BORR); } catch (e) {}
+        S.misRespuestas = S.misRespuestas.filter(x => x.actividad_id !== a.id).concat([{ actividad_id: a.id, datos: JSON.parse(JSON.stringify(D)), completada: completo, actualizado_en: new Date().toISOString() }]);
+      } catch (e) {}   // sin internet: queda el borrador en este equipo y se reintenta al seguir escribiendo
+    }, 2000);
+  };
   if (UI.paso === 6) { box.innerHTML = resumenPrework(D); return; }
   const b = BLOQUES[UI.paso];
   const dis = soloLectura ? 'disabled' : '';
@@ -2002,6 +2030,67 @@ function resumenPrework(D) {
     </div>`;
 }
 
+/* ---- Panel de ponente: respuestas completas del brief de cada inscrito (solo lectura) ---- */
+const TIPO_C = it => it.tipo === 'servicio' ? CAMPOS_SERV : CAMPOS_PROD;
+function briefTexto(D) {
+  const L = [];
+  BLOQUES.filter(b => b.campos).forEach(b => { L.push(`${b.k} · ${b.t}`); b.campos.forEach(([k, l]) => L.push(`  ${l}: ${D[b.k]?.[k] || '—'}`)); });
+  L.push('C · Productos y servicios');
+  (D.C?.items || []).forEach((it, i) => { L.push(`  ${i + 1}. ${it.tipo === 'servicio' ? 'Servicio' : 'Producto'}`); TIPO_C(it).forEach(([k, l]) => it[k] && L.push(`     ${l}: ${it[k]}`)); });
+  L.push('D · Objetivo', `  ${[...(D.D?.objetivos || []), D.D?.otro].filter(Boolean).join(', ') || '—'}`, `  Meta: ${D.D?.meta || '—'}`);
+  L.push('Marca', `  Colores: ${(D.marca?.colores || []).join(', ') || '—'}`, `  Letras: ${D.tipografia?.estilo || '—'}`);
+  return L.join('\n');
+}
+async function vistaBriefsPonente(pv) {
+  const a = act('prework');
+  if (!a) { pv.innerHTML = '<div class="card muted">Todavía no existe el formulario del brief en la base.</div>'; return; }
+  const [miembros, rs] = await Promise.all([api.miembros(), api.respuestasDe(a.id)]);
+  const alumnos = miembros.filter(m => m.rol === 'alumno').map(m => {
+    const r = rs.find(x => x.user_id === m.user_id), D = r?.datos || {};
+    return { m, r, D, n: 'ABCDE'.split('').filter(k => D._ok?.[k]).length };
+  }).sort((x, y) => y.n - x.n || String(x.m.nombre || x.m.email).localeCompare(String(y.m.nombre || y.m.email)));
+  const campo = (l, v) => `<div class="bf-c"><small>${esc(l)}</small><p>${v ? esc(v) : '<span class="muted">—</span>'}</p></div>`;
+  const ficha = ({ D }) => {
+    let h = BLOQUES.filter(b => b.campos).map(b => `<h3 class="bf-h">${b.k} · ${esc(b.t)} ${D._ok?.[b.k] ? '✅' : ''}</h3><div class="bf-g">${b.campos.map(([k, l]) => campo(l, D[b.k]?.[k])).join('')}</div>`).join('');
+    h += `<h3 class="bf-h">C · Productos y servicios ${D._ok?.C ? '✅' : ''}</h3>${(D.C?.items || []).map((it, i) => `<div class="bf-item"><b>${i + 1}. ${it.tipo === 'servicio' ? 'Servicio' : 'Producto'}</b><div class="bf-g">${TIPO_C(it).map(([k, l]) => campo(l, it[k])).join('')}</div></div>`).join('') || '<p class="muted small">Sin productos todavía.</p>'}`;
+    h += `<h3 class="bf-h">D · Objetivo ${D._ok?.D ? '✅' : ''}</h3><div class="bf-g">${campo('Objetivos', [...(D.D?.objetivos || []), D.D?.otro].filter(Boolean).join(', '))}${campo('Meta', D.D?.meta)}</div>`;
+    h += `<h3 class="bf-h">E · Materiales y marca ${D._ok?.E ? '✅' : ''}</h3>
+      <div class="bf-g">${campo('Letras de su marca', D.tipografia?.estilo)}<div class="bf-c"><small>Colores de su marca</small><p>${(D.marca?.colores || []).map(c => `<span class="bf-col" style="background:${esc(c)}" title="${esc(c)}"></span>`).join('') || '<span class="muted">—</span>'}</p></div></div>
+      ${MATERIALES.map(([k, l]) => (D.E?.[k] || []).length ? `<div class="bf-c"><small>${esc(l.split('(')[0])}</small><div class="bf-fotos" data-fotos="${esc(k)}"></div></div>` : '').join('')}`;
+    return h;
+  };
+  pv.innerHTML = `<span class="eyebrow">Solo tú lo ves</span><h1 style="margin:12px 0 18px">Respuestas del brief</h1>
+    <div class="kpis"><div class="kpi"><b>${alumnos.length}</b><small>inscritos</small></div><div class="kpi"><b>${alumnos.filter(x => x.r).length}</b><small>empezaron</small></div>
+    <div class="kpi"><b>${alumnos.filter(x => x.n === 5).length}</b><small>completaron los 5 bloques</small></div><div class="kpi"><b>${alumnos.filter(x => !x.r).length}</b><small>sin empezar</small></div></div>
+    <div class="row" style="margin:16px 0;gap:10px;flex-wrap:wrap"><input type="search" id="bfBuscar" placeholder="Buscar por nombre, correo o negocio" style="flex:1;min-width:220px"><button class="btn ghost sm" id="bfCsv">⬇️ Descargar todo (Excel)</button></div>
+    <div class="stack" id="bfLista">${alumnos.map((x, i) => `<details class="card bf" data-i="${i}" data-q="${esc([x.m.nombre, x.m.email, x.D.A?.nombre].filter(Boolean).join(' ').toLowerCase())}">
+      <summary class="row space"><div><b>${esc(x.m.nombre || x.m.email || 'Participante')}</b>${x.D.A?.nombre ? ` · <span>${esc(x.D.A.nombre)}</span>` : ''}<br><small class="muted">${esc(x.m.email || '')}${x.r?.actualizado_en ? ' · último cambio ' + new Date(x.r.actualizado_en).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</small></div>
+      <span class="pill ${x.n === 5 ? 'on' : x.r ? 'warn' : 'off'}">${x.r ? x.n + ' de 5 bloques' : 'Sin empezar'}</span></summary>
+      <div class="bf-cuerpo"></div></details>`).join('') || '<div class="card muted">Sin participantes todavía.</div>'}</div>`;
+  pv.querySelectorAll('details.bf').forEach(d => d.addEventListener('toggle', async () => {
+    const cuerpo = d.querySelector('.bf-cuerpo'); if (!d.open || cuerpo.dataset.ok) return;
+    const x = alumnos[+d.dataset.i]; cuerpo.dataset.ok = '1';
+    if (!x.r) { cuerpo.innerHTML = '<p class="muted small" style="margin-top:12px">Todavía no empieza su brief.</p>'; return; }
+    cuerpo.innerHTML = ficha(x) + '<button class="btn ghost sm" data-copiar style="margin-top:14px">📋 Copiar sus respuestas</button>';
+    cuerpo.querySelector('[data-copiar]').onclick = () => navigator.clipboard.writeText(`${x.m.nombre || x.m.email || ''}\n${briefTexto(x.D)}`).then(() => toast('Copiado'), () => toast('No se pudo copiar'));
+    for (const box of cuerpo.querySelectorAll('[data-fotos]')) for (const p of x.D.E[box.dataset.fotos] || []) {
+      const url = await api.urlArchivo(p).catch(() => '');
+      if (url) box.insertAdjacentHTML('beforeend', `<a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}" alt=""></a>`);
+    }
+  }));
+  $('#bfBuscar').oninput = e => { const q = e.target.value.trim().toLowerCase(); pv.querySelectorAll('details.bf').forEach(d => d.style.display = !q || d.dataset.q.includes(q) ? '' : 'none'); };
+  $('#bfCsv').onclick = () => {
+    const cols = [['Participante', x => x.m.nombre || ''], ['Correo', x => x.m.email || ''], ['Bloques listos', x => x.n + '/5'], ['Último cambio', x => x.r?.actualizado_en ? new Date(x.r.actualizado_en).toLocaleString('es-MX') : '']];
+    BLOQUES.filter(b => b.campos).forEach(b => b.campos.forEach(([k, l]) => cols.push([l, x => x.D[b.k]?.[k] || ''])));
+    cols.push(['Productos y servicios', x => (x.D.C?.items || []).map(it => TIPO_C(it).map(([k, l]) => it[k] ? `${l}: ${it[k]}` : '').filter(Boolean).join('; ')).join(' | ')],
+      ['Objetivos', x => [...(x.D.D?.objetivos || []), x.D.D?.otro].filter(Boolean).join(', ')], ['Meta', x => x.D.D?.meta || ''],
+      ['Colores de marca', x => (x.D.marca?.colores || []).join(' ')], ['Letras de marca', x => x.D.tipografia?.estilo || '']);
+    const cel = v => '"' + String(v).replace(/"/g, '""') + '"';
+    const csv = '﻿' + [cols.map(c => cel(c[0])).join(','), ...alumnos.map(x => cols.map(c => cel(c[1](x))).join(','))].join('\r\n');
+    const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); l.download = 'respuestas-brief.csv'; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 1000);
+  };
+}
+
 function vistaHistorial() {
   const filas = S.misRespuestas.map(r => {
     const a = S.actividades.find(x => x.id === r.actividad_id);
@@ -2169,6 +2258,7 @@ async function vistaPonente() {
     <a href="#control" class="nav-item ${ruta === 'control' ? 'on' : ''}">🎛️ Control de etapas</a>
     <a href="#resultados" class="nav-item ${ruta === 'resultados' ? 'on' : ''}">📊 Resultados en vivo</a>
     <a href="#participacion" class="nav-item ${ruta === 'participacion' ? 'on' : ''}">👥 Participación</a>
+    <a href="#briefs" class="nav-item ${ruta === 'briefs' ? 'on' : ''}">🗂️ Respuestas del brief</a>
     <a href="#notas" class="nav-item ${ruta === 'notas' ? 'on' : ''}">📝 Notas de ponente</a>
     <a href="#coordinacion" class="nav-item ${ruta === 'coordinacion' ? 'on' : ''}">🤝 Soporte y coordinación</a>
     <a href="#soporte-metricas" class="nav-item ${ruta === 'soporte-metricas' ? 'on' : ''}">⏱️ Métricas de soporte</a>
@@ -2305,6 +2395,8 @@ async function vistaPonente() {
       try { await api.setConfig(a.id, { ...a.config, mostrar_grupo: !a.config.mostrar_grupo }); toast(a.config.mostrar_grupo ? 'Oculto para el grupo' : 'Ahora el grupo lo ve (sin nombres)'); await recargar(); } catch (err) { toast(err.message); }
     });
     const anon = $('#anon'); if (anon) { const t = () => document.querySelectorAll('[data-nombre]').forEach(e => e.classList.toggle('hidden', anon.checked)); anon.onchange = t; t(); }
+  } else if (ruta === 'briefs') {
+    await vistaBriefsPonente(pv);
   } else if (ruta === 'participacion') {
     const [miembros, resp] = await Promise.all([api.miembros(), api.todasRespuestas()]);
     const alumnos = miembros.filter(m => m.rol === 'alumno');
@@ -3024,14 +3116,36 @@ function render() {
 window.addEventListener('hashchange', () => { document.body.classList.remove('menu'); UI.paso = UI.ruta === 'prepara' ? UI.paso : 0; render(); window.scrollTo(0, 0); });
 document.addEventListener('click', e => { if (document.body.classList.contains('menu') && !e.target.closest('aside') && !e.target.closest('#bMenu')) document.body.classList.remove('menu'); });
 
+/* Antes el brief se podía llenar sin entrar y se quedaba solo en ese navegador (base de demo local).
+   Al entrar con su cuenta en ese mismo equipo, lo escrito se sube a la nube si ahí no tiene más avance.
+   Las fotos de entonces no se pueden subir (solo vivían en ese navegador): el bloque E queda para volver a subirlas. */
+async function rescatarBriefLocal() {
+  try {
+    const a = act('prework'); if (!a || a.estado !== 'abierta' || S.rolReal !== 'alumno') return;
+    const viejo = JSON.parse(localStorage.getItem('taller-demo-v13') || 'null');
+    const r = (viejo?.respuestas || []).find(x => x.user_id === 'u-alumno' && x.actividad_id === 'a4');
+    if (!r?.datos) return;
+    const D = JSON.parse(JSON.stringify(r.datos)); delete D.E; D._ok = { ...(D._ok || {}) }; delete D._ok.E;
+    const n = o => 'ABCD'.split('').filter(k => o?._ok?.[k]).length;
+    const nube = miResp(a)?.datos;
+    if (n(D) && n(D) > n(nube)) {
+      if (nube?.E) { D.E = nube.E; if (nube._ok?.E) D._ok.E = true; }
+      await api.responder(a.id, D, 'ABCDE'.split('').every(k => D._ok[k]));
+      S.misRespuestas = S.misRespuestas.filter(x => x.actividad_id !== a.id).concat([{ actividad_id: a.id, datos: D, completada: 'ABCDE'.split('').every(k => D._ok[k]) }]);
+      setTimeout(() => toast('Recuperamos el brief que llenaste en este equipo ✓'), 600);
+    }
+    viejo.respuestas = viejo.respuestas.filter(x => x !== r);
+    localStorage.setItem('taller-demo-v13', JSON.stringify(viejo));
+  } catch (e) {}
+}
+
 (async function iniciar() {
   try {
     if (!api.demo) {
       const u = await api.sesion();
       if (!u) {
-        // El brief no pide correo: sin sesión se llena en este navegador (la misma base de demo, solo en local).
-        if (qs.get('embed') !== 'prepara') return pantallaLogin();
-        api = crearApiDemo('alumno');
+        // El brief también pide entrar: así se guarda en la cuenta de cada persona (celular y computadora ven lo mismo).
+        return pantallaLogin(qs.get('embed') === 'prepara' ? 'Entra con tu cuenta para que tu brief se guarde y lo veas igual en tu celular y en tu computadora.' : '');
       } else {
         api.sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') location.reload(); });
       }
@@ -3039,6 +3153,7 @@ document.addEventListener('click', e => { if (document.body.classList.contains('
     const d = await api.cargar();
     if (d.sinAcceso) return pantallaSinAcceso();
     S = d;
+    if (!api.demo) await rescatarBriefLocal();
     // En la guía, las incrustaciones muestran la vista de alumno salvo que el enlace pida rol=ponente
     if (EMBED && qs.get('rol') !== 'ponente') S.rol = 'alumno';
     render();
