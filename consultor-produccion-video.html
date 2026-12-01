@@ -36,6 +36,13 @@
   .page-header{text-align:center;padding-top:118px;}
   /* Al abrir el dashboard, la caja queda debajo de la barra superior */
   #px-composer{scroll-margin-top:165px;}
+  /* Menú del @ en la caja (productos del 366 y campañas de temporada) */
+  .px-composer{position:relative;}
+  .menu-arroba{position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:60;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 30px rgba(0,0,0,.16);padding:6px;max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:2px;}
+  .menu-arroba[hidden]{display:none;}
+  .menu-arroba button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;border:none;background:none;padding:9px 12px;border-radius:10px;cursor:pointer;font-family:'Barlow',sans-serif;font-size:15px;color:#1A1A1A;}
+  .menu-arroba button small{font-size:12px;color:var(--text-dim);}
+  .menu-arroba button:hover,.menu-arroba button.on{background:var(--accent-soft);}
   /* Primera pantalla: el logo del Jefe más chico, pero completo */
   .page-header .jefe-logo{width:96px !important;height:auto !important;display:block;margin:0 auto 2px;}
   h1{font-size:clamp(26px,4vw,38px);font-weight:800;margin:0 0 8px;line-height:1.15;}
@@ -662,6 +669,7 @@
         </button>
       </div>
           <div class="sug-lista" id="sug-lista" role="listbox" aria-label="Sugerencias" hidden></div>
+          <div class="menu-arroba" id="menuMencion" role="listbox" aria-label="Etiquetar con @" hidden></div>
         </div>
         <div class="hero-meta">
           <span class="mode-status" id="chat-status"></span>
@@ -1615,6 +1623,65 @@ $('chat-input').addEventListener('focus', pintarSugerencias);
 // Tocar la barrita (con mouse o dedo) baja al paso 2. No se usa al enfocar por código, para no pelear con otros desplazamientos.
 $('chat-input').addEventListener('click', irAPaso2);
 $('chat-input').addEventListener('blur', ocultarSugerencias);
+// ── @ en la caja: menú con productos del 366 y campañas de temporada (igual que en el Jefe de WhatsApp) ──
+let sugArroba = [];
+let sugArrobaActiva = -1;
+const sinAcentos = (t) => (t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+function consultaArroba(){
+  const ta = $('chat-input');
+  const m = ta.value.slice(0, ta.selectionStart).match(/(^|\s)@([^\s@]*)$/);
+  return m ? m[2] : null;
+}
+function opcionesArroba(q){
+  const foco = window.__foco; if (!foco) return [];
+  const n = sinAcentos(q).trim();
+  const coincide = (t) => !n || sinAcentos(t).includes(n);
+  const productos = [], campanas = [];
+  foco.lista().forEach((p) => { if (p && p.nombre && coincide(p.nombre)) productos.push({ tipo: 'producto', id: p.id, nombre: String(p.nombre).trim(), sub: 'Producto o servicio del 366' }); });
+  (foco.campanasTodas ? foco.campanasTodas() : []).forEach((c) => { if (c && c.nombre && coincide(c.nombre)) campanas.push({ tipo: 'campana', id: c.id, nombre: String(c.nombre).trim(), sub: 'Campaña de temporada' }); });
+  return [...productos.slice(0, 4), ...campanas.slice(0, 3)];
+}
+function cerrarMenuArroba(){
+  const box = $('menuMencion'); if (box) { box.hidden = true; box.innerHTML = ''; }
+  sugArroba = []; sugArrobaActiva = -1;
+}
+function pintarMenuArroba(){
+  const box = $('menuMencion'); if (!box) return;
+  const q = consultaArroba();
+  if (q == null) { cerrarMenuArroba(); return; }
+  sugArroba = opcionesArroba(q); sugArrobaActiva = -1;
+  if (!sugArroba.length) { cerrarMenuArroba(); return; }
+  box.innerHTML = sugArroba.map((o) => `<button type="button" role="option"><span>${o.tipo === 'campana' ? '🗓️ ' : '📦 '}${escHtml(o.nombre)}</span><small>${escHtml(o.sub)}</small></button>`).join('');
+  box.querySelectorAll('button').forEach((b, i) => b.addEventListener('mousedown', (e) => { e.preventDefault(); elegirArroba(sugArroba[i]); }));
+  box.hidden = false;
+}
+function moverArroba(paso){
+  const items = $('menuMencion').querySelectorAll('button'); if (!items.length) return;
+  const n = items.length;
+  sugArrobaActiva = sugArrobaActiva < 0 ? (paso > 0 ? 0 : n - 1) : (sugArrobaActiva + paso + n) % n;
+  items.forEach((b, i) => b.classList.toggle('on', i === sugArrobaActiva));
+}
+function elegirArroba(o){
+  const ta = $('chat-input'); const q = consultaArroba();
+  if (q == null || !o) return;
+  const pos = ta.selectionStart; const inicio = pos - q.length - 1;
+  ta.value = ta.value.slice(0, inicio) + '@' + o.nombre + ' ' + ta.value.slice(pos);
+  const nueva = inicio + o.nombre.length + 2;
+  try { ta.setSelectionRange(nueva, nueva); } catch (e) {}
+  cerrarMenuArroba();
+  autoAlto();
+  ta.focus();
+}
+$('chat-input').addEventListener('input', pintarMenuArroba);
+$('chat-input').addEventListener('blur', () => setTimeout(cerrarMenuArroba, 150));
+// Con el menú abierto, las flechas, Enter y Esc son del menú (no de la caja).
+$('chat-input').addEventListener('keydown', (e) => {
+  if ($('menuMencion').hidden) return;
+  if (e.key === 'ArrowDown') { e.preventDefault(); e.stopImmediatePropagation(); moverArroba(1); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); e.stopImmediatePropagation(); moverArroba(-1); }
+  else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); elegirArroba(sugArroba[sugArrobaActiva >= 0 ? sugArrobaActiva : 0]); }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); cerrarMenuArroba(); }
+}, true);
 $('chat-input').addEventListener('keydown', (e) => {
   if (!$('sug-lista').hidden && sugLista.length) {
     if (e.key === 'ArrowDown') { e.preventDefault(); moverSugerencia(1); return; }
