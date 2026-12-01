@@ -680,11 +680,6 @@
               <div class="ref-lista" id="ref-lista"></div>
             </div>
           </div>
-          <div class="banco-box" id="banco-box" style="display:none;">
-            <p class="paso-sub">Banco de referencias de tu marca <span>(se sube una vez y se usa en todas tus publicaciones)</span></p>
-            <div class="banco-lista" id="banco-lista" role="button" tabindex="0" aria-label="Agregar referencias: haz clic o arrastra imágenes aquí"></div>
-            <input type="file" id="banco-file" accept="image/png,image/jpeg,image/webp" multiple hidden>
-          </div>
           <div class="extra-box" id="extra-box" style="display:none;">
             <p class="paso-sub">Material extra para esta publicación <span>(opcional: una imagen y qué debe hacer con ella)</span></p>
             <div class="extra-row">
@@ -1285,6 +1280,7 @@ function irAPaso2(){
 const BANCO_IDX = CLIENTE_ID + ':productor-banco';
 const BANCO_MAX = 6;   // lo que se guarda
 const BANCO_ENVIO = 3; // lo que se manda a la IA en cada imagen
+const BANCO_ACTIVO = false; // el cuadro del banco se quitó de la pantalla: no se manda nada a la IA desde el banco
 let bancoCache = null;
 async function leerBanco(){
   if (bancoCache) return bancoCache;
@@ -1308,6 +1304,7 @@ async function pintarBanco(){
 }
 // Lo que se manda en cada imagen: las primeras BANCO_ENVIO referencias.
 async function bancoParaEnviar(){
+  if (!BANCO_ACTIVO) return [];
   const lista = (await leerBanco()).slice(0, BANCO_ENVIO);
   const out = [];
   for (const it of lista) {
@@ -1315,41 +1312,6 @@ async function bancoParaEnviar(){
   }
   return out;
 }
-// Agregar al banco: clic en la zona gris, o arrastrar los archivos sobre ella.
-async function agregarAlBanco(archivos){
-  const lista = await leerBanco();
-  for (const f of archivos) {
-    if (lista.length >= BANCO_MAX) { setStatus(`⚠️ El banco llega a ${BANCO_MAX} referencias. Quita una para agregar otra.`, true); break; }
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(f.type)) continue;
-    const url = URL.createObjectURL(f);
-    try {
-      const r = await reducirImagen(url);
-      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-      await window.storage.set(CLIENTE_ID + ':productor-banco:' + id, JSON.stringify({ mediaType: r.mediaType, dataUrl: r.dataUrl }));
-      lista.push({ id, nombre: f.name.slice(0, 60) });
-      await guardarBanco(lista);
-    } catch (err) { setStatus('⚠️ No se pudo guardar una de las imágenes del banco.', true); }
-    finally { URL.revokeObjectURL(url); }
-  }
-  pintarBanco();
-}
-$('banco-file').addEventListener('change', (e) => {
-  const archivos = [...(e.target.files || [])]; e.target.value = '';
-  agregarAlBanco(archivos);
-});
-$('banco-lista').addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-banco-quitar]');
-  if (b) {
-    const lista = (await leerBanco()).filter((it) => it.id !== b.dataset.bancoQuitar);
-    await guardarBanco(lista);
-    pintarBanco();
-    return;
-  }
-  $('banco-file').click();
-});
-$('banco-lista').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === $('banco-lista')) { e.preventDefault(); $('banco-file').click(); } });
-$('banco-lista').addEventListener('dragover', (e) => { e.preventDefault(); });
-$('banco-lista').addEventListener('drop', (e) => { e.preventDefault(); agregarAlBanco([...((e.dataTransfer && e.dataTransfer.files) || [])]); });
 
 // ── Material extra de esta publicación: una imagen + qué hacer con ella (solo con un post elegido) ──
 var extraImg = null; // { mediaType, data, dataUrl, nombre }
