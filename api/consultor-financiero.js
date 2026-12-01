@@ -60,6 +60,8 @@ const IMGGEN_DAILY_CAP = 15; // tope duro por marca por dia -- ajustable segun c
 // con las variables IMGGEN_MODEL / IMGGEN_QUALITY (low | medium | high). Si la cuenta aún no tiene acceso al modelo, se usa el de respaldo.
 const IMGGEN_MODEL = process.env.IMGGEN_MODEL || 'chatgpt-image-latest';
 const IMGGEN_MODEL_RESPALDO = 'gpt-image-1';
+// Para las medidas exactas (4:5 y 9:16) hace falta un modelo que acepte medidas libres; se cambia con IMGGEN_MODEL_MEDIDA.
+const IMGGEN_MODEL_MEDIDA = process.env.IMGGEN_MODEL_MEDIDA || 'gpt-image-2';
 const IMGGEN_SIZE = '1024x1024';
 const IMGGEN_SIZE_VERTICAL = '1024x1536'; // lo más cercano a un reel (9:16) que da gpt-image-1
 // Medida a la medida (múltiplos de 16, como piden los modelos nuevos de OpenAI) con la proporción exacta de cada red:
@@ -669,23 +671,30 @@ async function handleDisenoImagen(req, res, body) {
     }
     return openaiRes;
   };
-  let modelo = IMGGEN_MODEL; const calidad = IMGGEN_QUALITY;
+  // La medida exacta solo la acepta el modelo nuevo (IMGGEN_MODEL_MEDIDA); chatgpt-image-latest solo da medidas fijas.
+  const conMedida = ind.size !== ind.sizeFija;
+  let modelo = conMedida ? IMGGEN_MODEL_MEDIDA : IMGGEN_MODEL; const calidad = IMGGEN_QUALITY;
   let fidelidad = !!referencia;
   let openaiRes, data;
-  try {
-    openaiRes = await llamarOpenAI(modelo, calidad, fidelidad);
-    data = await openaiRes.json();
-    // Si el modelo no acepta la medida a la medida, se pide la fija (el front recorta al tamaño exacto).
-    if (!openaiRes.ok && ind.size !== ind.sizeFija && openaiRes.status === 400 && /size|dimension/i.test(data?.error?.message || '')) {
-      ind.size = ind.sizeFija;
-      openaiRes = await llamarOpenAI(modelo, calidad, fidelidad);
-      data = await openaiRes.json();
-    }
+  const sinFidelidad = async () => {
     // Si el modelo no acepta la fidelidad alta, se reintenta sin ella en vez de fallar.
     if (!openaiRes.ok && fidelidad && /input_fidelity|unknown parameter|unrecognized|not supported/i.test(data?.error?.message || '')) {
       fidelidad = false;
       openaiRes = await llamarOpenAI(modelo, calidad, fidelidad);
       data = await openaiRes.json();
+    }
+  };
+  try {
+    openaiRes = await llamarOpenAI(modelo, calidad, fidelidad);
+    data = await openaiRes.json();
+    await sinFidelidad();
+    // Si el modelo nuevo no está disponible o no acepta la medida: el de siempre con la medida fija
+    // (el front completa la orilla sin recortar el texto).
+    if (!openaiRes.ok && conMedida && openaiRes.status !== 429 && openaiRes.status < 500) {
+      modelo = IMGGEN_MODEL; ind.size = ind.sizeFija; fidelidad = !!referencia;
+      openaiRes = await llamarOpenAI(modelo, calidad, fidelidad);
+      data = await openaiRes.json();
+      await sinFidelidad();
     }
     // Si la cuenta todavía no tiene acceso al modelo de ChatGPT, se usa el de respaldo en vez de fallar.
     if (!openaiRes.ok && modelo !== IMGGEN_MODEL_RESPALDO && [400, 403, 404].includes(openaiRes.status) && /model|not found|does not exist|verif|access/i.test(data?.error?.message || '')) {
