@@ -11,6 +11,29 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800;900&family=Bebas+Neue&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/jefe-whatsapp-blanco.css">
 <link rel="stylesheet" href="/css/jefes-piel-blanca.css">
+<style>
+  #chatFab{display:none !important;}
+  .cara{max-width:880px;margin:18px auto 8px;padding:0 16px;}
+  .cara-bar{position:relative;display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid var(--line,#E5E7EB);border-radius:999px;padding:6px 10px 6px 14px;box-shadow:0 6px 18px rgba(0,0,0,.06);}
+  .cara-chip{flex:0 0 auto;font:700 14px 'Inter Tight',sans-serif;background:var(--accent,#C0F800);color:#1A1A1A;border-radius:999px;padding:6px 12px;white-space:nowrap;max-width:46%;overflow:hidden;text-overflow:ellipsis;}
+  .cara-slot{flex:1;min-width:0;position:relative;}
+  .cara-slot .chat-pill{border:0;background:transparent;box-shadow:none;padding:0;}
+  .cara-slot .chat-pill textarea{padding:6px 2px;}
+  .cara-slot .chat-menu-mencion{position:absolute;left:0;right:0;bottom:calc(100% + 10px);z-index:50;}
+  .cara-slot .chat-aviso-mencion{position:absolute;left:0;right:0;bottom:calc(100% + 10px);z-index:50;}
+  .cara-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-top:18px;}
+  .cara-cards[hidden]{display:none;}
+  .cara-empty{grid-column:1/-1;color:#6B7280;font:500 15px/1.5 'Barlow',sans-serif;text-align:center;padding:14px;}
+  .cara-card{display:flex;flex-direction:column;align-items:flex-start;gap:10px;background:#fff;border:1.5px solid var(--line,#E5E7EB);border-radius:18px;padding:14px;cursor:pointer;text-align:left;font:inherit;color:inherit;transition:border-color .15s, transform .15s;}
+  .cara-card:hover{border-color:var(--accent,#C0F800);transform:translateY(-2px);}
+  .cara-card:focus-visible{outline:3px solid var(--accent,#C0F800);outline-offset:2px;}
+  .cara-wa img{width:44px;height:44px;display:block;}
+  .cara-bub{background:#F3F4F6;border-radius:14px;padding:9px 12px;display:flex;flex-direction:column;gap:2px;width:100%;box-sizing:border-box;}
+  .cara-bub b{font:800 15px/1.25 'Inter Tight',sans-serif;color:#1A1A1A;}
+  .cara-bub small{font:500 12.5px 'Barlow',sans-serif;color:#6B7280;}
+  .cara-prog{width:100%;height:6px;border-radius:999px;background:#E5E7EB;overflow:hidden;}
+  .cara-prog i{display:block;height:100%;background:var(--accent,#C0F800);}
+</style>
 </head>
 <body class="piel-blanca">
 <div class="barra-generando" id="barraGenerando" hidden><span></span></div>
@@ -137,6 +160,15 @@
 </div>
 
 <main>
+
+  <!-- CARATULA: barra de preguntas arriba y, si no hay producto elegido, tarjetas del 366 (2 de 4 o mas) y campanas -->
+  <section class="cara" id="caratula" aria-label="Elige con que producto o campana trabajar">
+    <div class="cara-bar" id="caraBar">
+      <span class="cara-chip" id="caraChip" hidden></span>
+      <div class="cara-slot" id="caraSlot"></div>
+    </div>
+    <div class="cara-cards" id="caraCards"></div>
+  </section>
 
   <!-- STAGE 1-2 -->
   <section class="stage" id="s1">
@@ -607,6 +639,7 @@ input.addEventListener('click', pintarMenuMencion);
 input.addEventListener('blur', () => setTimeout(cerrarMenuMencion, 120));
 
 async function askAgent(){
+  if(window.chatAbrir && document.getElementById('chatPanel').hidden) window.chatAbrir(true);
   const input = document.getElementById('liveInput').value.trim();
   const answerBox = document.getElementById('liveAnswer');
   const btn = document.getElementById('askBtn');
@@ -1477,7 +1510,7 @@ GuiaJefe.registrar({
   pasos: [
     { selector: '#foco-slot', titulo: 'Producto o servicio en el que trabajas',
       texto: 'Esta pastilla de arriba filtra TODO el Jefe: las respuestas al cliente, el manual por temperatura, el seguimiento y la reactivación. Con "Tu ecosistema completo" ves el manual general; elige un producto, servicio o grupo para trabajar solo sobre él. Cada uno guarda su manual aparte.' },
-    { selector: '#chatFab', titulo: 'Tu chat con el Jefe de WhatsApp y Ventas',
+    { selector: '#caraBar', titulo: 'Tu chat con el Jefe de WhatsApp y Ventas',
       texto: 'Este globito es tu chat. Ábrelo, pega lo que te escribió el cliente (o adjunta una captura con el clip) y pulsa Enter: el Jefe te aconseja la mejor respuesta según en qué punto va la venta. Si escribes una frase corta ("está caro", "tarjeta"...), también te salen las respuestas que ya tienes en tu manual.' },
     { selector: '#estToggleBtn', titulo: 'Pícale aquí para armar tu estrategia',
       texto: 'Este botón actualiza tus respuestas con IA: te pide confirmar y genera una nueva versión de las tarjetas (conversación, seguimiento y reactivación) con tu ADN y la pestaña que tengas elegida. Si antes quieres subir capturas o elegir qué actualizar, pícale a "Más opciones".' },
@@ -1566,5 +1599,50 @@ GuiaJefe.registrar({
   })();
 </script>
 <script src="/js/jefes-nav.js" defer></script>
+<script>
+// Caratula: la pastilla de preguntar vive arriba (el boton flotante ya no existe). Tarjetas del 366 y campanas.
+(function(){
+  var slot = document.getElementById('caraSlot');
+  ['chatPill', 'menuMencion', 'avisoMencion'].forEach(function (id) { var el = document.getElementById(id); if (el && slot) slot.appendChild(el); });
+
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]; }); }
+  var UMBRAL = 2; // partes del 366 que debe tener un producto para salir como tarjeta
+  function pintarCaratula() {
+    var chip = document.getElementById('caraChip'), cards = document.getElementById('caraCards');
+    if (!window.__foco || !chip || !cards) return;
+    var f = window.__foco.get();
+    var todo = !f || f.esTodo;
+    chip.hidden = todo;
+    if (!todo) chip.textContent = 'Hablando de la @' + (f.nombre || 'tu producto');
+    cards.hidden = !todo;
+    if (!todo) { cards.innerHTML = ''; return; }
+    var prods = window.__foco.lista().filter(function (p) { var g = window.__foco.progreso(p.id); return g && g.hechas >= UMBRAL; });
+    var camps = (window.__foco.campanas() || []).filter(function (c) { return c && c.id; });
+    var h = '';
+    prods.forEach(function (p) {
+      var g = window.__foco.progreso(p.id), pct = Math.round(g.hechas / g.total * 100);
+      h += '<button type="button" class="cara-card" data-id="' + esc(p.id) + '">' +
+           '<span class="cara-wa"><img src="/img/jefe-whatsapp-logo-negro.webp" alt=""></span>' +
+           '<span class="cara-bub"><b>' + esc(p.nombre) + '</b><small>' + g.hechas + ' de ' + g.total + ' partes del 366</small></span>' +
+           '<span class="cara-prog"><i style="width:' + pct + '%"></i></span></button>';
+    });
+    camps.forEach(function (c) {
+      var nom = c.nombre || c.temporada || c.producto || 'Campaña de temporada';
+      h += '<button type="button" class="cara-card" data-id="c:' + esc(c.id) + '">' +
+           '<span class="cara-wa"><img src="/img/jefe-whatsapp-logo-negro.webp" alt=""></span>' +
+           '<span class="cara-bub"><b>' + esc(nom) + '</b><small>Campaña de temporada</small></span></button>';
+    });
+    if (!h) h = '<p class="cara-empty">Todavía no hay productos con ' + UMBRAL + ' de 4 partes del 366 ni campañas activas. Llena el 366 en Jefe 366 o elige tu ecosistema en la barra de arriba.</p>';
+    cards.innerHTML = h;
+    cards.querySelectorAll('.cara-card').forEach(function (b) {
+      b.addEventListener('click', function () { window.__foco.set(b.getAttribute('data-id')); });
+    });
+  }
+  window.pintarCaratula = pintarCaratula;
+  if (window.__foco) window.__foco.onChange(pintarCaratula);
+  // la lista de productos llega en varios pasos: repintamos un rato despues de cargar
+  var n = 0, t = setInterval(function () { pintarCaratula(); if (++n >= 12) clearInterval(t); }, 1000);
+})();
+</script>
 </body>
 </html>

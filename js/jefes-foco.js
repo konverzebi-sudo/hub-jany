@@ -829,6 +829,13 @@
     // la pagina avisa que cambiaron sus campanas (nombre, producto, alta o baja) para repintar la pastilla
     refrescar: function () { aplicar(actual.id); guardarLS(); pintar(); },
     altaProducto: altaProducto,
+    // cuantas de las 4 partes del 366 tiene un producto de la lista (para la caratula de WhatsApp); null si no es producto
+    progreso: function (id) {
+      var it = lista.filter(function (p) { return p && p.id === id; })[0];
+      if (!it || !it.nombre) return null;
+      var st = estadoDe(it);
+      return { hechas: TODO_FALTA.length - st.faltan.length, total: TODO_FALTA.length, empezado: st.empezado };
+    },
     // qué partes del 366 ya tiene un producto, calculado con lo que la página tiene en memoria (para decirle al chat qué toca)
     estado366De: function (nombre, prods, perfiles, sistemas, coms) {
       var m = calcular366(prods || [], perfiles || [], sistemas || [], coms || []);
