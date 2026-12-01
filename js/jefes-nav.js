@@ -948,6 +948,15 @@
     }
     function colocar() {
       if (!caja) return;
+      // Opcional: una página puede pedir que el robot salga dentro de un contenedor suyo (window.__jnPensandoEn).
+      // Si no se pasa, todo sigue igual para los demás Jefes.
+      var dentro = window.__jnPensandoEn;
+      if (dentro && document.contains(dentro)) {
+        if (caja.parentElement !== dentro) dentro.appendChild(caja);
+        caja.classList.remove('jnp-chat');
+        caja.classList.add('jnp-en-contenedor');
+        return;
+      }
       var r = campo && document.contains(campo) && Date.now() - campoT < 20000 ? campo.getBoundingClientRect() : null;
       var visible = r && r.width > 0 && r.height > 0;
       if (visible) {
