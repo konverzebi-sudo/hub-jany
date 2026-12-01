@@ -490,7 +490,10 @@ function logoDesdeDataUrl(d) {
   return { tipo: m[1], ext: IMGGEN_REF_TIPOS[m[1]], buffer: Buffer.from(m[2], 'base64') };
 }
 
-async function indicacionesImagen(clienteId, post, usarEstilo, tamano) {
+// Tamaños que se pueden pedir (los mismos de js/formatos-imagen.js; 'reel' y 'post' quedan por compatibilidad).
+const IMGGEN_TAMANOS = ['cuadrado', 'post', 'reel', 'historia', 'portada', 'carrusel'];
+
+async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina) {
   const [visual, identidad, tono, catalogo, estilo] = await Promise.all([
     leerJSON(`${clienteId}:brand-book.visual`).catch(() => null),
     leerJSON(`${clienteId}:brand-book.identidad`).catch(() => null),
@@ -499,8 +502,9 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano) {
     usarEstilo === false ? null : leerJSON(`${clienteId}:anuncios-estilo`).catch(() => null),
   ]);
   const formato = ((post && post.formato) || '').toString().toLowerCase();
-  // El tamaño que la persona elige en el asistente (cuadrado, reel o post) manda; sin él, se decide por el formato de la publicación.
-  const vertical = tamano === 'cuadrado' ? false : (tamano === 'reel' || tamano === 'post') ? true : !IMGGEN_FORMATOS_CUADRADOS.includes(formato);
+  // El tamaño que la persona elige manda (todos salen verticales menos el cuadrado; el front recorta al tamaño exacto);
+  // sin él, se decide por el formato de la publicación.
+  const vertical = tamano === 'cuadrado' ? false : tamano ? true : !IMGGEN_FORMATOS_CUADRADOS.includes(formato);
   const lineas = [];
   // Identidad de la marca (todo sale del ADN de este cliente): que no sea una imagen genérica.
   if (identidad && identidad.nombre) {
@@ -516,6 +520,13 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano) {
   lineas.push('No inventes precios, promociones ni textos que no se pidieron.');
   if (tamano === 'cuadrado') lineas.push('Formato cuadrado (1:1) para el feed: composición centrada y equilibrada.');
   else if (tamano === 'post') lineas.push('Formato de post vertical para el feed (4:5): composición vertical con todo lo importante en el centro (los bordes pueden recortarse un poco).');
+  else if (tamano === 'carrusel') {
+    lineas.push('Formato de carrusel para el feed (4:5, 1080×1350): todo lo importante en el centro; la franja de arriba y la de abajo se recortan.');
+    if (lamina) lineas.push(lamina.n === 1
+      ? `Es la lámina 1 de ${lamina.total} del carrusel: la PORTADA. Titular grande que enganche y den ganas de deslizar.`
+      : `Es la lámina ${lamina.n} de ${lamina.total} del mismo carrusel: misma estética, colores, letras y tratamiento que las demás, pero con contenido distinto. ${lamina.n === lamina.total ? 'Es la última: cierre con una llamada a la acción breve.' : `Desarrolla el punto ${lamina.n - 1} del contenido de la publicación con un texto breve (máximo 10 palabras).`}`);
+  } else if (tamano === 'portada') lineas.push('Portada de Reel (9:16, 1080×1920): titular muy grande y legible. Todo lo importante (titular, rostro, producto) va en el centro de la imagen, porque el perfil la recorta a 3:4 y el feed a 4:5; arriba y abajo solo fondo.');
+  else if (tamano === 'historia') lineas.push('Formato de Historia (9:16, 1080×1920): composición vertical. Deja libre la franja superior (~14%) y la inferior (~20%), que tapan la app; ahí no va texto ni nada importante.');
   else if (vertical) lineas.push('Formato vertical tipo Reel/Historia (9:16): composición vertical y deja libre la franja superior y la inferior (zonas que tapan las apps) sin elementos importantes.');
   const fuente = visual && IMGGEN_FUENTES[visual.tipografia_combo];
   if (fuente) lineas.push(`Texto dentro de la imagen en las letras de la marca: títulos en ${fuente[0]} y texto chico en ${fuente[1]}.`);
@@ -527,9 +538,10 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano) {
   const contexto = post && (post.contexto || '').toString().trim().slice(0, 2500);
   if (titulo) {
     lineas.push(`La imagen es para esta publicación y debe tener relación directa con su tema:\n${contexto || titulo}`);
-    lineas.push(`Incluye como titular, bien legible y sin errores de ortografía, exactamente este texto: «${titulo}».`);
+    if (!lamina || lamina.n === 1) lineas.push(`Incluye como titular, bien legible y sin errores de ortografía, exactamente este texto: «${titulo}».`);
+    else lineas.push('Los textos van en español, bien legibles y sin errores de ortografía.');
   }
-  return { size: vertical ? IMGGEN_SIZE_VERTICAL : IMGGEN_SIZE, texto: lineas.join('\n'), conPost: !!titulo, logo };
+  return { size: vertical ? IMGGEN_SIZE_VERTICAL : IMGGEN_SIZE, texto: lineas.join('\n'), conPost: !!titulo || !!lamina, logo };
 }
 
 async function handleDisenoImagen(req, res, body) {
@@ -560,15 +572,26 @@ async function handleDisenoImagen(req, res, body) {
     return res.status(429).json({ error: `Ya se alcanzó el límite de ${IMGGEN_DAILY_CAP} imágenes de hoy para esta marca. Vuelve mañana.` });
   }
 
-  const tamano = ['cuadrado', 'reel', 'post'].includes(body.tamano) ? body.tamano : '';
+  const tamano = IMGGEN_TAMANOS.includes(body.tamano) ? body.tamano : '';
   const rescatar = (body.rescatar || '').toString().trim().slice(0, 600);
-  const ind = await indicacionesImagen(clienteId, body.post, body.usar_estilo, tamano);
+  // Carrusel: qué lámina es (1 = portada) y, desde la 2, la lámina 1 como guía de estilo para que todas combinen.
+  const total = Math.min(10, Math.max(1, parseInt((body.lamina || {}).total, 10) || 0));
+  const lamina = tamano === 'carrusel' && total > 1
+    ? { n: Math.min(total, Math.max(1, parseInt(body.lamina.n, 10) || 1)), total } : null;
+  let guiaLamina = null;
+  if (lamina && lamina.n > 1 && body.estilo) {
+    const tipoE = (body.estilo.mediaType || '').toString(), b64e = (body.estilo.data || '').toString();
+    if (IMGGEN_REF_TIPOS[tipoE] && b64e && b64e.length <= IMGGEN_REF_MAX_B64) guiaLamina = { tipo: tipoE, ext: IMGGEN_REF_TIPOS[tipoE], buffer: Buffer.from(b64e, 'base64') };
+  }
+  const ind = await indicacionesImagen(clienteId, body.post, body.usar_estilo, tamano, lamina);
   const base = 'Genera una imagen de alta calidad, lista para usar en redes sociales o anuncios.'
     + (ind.conPost ? '' : ' Sin texto en la imagen salvo que se pida explícitamente.')
     + (ind.texto ? `\n\n${ind.texto}` : '');
   // Imágenes que van adjuntas: la de referencia (si subiste una) y el logo real del ADN.
   const adjuntas = [];
   if (referencia) adjuntas.push({ ...referencia, nombre: 'referencia' });
+  if (guiaLamina) adjuntas.push({ ...guiaLamina, nombre: 'lamina-1' });
+  const textoGuia = guiaLamina ? '\n\nLa imagen adjunta «lamina-1» es la portada de este mismo carrusel: copia su estilo, colores, letras y acomodo para que se vea de la misma serie, pero NO repitas su contenido ni su titular.' : '';
   if (ind.logo) adjuntas.push({ ...ind.logo, nombre: 'logo' });
   const llamarOpenAI = async (model, quality, fidelidad) => {
     let openaiRes;
@@ -576,7 +599,7 @@ async function handleDisenoImagen(req, res, body) {
       // Con referencia: endpoint de edicion de OpenAI (multipart) -- la imagen subida guia estilo y composicion.
       const form = new FormData();
       form.append('model', model);
-      form.append('prompt', `${base}${referencia ? (rescatar ? `\n\nLa primera imagen adjunta es material real de la persona. De ese material hay que rescatar y respetar: ${rescatar}. Todo lo demás se crea nuevo, con la identidad de la marca.` : '\n\nLa primera imagen adjunta es una referencia visual: genera una imagen NUEVA y similar (misma idea, estilo, composición y colores).') + '\n\nPERSONAS: si en la primera imagen aparece una persona real, conserva EXACTAMENTE su rostro, facciones, edad, tono de piel, cabello, lentes y expresión, y su pose y ropa: no la rediseñes, no la embellezcas ni la sustituyas por otra. Solo se cambia lo que se pidió.' : ''}${prompt ? `\n\nInstrucción principal: ${prompt}` : ''}`);
+      form.append('prompt', `${base}${referencia ? (rescatar ? `\n\nLa primera imagen adjunta es material real de la persona. De ese material hay que rescatar y respetar: ${rescatar}. Todo lo demás se crea nuevo, con la identidad de la marca.` : '\n\nLa primera imagen adjunta es una referencia visual: genera una imagen NUEVA y similar (misma idea, estilo, composición y colores).') + '\n\nPERSONAS: si en la primera imagen aparece una persona real, conserva EXACTAMENTE su rostro, facciones, edad, tono de piel, cabello, lentes y expresión, y su pose y ropa: no la rediseñes, no la embellezcas ni la sustituyas por otra. Solo se cambia lo que se pidió.' : ''}${textoGuia}${prompt ? `\n\nInstrucción principal: ${prompt}` : ''}`);
       form.append('size', ind.size);
       form.append('quality', quality);
       form.append('n', '1');
