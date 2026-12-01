@@ -602,6 +602,12 @@
   .ej-box.vacio{display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;font-family:'Barlow',sans-serif;font-size:12px;color:var(--text-dim);}
   .ej-cards figcaption{display:flex;flex-direction:column;font-family:'Barlow',sans-serif;font-size:12px;color:#333;}
   .ej-cards figcaption small{color:var(--text-dim);}
+  /* Espera y resultado dentro del panel de ejemplos */
+  .ej-espera{min-height:300px;display:flex;align-items:center;justify-content:center;text-align:center;}
+  .ej-espera[hidden],.ej-resultado[hidden],#ej-cards-wrap[hidden]{display:none !important;}
+  .ej-resultado{display:flex;flex-direction:column;align-items:center;gap:10px;}
+  .ej-resultado img{max-width:100%;max-height:520px;border-radius:14px;box-shadow:0 10px 26px rgba(0,0,0,.14);}
+  .jnp.jnp-en-contenedor{position:relative !important;left:auto !important;top:auto !important;right:auto !important;bottom:auto !important;width:100% !important;transform:none !important;box-shadow:none !important;margin:0;}
   .tips-jefe{margin-top:12px;background:#F4FBD8;border-radius:18px;padding:14px 16px;}
   .tips-titulo{margin:0 0 8px;font-family:'Inter Tight',sans-serif;font-weight:800;font-size:15px;color:#1A1A1A;}
   .tips-jefe ul{margin:0;padding:0;list-style:none;display:grid;gap:6px;}
@@ -713,10 +719,17 @@
               <div class="ej-fotos" id="ej-fotos"></div>
               <label class="banco-add" for="ej-file">+ Subir foto de producto</label>
               <input type="file" id="ej-file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+              <div id="ej-espera" class="ej-espera" hidden></div>
+              <div id="ej-resultado" class="ej-resultado" hidden>
+                <img id="ej-resultado-img" alt="Resultado generado">
+                <button type="button" class="link-btn" id="ej-volver">↺ Volver a los ejemplos</button>
+              </div>
+              <div id="ej-cards-wrap">
               <div class="ej-cards">
                 <figure><div class="ej-box ej-cuad" id="ej-cuad"></div><figcaption><b>Post 1:1</b><small>1080 × 1080 px</small></figcaption></figure>
                 <figure><div class="ej-box ej-carr" id="ej-carr"></div><figcaption><b>Carrusel</b><small>1080 × 1350 px</small></figcaption></figure>
                 <figure><div class="ej-box ej-hist" id="ej-hist"></div><figcaption><b>Historia / Story</b><small>1080 × 1920 px</small></figcaption></figure>
+              </div>
               </div>
             </div>
             <div class="tips-jefe">
@@ -1499,6 +1512,28 @@ $('chat-input').addEventListener('paste', (e) => {
   if (archivo) { e.preventDefault(); adjuntarReferencia(archivo, 'Imagen pegada', true); }
 });
 
+// Mientras genera, el robot y el resultado salen en el panel de ejemplos (no arriba).
+function pantallaEspera(on){
+  const esp = $('ej-espera'), res = $('ej-resultado'), cards = $('ej-cards-wrap');
+  if (!esp || !res || !cards) return;
+  if (on) {
+    window.__jnPensandoEn = esp;
+    esp.hidden = false; res.hidden = true; cards.hidden = true;
+  } else {
+    window.__jnPensandoEn = null;
+    esp.hidden = true;
+    if (res.hidden) cards.hidden = false;
+  }
+}
+function mostrarResultadoEjemplo(img){
+  window.__jnPensandoEn = null;
+  $('ej-espera').hidden = true;
+  $('ej-resultado-img').src = img;
+  $('ej-resultado').hidden = false;
+  $('ej-cards-wrap').hidden = true;
+}
+$('ej-volver').addEventListener('click', () => { $('ej-resultado').hidden = true; $('ej-cards-wrap').hidden = false; });
+
 async function generarImagen(){
   if (imggenBusy) return;
   const el = $('chat-input');
@@ -1514,6 +1549,7 @@ async function generarImagen(){
   const f = FI && FI.FORMATOS[fmt];
 
   imggenBusy = true; setBusy(true);
+  pantallaEspera(true);
   setStatus(esCarrusel && total > 1 ? `⏳ Creando tu carrusel de ${total} láminas…` : total > 1 ? `⏳ Creando ${total} propuestas… puede tardar un poco.` : '⏳ Generando imagen… puede tardar unos segundos.');
   // Un lugar por imagen (en carrusel, una tira con todas las láminas en orden).
   const serie = document.createElement('div');
@@ -1551,6 +1587,7 @@ async function generarImagen(){
     return data;
   };
   const tarjeta = (img, i, tipo) => {
+    if (i === 0) mostrarResultadoEjemplo(img);
     const card = document.createElement('div');
     card.className = 'imggen-card';
     const titulo = prompt || (sel ? 'Imagen para «' + (sel.gancho || 'tu post') + '»' : 'Parecida a la imagen de referencia');
@@ -1612,6 +1649,7 @@ async function generarImagen(){
     setStatus(err && err.message ? err.message : '⚠️ Hubo un error de conexión. Intenta de nuevo en un momento.', true);
   } finally {
     imggenBusy = false; setBusy(false);
+    pantallaEspera(false);
     pintarSugerencias();
   }
 }
