@@ -826,7 +826,7 @@
   .pr-it.ancha{width:220px;}
   .pr-img{position:relative;border-radius:14px;overflow:hidden;background:#0F0B16;}
   .pr-img img{display:block;width:100%;height:100%;object-fit:cover;}
-  .pr-img .pr-n{position:absolute;top:8px;left:8px;background:rgba(15,11,22,.8);color:var(--accent);font:800 12px 'Inter Tight',sans-serif;border-radius:100px;padding:3px 9px;}
+  .pr-n{align-self:flex-start;background:#0F0B16;color:var(--accent);font:800 12px 'Inter Tight',sans-serif;border-radius:100px;padding:3px 10px;}
   .pr-carga{position:absolute;inset:0;background:linear-gradient(110deg,#1A1626 30%,#2C2640 50%,#1A1626 70%);background-size:220% 100%;animation:prBrillo 1.4s linear infinite;}
   @keyframes prBrillo{to{background-position:-120% 0;}}
   @media (prefers-reduced-motion:reduce){.pr-carga{animation:none;}}
@@ -3892,7 +3892,7 @@ function enlazarProducir(ov,refMini){
   const FI=window.FormatosImagen, box=ov.querySelector('[data-producir-box]'); if(!FI||!box) return;
   FI.estilos();
   const draft=editorCtx.draft;
-  const st={f:FI.formatoDePost(draft.formato), laminas:FI.LAMINAS.inicial, ref:null, creando:false, imgs:[]};
+  const st={f:FI.formatoDePost(draft.formato), laminas:FI.LAMINAS.inicial, ref:null, creando:false, imgs:[], tipos:[], letras:null};
   const $b=s=>box.querySelector(s), res=$b('[data-pr-res]'), err=$b('[data-pr-err]'), go=$b('[data-pr-go]');
   const avisar=t=>{ err.textContent=t?'⚠️ '+t:''; err.hidden=!t; };
   const pintarLam=()=>{ $b('[data-pr-lam]').hidden=st.f!=='carrusel'; $b('[data-pr-num]').textContent=st.laminas+' láminas'; };
@@ -3928,7 +3928,8 @@ function enlazarProducir(ov,refMini){
     const f=FI.FORMATOS[st.f];
     res.innerHTML=Array.from({length:total},(_,i)=>{
       const u=st.imgs[i], fallo=estado[i]==='error';
-      return `<div class="pr-it${f.w>f.h?' ancha':''}"><div class="pr-img" style="aspect-ratio:${f.w}/${f.h}">${u?`<img src="${u}" alt="Imagen ${i+1}">`:fallo?'':'<div class="pr-carga"></div>'}${total>1?`<span class="pr-n">${i+1}/${total}</span>`:''}</div>
+      return `<div class="pr-it${f.w>f.h?' ancha':''}"><div class="pr-img" style="aspect-ratio:${f.w}/${f.h}">${u?`<img src="${u}" alt="Imagen ${i+1}">`:fallo?'':'<div class="pr-carga"></div>'}</div>
+        ${total>1?`<span class="pr-n">${i+1}/${total}${st.tipos[i]?' · '+escHtml(st.tipos[i]):''}</span>`:''}
         ${u?`<div class="pr-acc"><button type="button" data-pr-usar="${i}">${i===0?'Usar como miniatura':'Usar de miniatura'}</button><a href="${u}" download="${nombreArchivo(i)}">⬇ Descargar</a></div>`:fallo?'<div class="pr-err">No salió, intenta de nuevo.</div>':''}</div>`;
     }).join('');
   };
@@ -3937,13 +3938,14 @@ function enlazarProducir(ov,refMini){
       agente:'diseno-imagen', cliente:CLIENTE_ID, tamano:FI.FORMATOS[st.f].tamano,
       prompt:[$b('[data-pr-ajuste]').value.trim(), draft.promptImagen?('Idea visual: '+draft.promptImagen):''].filter(Boolean).join('\n\n'),
       post:{titulo:draft.gancho||'', productoId:draft.productoId||'', formato:draft.formato||'', contexto:contexto()},
-    }, st.ref?{imagen:{mediaType:st.ref.mediaType,data:st.ref.data}}:{}, extra||{}))});
+    }, st.ref?{imagen:{mediaType:st.ref.mediaType,data:st.ref.data}}:{}, st.letras?{letras:{mediaType:st.letras.mediaType,data:st.letras.data}}:{}, extra||{}))});
     const d=await resp.json().catch(()=>null);
     if(!resp.ok||!d||!d.image){
       const m=(d&&d.error)||'No se pudo crear la imagen.';
       throw new Error(/OPENAI_API_KEY/i.test(m)?'La creación de imágenes todavía no está activada en este hub.':m);
     }
     if(typeof d.usadasHoy==='number') $b('[data-pr-cuenta]').textContent=`${d.usadasHoy} de ${d.limiteDiario||15} imágenes de hoy`;
+    if(extra&&extra.lamina) st.tipos[extra.lamina.n-1]=d.laminaTipo||'';
     return FI.ajustar(d.image,st.f);
   };
   const producir=async()=>{
@@ -3951,8 +3953,9 @@ function enlazarProducir(ov,refMini){
     if(!draft.gancho.trim() && !$b('[data-pr-ajuste]').value.trim() && !st.ref){ avisar('Escribe primero el título del post o un ajuste.'); return; }
     st.creando=true; go.disabled=true; go.textContent='Produciendo…'; avisar('');
     const total=st.f==='carrusel'?st.laminas:1, estado=[];
-    st.imgs=[]; pintarRes(total,estado);
+    st.imgs=[]; st.tipos=[]; pintarRes(total,estado);
     $b('[data-pr-pie]').hidden=false; $b('[data-pr-todas]').hidden=true;
+    st.letras=await FI.muestraLetras(CLIENTE_ID); // las letras del ADN, para que el texto salga con ellas
     try{
       st.imgs[0]=await pedir(total>1?{lamina:{n:1,total}}:null);
       pintarRes(total,estado);

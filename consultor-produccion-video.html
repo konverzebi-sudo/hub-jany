@@ -371,9 +371,9 @@
   .px-ig-opt.on{background:#0F0B16;border-color:#0F0B16;color:var(--accent);}
   .px-ig-opt.on small{color:#D8D8D8;}
   .px-ig-tira{display:flex;gap:10px;overflow-x:auto;max-width:100%;padding:2px;}
-  .px-ig-tira figure{margin:0;flex:0 0 120px;position:relative;border-radius:10px;overflow:hidden;background:#0F0B16;aspect-ratio:4/5;}
-  .px-ig-tira img{width:100%;height:100%;object-fit:cover;display:block;max-height:none;border-radius:0;}
-  .px-ig-tira figcaption{position:absolute;top:6px;left:6px;background:rgba(15,11,22,.8);color:var(--accent);font:800 11px 'Inter Tight',sans-serif;border-radius:100px;padding:2px 8px;}
+  .px-ig-tira figure{margin:0;flex:0 0 120px;display:flex;flex-direction:column;gap:5px;}
+  .px-ig-tira figure > img,.px-ig-tira figure > .px-carga{position:relative;inset:auto;width:100%;aspect-ratio:4/5;height:auto;object-fit:cover;display:block;max-height:none;border-radius:10px;background-color:#0F0B16;}
+  .px-ig-tira figcaption{align-self:flex-start;background:#0F0B16;color:var(--accent);font:800 11px 'Inter Tight',sans-serif;border-radius:100px;padding:2px 8px;white-space:nowrap;}
   .imggen-serie{display:flex;gap:12px;overflow-x:auto;max-width:100%;padding:4px;}
   .imggen-serie .imggen-card,.imggen-serie .imggen-spinner{flex:0 0 240px;}
   .px-carga{position:absolute;inset:0;background:linear-gradient(110deg,#1A1626 30%,#2C2640 50%,#1A1626 70%);background-size:220% 100%;animation:pxBrillo 1.4s linear infinite;}
@@ -1038,6 +1038,9 @@ async function generarImagen(){
     sel ? { post: { titulo: sel.gancho || '', productoId: sel.productoId || (sel.raw || {}).producto_id || '', formato: (trabajoPx.tab === 'campanas' ? ((sel.raw || {}).formato || '') : (sel.formato || (trabajoPx.tab === 'historias' ? 'historia' : ''))), contexto: contextoPostPx(sel, trabajoPx.tab) } } : {},
     refImagen ? { imagen: { mediaType: refImagen.mediaType, data: refImagen.data } } : {}
   );
+  // Las letras del ADN, dibujadas aquí, para que el texto de la imagen salga con ellas.
+  const letras = FI ? await FI.muestraLetras(CLIENTE_ID) : null;
+  if (letras) cuerpo.letras = { mediaType: letras.mediaType, data: letras.data };
   const pedirUna = async (extra) => {
     let response;
     try { response = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({}, cuerpo, extra || {})) }); }
@@ -1049,11 +1052,11 @@ async function generarImagen(){
     if (typeof data.usadasHoy === 'number') { imggenUsadas = data.usadasHoy; imggenLimite = data.limiteDiario || imggenLimite; }
     return data;
   };
-  const tarjeta = (img, i) => {
+  const tarjeta = (img, i, tipo) => {
     const card = document.createElement('div');
     card.className = 'imggen-card';
     const titulo = prompt || (sel ? 'Imagen para «' + (sel.gancho || 'tu post') + '»' : 'Parecida a la imagen de referencia');
-    const etiqueta = (total > 1 ? `Lámina ${i + 1}/${total} · ` : '') + (f ? f.nombre + ' ' + f.w + '×' + f.h : '');
+    const etiqueta = (total > 1 ? `Lámina ${i + 1}/${total}${tipo ? ' (' + tipo + ')' : ''} · ` : '') + (f ? f.nombre + ' ' + f.w + '×' + f.h : '');
     card.innerHTML = `<img src="${img}" alt="${escHtml(titulo)}">
       <p class="imggen-prompt">${etiqueta ? '<b>' + escHtml(etiqueta) + '</b> · ' : ''}${conReferencia ? '📎 ' : ''}${sel && prompt ? '📌 ' + escHtml(sel.gancho || '') + ' — ' : ''}${escHtml(titulo.length > 140 ? titulo.slice(0, 140) + '…' : titulo)}</p>
       <div class="imggen-acciones">
@@ -1088,13 +1091,13 @@ async function generarImagen(){
   let ultimoError = '';
   try {
     const primera = await pedirUna(total > 1 ? { lamina: { n: 1, total } } : null);
-    tarjeta(primera.image, 0);
+    tarjeta(primera.image, 0, primera.laminaTipo);
     if (total > 1) {
       // Las demás láminas salen juntas, con la portada como guía para que todo el carrusel combine.
       const guia = await FI.chica(primera.image, 768);
       await Promise.all(Array.from({ length: total - 1 }, (_, k) => k + 1).map((i) =>
         pedirUna({ lamina: { n: i + 1, total }, estilo: guia ? { mediaType: guia.mediaType, data: guia.data } : undefined })
-          .then((d) => tarjeta(d.image, i))
+          .then((d) => tarjeta(d.image, i, d.laminaTipo))
           .catch((e) => { ultimoError = e.message; fallo(i, e.message || 'No salió esta lámina.'); })));
     }
     $('chat-input').placeholder = placeholderActual();
@@ -1625,7 +1628,7 @@ function enlazarImagenPx(m){
     if (st.paso >= 3) {
       if (st.creando) h += `<div class="px-ig-magia" id="px-ig-magia"><div class="px-ig-orbe">${paletaMarcaPx.slice(0, 4).map((c, k) => `<i style="background:${c};animation-delay:${k * .35}s"></i>`).join('') || '<i></i><i></i><i></i>'}</div>
         <div class="px-ig-magia-t" id="px-ig-magia-t">Leyendo los colores y la tipografía de tu marca…</div><div class="px-ig-barra"><span id="px-ig-barra"></span></div><div class="px-ig-nota">Puede tardar hasta un minuto. ¡Ya casi!</div></div>`;
-      else if (st.ultima) h += `<div class="px-ig-res"><img src="${st.ultima}" alt="Imagen creada">${esSerie() ? `<div class="px-ig-tira">${[st.ultima].concat(Array.from({ length: st.laminas - 1 }, (_, i) => st.extras[i])).map((u, i) => `<figure>${u ? `<img src="${u}" alt="Lámina ${i + 1}">` : u === null ? '' : '<div class="px-carga"></div>'}<figcaption>${i + 1}/${st.laminas}</figcaption></figure>`).join('')}</div>` : ''}<div class="px-ig-acc"><button type="button" class="btn btn-solid" data-ig="usar">✅ Usar en el post</button><button type="button" class="btn-guion" data-ig="otra">↻ Otra igual</button><button type="button" class="btn-guion" data-ig="ajustar">✏️ Ajustar la idea</button>${esSerie() && !st.pendientes ? '<button type="button" class="btn-guion" data-ig="bajar-todas">⬇ Descargar todas</button>' : `<a class="btn-guion" href="${st.ultima}" download="imagen-${st.tam}-${Date.now()}.png">⬇ Descargar</a>`}</div>
+      else if (st.ultima) h += `<div class="px-ig-res"><img src="${st.ultima}" alt="Imagen creada">${esSerie() ? `<div class="px-ig-tira">${[st.ultima].concat(Array.from({ length: st.laminas - 1 }, (_, i) => st.extras[i])).map((u, i) => `<figure>${u ? `<img src="${u}" alt="Lámina ${i + 1}">` : u === null ? '' : '<div class="px-carga"></div>'}<figcaption>${i + 1}/${st.laminas}${(st.tipos || [])[i] ? ' · ' + escHtml(st.tipos[i]) : ''}</figcaption></figure>`).join('')}</div>` : ''}<div class="px-ig-acc"><button type="button" class="btn btn-solid" data-ig="usar">✅ Usar en el post</button><button type="button" class="btn-guion" data-ig="otra">↻ Otra igual</button><button type="button" class="btn-guion" data-ig="ajustar">✏️ Ajustar la idea</button>${esSerie() && !st.pendientes ? '<button type="button" class="btn-guion" data-ig="bajar-todas">⬇ Descargar todas</button>' : `<a class="btn-guion" href="${st.ultima}" download="imagen-${st.tam}-${Date.now()}.png">⬇ Descargar</a>`}</div>
         <div class="px-ig-nota">${st.usadas != null ? st.usadas + ' de ' + st.limite + ' imágenes de hoy' : ''}</div></div>`;
     }
     chat.innerHTML = h;
@@ -1655,6 +1658,9 @@ function enlazarImagenPx(m){
       agente: 'diseno-imagen', prompt: [st.idea || r.promptImagen || ''].filter(Boolean).join('\n\n'), cliente: CLIENTE_ID, tamano: FI.FORMATOS[st.tam].tamano, rescatar: st.ref ? st.rescatar : '',
       post: { titulo: r.gancho || '', productoId: r.productoId || (r.raw || {}).producto_id || '', formato: tab === 'campanas' ? ((r.raw || {}).formato || '') : (r.formato || (tab === 'historias' ? 'historia' : '')), contexto: contextoPostPx(r, tab) },
     }, st.ref ? { imagen: { mediaType: st.ref.mediaType, data: st.ref.data } } : {});
+    const letras = await FI.muestraLetras(CLIENTE_ID); // letras del ADN
+    if (letras) cuerpo.letras = { mediaType: letras.mediaType, data: letras.data };
+    st.tipos = [];
     const pedir = async (extra) => {
       let resp;
       try { resp = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({}, cuerpo, extra || {})) }); }
@@ -1662,6 +1668,7 @@ function enlazarImagenPx(m){
       const d = await resp.json().catch(() => null);
       if (!resp.ok || !d || !d.image) throw new Error((d && d.error) ? (resp.status === 402 ? d.error : mensajeErrorImagen(d.error)) : 'No se pudo crear la imagen. Intenta de nuevo.');
       if (typeof d.usadasHoy === 'number') { st.usadas = d.usadasHoy; st.limite = d.limiteDiario || 15; }
+      if (extra && extra.lamina) st.tipos[extra.lamina.n - 1] = d.laminaTipo || '';
       return FI.ajustar(d.image, st.tam);
     };
     try { st.ultima = await pedir(total > 1 ? { lamina: { n: 1, total } } : null); }
