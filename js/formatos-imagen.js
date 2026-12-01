@@ -35,6 +35,17 @@
     return `<span class="fi-fig fi-${id}" style="width:${ancho}px;height:${alto}px" aria-hidden="true">${extra}</span>`;
   }
 
+  // Cómo encaja la imagen en el tamaño final. Si la proporción casi coincide (±2%), se recorta centrado (se pierden
+  // unos pocos pixeles). Si no (el generador dio una medida fija), la imagen entra COMPLETA y la orilla que falta se
+  // completa con el mismo fondo difuminado: nunca se corta un texto.
+  function encaje(srcW, srcH, w, h) {
+    const diferencia = Math.abs((srcW / srcH) / (w / h) - 1);
+    if (diferencia <= 0.02) return { modo: 'recorte', ...recorte(srcW, srcH, w, h) };
+    const k = Math.min(w / srcW, h / srcH);
+    const dw = srcW * k, dh = srcH * k;
+    return { modo: 'completa', dx: (w - dw) / 2, dy: (h - dh) / 2, dw, dh };
+  }
+
   // Deja la imagen creada en el tamaño exacto del formato (PNG para descargar sin pérdida).
   function ajustar(dataUrl, id) {
     const f = FORMATOS[id];
@@ -42,11 +53,19 @@
       if (!f || typeof Image === 'undefined') { resolve(dataUrl); return; }
       const img = new Image();
       img.onload = () => {
-        const r = recorte(img.naturalWidth, img.naturalHeight, f.w, f.h);
         const c = document.createElement('canvas'); c.width = f.w; c.height = f.h;
         const ctx = c.getContext('2d');
         ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(img, r.sx, r.sy, r.sw, r.sh, 0, 0, f.w, f.h);
+        const e = encaje(img.naturalWidth, img.naturalHeight, f.w, f.h);
+        if (e.modo === 'recorte') ctx.drawImage(img, e.sx, e.sy, e.sw, e.sh, 0, 0, f.w, f.h);
+        else {
+          // Fondo: la misma imagen llenando todo, difuminada y un poco más oscura; encima, la imagen completa.
+          const r = recorte(img.naturalWidth, img.naturalHeight, f.w, f.h);
+          ctx.filter = 'blur(40px) brightness(0.85)';
+          ctx.drawImage(img, r.sx, r.sy, r.sw, r.sh, -60, -60, f.w + 120, f.h + 120);
+          ctx.filter = 'none';
+          ctx.drawImage(img, e.dx, e.dy, e.dw, e.dh);
+        }
         resolve(c.toDataURL('image/png'));
       };
       img.onerror = () => resolve(dataUrl);
@@ -134,7 +153,7 @@
     document.head.appendChild(s);
   }
 
-  const api = { FORMATOS, ORDEN, LAMINAS, LETRAS, formatoDePost, recorte, figura, ajustar, chica, estilos, muestraLetras };
+  const api = { FORMATOS, ORDEN, LAMINAS, LETRAS, formatoDePost, recorte, encaje, figura, ajustar, chica, estilos, muestraLetras };
   g.FormatosImagen = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

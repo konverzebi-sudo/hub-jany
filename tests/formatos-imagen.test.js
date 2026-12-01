@@ -42,7 +42,7 @@ function conOpenAI({ sinMedidaLibre } = {}) {
       else cuerpo = JSON.parse(op.body);
       pedidos.push({ url: String(url), cuerpo });
       if (sinMedidaLibre && !['1024x1024', '1024x1536', '1536x1024'].includes(cuerpo.size)) {
-        return { ok: false, status: 400, json: async () => ({ error: { message: `Invalid value: '${cuerpo.size}'. Supported values are: '1024x1024', '1024x1536', '1536x1024', and 'auto'. (param: size)` } }) };
+        return { ok: false, status: 400, json: async () => ({ error: { message: `Invalid value: '${cuerpo.size}'. Supported values are: '1024x1024', '1024x1536', '1536x1024', and 'auto'.`, param: 'size' } }) };
       }
       return { ok: true, status: 200, json: async () => ({ data: [{ b64_json: 'QUJD' }] }) };
     }
@@ -91,15 +91,38 @@ test('Generador: carrusel por láminas; desde la 2 manda la portada como guía y
   } finally { o.fin(); }
 });
 
-test('Generador: si el modelo no acepta la medida exacta, pide la fija', async () => {
+test('Generador: la medida exacta va con el modelo nuevo; si no se puede, el de siempre con la medida fija', async () => {
   process.env.OPENAI_API_KEY = 'prueba-sin-uso';
   S.reiniciar({ datos: {} });
-  const o = conOpenAI({ sinMedidaLibre: true });
+  let o = conOpenAI();
+  try {
+    await S.llamar('api/consultor-financiero.js', { agente: 'diseno-imagen', cliente: 'demo', prompt: 'Café', tamano: 'carrusel' });
+    assert.equal(o.pedidos[0].cuerpo.model, 'gpt-image-2');
+    await S.llamar('api/consultor-financiero.js', { agente: 'diseno-imagen', cliente: 'demo', prompt: 'Café', tamano: 'cuadrado' });
+    assert.equal(o.pedidos[1].cuerpo.model, 'chatgpt-image-latest'); // el cuadrado no necesita medida libre
+  } finally { o.fin(); }
+  S.reiniciar({ datos: {} });
+  o = conOpenAI({ sinMedidaLibre: true }); // el error de OpenAI ni siquiera dice "size" en el mensaje
   try {
     const r = await S.llamar('api/consultor-financiero.js', { agente: 'diseno-imagen', cliente: 'demo', prompt: 'Café', tamano: 'carrusel' });
     assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
-    assert.deepEqual(o.pedidos.map((p) => p.cuerpo.size), ['1088x1360', '1024x1536']);
+    assert.deepEqual(o.pedidos.map((p) => [p.cuerpo.model, p.cuerpo.size]), [['gpt-image-2', '1088x1360'], ['chatgpt-image-latest', '1024x1536']]);
+    assert.equal(r.cuerpo.tamanoPedido, '1024x1536');
   } finally { o.fin(); }
+});
+
+test('Formatos: con medida fija la imagen entra completa (no se corta el texto)', () => {
+  // 1024×1536 (2:3) en 4:5: entra completa a lo alto y se completan los lados.
+  const a = F.encaje(1024, 1536, 1080, 1350);
+  assert.equal(a.modo, 'completa');
+  assert.equal(a.dh, 1350); assert.equal(a.dy, 0); assert.ok(a.dx > 0);
+  // 1024×1536 en 9:16: entra completa a lo ancho y se completa arriba y abajo.
+  const b = F.encaje(1024, 1536, 1080, 1920);
+  assert.equal(b.modo, 'completa');
+  assert.equal(b.dw, 1080); assert.equal(b.dx, 0); assert.ok(b.dy > 0);
+  // La medida exacta (1088×1360) solo se recorta unos pixeles.
+  assert.equal(F.encaje(1088, 1360, 1080, 1350).modo, 'recorte');
+  assert.equal(F.encaje(1088, 1920, 1080, 1920).modo, 'recorte');
 });
 
 test('Generador: las láminas del carrusel son de tipos distintos y terminan en cierre', async () => {
