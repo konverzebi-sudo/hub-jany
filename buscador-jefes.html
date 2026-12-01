@@ -198,6 +198,8 @@
   .w-cuerpo .wa-img img{ width:38px; height:38px; object-fit:cover; border-radius:8px; border:1px solid var(--borde); }
   .w-cuerpo .wa-img button{ border:0; background:transparent; cursor:pointer; font-size:16px; }
   .w-cuerpo .wa-res .eti{ margin-top:6px; }
+  .w-cuerpo .wa-seguir{ margin-top:18px; padding-top:14px; border-top:1.5px dashed var(--borde); }
+  .w-cuerpo .wa-seguir .wa-in{ margin-bottom:0; }
   .w-cuerpo .wa-res .nota{ color:var(--gris); font-size:14px; margin:0 0 10px; }
   .w-cuerpo details.bienv{ margin-top:14px; border-top:1px solid var(--borde); padding-top:10px; }
   .w-cuerpo details.bienv summary{ cursor:pointer; font-size:12px; font-weight:700; color:var(--gris); text-transform:uppercase; letter-spacing:.08em; }
@@ -1179,30 +1181,71 @@
         Object.keys(o).forEach(x => { o[x] = o[x].trim().replace(/^\[([\s\S]*)\]$/, '$1'); });
         return o;
       };
+      // Plática con el Jefe: guarda lo último que se le pidió y lo que contestó, para darle retro ("hazlo más corto",
+      // "me respondió esto…") sin empezar de cero. La API recibe todo en un solo mensaje (no guarda historial).
+      let platica = [];           // [{ pide, contesta }] — últimas vueltas
+      let imgPlatica = null, foco366 = null;
+      const pintaRespuesta = texto => {
+        const p = partes(texto);
+        const limpio = String(texto).replace(/<[^>]+>/g, '').replace(/\*\*/g, '');
+        const cuerpo = !p.resp ? '<div class="eti">Contéstale así</div><div class="burbuja">' + esc(limpio) + '</div>' +
+            '<div class="w-acc" style="margin-bottom:12px"><button type="button" class="btn-ter" data-copiar="' + esc(limpio) + '">Copiar y usar</button></div>'
+          : '<div class="eti">Contéstale así</div><div class="burbuja">' + esc(p.resp) + '</div>' +
+            '<div class="w-acc" style="margin-bottom:12px"><button type="button" class="btn-ter" data-copiar="' + esc(p.resp) + '">Copiar y usar</button></div>' +
+            (p.por ? '<p class="nota"><b>Por qué funciona:</b> ' + esc(p.por) + '</p>' : '') +
+            (p.corta ? '<div class="eti">Versión corta</div><div class="burbuja">' + esc(p.corta) + '</div><div class="w-acc" style="margin-bottom:12px"><button type="button" class="btn-sub" data-copiar="' + esc(p.corta) + '">Copiar la corta</button></div>' : '') +
+            (p.sig ? '<p class="nota"><b>Si no contesta:</b> ' + esc(p.sig) + '</p>' : '');
+        out.innerHTML = cuerpo +
+          '<div class="wa-seguir"><div class="eti">Seguir con el Jefe</div>' +
+          '<div class="wa-in"><textarea id="waRetro" placeholder="Dile qué cambiar (más corto, más cálido, sin precio…) o pega lo que te contestó tu cliente"></textarea>' +
+          '<div class="wa-acc"><button type="button" class="btn-sub" data-retro="Hazlo más corto">Más corto</button>' +
+          '<button type="button" class="btn-sub" data-retro="Hazlo más cálido y cercano">Más cálido</button>' +
+          '<button type="button" class="btn-sub" data-retro="Dame otra versión distinta">Otra versión</button>' +
+          '<span style="flex:1"></span><button type="button" class="btn-pri" id="waSeguir">Mandar al Jefe ›</button></div></div></div>';
+        const retro = $('waRetro');
+        const manda = extra => {
+          const t = (extra || retro.value).trim();
+          if (!t) { aviso('Escríbele al Jefe qué cambiar o qué te contestó tu cliente.'); retro.focus(); return; }
+          const hist = platica.slice(-3).map((v, i) => (i ? 'Después te dije:\n' : 'Primero te dije:\n') + v.pide + '\n\nTú me sugeriste:\n' + v.contesta).join('\n\n');
+          pedir('SEGUIMOS CON LA MISMA CONVERSACIÓN (no empieces de cero).\n\n' + hist + '\n\nAhora te digo:\n' + t +
+            '\n\nSi te pido un cambio, ajusta tu respuesta anterior. Si te pego lo que contestó mi cliente, dime qué le contesto ahora. Usa el mismo formato.', t);
+        };
+        $('waSeguir').onclick = () => manda();
+        out.querySelectorAll('[data-retro]').forEach(x => { x.onclick = () => manda(x.dataset.retro); });
+        retro.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) manda(); });
+      };
+      // pide = lo que se manda a la IA; corto = lo que se guarda en la plática (sin repetir el historial).
+      const pedir = (envia, corto) => {
+        const b = $('waIr'), bs = $('waSeguir'); b.disabled = true; if (bs) bs.disabled = true;
+        const espera = '<div class="cargando"><i></i>Tu Jefe de WhatsApp está armando la respuesta…</div>';
+        if (bs) $('waSeguir').closest('.wa-seguir').insertAdjacentHTML('beforeend', espera); else out.innerHTML = espera;
+        fetch('/api/jefe-conversion', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mensaje: envia, imagen: imgPlatica ? { mediaType: imgPlatica.mediaType, data: imgPlatica.data } : null, cliente: HUB, producto366: foco366 }) })
+          .then(x => x.json().catch(() => ({})).then(j => ({ ok: x.ok, j })))
+          .then(({ ok, j }) => {
+            if (!ok || !j.text) {
+              const err = '<p class="vacio">' + esc(j.error || 'No se pudo armar la respuesta. Intenta de nuevo.') + '</p>';
+              if (bs) { const c = out.querySelector('.cargando'); if (c) c.remove(); out.querySelector('.wa-seguir').insertAdjacentHTML('beforeend', err); }
+              else out.innerHTML = err;
+              return;
+            }
+            platica.push({ pide: corto, contesta: String(j.text).replace(/<[^>]+>/g, '').trim() });
+            pintaRespuesta(j.text);
+            if (bs) out.scrollIntoView({ block: 'start', behavior: 'smooth' });
+          }, () => { out.insertAdjacentHTML('beforeend', '<p class="vacio">Hubo un error de conexión. Intenta de nuevo.</p>'); const c = out.querySelector('.cargando'); if (c) c.remove(); })
+          .then(() => { b.disabled = false; const s2 = $('waSeguir'); if (s2) s2.disabled = false; });
+      };
       $('waIr').onclick = () => {
         const mensaje = txt.value.trim();
         if (!mensaje && !imagen) { aviso('Pega el mensaje de tu cliente o sube la captura del chat.'); txt.focus(); return; }
-        let producto366 = null;
-        try { const f = JSON.parse(localStorage.getItem('jefeshub_foco_' + HUB) || 'null'); if (f && f.id && f.id !== 'all' && f.nombre && !f.esGrupo) producto366 = { nombre: f.nombre }; } catch (e) {}
+        foco366 = null;
+        try { const f = JSON.parse(localStorage.getItem('jefeshub_foco_' + HUB) || 'null'); if (f && f.id && f.id !== 'all' && f.nombre && !f.esGrupo) foco366 = { nombre: f.nombre }; } catch (e) {}
         // Si hay producto o campaña etiquetados, el Jefe recibe la pregunta con ese tema escrito.
         const de = waProy ? 'Sobre ' + (waProy.tipo === 'producto' ? 'mi producto "' : 'mi campaña "') + waProy.nombre + '"' : '';
         const envia = waProy ? (mensaje ? de + ': ' + mensaje : de + '.') : mensaje;
-        const b = $('waIr'); b.disabled = true;
-        out.innerHTML = '<div class="cargando"><i></i>Tu Jefe de WhatsApp está armando la respuesta…</div>';
-        fetch('/api/jefe-conversion', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ mensaje: envia, imagen: imagen ? { mediaType: imagen.mediaType, data: imagen.data } : null, cliente: HUB, producto366 }) })
-          .then(x => x.json().catch(() => ({})).then(j => ({ ok: x.ok, j })))
-          .then(({ ok, j }) => {
-            if (!ok || !j.text) { out.innerHTML = '<p class="vacio">' + esc(j.error || 'No se pudo armar la respuesta. Intenta de nuevo.') + '</p>'; return; }
-            const p = partes(j.text);
-            if (!p.resp) { out.innerHTML = '<div class="burbuja">' + esc(String(j.text).replace(/<[^>]+>/g, '')) + '</div>'; return; }
-            out.innerHTML = '<div class="eti">Contéstale así</div><div class="burbuja">' + esc(p.resp) + '</div>' +
-              '<div class="w-acc" style="margin-bottom:12px"><button type="button" class="btn-ter" data-copiar="' + esc(p.resp) + '">Copiar y usar</button></div>' +
-              (p.por ? '<p class="nota"><b>Por qué funciona:</b> ' + esc(p.por) + '</p>' : '') +
-              (p.corta ? '<div class="eti">Versión corta</div><div class="burbuja">' + esc(p.corta) + '</div><div class="w-acc" style="margin-bottom:12px"><button type="button" class="btn-sub" data-copiar="' + esc(p.corta) + '">Copiar la corta</button></div>' : '') +
-              (p.sig ? '<p class="nota"><b>Si no contesta:</b> ' + esc(p.sig) + '</p>' : '');
-          }, () => { out.innerHTML = '<p class="vacio">Hubo un error de conexión. Intenta de nuevo.</p>'; })
-          .then(() => { b.disabled = false; });
+        // Pregunta nueva: empieza plática nueva.
+        platica = []; imgPlatica = imagen;
+        pedir(envia, (envia || '') + (imagen ? (envia ? '\n' : '') + '(te mandé la captura del chat)' : ''));
       };
     },
     finanzas(d, pinta){
