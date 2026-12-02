@@ -632,6 +632,11 @@
   .galeria-acc{display:flex;gap:6px;flex-wrap:wrap;}
   .galeria-acc a,.galeria-acc button{font-family:'Barlow',sans-serif;font-weight:700;font-size:13px;border-radius:100px;padding:6px 12px;border:none;cursor:pointer;text-decoration:none;color:#1A1A1A;background:var(--accent);}
   .galeria-acc button{background:var(--surface-2);border:1px solid var(--line);}
+  .seccion-h .seccion-toggle{display:inline;}
+  .seccion-h .seccion-toggle .chev{display:inline-block;margin-left:10px;}
+  .galeria-item{border:none;background:none;padding:0;gap:6px;}
+  .galeria-grid.vacia{display:flex;min-height:180px;align-items:center;justify-content:center;}
+  .galeria-grid.vacia .galeria-vacia{text-align:center;margin:0;}
   .jnp.jnp-en-contenedor{position:relative !important;left:auto !important;top:auto !important;right:auto !important;bottom:auto !important;width:100% !important;transform:none !important;box-shadow:none !important;margin:0;}
   .tips-jefe{margin-top:12px;background:#F4FBD8;border-radius:18px;padding:14px 16px;}
   .tips-titulo{margin:0 0 8px;font-family:'Inter Tight',sans-serif;font-weight:800;font-size:15px;color:#1A1A1A;}
@@ -801,7 +806,7 @@
   <section class="px-prox" id="px-prox" hidden></section>
 
   <div id="content"></div>
-  <section class="seccion" id="galeria-ia" hidden><h2 class="seccion-h">🖼️ Galería de imágenes generadas con IA</h2><div id="galeria-ia-lista" class="galeria-grid"></div></section>
+  <section class="seccion cerrado" id="galeria-ia" hidden><h2 class="seccion-h"><button type="button" class="seccion-toggle" id="galeria-toggle" aria-expanded="false" aria-controls="galeria-ia-body">🖼️ Galería de imágenes generadas con IA <span class="chev" aria-hidden="true">▾</span></button></h2><div id="galeria-ia-body" hidden><div id="galeria-ia-lista" class="galeria-grid"></div></div></section>
 </div>
 
 <script>
@@ -1605,11 +1610,10 @@ async function galeriaCambiarEstado(id, estado){
 async function pintarGaleria(){
   const cont = $('galeria-ia-lista'); if (!cont) return;
   const lista = await leerGalIdx();
+  cont.classList.toggle('vacia', !lista.length);
   if (!lista.length) { cont.innerHTML = '<p class="galeria-vacia">Todavía no hay imágenes generadas. Las que crees con la IA aparecen aquí.</p>'; return; }
   const imgs = await Promise.all(lista.map((it) => window.storage.get(CLIENTE_ID + ':productor-galeria:' + it.id).then((r) => (r && r.value) || null).catch(() => null)));
   cont.innerHTML = lista.map((it, i) => imgs[i] ? '<figure class="galeria-item"><img src="' + imgs[i] + '" alt="">'
-    + '<figcaption><span class="galeria-estado">' + escHtml(ETIQ_ESTADO[it.estado] || '') + '</span>'
-    + '<small>' + escHtml(new Date(it.fecha).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '</small></figcaption>'
     + '<div class="galeria-acc"><a href="' + imgs[i] + '" download="imagen-ia-' + escHtml(it.id) + '.png">⬇ Descargar</a>'
     + '<button type="button" data-galeria-usar="' + i + '">Usar como referencia</button></div></figure>' : '').join('');
   cont.querySelectorAll('[data-galeria-usar]').forEach((b) => b.addEventListener('click', () => {
@@ -1685,6 +1689,12 @@ $('tinder-guardar').addEventListener('click', () => {
     else card.style.transform = '';
   });
 })();
+$('galeria-toggle').addEventListener('click', () => {
+  const abrir = $('galeria-toggle').getAttribute('aria-expanded') !== 'true';
+  $('galeria-toggle').setAttribute('aria-expanded', abrir ? 'true' : 'false');
+  $('galeria-ia-body').hidden = !abrir;
+  $('galeria-ia').classList.toggle('cerrado', !abrir);
+});
 $('ej-volver').addEventListener('click', () => { $('ej-resultado').hidden = true; $('ej-cards-wrap').hidden = false; });
 
 async function generarImagen(){
