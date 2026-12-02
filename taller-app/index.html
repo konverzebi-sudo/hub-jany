@@ -52,6 +52,12 @@
   .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 4px; border-top: 1px solid rgba(255,255,255,.14); padding-top: 12px; }
   .side-foot button, .side-foot a { text-align: left; padding: 8px 10px; border-radius: 10px; font-size: 13px; color: #CDBCE6; }
   .side-foot button:hover, .side-foot a:hover { background: rgba(255,255,255,.08); color: #fff; }
+  .cuenta-modal { position: fixed; inset: 0; z-index: 9999; background: rgba(15,11,22,.55); display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .cuenta-v { position: relative; width: 100%; max-width: 440px; max-height: 92vh; overflow-y: auto; }
+  .cuenta-x { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; border-radius: 50%; font-size: 16px; }
+  .cuenta-dato { padding: 10px 12px; border-radius: 12px; background: var(--card-2); margin-bottom: 8px; }
+  .cuenta-dato small { display: block; font-size: 12px; color: var(--dim); }
+  .cuenta-dato b { word-break: break-word; }
   .topbar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 12px;
     padding: 12px 32px; background: rgba(250,248,253,.94); border-bottom: 1px solid var(--line); }
   .topbar .t { font-size: 14px; color: var(--dim); }
@@ -737,6 +743,8 @@ function crearApiDemo(rol) {
   return {
     demo: true,
     async sesion() { return { id: uid, email: db.perfiles[uid].email }; },
+    async cambiarClave() {},
+    correo() { return db.perfiles[uid].email; },
     async salir() { localStorage.removeItem(KEY); location.search = ''; },
     async cargar() {
       const secs = db.secciones;
@@ -850,6 +858,8 @@ function crearApiSupabase() {
       if (error) throw error;
     },
     async salir() { await sb.auth.signOut(); location.reload(); },
+    async cambiarClave(password) { const { error } = await sb.auth.updateUser({ password }); if (error) throw error; },
+    correo() { return U?.email || ''; },
     async cargar() {
       T = chk(await sb.from('talleres').select('id,nombre,fecha').eq('slug', TALLER_SLUG).maybeSingle());
       if (!T) return { sinAcceso: true };
@@ -1421,6 +1431,35 @@ function pantallaSinAcceso() {
   $('#bSalir').onclick = () => api.salir();
 }
 
+/* ⚙️ Opciones de mi cuenta: ver con qué usuario estás y cambiar tu contraseña (antes de Cerrar sesión) */
+function abrirCuenta() {
+  document.querySelector('.cuenta-modal')?.remove();
+  const rolTxt = { alumno: 'Participante', ponente: 'Ponente', soporte: 'Soporte' }[S.rolReal || S.rol] || 'Participante';
+  const m = document.createElement('div'); m.className = 'cuenta-modal';
+  m.innerHTML = `<div class="card cuenta-v" role="dialog" aria-modal="true" aria-label="Opciones de mi cuenta">
+    <button type="button" class="cuenta-x" aria-label="Cerrar">✕</button>
+    <span class="eyebrow">Mi cuenta</span><h2 style="margin:10px 0 14px">Opciones de mi cuenta</h2>
+    <div class="cuenta-dato"><small>Nombre</small><b>${esc(S.perfil?.nombre || '—')}</b></div>
+    <div class="cuenta-dato"><small>Correo con el que entraste</small><b>${esc(api.correo() || S.perfil?.email || '—')}</b></div>
+    <div class="cuenta-dato"><small>Taller · rol</small><b>${esc(S.taller?.nombre || '')} · ${rolTxt}</b></div>
+    <form id="fClave" style="margin-top:18px"><h3 style="font-size:16px;margin-bottom:8px">Cambiar mi contraseña</h3>
+      <div class="field"><input type="password" id="clave1" required minlength="8" placeholder="Contraseña nueva (mínimo 8)" autocomplete="new-password"></div>
+      <div class="field"><input type="password" id="clave2" required minlength="8" placeholder="Escríbela otra vez" autocomplete="new-password"></div>
+      <button class="btn sm">Guardar contraseña nueva</button><p class="small muted" id="claveMsg" style="margin-top:8px"></p></form>
+    <button type="button" class="btn ghost sm" id="cuentaSalir" style="margin-top:14px">Cerrar sesión</button></div>`;
+  document.body.appendChild(m);
+  m.onclick = e => { if (e.target === m || e.target.closest('.cuenta-x')) m.remove(); };
+  m.querySelector('#cuentaSalir').onclick = () => api.salir();
+  m.querySelector('#fClave').onsubmit = async e => {
+    e.preventDefault();
+    const a = m.querySelector('#clave1').value, b = m.querySelector('#clave2').value, msg = m.querySelector('#claveMsg');
+    if (a.length < 8) { msg.textContent = 'Usa mínimo 8 caracteres.'; return; }
+    if (a !== b) { msg.textContent = 'Las dos contraseñas no son iguales.'; return; }
+    try { await api.cambiarClave(a); e.target.reset(); msg.textContent = '✅ Listo: tu contraseña nueva ya funciona en todos tus equipos.'; }
+    catch (err) { msg.textContent = /reauth|recent/i.test(err.message || '') ? 'Por seguridad, cierra sesión, vuelve a entrar y cámbiala enseguida.' : 'No se pudo cambiar: ' + (err.message || err); }
+  };
+  m.querySelector('#clave1').focus();
+}
 function marco(navHtml, cuerpo, titulo) {
   const p = S.rol === 'alumno' ? progreso() : null;
   const vistas = [['alumno', '🎓 Alumno'], ['ponente', '🎤 Ponente'], ['panel', '📊 Panel'], ['soporte', '🛟 Soporte']];
@@ -1437,7 +1476,7 @@ function marco(navHtml, cuerpo, titulo) {
       <div class="who"><b>${esc(S.perfil.nombre || S.perfil.email || 'Participante')}</b><small>${S.rol === 'alumno' ? 'Participante' : S.rol === 'ponente' ? 'Ponente' : 'Soporte'}</small>
         ${p !== null ? `<div class="bar"><i style="width:${p}%"></i></div><small>${p}% de tu preparación</small>` : ''}</div>
       <nav class="stack" style="gap:4px">${navHtml}</nav>
-      <div class="side-foot"><button id="bSalir">Cerrar sesión</button></div>
+      <div class="side-foot"><button id="bCuenta">⚙️ Opciones de mi cuenta</button><button id="bSalir">Cerrar sesión</button></div>
     </aside>
     <main>
       <div class="topbar"><button class="btn ghost sm menu-btn" id="bMenu">☰ Menú</button><div class="t">${S.rol === 'alumno' ? 'Plataforma del taller › ' : ''}${titulo}</div>${S.rol === 'alumno' ? `<a class="btn sm top-cta" href="${siguientePaso().href}">Continuar →</a>` : '<div></div>'}</div>
@@ -3111,6 +3150,7 @@ function render() {
   else if (S.rol === 'soporte') vistaSoporte();
   else vistaAlumno();
   const bs = $('#bSalir'); if (bs) bs.onclick = () => api.salir();
+  const bc = $('#bCuenta'); if (bc) bc.onclick = abrirCuenta;
   const bm = $('#bMenu'); if (bm) bm.onclick = () => document.body.classList.toggle('menu');
 }
 window.addEventListener('hashchange', () => { document.body.classList.remove('menu'); UI.paso = UI.ruta === 'prepara' ? UI.paso : 0; render(); window.scrollTo(0, 0); });
