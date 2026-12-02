@@ -623,6 +623,9 @@
   .tinder-retro{display:flex;flex-direction:column;gap:8px;width:100%;max-width:340px;margin:0 auto;}
   .tinder-retro textarea{border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-family:'Barlow',sans-serif;font-size:14px;min-height:70px;resize:vertical;}
   .tinder-retro[hidden],.tinder-btns[hidden],.ej-acciones[hidden]{display:none !important;}
+  .tinder-tiras{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:6px 0;}
+  .tinder-tiras img{width:44px;height:44px;object-fit:cover;border-radius:8px;cursor:pointer;border:2px solid transparent;}
+  .tinder-tiras img.on{border-color:var(--accent);}
   .galeria-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;}
   .galeria-vacia{font-family:'Barlow',sans-serif;color:var(--text-dim);}
   .galeria-item{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:8px;}
@@ -753,6 +756,7 @@
               <div id="ej-resultado" class="ej-resultado" hidden>
                 <p class="tinder-cab" id="tinder-cab">Propuesta 1 de 1 · Desliza a la derecha para aprobar, a la izquierda si quieres cambios</p>
                 <div class="tinder-card" id="tinder-card"><img id="ej-resultado-img" alt="Propuesta generada" draggable="false"></div>
+                <div class="tinder-tiras" id="tinder-tiras"></div>
                 <div class="tinder-btns" id="tinder-btns" hidden>
                   <button type="button" class="tinder-no" id="tinder-no" aria-label="No, quiero cambios">✕</button>
                   <button type="button" class="tinder-si" id="tinder-si" aria-label="Sí, esta">✓</button>
@@ -806,7 +810,7 @@
   <section class="px-prox" id="px-prox" hidden></section>
 
   <div id="content"></div>
-  <section class="seccion cerrado" id="galeria-ia" hidden><h2 class="seccion-h"><button type="button" class="seccion-toggle" id="galeria-toggle" aria-expanded="false" aria-controls="galeria-ia-body">🖼️ Galería de imágenes generadas con IA <span class="chev" aria-hidden="true">▾</span></button></h2><div id="galeria-ia-body" hidden><div id="galeria-ia-lista" class="galeria-grid"></div></div></section>
+  <section class="seccion cerrado" id="galeria-ia"><h2 class="seccion-h"><button type="button" class="seccion-toggle" id="galeria-toggle" aria-expanded="false" aria-controls="galeria-ia-body">🖼️ Galería de imágenes generadas con IA <span class="chev" aria-hidden="true">▾</span></button></h2><div id="galeria-ia-body" hidden><div id="galeria-ia-lista" class="galeria-grid"></div></div></section>
 </div>
 
 <script>
@@ -1345,7 +1349,6 @@ function pintarSpecs(){
   p.style.display = (modo === 'imagen' && specsAbiertas) ? '' : 'none';
   // Checklist, Apps y Tipos aparecen al abrir el dashboard (no antes)
   const c = $('content'); if (c) c.style.display = (modo === 'imagen' && specsAbiertas) ? '' : 'none';
-  const gal = $('galeria-ia'); if (gal) gal.hidden = !(modo === 'imagen' && specsAbiertas);
 }
 function irAPaso2(){
   if (modo !== 'imagen') return;
@@ -1577,6 +1580,7 @@ var idxProp = 0;
 var finalElegido = false;
 var retrosPropuestas = [];
 var propuestasIds = [];
+var pendientesGen = 0; // propuestas que faltan por llegar de la generación en curso
 // ── Galería: todas las imágenes generadas con IA, guardadas por hub (más recientes primero) ──
 const GAL_IDX = CLIENTE_ID + ':productor-galeria-idx';
 const GAL_MAX = 60;
@@ -1632,10 +1636,13 @@ function pintarPropuesta(){
   $('tinder-cab').textContent = 'Propuesta ' + (idxProp + 1) + ' de ' + n + ' · Desliza a la derecha para aprobar, a la izquierda si quieres cambios';
   $('tinder-btns').hidden = false; $('tinder-retro').hidden = true; $('ej-acciones').hidden = true;
   $('tinder-card').style.transform = '';
+  $('tinder-tiras').innerHTML = propuestas.map((u, k) => '<img src="' + u + '" alt="Propuesta ' + (k + 1) + '" data-tira="' + k + '"' + (k === idxProp ? ' class="on"' : '') + '>').join('');
 }
 function mostrarResultadoEjemplo(img, i){
-  window.__jnPensandoEn = null;
-  $('ej-espera').hidden = true;
+  // Si todavía faltan propuestas, el robot se queda en el panel (no se va al centro de la página).
+  const esperando = pendientesGen > 0;
+  window.__jnPensandoEn = esperando ? $('ej-espera') : null;
+  $('ej-espera').hidden = !esperando;
   if (!i) { propuestas = []; propuestasIds = []; idxProp = 0; finalElegido = false; }
   propuestas.push(img);
   propuestasIds.push(null);
@@ -1659,6 +1666,10 @@ function pedirCambiosPropuesta(){
   $('tinder-card').style.transform = '';
   $('tinder-texto').focus();
 }
+$('tinder-tiras').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-tira]'); if (!t || finalElegido) return;
+  idxProp = +t.dataset.tira; pintarPropuesta();
+});
 $('tinder-si').addEventListener('click', aprobarPropuesta);
 $('tinder-no').addEventListener('click', pedirCambiosPropuesta);
 $('tinder-guardar').addEventListener('click', () => {
@@ -1713,6 +1724,7 @@ async function generarImagen(){
 
   imggenBusy = true; setBusy(true);
   pantallaEspera(true);
+  pendientesGen = total;
   setStatus(esCarrusel && total > 1 ? `⏳ Creando tu carrusel de ${total} láminas…` : total > 1 ? `⏳ Creando ${total} propuestas… puede tardar un poco.` : '⏳ Generando imagen… puede tardar unos segundos.');
   // Un lugar por imagen (en carrusel, una tira con todas las láminas en orden).
   const serie = document.createElement('div');
@@ -1751,6 +1763,7 @@ async function generarImagen(){
     return data;
   };
   const tarjeta = (img, i, tipo) => {
+    pendientesGen = Math.max(0, pendientesGen - 1);
     mostrarResultadoEjemplo(img, i);
     const card = document.createElement('div');
     card.className = 'imggen-card';
@@ -1785,7 +1798,7 @@ async function generarImagen(){
     });
     serie.querySelector(`[data-slot="${i}"]`)?.replaceWith(card);
   };
-  const fallo = (i, msg) => { const s = serie.querySelector(`[data-slot="${i}"]`); if (s) s.textContent = msg.replace(/^⚠️\s*/, '⚠️ '); };
+  const fallo = (i, msg) => { pendientesGen = Math.max(0, pendientesGen - 1); const s = serie.querySelector(`[data-slot="${i}"]`); if (s) s.textContent = msg.replace(/^⚠️\s*/, '⚠️ '); };
 
   let ultimoError = '';
   try {
@@ -1814,6 +1827,7 @@ async function generarImagen(){
   } finally {
     imggenBusy = false; setBusy(false);
     pantallaEspera(false);
+    pendientesGen = 0;
     pintarSugerencias();
   }
 }
