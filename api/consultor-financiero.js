@@ -91,7 +91,7 @@ const IMGGEN_FUENTES = {
   'tech-digital': ['Space Grotesk', 'Inter'],
   'warm-editorial': ['DM Serif Display', 'DM Sans'],
 };
-const IMGGEN_QUALITY = ['low', 'medium', 'high'].includes(process.env.IMGGEN_QUALITY) ? process.env.IMGGEN_QUALITY : 'high';
+const IMGGEN_QUALITY = ['low', 'medium', 'high'].includes(process.env.IMGGEN_QUALITY) ? process.env.IMGGEN_QUALITY : 'medium'; // calidad media por defecto (decisión de Jany); IMGGEN_QUALITY en Vercel la sobrescribe
 // Imagen de referencia opcional (como subir una foto en ChatGPT): el front la reduce a ~1024px antes de
 // mandarla en base64; este tope protege el limite de 4.5 MB del cuerpo de una funcion en Vercel.
 const IMGGEN_REF_TIPOS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
