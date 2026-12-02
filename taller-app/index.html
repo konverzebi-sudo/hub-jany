@@ -1085,6 +1085,11 @@ let muralT; window.addEventListener('resize', () => { clearTimeout(muralT); mura
 document.addEventListener('fullscreenchange', () => setTimeout(activarMurales, 150));
 document.addEventListener('click', e => { const b = e.target.closest('[data-mural-full]'); if (!b) return; const w = b.closest('.mural-wrap'); (w.requestFullscreen || w.webkitRequestFullscreen || (() => {})).call(w); });
 function muralHtml(a, lista, grande) {
+  /* Cada negocio va por separado en el pizarrón. Con el SQL 23 cada uno ya llega como renglón propio (con su número n);
+     si la base todavía manda los de una persona juntos ("Uno · Otro"), aquí se separan. */
+  lista = lista.flatMap((x, i) => x.n == null && multiDe(a) && String(x.texto || '').includes(' · ')
+    ? String(x.texto).split(' · ').map(t => t.trim()).filter(Boolean).map((t, k) => ({ ...x, id: (x.id || 'r' + i) + '-' + k, texto: t }))
+    : [x.n != null ? { ...x, id: x.id + '-' + x.n } : x]);
   MURAL.datos[a.id] = lista.map((x, i) => ({ key: x.id || (x.texto + '|' + i), texto: x.texto, user: arroba(x.nombre, x.usuario) }));
   return `<div class="mural-wrap ${grande ? 'xl' : ''}"><div class="mural" data-mural="${a.id}"></div>${grande ? '' : '<button type="button" class="mural-full" data-mural-full>⛶ Pantalla completa</button>'}<span class="mural-cuenta">${lista.length} ${lista.length === 1 ? 'negocio' : 'negocios'}</span></div>`;
 }
