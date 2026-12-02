@@ -82,6 +82,8 @@ Este documento es el respaldo del trabajo hecho en el chat. Con esto se puede re
 - N1 Muñeco de jengibre (`img/estilos/navidad-01-*`). Se agregó la línea de adornos del árbol con `[COLORES DE MI MARCA]`; el resto del escenario se dejó cálido y dorado.
 - N2 En las manos de Santa (`img/estilos/navidad-02-*`): sin token de colores (el fondo rojo de terciopelo es parte del concepto).
 - N3 La mano del Grinch (`img/estilos/navidad-03-*`): prompt tal cual de Jany, con aviso en la tarjeta (personaje con dueño; Jany lo decidió el 2026-12-02). Campo nuevo `subes`: fotos del producto solo que se muestran en la ventana como "la foto que subes".
+- SQL 23 (`respuestas_mural`: cada negocio por separado en la dinámica 1) **ya lo corrió Jany** el 2026-12-02.
+- SQL 24: la dinámica 3 de la Master Class pasa a los 25 conceptos (modo `bloques`), copiados de primer-agente.
 - Jany va a mandar 5 en total.
 
 ## Reglas de trabajo (de Jany)
