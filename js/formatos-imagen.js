@@ -1,4 +1,4 @@
-/* Formatos de imagen para redes (los usan el Jefe de Contenido —botón Producir— y el Jefe Productor IA).
+/* Formatos de imagen para redes (los usan el Jefe de Contenido —botón Producir— y el Jefe de Diseño con IA).
    El generador de OpenAI entrega 1024×1024 o 1024×1536; aquí se recorta al tamaño exacto de cada red
    (recorte centrado, sin deformar). Nada de marca va escrito aquí. */
 (function (g) {
