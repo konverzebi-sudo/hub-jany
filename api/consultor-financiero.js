@@ -670,6 +670,9 @@ async function handleDisenoImagen(req, res, body) {
     extraTexto = `\n\nLa imagen adjunta «extra» es material adicional de esta publicación.${instr ? ` Qué hacer con ella: ${instr}` : ' Úsala como referencia de la publicación.'}`;
   }
   const textoRefs = referenciasExtra.length ? `\n\nLas imágenes «referencia-2»${referenciasExtra.length > 1 ? ' y «referencia-3»' : ''} son referencias adicionales del mismo producto o persona: conserva sus rasgos igual que en la primera referencia.` : '';
+  // Retroalimentación de la persona sobre propuestas anteriores (las de ✕ en el panel): no repetir esas ideas.
+  const retros = Array.isArray(body.retros) ? body.retros.map((r) => String(r || '').trim().slice(0, 300)).filter(Boolean).slice(-6) : [];
+  const textoRetros = retros.length ? '\n\nRETROALIMENTACIÓN DE LA PERSONA SOBRE PROPUESTAS ANTERIORES (no repitas esas ideas y aplica estos cambios):\n- ' + retros.join('\n- ') : '';
   const textoEstilo = estiloElegido ? `\n\nESTILO ELEGIDO («${estiloElegido.nombre}»). Aplica este estilo:\n${completarMarcadores(estiloElegido.texto, prompt)}` : '';
   const textoBanco = bancoOk.length ? `\n\nLas imágenes «${bancoOk.join('», «')}» son referencias de tipo de imagen y estilo que la marca ya aprobó: toma su composición, su luz y su estilo gráfico. NO copies su contenido ni su persona.` : '';
   const llamarOpenAI = async (model, quality, fidelidad) => {
@@ -678,7 +681,7 @@ async function handleDisenoImagen(req, res, body) {
       // Con referencia: endpoint de edicion de OpenAI (multipart) -- la imagen subida guia estilo y composicion.
       const form = new FormData();
       form.append('model', model);
-      form.append('prompt', `${base}${referencia ? (rescatar ? `\n\nLa primera imagen adjunta es material real de la persona. De ese material hay que rescatar y respetar: ${rescatar}. Todo lo demás se crea nuevo, con la identidad de la marca.` : '\n\nLa primera imagen adjunta es una referencia visual: genera una imagen NUEVA y similar (misma idea, estilo, composición y colores).') + '\n\nPERSONAS: si en la primera imagen aparece una persona real, conserva EXACTAMENTE su rostro, facciones, edad, tono de piel, cabello, lentes y expresión, y su pose y ropa: no la rediseñes, no la embellezcas ni la sustituyas por otra. Solo se cambia lo que se pidió.' : ''}${textoGuia}${textoBanco}${textoRefs}${textoEstilo}${extraTexto}${prompt ? `\n\nInstrucción principal: ${prompt}` : ''}`);
+      form.append('prompt', `${base}${referencia ? (rescatar ? `\n\nLa primera imagen adjunta es material real de la persona. De ese material hay que rescatar y respetar: ${rescatar}. Todo lo demás se crea nuevo, con la identidad de la marca.` : '\n\nLa primera imagen adjunta es una referencia visual: genera una imagen NUEVA y similar (misma idea, estilo, composición y colores).') + '\n\nPERSONAS: si en la primera imagen aparece una persona real, conserva EXACTAMENTE su rostro, facciones, edad, tono de piel, cabello, lentes y expresión, y su pose y ropa: no la rediseñes, no la embellezcas ni la sustituyas por otra. Solo se cambia lo que se pidió.' : ''}${textoGuia}${textoBanco}${textoRefs}${textoEstilo}${textoRetros}${extraTexto}${prompt ? `\n\nInstrucción principal: ${prompt}` : ''}`);
       form.append('size', ind.size);
       form.append('quality', quality);
       form.append('n', '1');
@@ -699,7 +702,7 @@ async function handleDisenoImagen(req, res, body) {
         },
         body: JSON.stringify({
           model,
-          prompt: `${base}${textoEstilo}\n\n${prompt}`,
+          prompt: `${base}${textoEstilo}${textoRetros}\n\n${prompt}`,
           size: ind.size,
           quality,
           n: 1,

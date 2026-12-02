@@ -612,6 +612,17 @@
   .ej-accion:not(a){background:var(--surface);border:1px solid var(--line);}
   /* El resultado vive en el panel de ejemplos: la tarjeta grande de abajo ya no se muestra */
   #imggen-result{display:none !important;}
+  /* Propuestas tipo Tinder (panel de ejemplos) */
+  .tinder-cab{font-family:'Barlow',sans-serif;font-size:14px;color:#333;margin:0 0 8px;text-align:center;}
+  .tinder-card{max-width:340px;width:100%;margin:0 auto;touch-action:pan-y;cursor:grab;user-select:none;}
+  .tinder-card img{width:100%;max-height:460px;object-fit:contain;border-radius:18px;box-shadow:0 12px 30px rgba(0,0,0,.16);background:#fff;}
+  .tinder-btns{display:flex;justify-content:center;gap:28px;margin-top:6px;}
+  .tinder-btns button{width:64px;height:64px;border-radius:50%;border:none;font-size:26px;font-weight:800;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,.14);}
+  .tinder-no{background:#fff;color:#D32F2F;border:2px solid #F3C4C4 !important;}
+  .tinder-si{background:var(--accent);color:#1A1A1A;}
+  .tinder-retro{display:flex;flex-direction:column;gap:8px;width:100%;max-width:340px;margin:0 auto;}
+  .tinder-retro textarea{border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-family:'Barlow',sans-serif;font-size:14px;min-height:70px;resize:vertical;}
+  .tinder-retro[hidden],.tinder-btns[hidden],.ej-acciones[hidden]{display:none !important;}
   .jnp.jnp-en-contenedor{position:relative !important;left:auto !important;top:auto !important;right:auto !important;bottom:auto !important;width:100% !important;transform:none !important;box-shadow:none !important;margin:0;}
   .tips-jefe{margin-top:12px;background:#F4FBD8;border-radius:18px;padding:14px 16px;}
   .tips-titulo{margin:0 0 8px;font-family:'Inter Tight',sans-serif;font-weight:800;font-size:15px;color:#1A1A1A;}
@@ -726,8 +737,17 @@
               <input type="file" id="ej-file" accept="image/png,image/jpeg,image/webp" multiple hidden>
               <div id="ej-espera" class="ej-espera" hidden></div>
               <div id="ej-resultado" class="ej-resultado" hidden>
-                <img id="ej-resultado-img" alt="Resultado generado">
-                <div class="ej-acciones">
+                <p class="tinder-cab" id="tinder-cab">Propuesta 1 de 1 · Desliza a la derecha para aprobar, a la izquierda si quieres cambios</p>
+                <div class="tinder-card" id="tinder-card"><img id="ej-resultado-img" alt="Propuesta generada" draggable="false"></div>
+                <div class="tinder-btns" id="tinder-btns" hidden>
+                  <button type="button" class="tinder-no" id="tinder-no" aria-label="No, quiero cambios">✕</button>
+                  <button type="button" class="tinder-si" id="tinder-si" aria-label="Sí, esta">✓</button>
+                </div>
+                <div class="tinder-retro" id="tinder-retro" hidden>
+                  <textarea id="tinder-texto" maxlength="300" placeholder="¿Qué cambiarías? (opcional)"></textarea>
+                  <button type="button" class="ej-accion" id="tinder-guardar">Guardar y ver la siguiente</button>
+                </div>
+                <div class="ej-acciones" id="ej-acciones" hidden>
                   <a id="ej-descargar" class="ej-accion" href="#" download="imagen-ia.png">⬇ DESCARGAR</a>
                   <button type="button" class="ej-accion" id="ej-usar">Usar como referencia</button>
                 </div>
@@ -1527,6 +1547,7 @@ function pantallaEspera(on){
   if (!esp || !res || !cards) return;
   if (on) {
     window.__jnPensandoEn = esp;
+    finalElegido = false;
     esp.hidden = false; res.hidden = true; cards.hidden = true;
   } else {
     window.__jnPensandoEn = null;
@@ -1534,15 +1555,73 @@ function pantallaEspera(on){
     if (res.hidden) cards.hidden = false;
   }
 }
-function mostrarResultadoEjemplo(img){
+// ── Propuestas tipo Tinder: se revisan una a la vez en el panel de ejemplos ──
+var propuestas = [];
+var idxProp = 0;
+var finalElegido = false;
+var retrosPropuestas = [];
+function pintarPropuesta(){
+  const n = propuestas.length;
+  if (!n) return;
+  if (idxProp >= n) idxProp = n - 1;
+  $('ej-resultado-img').src = propuestas[idxProp];
+  $('ej-descargar').href = propuestas[idxProp];
+  $('ej-usar').onclick = () => { adjuntarReferencia(propuestas[idxProp], 'Imagen generada'); window.scrollTo({ top: 0, behavior: 'smooth' }); $('chat-input').focus(); };
+  $('tinder-cab').textContent = 'Propuesta ' + (idxProp + 1) + ' de ' + n + ' · Desliza a la derecha para aprobar, a la izquierda si quieres cambios';
+  $('tinder-btns').hidden = false; $('tinder-retro').hidden = true; $('ej-acciones').hidden = true;
+  $('tinder-card').style.transform = '';
+}
+function mostrarResultadoEjemplo(img, i){
   window.__jnPensandoEn = null;
   $('ej-espera').hidden = true;
-  $('ej-resultado-img').src = img;
+  if (!i) { propuestas = []; idxProp = 0; finalElegido = false; }
+  propuestas.push(img);
   $('ej-resultado').hidden = false;
   $('ej-cards-wrap').hidden = true;
-  $('ej-descargar').href = img;
-  $('ej-usar').onclick = () => { adjuntarReferencia(img, 'Imagen generada'); window.scrollTo({ top: 0, behavior: 'smooth' }); $('chat-input').focus(); };
+  if (!finalElegido) pintarPropuesta();
 }
+function aprobarPropuesta(){
+  finalElegido = true;
+  $('tinder-btns').hidden = true; $('tinder-retro').hidden = true;
+  $('ej-acciones').hidden = false;
+  $('tinder-cab').textContent = '✅ Elegida: esta es la versión que vas a usar';
+  $('tinder-card').style.transform = '';
+}
+function pedirCambiosPropuesta(){
+  $('tinder-btns').hidden = true; $('tinder-retro').hidden = false;
+  $('tinder-cab').textContent = 'Dime qué cambiarías: se guarda, todavía no se genera';
+  $('tinder-card').style.transform = '';
+  $('tinder-texto').focus();
+}
+$('tinder-si').addEventListener('click', aprobarPropuesta);
+$('tinder-no').addEventListener('click', pedirCambiosPropuesta);
+$('tinder-guardar').addEventListener('click', () => {
+  const txt = $('tinder-texto').value.trim().slice(0, 300);
+  retrosPropuestas.push(txt || 'Esta opción no me gusta: propón otra idea.');
+  $('tinder-texto').value = '';
+  idxProp++;
+  if (idxProp >= propuestas.length) {
+    $('tinder-cab').textContent = 'Ya viste todas. Pulsa 🪄 GENERA CON IA para crear otras con tus cambios.';
+    $('tinder-retro').hidden = true; $('tinder-btns').hidden = true;
+    return;
+  }
+  pintarPropuesta();
+});
+// Deslizar la tarjeta: a la derecha aprueba, a la izquierda pide cambios.
+(function () {
+  const card = $('tinder-card');
+  let x0 = null;
+  card.addEventListener('pointerdown', (e) => { if (finalElegido) return; x0 = e.clientX; card.setPointerCapture(e.pointerId); card.style.transition = 'none'; });
+  card.addEventListener('pointermove', (e) => { if (x0 === null) return; const dx = e.clientX - x0; card.style.transform = 'translateX(' + dx + 'px) rotate(' + (dx / 25) + 'deg)'; });
+  card.addEventListener('pointerup', (e) => {
+    if (x0 === null) return;
+    const dx = e.clientX - x0; x0 = null;
+    card.style.transition = 'transform .25s';
+    if (dx > 90) aprobarPropuesta();
+    else if (dx < -90) pedirCambiosPropuesta();
+    else card.style.transform = '';
+  });
+})();
 $('ej-volver').addEventListener('click', () => { $('ej-resultado').hidden = true; $('ej-cards-wrap').hidden = false; });
 
 async function generarImagen(){
@@ -1579,6 +1658,7 @@ async function generarImagen(){
     refImagen ? { imagen: { mediaType: refImagen.mediaType, data: refImagen.data } } : {},
     (refImagen && refsExtra.length) ? { imagenes: refsExtra.map((r) => ({ mediaType: r.mediaType, data: r.data })) } : {},
     estiloSuelto ? { estiloId: estiloSuelto } : {},
+    retrosPropuestas.length ? { retros: retrosPropuestas.slice(-6) } : {},
     // Banco de referencias de la marca (se sube una vez) y material extra de esta publicación.
     bancoImgs.length ? { banco: bancoImgs } : {},
     (extraImg && sel) ? { extra: { mediaType: extraImg.mediaType, data: extraImg.data, instruccion: ($('extra-txt').value || '').trim() } } : {}
@@ -1598,7 +1678,7 @@ async function generarImagen(){
     return data;
   };
   const tarjeta = (img, i, tipo) => {
-    if (i === 0) mostrarResultadoEjemplo(img);
+    mostrarResultadoEjemplo(img, i);
     const card = document.createElement('div');
     card.className = 'imggen-card';
     const titulo = prompt || (sel ? 'Imagen para «' + (sel.gancho || 'tu post') + '»' : 'Parecida a la imagen de referencia');
