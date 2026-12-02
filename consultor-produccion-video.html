@@ -749,10 +749,6 @@
           <div class="paso-col paso-ej">
             <div class="ej-panel">
               <p class="ej-titulo">Ejemplos de formatos</p>
-              <div class="ej-tabs"><span class="ej-tab on">🖼️ Imagen</span><span class="ej-tab" aria-disabled="true">▶ Video · pronto</span></div>
-              <div class="ej-fotos" id="ej-fotos"></div>
-              <label class="banco-add" for="ej-file">+ Subir foto de producto</label>
-              <input type="file" id="ej-file" accept="image/png,image/jpeg,image/webp" multiple hidden>
               <div id="ej-espera" class="ej-espera" hidden></div>
               <div id="ej-resultado" class="ej-resultado" hidden>
                 <p class="tinder-cab" id="tinder-cab">Propuesta 1 de 1 · Desliza a la derecha para aprobar, a la izquierda si quieres cambios</p>
@@ -1480,33 +1476,6 @@ async function pintarEjemplos(){
     el.textContent = principal ? '' : 'Sube tu foto de producto';
   });
 }
-$('ej-file').addEventListener('change', async (e) => {
-  const archivos = [...(e.target.files || [])]; e.target.value = '';
-  const lista = await leerFotos();
-  for (const f of archivos) {
-    if (lista.length >= 4) { setStatus('⚠️ Hay 4 fotos de producto. Quita una para subir otra.', true); break; }
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(f.type)) continue;
-    const url = URL.createObjectURL(f);
-    try {
-      const r = await reducirImagen(url);
-      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-      await window.storage.set(CLIENTE_ID + ':productor-fotos:' + id, JSON.stringify({ mediaType: r.mediaType, dataUrl: r.dataUrl }));
-      lista.push({ id, nombre: f.name.slice(0, 60) });
-      await window.storage.set(FOTOS_IDX, JSON.stringify(lista));
-      fotosCache = lista;
-    } catch (err) { setStatus('⚠️ No se pudo guardar una de las fotos.', true); }
-    finally { URL.revokeObjectURL(url); }
-  }
-  pintarEjemplos();
-});
-$('ej-fotos').addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-foto-quitar]'); if (!b) return;
-  const lista = (await leerFotos()).filter((it) => it.id !== b.dataset.fotoQuitar);
-  await window.storage.set(FOTOS_IDX, JSON.stringify(lista));
-  fotosCache = lista;
-  pintarEjemplos();
-});
-
 // Se reduce a 1024px como maximo y se manda como JPG: pesa poco y cabe en el limite de la peticion.
 function reducirImagen(src){
   return new Promise((resolve, reject) => {
