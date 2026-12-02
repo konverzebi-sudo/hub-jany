@@ -673,8 +673,9 @@ async function handleDisenoImagen(req, res, body) {
   // Calidad: que la imagen cumpla la instrucción al pie de la letra (frase, dolor, llamado al taller) y use todo el contexto.
   const pideTexto = /\b(frase|gancho|texto|titular|leyenda|eslogan|slogan|llamado|escrib\w*|pon\w*\s+(una|un|el|la)?\s*(frase|texto))\b/i.test(prompt || '');
   const usaTodasRefs = referenciasExtra.length > 0;
+  const instrPrioridad = prompt ? '\n\nINSTRUCCIÓN DE LA PERSONA (PRIORIDAD MÁXIMA: cúmplela al pie de la letra; si choca con cualquier regla del estilo, de la marca o del catálogo, la instrucción de la persona manda): ' + prompt : '';
   const textoPedido = '\n\nSIGUE LA INSTRUCCIÓN AL PIE DE LA LETRA: todo lo que la persona pide aparece de forma visible en la imagen (un dolor de su cliente, una frase, un objeto, un llamado a la acción).'
-    + (pideTexto ? '\n\nLA INSTRUCCIÓN PIDE TEXTO: escribe en la imagen la frase gancho (la que indique la persona o, si no la dio, una frase corta y potente que una el dolor del cliente con el llamado a la acción). Debe leerse claramente, en grande, con la tipografía de la marca, sin faltas de ortografía y sin cortar.' : '')
+    + (pideTexto ? '\n\nLA INSTRUCCIÓN PIDE TEXTO (esto manda sobre cualquier regla del estilo o del catálogo, incluida la de «sin texto»): escribe literalmente en la imagen la frase que indique la persona (si la puso entre comillas, esa exacta). Escribe la frase gancho (la que indique la persona o, si no la dio, una frase corta y potente que una el dolor del cliente con el llamado a la acción). Debe leerse claramente, en grande, con la tipografía de la marca, sin faltas de ortografía y sin cortar.' : '')
     + (usaTodasRefs ? '\n\nUsa TODAS las imágenes de referencia adjuntas (la primera y las que siguen): cada una aporta algo al resultado.' : '');
   const ctxPost = body.post && typeof body.post.contexto === 'string' ? body.post.contexto.trim().slice(0, 1500) : '';
   const textoContexto = ctxPost ? '\n\nCONTEXTO DE LA PUBLICACIÓN (úsalo para el mensaje, el dolor del cliente, los beneficios y las especificaciones del diseño):\n' + ctxPost : '';
@@ -689,7 +690,7 @@ async function handleDisenoImagen(req, res, body) {
       // Con referencia: endpoint de edicion de OpenAI (multipart) -- la imagen subida guia estilo y composicion.
       const form = new FormData();
       form.append('model', model);
-      form.append('prompt', `${base}${referencia ? (rescatar ? `\n\nLa primera imagen adjunta es material real de la persona. De ese material hay que rescatar y respetar: ${rescatar}. Todo lo demás se crea nuevo, con la identidad de la marca.` : '\n\nLa primera imagen adjunta es una referencia visual: genera una imagen NUEVA y similar (misma idea, estilo, composición y colores).') + '\n\nPERSONAS: si en la primera imagen aparece una persona real, conserva EXACTAMENTE su rostro, facciones, edad, tono de piel, cabello, lentes y expresión, y su pose y ropa: no la rediseñes, no la embellezcas ni la sustituyas por otra. Solo se cambia lo que se pidió.' : ''}${textoGuia}${textoBanco}${textoRefs}${textoEstilo}${textoPedido}${textoContexto}${textoRetros}${extraTexto}${prompt ? `\n\nInstrucción principal: ${prompt}` : ''}`);
+      form.append('prompt', `${base}${instrPrioridad}${referencia ? (rescatar ? `\n\nLa primera imagen adjunta es material real de la persona. De ese material hay que rescatar y respetar: ${rescatar}. Todo lo demás se crea nuevo, con la identidad de la marca.` : '\n\nLa primera imagen adjunta es una referencia visual: genera una imagen NUEVA y similar (misma idea, estilo, composición y colores).') + '\n\nPERSONAS: si en la primera imagen aparece una persona real, conserva EXACTAMENTE su rostro, facciones, edad, tono de piel, cabello, lentes y expresión, y su pose y ropa: no la rediseñes, no la embellezcas ni la sustituyas por otra. Solo se cambia lo que se pidió.' : ''}${textoGuia}${textoBanco}${textoRefs}${textoEstilo}${textoPedido}${textoContexto}${textoRetros}${extraTexto}${prompt ? `\n\nInstrucción principal: ${prompt}` : ''}`);
       form.append('size', ind.size);
       form.append('quality', quality);
       form.append('n', '1');
@@ -710,7 +711,7 @@ async function handleDisenoImagen(req, res, body) {
         },
         body: JSON.stringify({
           model,
-          prompt: `${base}${textoEstilo}${textoPedido}${textoContexto}${textoRetros}\n\n${prompt}`,
+          prompt: `${base}${instrPrioridad}${textoEstilo}${textoPedido}${textoContexto}${textoRetros}\n\n${prompt}`,
           size: ind.size,
           quality,
           n: 1,
