@@ -858,6 +858,13 @@ function crearApiSupabase() {
       if (error) throw error;
     },
     async salir() { await sb.auth.signOut(); location.reload(); },
+    /* Talleres donde está inscrita la persona (para el link sin ?taller=) */
+    async talleresMios() {
+      const m = chk(await sb.from('miembros').select('taller_id').eq('user_id', U.id)) || [];
+      if (!m.length) return [];
+      const t = chk(await sb.from('talleres').select('slug').in('id', m.map(x => x.taller_id))) || [];
+      return t.map(x => x.slug);
+    },
     async cambiarClave(password) { const { error } = await sb.auth.updateUser({ password }); if (error) throw error; },
     correo() { return U?.email || ''; },
     async cargar() {
@@ -3196,7 +3203,15 @@ async function rescatarBriefLocal() {
       }
     }
     const d = await api.cargar();
-    if (d.sinAcceso) return pantallaSinAcceso();
+    if (d.sinAcceso) {
+      // Link sin ?taller=: si la persona está inscrita en otro taller, se abre ese
+      if (!api.demo && !qs.get('taller') && api.talleresMios) {
+        const suyos = await api.talleresMios().catch(() => []);
+        const otro = suyos.includes('master-class-ia-agente') ? 'master-class-ia-agente' : suyos[0];
+        if (otro && otro !== TALLER_SLUG) { try { localStorage.setItem('taller-activo', otro); } catch (e) {} location.reload(); return; }
+      }
+      return pantallaSinAcceso();
+    }
     S = d;
     if (!api.demo) await rescatarBriefLocal();
     // En la guía, las incrustaciones muestran la vista de alumno salvo que el enlace pida rol=ponente

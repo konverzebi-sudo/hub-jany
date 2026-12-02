@@ -838,12 +838,26 @@
     var m = await fetch(URL_SB + '/rest/v1/miembros?select=rol&taller_id=eq.' + t[0].id + '&user_id=eq.' + s.user.id, { headers: cab(s.access_token) }).then(function (r) { return r.json(); });
     return m[0] ? m[0].rol : null;
   }
+  /* Talleres donde está inscrita la persona (para el link corto sin ?taller=) */
+  async function talleresDeLaPersona(s) {
+    var m = await fetch(URL_SB + '/rest/v1/miembros?select=taller_id&user_id=eq.' + s.user.id, { headers: cab(s.access_token) }).then(function (r) { return r.json(); });
+    if (!Array.isArray(m) || !m.length) return [];
+    var t = await fetch(URL_SB + '/rest/v1/talleres?select=slug&id=in.(' + m.map(function (x) { return x.taller_id; }).join(',') + ')', { headers: cab(s.access_token) }).then(function (r) { return r.json(); });
+    return Array.isArray(t) ? t.map(function (x) { return x.slug; }) : [];
+  }
 
   (async function () {
     var s = leer();
     if (s && s.expires_at && s.expires_at * 1000 < Date.now() + 60000) s = await refrescar(s);
     if (!s || !s.access_token) { pedirEntrar(); return; }
     var rol = await rolEnTaller(s).catch(function () { return null; });
+    /* Link corto (sin ?taller=) en un equipo nuevo: abre el taller donde está inscrita (de preferencia la Master Class) */
+    var sinElegir = false; try { sinElegir = !localStorage.getItem('taller-activo'); } catch (e) {}
+    if ((!rol || sinElegir) && !qs.get('taller')) {
+      var suyos = await talleresDeLaPersona(s).catch(function () { return []; });
+      var otro = suyos.indexOf('master-class-ia-agente') >= 0 ? 'master-class-ia-agente' : suyos[0];
+      if (otro && otro !== TALLER) { try { localStorage.setItem('taller-activo', otro); } catch (e) {} location.reload(); return; }
+    }
     if (!rol) { pedirEntrar('Tu correo no está inscrito en este taller. Si ya pagaste, espera unos minutos o escribe a soporte.'); return; }
     if (VISTA_PONENTE && rol !== 'ponente' && rol !== 'soporte') { pedirEntrar('La vista de ponente es solo para el ponente y soporte.'); return; }
     /* Ponente y soporte: selector flotante en la esquina para cambiar entre Alumno y Ponente */
