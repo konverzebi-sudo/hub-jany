@@ -66,7 +66,7 @@ Ruta del hub de Jany sin prefijo; clientes: `/<hub>/<ruta>`. Hubs (mapa de Jefes
 | Jefe 366 | `/jefe-366` | `consultor-366.html` | `consultor-366.js`, `generar-ideas-366.js` |
 | Jefe de Anuncios | `/jefe-anuncios` | `jefe-anuncios.html` | `generar-anuncios.js` |
 | Jefe de Contenido | `/jefe-contenido` | `jefe-contenido-v2.html` | `generar-guion-organico.js`, `sugerir-contenido.js` |
-| Jefe Productor IA | `/jefe-produccion-video` | `consultor-produccion-video.html` | `consultor-financiero.js` (imágenes) |
+| Jefe de Diseño con IA | `/jefe-produccion-video` | `consultor-produccion-video.html` | `consultor-financiero.js` (imágenes) |
 | Jefe de WhatsApp y Ventas | `/jefe-whatsapp` | `jefe-conversion-ventas.html` | `jefe-conversion.js`, `jefe-estrategia-whatsapp.js` |
 | Jefe del Faro | `/jefe-radar` | `consultor-radar-mercado.html` | `consultor-radar.js` |
 | Jefe de Finanzas | `/jefe-financiero` | `consultor-financiero.html` | `consultor-financiero.js` |

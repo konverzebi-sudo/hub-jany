@@ -1,4 +1,4 @@
-# Jefe Productor IA: videos y ahorro de tokens
+# Jefe de Diseño con IA: videos y ahorro de tokens
 
 Investigación del 1 dic 2026. Los precios salen de búsquedas en internet (fuentes de terceros que **no se contradicen del todo**).
 Antes de comprar o presupuestar, confirmar en la página oficial. No se usó ninguna cifra sin fuente.
