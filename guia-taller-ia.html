@@ -340,6 +340,7 @@
   .vista-full { position: absolute; right: 12px; top: 12px; z-index: 5; padding: 6px 12px; border: 0; border-radius: 99px; background: rgba(15,11,22,.75); color: #fff; font: 700 12px 'Sora', sans-serif; cursor: pointer; }
   .vista-box.ej-full { height: calc(100vh - 24px); min-height: 0; }
   .zoom-espera { height: 100%; display: flex; align-items: center; justify-content: center; background: #0F0B16; color: #CDBCE6; font: 700 15px 'Sora', sans-serif; }
+  .zoom-pronto { flex-direction: column; gap: 6px; text-align: center; padding: 16px; border-radius: 14px; flex: 1; } .zoom-pronto small { font: 500 13px Barlow, Inter, sans-serif; color: #9C8FB0; }
   .pp-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
   .pp-acts li { margin: 6px 0; list-style: none; }
   .pp-ea { border: 0; background: none; font-size: 16px; cursor: pointer; padding: 0 4px; }
@@ -1681,6 +1682,7 @@ function pintarVivo() {
   if (bv && !falta) bv.remove();
   else if (!bv && falta) { const vista = document.getElementById('view'); if (vista) vista.insertAdjacentHTML('afterbegin', bannerVivo()); }
   renderNav(paginaActual());
+  aplicarPlanB();
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-vivo-toggle]'); if (!b) return;
@@ -1902,7 +1904,7 @@ function cajasVista(v) {
   const tam = b => `<button type="button" class="${(b === 'mini') === miniAhora() ? 'on' : ''}" data-tam="${b}">${b === 'mini' ? '▭ Mini' : '▭ Real'}</button>`;
   return `<div class="vista-box${MODO_PONENTE && FIJAR_CAJA ? ' pegado' : ''}${MODO_PONENTE && miniAhora() ? ' tam-mini' : ''}">
     ${MODO_PONENTE ? `<div class="tam-grupo"><button type="button" class="${FIJAR_CAJA ? 'on' : ''}" data-fijar title="${FIJAR_CAJA ? 'Quitar la fijación' : 'Fijar la presentación'}" aria-label="${FIJAR_CAJA ? 'Quitar la fijación' : 'Fijar la presentación'}">📌</button>${tam('mini')}${tam('real')}<button type="button" data-vfull title="Ver a pantalla completa">⛶ Completa</button></div>` : ''}
-    <div class="vi vi-cara ${zoomClase}">${MODO_PONENTE ? `<div class="zoom-espera" aria-label="Clase en vivo por Zoom">🎥 Tu Zoom está en la app de Zoom</div>` : `<button type="button" class="zoom-btn-audio" onclick="tallerActivarAudio(this)">🔊 Activar audio de la clase</button><iframe class="zoom-vivo" src="${ZOOM_SRC}" title="Clase en vivo por Zoom" allow="camera; microphone; fullscreen; display-capture; autoplay"></iframe>`}</div>
+    <div class="vi vi-cara ${zoomClase}"${MODO_PONENTE ? '' : ` data-modo="${modoCaraAlumno()}"`}>${MODO_PONENTE ? `<div class="zoom-espera" aria-label="Clase en vivo por Zoom">🎥 Tu Zoom está en la app de Zoom</div>` : caraAlumnoHtml()}</div>
     <div class="vi vi-pres ${clase('pres')}"><iframe src="taller-app/?embed=presentacion${MODO_PONENTE ? '&rol=ponente' : ''}" title="Presentación en vivo"></iframe></div>
     <div class="vi vi-ej ${clase('ej')}"><iframe src="${srcEjercicio(v)}" title="Ejercicio"></iframe></div>
   </div>`;
@@ -1934,19 +1936,26 @@ function planBPonente() {
     <div class="planb-fila"><input type="url" id="planbUrl" placeholder="https://youtube.com/live/..." value="${esc(url)}"><button type="button" class="btn sm" data-planb="on">▶ Activar plan B</button><button type="button" class="btn ghost sm" data-planb="off" ${p.activo ? '' : 'disabled'}>Volver a Zoom</button></div>
   </div>`;
 }
+/* Cuadro de Zoom del alumno: espera hasta que la ponente toca "Inicia el Taller" (ENVIVO).
+   Plan B activo → YouTube (aunque no esté marcado en vivo). */
+function modoCaraAlumno() { const p = planB(); return p.activo ? 'yt:' + ytId(p.url) : (ENVIVO ? 'zoom' : 'espera'); }
+function caraAlumnoHtml() {
+  const m = modoCaraAlumno();
+  if (m === 'espera') return '<div class="zoom-espera zoom-pronto">⏳ La clase empieza pronto.<small>Aquí me vas a ver en cuanto empecemos.</small></div>';
+  if (m === 'zoom') return `<button type="button" class="zoom-btn-audio" onclick="tallerActivarAudio(this)">🔊 Activar audio de la clase</button><iframe class="zoom-vivo" src="${ZOOM_SRC}" title="Clase en vivo por Zoom" allow="camera; microphone; fullscreen; display-capture; autoplay"></iframe>`;
+  const id = m.slice(3);
+  return `<div class="yt-aviso">📺 La clase sigue por YouTube</div><iframe class="yt-vivo" data-id="${id}" src="https://www.youtube.com/embed/${id}?autoplay=1&playsinline=1&rel=0" title="Clase en vivo por YouTube" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>`;
+}
 function aplicarPlanB() {
   if (MODO_PONENTE) {
     const c = document.querySelector('.planb-ctl'); if (c) c.outerHTML = planBPonente();
     return;
   }
   const cara = document.querySelector('.vi-cara'); if (!cara) return;
-  const p = planB(), id = ytId(p.url), yt = cara.querySelector('.yt-vivo');
-  if (p.activo) {
-    if (yt && yt.dataset.id === id) return;
-    cara.innerHTML = `<div class="yt-aviso">📺 La clase sigue por YouTube</div><iframe class="yt-vivo" data-id="${id}" src="https://www.youtube.com/embed/${id}?autoplay=1&playsinline=1&rel=0" title="Clase en vivo por YouTube" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>`;
-  } else if (yt) {
-    cara.innerHTML = `<button type="button" class="zoom-btn-audio" onclick="tallerActivarAudio(this)">🔊 Activar audio de la clase</button><iframe class="zoom-vivo" src="${ZOOM_SRC}" title="Clase en vivo por Zoom" allow="camera; microphone; fullscreen; display-capture; autoplay"></iframe>`;
-  }
+  const m = modoCaraAlumno();
+  if (cara.dataset.modo === m) return;
+  cara.dataset.modo = m;
+  cara.innerHTML = caraAlumnoHtml();
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-planb]'); if (!b || !MODO_PONENTE) return;
