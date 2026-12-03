@@ -295,15 +295,25 @@
   .vista-box .tam-alumno { position: absolute; top: 8px; right: 8px; z-index: 12; display: flex; gap: 6px; }
   .vista-box .tam-alumno button { padding: 6px 10px; border-radius: 99px; border: 0; background: rgba(15,11,22,.75); color: #fff; font: 700 12px Barlow, Inter, sans-serif; cursor: pointer; }
   .vista-box .tam-alumno button.on { background: #BBF802; color: #0F0B16; }
+  @media (max-width: 480px) { .vista-box .tam-alumno { top: 6px; right: 6px; gap: 3px; padding: 3px; } .vista-box .tam-alumno button { padding: 4px 7px; font-size: 11px; } }
   /* Celular (alumnos): el cuadro de la presentación y la cámara se queda fijo arriba al bajar */
   /* Tablet y computadora (alumnas): el cuadro de la clase se ajusta al tamaño real de la pantalla.
      Mide 16:9 y nunca pasa del alto visible, para que la diapositiva y el Zoom se vean completos (sin "zoom" ni cortes). */
   @media (min-width: 821px) {
-    .vista-box.pegado-al:not(.tam-mini):not(.ej-full) { height: auto; min-height: 0; aspect-ratio: 16 / 9; max-height: calc(100dvh - var(--topH, 76px) - 40px); }
+    .vista-box.pegado-al:not(.tam-mini):not(.tam-med):not(.tam-peq):not(.ej-full) { height: auto; min-height: 0; aspect-ratio: 16 / 9; max-height: calc(100dvh - var(--topH, 76px) - 40px); }
   }
   /* En Mini (y en pantallas de tablet) el cuadrito de la cámara es más chico para no tapar la diapositiva */
   .vista-box.pegado-al.tam-mini .vi.chico { width: min(30%, 240px); }
   @media (min-width: 821px) and (max-width: 1366px) { .vista-box.pegado-al .vi-cara.chico { width: min(34%, 360px); } }
+  /* Alumnas: un solo rectángulo (presentación + Zoom) en tres tamaños. Grande = el de arriba.
+     Mediano = más bajito. Pequeño = solo el cuadro principal (el que marque la ponente); el cuadrito se esconde y el audio sigue. */
+  .vista-box.pegado-al.tam-med:not(.ej-full) { height: min(360px, 44vh); min-height: 0; }
+  .vista-box.pegado-al.tam-peq:not(.ej-full) { height: 260px; min-height: 0; }
+  .vista-box.pegado-al.tam-peq .vi.chico { display: none; }
+  @media (max-width: 820px) {
+    .vista-box.pegado-al.tam-med:not(.ej-full) { height: 32vh; min-height: 190px; }
+    .vista-box.pegado-al.tam-peq:not(.ej-full) { height: 24vh; min-height: 160px; }
+  }
   @media (max-width: 820px) { .vista-box.pegado-al { position: sticky; top: calc(var(--topH, 60px) + 6px); z-index: 10; height: 44vh; min-height: 230px; box-shadow: 0 8px 20px rgba(15,11,22,.3); } }
   .tam-grupo { position: absolute; right: 12px; top: 12px; z-index: 6; display: inline-flex; gap: 4px; padding: 4px; border-radius: 99px; background: rgba(15,11,22,.75); }
   .tam-grupo button { border: 0; background: transparent; color: #fff; font: 700 12px 'Sora', sans-serif; padding: 6px 10px; border-radius: 99px; cursor: pointer; }
@@ -1938,23 +1948,29 @@ let TAM_CAJA = 'real';
 let TAM_ELEGIDO = false;   // true cuando el ponente toca Mini o Real a mano
 // Con una dinámica abierta la caja va en Mini, salvo que el ponente haya elegido Real a mano
 function miniAhora() {
-  if (!MODO_PONENTE) return tamAlumno() === 'mini';
+  if (!MODO_PONENTE) return false;   // las alumnas usan Grande / Mediano / Pequeño (claseTamAlumno)
   return TAM_CAJA === 'mini' || (!TAM_ELEGIDO && hayActividadActiva());
 }
 /* Alumnas: Mini o Real. Lo que elige cada una se guarda en su equipo; en tablet o celular empieza en Mini para no tapar la página */
+/* Alumnas: Grande (g), Mediano (m) o Pequeño (p). Se guarda en su equipo. Antes era Mini/Real: Real = Grande, Mini = Pequeño.
+   Sin elección: en tablet o celular empieza en Mediano; en computadora, en Grande. */
 function tamAlumno() {
   let g = null; try { g = localStorage.getItem('taller-tam-alumno'); } catch (e) {}
-  if (g === 'mini' || g === 'real') return g;
-  return window.innerWidth <= 1024 ? 'mini' : 'real';
+  if (g === 'g' || g === 'm' || g === 'p') return g;
+  if (g === 'real') return 'g';
+  if (g === 'mini') return 'p';
+  return window.innerWidth <= 1024 ? 'm' : 'g';
 }
+function claseTamAlumno() { const t = tamAlumno(); return t === 'm' ? ' tam-med' : t === 'p' ? ' tam-peq' : ''; }
 let FIJAR_CAJA = true;   // 📌: si está encendido, la presentación se queda pegada debajo de la barra (salvo mientras hay una dinámica activa)
 function cajasVista(v) {
   // Cada cuadro arranca con su lugar correcto (grande, chico u oculto), igual que aplicarVistaDom; si no, el ejercicio tapa la presentación
   const clase = k => v.grande === k ? 'grande' : v.chico === k ? 'chico' : 'oculto';
   const zoomClase = v.grande === 'cara' || v.grande === 'pant' ? 'grande' : (v.chico === 'cara' || v.chico === 'pant' ? 'chico' : 'oculto');
   const tam = b => `<button type="button" class="${(b === 'mini') === miniAhora() ? 'on' : ''}" data-tam="${b}">${b === 'mini' ? '▭ Mini' : '▭ Real'}</button>`;
-  return `<div class="vista-box${MODO_PONENTE && FIJAR_CAJA ? ' pegado' : ''}${MODO_PONENTE ? '' : ' pegado-al'}${miniAhora() ? ' tam-mini' : ''}">
-    ${!MODO_PONENTE ? `<div class="tam-grupo tam-alumno">${tam('mini')}${tam('real')}</div>` : ''}
+  const tamA = (t, n) => `<button type="button" class="${tamAlumno() === t ? 'on' : ''}" data-tam-al="${t}" aria-pressed="${tamAlumno() === t}">${n}</button>`;
+  return `<div class="vista-box${MODO_PONENTE && FIJAR_CAJA ? ' pegado' : ''}${MODO_PONENTE ? '' : ' pegado-al' + claseTamAlumno()}${miniAhora() ? ' tam-mini' : ''}">
+    ${!MODO_PONENTE ? `<div class="tam-grupo tam-alumno" role="group" aria-label="Tamaño del cuadro de la clase">${tamA('g', 'Grande')}${tamA('m', 'Mediano')}${tamA('p', 'Pequeño')}</div>` : ''}
     ${MODO_PONENTE ? `<div class="tam-grupo"><button type="button" class="${FIJAR_CAJA ? 'on' : ''}" data-fijar title="${FIJAR_CAJA ? 'Quitar la fijación' : 'Fijar la presentación'}" aria-label="${FIJAR_CAJA ? 'Quitar la fijación' : 'Fijar la presentación'}">📌</button>${tam('mini')}${tam('real')}<button type="button" data-vfull title="Ver a pantalla completa">⛶ Completa</button></div>` : ''}
     <div class="vi vi-cara ${zoomClase}"${MODO_PONENTE ? '' : ` data-modo="${modoCaraAlumno()}"`}>${MODO_PONENTE ? `<div class="zoom-espera" aria-label="Clase en vivo por Zoom">🎥 Tu Zoom está en la app de Zoom</div>` : caraAlumnoHtml()}</div>
     <div class="vi vi-pres ${clase('pres')}"><iframe src="taller-app/?embed=presentacion${MODO_PONENTE ? '&rol=ponente' : ''}" title="Presentación en vivo"></iframe></div>
@@ -2226,10 +2242,17 @@ document.addEventListener('click', e => {
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-tam]'); if (!b) return;
   TAM_CAJA = b.dataset.tam; TAM_ELEGIDO = true;
-  if (!MODO_PONENTE) { try { localStorage.setItem('taller-tam-alumno', b.dataset.tam); } catch (e) {} }
   const caja = document.querySelector('.vista-box'); if (caja) caja.classList.toggle('tam-mini', miniAhora());
   document.querySelectorAll('[data-tam]').forEach(x => x.classList.toggle('on', (x.dataset.tam === 'mini') === miniAhora()));
-  if (!MODO_PONENTE) document.querySelectorAll('.vista-box').forEach(c => c.classList.toggle('tam-mini', miniAhora()));
+});
+/* Alumnas: Grande / Mediano / Pequeño */
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-tam-al]'); if (!b || MODO_PONENTE) return;
+  try { localStorage.setItem('taller-tam-alumno', b.dataset.tamAl); } catch (err) {}
+  const t = tamAlumno();
+  document.querySelectorAll('.vista-box.pegado-al').forEach(c => { c.classList.toggle('tam-med', t === 'm'); c.classList.toggle('tam-peq', t === 'p'); c.classList.remove('tam-mini'); });
+  document.querySelectorAll('[data-tam-al]').forEach(x => { x.classList.toggle('on', x.dataset.tamAl === t); x.setAttribute('aria-pressed', x.dataset.tamAl === t); });
+  acomodarDock();
 });
 /* El panel se ajusta solo a su contenido (la plataforma avisa su altura real a la guía) */
 function ajustarPanelesLinea() { document.querySelectorAll('.lt-panel').forEach(p => { p.style.height = ''; }); }
