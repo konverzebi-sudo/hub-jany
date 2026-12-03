@@ -2123,13 +2123,16 @@ async function vistaBriefsPonente(pv) {
     const x = alumnos[+d.dataset.i]; cuerpo.dataset.ok = '1';
     if (!x.r) { cuerpo.innerHTML = '<p class="muted small" style="margin-top:12px">Todavía no empieza su brief.</p>'; return; }
     cuerpo.innerHTML = ficha(x) + '<button class="btn ghost sm" data-copiar style="margin-top:14px">📋 Copiar sus respuestas</button>';
+    if (EMBED) setTimeout(avisarAltura, 50);
     cuerpo.querySelector('[data-copiar]').onclick = () => navigator.clipboard.writeText(`${x.m.nombre || x.m.email || ''}\n${briefTexto(x.D)}`).then(() => toast('Copiado'), () => toast('No se pudo copiar'));
     for (const box of cuerpo.querySelectorAll('[data-fotos]')) for (const p of x.D.E[box.dataset.fotos] || []) {
       const url = await api.urlArchivo(p).catch(() => '');
       if (url) box.insertAdjacentHTML('beforeend', `<a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}" alt=""></a>`);
     }
+    if (EMBED) setTimeout(avisarAltura, 300);
   }));
-  $('#bfBuscar').oninput = e => { const q = e.target.value.trim().toLowerCase(); pv.querySelectorAll('details.bf').forEach(d => d.style.display = !q || d.dataset.q.includes(q) ? '' : 'none'); };
+  if (EMBED) pv.addEventListener('toggle', () => setTimeout(avisarAltura, 50), true);
+  $('#bfBuscar').oninput = e => { const q = e.target.value.trim().toLowerCase(); pv.querySelectorAll('details.bf').forEach(d => d.style.display = !q || d.dataset.q.includes(q) ? '' : 'none'); if (EMBED) avisarAltura(); };
   $('#bfCsv').onclick = () => {
     const cols = [['Participante', x => x.m.nombre || ''], ['Correo', x => x.m.email || ''], ['Bloques listos', x => x.n + '/5'], ['Último cambio', x => x.r?.actualizado_en ? new Date(x.r.actualizado_en).toLocaleString('es-MX') : '']];
     BLOQUES.filter(b => b.campos).forEach(b => b.campos.forEach(([k, l]) => cols.push([l, x => x.D[b.k]?.[k] || ''])));
@@ -3049,6 +3052,7 @@ async function vistaBitacoraPonente(parte) {
 /* ---------------- INCRUSTADO EN LA GUÍA ---------------- */
 async function vistaEmbedPonente() {
   const root = $('#root');
+  if (EMBED === 'briefs') { root.innerHTML = '<div id="pv" class="card">Cargando…</div>'; await vistaBriefsPonente($('#pv')); return avisarAltura(); }
   if (EMBED === 'prepara') {
     const a = act('prework');
     if (!a) { root.innerHTML = '<div class="card din-espera">Sin formulario.</div>'; return avisarAltura(); }
