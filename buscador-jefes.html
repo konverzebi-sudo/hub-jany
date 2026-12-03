@@ -341,6 +341,16 @@
     .tarjeta, .widget{ padding:16px; }
     .ico{ width:50px; height:50px; }
   }
+.wi{display:flex;flex-direction:column;gap:10px;}
+.wi-tipo,.wi-fmt,.wi-cant{display:flex;flex-wrap:wrap;gap:8px;}
+.wi-tipo button,.wi-fmt button,.wi-cant button{border:1px solid #E5E7EB;background:#fff;border-radius:999px;padding:8px 14px;font:700 14px Barlow,sans-serif;cursor:pointer;}
+.wi-tipo button.on,.wi-fmt button.on,.wi-cant button.on{background:#C0F800;border-color:#C0F800;}
+.wi-tipo button:disabled{opacity:.5;cursor:not-allowed;}
+.wi-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.wi-campo{display:flex;flex-direction:column;gap:6px;font:700 14px Barlow,sans-serif;}
+.wi-campo select,.wi-campo textarea{border:1px solid #E5E7EB;border-radius:12px;padding:9px 12px;font:500 14px Barlow,sans-serif;}
+.wi-ref{font:500 13px Barlow,sans-serif;color:#6B7280;margin:0;}
+.wi-go{border:none;border-radius:999px;background:#C0F800;color:#1A1A1A;font:800 16px Inter Tight,sans-serif;padding:14px;cursor:pointer;}
 </style>
 </head>
 <body>
@@ -1395,12 +1405,25 @@
       piezas.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
       const ver = piezas.slice(0, 3);
       const IA = '<img src="/img/robot-hub-lima.webp" alt="">';
-      pinta((ver.length
-          ? '<div class="eti">Lo último que creaste con IA</div><div class="crea">' + ver.map((x, i) => '<a href="' + esc(x.href) + '"><div class="im"><img src="' + esc(x.img) + '" alt="" loading="lazy"><span class="n">' + (i + 1) + '</span><span class="pchip">' + esc(x.f) + '</span></div><div class="tx">' + esc(x.t) + '</div></a>').join('') + '</div>'
-          : '<p class="vacio">Todavía no tienes imágenes hechas con IA. ¡Crea la primera!</p>') +
-        '<div class="eti" style="margin-top:6px">¿Qué creamos hoy?</div><div class="crear-ia">' +
-        [['Foto de producto con IA', 'Foto de producto'], ['Imagen para mi post de hoy', 'Imagen para mi post'], ['Prompt de video para reels', 'Video para reels'], ['Guion de video corto', 'Guion de video']]
-          .map(x => '<button type="button" data-pide="' + esc(x[0]) + '">' + IA + '<span>' + esc(x[1]) + ' con <em>IA</em></span></button>').join('') + '</div>');
+      // Formulario de generar (como en el Jefe de Diseño): aquí solo se elige; 🪄 GENERA CON IA abre el Jefe completo.
+      const FMT = [['cuadrada', 'Post (1 imagen)'], ['carrusel', 'Carrusel (múltiples)'], ['historia', 'Historia / Story'], ['portada', 'Portada / Miniatura']];
+      const estOpts = (window.EstilosImagen || []).map(e => '<option value="' + esc(e.id) + '">' + esc(e.nombre) + '</option>').join('');
+      pinta('<div class="wi" data-wi>' +
+        '<div class="eti">¿Qué quieres crear?</div>' +
+        '<div class="wi-tipo"><button type="button" class="on" data-tipo="imagen">🖼️ Imagen</button><button type="button" disabled title="Próximamente">▶ Video · pronto</button></div>' +
+        '<div class="eti">Formato de contenido</div>' +
+        '<div class="wi-fmt">' + FMT.map((f, i) => '<button type="button" data-fmt="' + f[0] + '"' + (i === 0 ? ' class="on"' : '') + '>' + esc(f[1]) + '</button>').join('') + '</div>' +
+        '<div class="wi-row"><label class="wi-campo"><span>Estilo creativo</span><select data-estilo><option value="">Sin estilo (libre)</option>' + estOpts + '</select></label>' +
+        '<div class="wi-campo"><span>Cantidad de propuestas</span><div class="wi-cant">' + [1, 2, 4].map(n => '<button type="button" data-cant="' + n + '"' + (n === 1 ? ' class="on"' : '') + '>' + n + '</button>').join('') + '</div></div></div>' +
+        '<label class="wi-campo"><span>Describe lo que necesitas</span><textarea data-q rows="2" placeholder="producto, mensaje, estilo, colores, ambiente…"></textarea></label>' +
+        '<p class="wi-ref">Las imágenes de referencia se suben en el Jefe de Diseño.</p>' +
+        '<button type="button" class="wi-go" data-go>🪄 GENERA CON IA</button></div>');
+      if (!window.EstilosImagen) {
+        const s = document.createElement('script');
+        s.src = '/js/estilos-imagen.js';
+        s.onload = () => { const sel = document.querySelector('[data-estilo]'); if (sel) sel.innerHTML = '<option value="">Sin estilo (libre)</option>' + (window.EstilosImagen || []).map(e => '<option value="' + esc(e.id) + '">' + esc(e.nombre) + '</option>').join(''); };
+        document.head.appendChild(s);
+      }
     },
     resultados(d, pinta){
       // Cada tarjeta abre el Jefe de Resultados directo en ese análisis (/jefe-cierre?ruta=...).
@@ -1505,6 +1528,21 @@
     },
   };
 })();
+</script>
+<script>
+document.addEventListener("click", function (e) {
+  var w = e.target.closest("[data-wi]"); if (!w) return;
+  var b = e.target.closest("[data-fmt]");
+  if (b) { w.querySelectorAll("[data-fmt]").forEach(function (x) { x.classList.toggle("on", x === b); }); return; }
+  b = e.target.closest("[data-cant]");
+  if (b) { w.querySelectorAll("[data-cant]").forEach(function (x) { x.classList.toggle("on", x === b); }); return; }
+  if (e.target.closest("[data-go]")) {
+    var f = w.querySelector("[data-fmt].on"), c = w.querySelector("[data-cant].on");
+    var est = w.querySelector("[data-estilo]").value, q = w.querySelector("[data-q]").value.trim();
+    var h = "fmt=" + encodeURIComponent(f ? f.dataset.fmt : "cuadrada") + "&cant=" + encodeURIComponent(c ? c.dataset.cant : "1") + "&estilo=" + encodeURIComponent(est) + (q ? "&q=" + encodeURIComponent(q) : "");
+    location.href = "/jefe-produccion-video#" + h;
+  }
+});
 </script>
 </body>
 </html>
