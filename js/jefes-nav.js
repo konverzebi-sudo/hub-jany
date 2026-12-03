@@ -979,6 +979,7 @@
         document.body.appendChild(caja);
       }
       colocar();
+      document.body.classList.add('jn-pensando'); // la pagina puede animar su logo solo mientras piensa
       // La frase se va escribiendo letra por letra (siempre la misma, en todos los Jefes).
       var sub = caja.querySelector('small'), frase = fraseJefe(), n = 0;
       clearInterval(giro);
@@ -988,6 +989,7 @@
     function ocultar() {
       clearTimeout(espera); clearInterval(giro); espera = null;
       if (caja) { caja.remove(); caja = null; }
+      if (document.body) document.body.classList.remove('jn-pensando');
     }
     function esIA(url, metodo) {
       try {
