@@ -1878,6 +1878,7 @@ function montarPrepara() {
     UI.pasoRestaurado = a.id;
     try { const p = Number(localStorage.getItem(PASO)); if (Number.isInteger(p) && p >= 0 && p <= 6) UI.paso = p; } catch (e) {}
   }
+  if (!BLOQUES[UI.paso]) UI.paso = 6;   // un paso que no existe (p. ej. 5) se muestra como Resumen
   try { localStorage.setItem(PASO, String(UI.paso)); } catch (e) {}
   const pintarPasos = () => $('#steps').innerHTML = BLOQUES.map((b, i) => `<button class="step ${UI.paso === i ? 'on' : ''} ${D._ok[b.k] ? 'done' : ''}" data-p="${i}">${D._ok[b.k] ? '✓ ' : ''}${b.k} · ${esc(b.t)}</button>`).join('')
     + `<button class="step ${UI.paso === 6 ? 'on' : ''}" data-p="6">Resumen</button>`;
@@ -1886,16 +1887,16 @@ function montarPrepara() {
     leerBloque(k, D);
     D._ok[k] = true;
     const completo = 'ABCDE'.split('').every(x => D._ok[x]);
-    try { await api.responder(a.id, D, completo); try { localStorage.removeItem(BORR); } catch (e) {} toast('Guardado ✓'); S.misRespuestas = S.misRespuestas.filter(x => x.actividad_id !== a.id).concat([{ actividad_id: a.id, datos: D, completada: completo }]); if (avanzar) UI.paso = Math.min(UI.paso + 1, 6); render(); }
+    try { await api.responder(a.id, D, completo); try { localStorage.removeItem(BORR); } catch (e) {} toast('Guardado ✓'); S.misRespuestas = S.misRespuestas.filter(x => x.actividad_id !== a.id).concat([{ actividad_id: a.id, datos: D, completada: completo }]); if (avanzar) UI.paso = UI.paso + 1 >= BLOQUES.length ? 6 : UI.paso + 1; render(); }
     catch (err) { toast('No se pudo guardar: ' + err.message); }
   };
   pintarPasos();
-  $('#steps').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { if (!soloLectura && UI.paso < 6) leerBloque(BLOQUES[UI.paso].k, D); UI.paso = +b.dataset.p; render(); } };
+  $('#steps').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { if (!soloLectura && BLOQUES[UI.paso]) leerBloque(BLOQUES[UI.paso].k, D); UI.paso = +b.dataset.p; render(); } };
   const box = $('#bloque');
   // Mientras escribe: borrador en este equipo al instante y, 2 s después de dejar de escribir, se guarda en su cuenta
   // (sin marcar el bloque como listo: eso sigue siendo el botón de guardar)
   if (box && !soloLectura) box.oninput = () => {
-    if (UI.paso >= 6) return;
+    if (!BLOQUES[UI.paso]) return;
     leerBloque(BLOQUES[UI.paso].k, D);
     try { localStorage.setItem(BORR, JSON.stringify(Object.assign({}, D, { _ok: undefined, _t: Date.now() }))); } catch (e) {}
     clearTimeout(UI.autoBrief);
@@ -1908,6 +1909,7 @@ function montarPrepara() {
       } catch (e) {}   // sin internet: queda el borrador en este equipo y se reintenta al seguir escribiendo
     }, 2000);
   };
+  if (!BLOQUES[UI.paso]) UI.paso = 6;
   if (UI.paso === 6) {
     box.innerHTML = resumenPrework(D, !soloLectura);
     // Desde el resumen se puede volver a cualquier bloque para cambiar o agregar cosas (por ejemplo, el logo)
