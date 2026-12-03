@@ -375,6 +375,14 @@
   /* Alumnos: el cuadro de Zoom no se desliza a los lados en celular (solo arriba y abajo) */
   .vi-cara { max-width: 100%; overflow: hidden; display: flex; flex-direction: column; padding: 12px; box-sizing: border-box; }
   .vi-cara .zoom-vivo { flex: 1 1 auto; height: auto; min-height: 0; }
+  .vi-cara .zoom-hueco { flex: 1 1 auto; min-height: 0; }
+  .zoom-dock { position: fixed; z-index: 15; display: flex; flex-direction: column; background: #0F0B16; }
+  .zoom-dock .zoom-vivo { flex: 1 1 auto; width: 100%; height: 100%; min-height: 0; border: 0; border-radius: 0; }
+  .zoom-dock .zd-bar { display: none; }
+  .zoom-dock.flota { right: 16px; bottom: 78px; width: min(300px, 62vw); border-radius: 14px; overflow: hidden; border: 2px solid #BBF802; box-shadow: 0 10px 28px rgba(15,11,22,.35); }
+  .zoom-dock.flota .zd-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; color: #fff; font: 700 12px Barlow, Inter, sans-serif; }
+  .zoom-dock.flota .zd-bar a { color: #BBF802; }
+  .zoom-dock.flota .zoom-vivo { flex: none; height: auto; aspect-ratio: 16 / 9; }
   body, html { overflow-x: hidden; overflow-x: clip; }   /* clip: no se mueve a los lados y deja funcionar lo fijo (sticky) */
   /* Botón de audio: fijo arriba del cuadro, bien visible */
   .zoom-btn-audio { display: block; width: 100%; margin: 0 0 12px; padding: 16px 18px; border: 0; border-radius: 14px; background: var(--lime, #BBF802); color: #1B1326; font: 800 17px 'Inter', system-ui, sans-serif; cursor: pointer; box-shadow: 0 4px 14px rgba(187,248,2,.35); }
@@ -1947,7 +1955,7 @@ function modoCaraAlumno() { const p = planB(); return p.activo ? 'yt:' + ytId(p.
 function caraAlumnoHtml() {
   const m = modoCaraAlumno();
   if (m === 'espera') return '<div class="zoom-espera zoom-pronto">⏳ La clase empieza pronto.<small>Aquí me vas a ver en cuanto empecemos.</small></div>';
-  if (m === 'zoom') return `<button type="button" class="zoom-btn-audio" onclick="tallerActivarAudio(this)">🔊 Activar audio de la clase</button><iframe class="zoom-vivo" src="${ZOOM_SRC}" title="Clase en vivo por Zoom" allow="camera; microphone; fullscreen; display-capture; autoplay"></iframe>`;
+  if (m === 'zoom') return `<button type="button" class="zoom-btn-audio" onclick="tallerActivarAudio(this)">🔊 Activar audio de la clase</button><div class="zoom-hueco"></div>`;
   const id = m.slice(3);
   return `<div class="yt-aviso">📺 La clase sigue por YouTube</div><iframe class="yt-vivo" data-id="${id}" src="https://www.youtube.com/embed/${id}?autoplay=1&playsinline=1&rel=0" title="Clase en vivo por YouTube" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>`;
 }
@@ -1956,12 +1964,39 @@ function aplicarPlanB() {
     const c = document.querySelector('.planb-ctl'); if (c) c.outerHTML = planBPonente();
     return;
   }
-  const cara = document.querySelector('.vi-cara'); if (!cara) return;
   const m = modoCaraAlumno();
-  if (cara.dataset.modo === m) return;
+  zoomDock(m === 'zoom'); acomodarDock();
+  const cara = document.querySelector('.vi-cara'); if (!cara) return;
+  if (cara.dataset.modo === m) { acomodarDock(); return; }
   cara.dataset.modo = m;
   cara.innerHTML = caraAlumnoHtml();
+  acomodarDock();
 }
+/* 🔊 ZOOM QUE NO SE CORTA: el Zoom del alumno vive en un cuadro fijo fuera de la página (#zoomDock).
+   En Taller en Vivo se acomoda exactamente sobre su lugar; si el alumno se va a otra parte de la guía,
+   se vuelve un mini reproductor flotante abajo a la derecha (arriba de Ayuda técnica) y el audio sigue. */
+let ZDOCK = null;
+function zoomDock(on) {
+  if (window.top !== window.self || MODO_PONENTE) on = false;   // nunca dentro de los cuadros incrustados ni para la ponente
+  if (!on) { if (ZDOCK) { ZDOCK.remove(); ZDOCK = null; } return; }
+  if (ZDOCK) return;
+  ZDOCK = document.createElement('div');
+  ZDOCK.id = 'zoomDock'; ZDOCK.className = 'zoom-dock flota';
+  ZDOCK.innerHTML = `<div class="zd-bar"><span>● Clase en vivo</span><a href="#en-vivo">Volver a la clase</a></div><iframe class="zoom-vivo" src="${ZOOM_SRC}" title="Clase en vivo por Zoom" allow="camera; microphone; fullscreen; display-capture; autoplay"></iframe>`;
+  document.body.appendChild(ZDOCK);
+}
+function acomodarDock() {
+  if (!ZDOCK) return;
+  const h = document.querySelector('.vi-cara .zoom-hueco');
+  if (!h) { ZDOCK.classList.add('flota'); ZDOCK.removeAttribute('style'); return; }
+  ZDOCK.classList.remove('flota');
+  const cara = h.closest('.vi-cara'), r = h.getBoundingClientRect();
+  if (cara.classList.contains('oculto') || r.width < 4 || r.height < 4) { ZDOCK.setAttribute('style', 'left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none'); return; }
+  ZDOCK.setAttribute('style', `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`);
+}
+setInterval(acomodarDock, 250);
+window.addEventListener('scroll', acomodarDock, true);
+window.addEventListener('resize', acomodarDock);
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-planb]'); if (!b || !MODO_PONENTE) return;
   const inp = document.getElementById('planbUrl'), url = inp ? inp.value.trim() : '';
