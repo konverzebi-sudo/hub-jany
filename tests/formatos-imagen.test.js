@@ -60,7 +60,7 @@ test('Generador: historia y portada salen verticales con su zona segura', async 
     assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
     assert.equal(o.pedidos[0].cuerpo.size, '1088x1920'); // proporción casi exacta 9:16 (múltiplos de 16)
     assert.match(o.pedidos[0].cuerpo.prompt, /Historia \(9:16/);
-    assert.match(o.pedidos[0].cuerpo.prompt, /8% de distancia de cualquier orilla/);
+    assert.match(o.pedidos[0].cuerpo.prompt, /10% desde cada orilla/);
     r = await S.llamar('api/consultor-financiero.js', { agente: 'diseno-imagen', cliente: 'demo', prompt: 'Café', tamano: 'portada' });
     assert.equal(r.codigo, 200);
     assert.match(o.pedidos[1].cuerpo.prompt, /Portada de Reel/);
