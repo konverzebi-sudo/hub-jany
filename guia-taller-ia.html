@@ -798,6 +798,11 @@
   @media (max-width: 520px) { .steps4, .pager { grid-template-columns: 1fr; } .pager .next { text-align: left; } }
   /* Escala del manual: 80% en pantallas de escritorio (el 100% se ve apretado) */
   @media (min-width: 900px) { html { zoom: .8; } aside { top: 0; bottom: 0; height: auto; } }
+  .pb-fila { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin: 14px 0 6px; }
+  .pb-circ { width: 92px; height: 92px; border-radius: 50%; border: 3px solid #d9d2e8; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; font: 700 12px 'Barlow', sans-serif; color: #1B1530; }
+  .pb-circ .pb-ico { font-size: 26px; line-height: 1; }
+  .pb-circ.zoom { border-color: #2D8CFF; } .pb-circ.yt { border-color: #FF0000; }
+  .pb-circ.on { box-shadow: 0 0 0 4px #BBF802; background: #F7FDE0; }
 </style>
 </head>
 <body>
@@ -2043,12 +2048,17 @@ function ytId(u) {
   return m ? m[1] : '';
 }
 function planB() { const p = REMOTO.planb || {}; return { activo: !!p.activo && !!ytId(p.url), url: p.url || '' }; }
+function planBLinks() { const l = REMOTO.planblinks || {}; return { pc: l.pc || '', cel: l.cel || '' }; }
 function planBPonente() {
-  const p = planB(), url = (REMOTO.planb || {}).url || '';
+  const p = planB(), L = planBLinks();
+  const act = !p.activo ? 'zoom' : (L.cel && p.url === L.cel) ? 'cel' : 'pc';
+  const circ = (k, txt, ico, cls) => `<button type="button" class="pb-circ ${cls} ${act === k ? 'on' : ''}" data-pb="${k}" title="${txt}"><span class="pb-ico">${ico}</span><small>${txt}</small></button>`;
   return `<div class="card planb-ctl ${p.activo ? 'on' : ''}">
-    <div class="planb-h"><b>🆘 Plan B · YouTube en vivo</b><span class="pill">${p.activo ? '● ACTIVO: los alumnos ven YouTube' : 'Apagado: los alumnos ven Zoom'}</span></div>
-    <p class="small muted">Si el Zoom falla, transmite en vivo por YouTube (con link oculto), pega aquí el link y activa el plan B: el cuadro de Zoom de todos tus alumnos cambia a tu transmisión. Las diapositivas y las dinámicas siguen igual.</p>
-    <div class="planb-fila"><input type="url" id="planbUrl" placeholder="https://youtube.com/live/..." value="${esc(url)}"><button type="button" class="btn sm" data-planb="on">▶ Activar plan B</button><button type="button" class="btn ghost sm" data-planb="off" ${p.activo ? '' : 'disabled'}>Volver a Zoom</button></div>
+    <div class="planb-h"><b>🆘 Respaldos de la clase</b><span class="pill">${act === 'zoom' ? 'Activo: Zoom (los alumnos ven Zoom)' : act === 'pc' ? '● ACTIVO: YouTube desde la computadora' : '● ACTIVO: YouTube desde el celular'}</span></div>
+    <p class="small muted">Toca un círculo para cambiar lo que ven tus alumnos. Solo uno está activo a la vez. El de Zoom es el normal.</p>
+    <div class="pb-fila">${circ('zoom', 'Zoom', '🎥', 'zoom')}${circ('pc', 'YouTube PC', '▶', 'yt')}${circ('cel', 'YouTube cel', '📱', 'yt')}</div>
+    <div class="planb-fila"><input type="url" id="planbPc" placeholder="Link de YouTube para transmitir desde la computadora" value="${esc(L.pc)}"></div>
+    <div class="planb-fila"><input type="url" id="planbCel" placeholder="Link de YouTube para transmitir desde el celular" value="${esc(L.cel)}"></div>
   </div>`;
 }
 /* Cuadro de Zoom del alumno: espera hasta que la ponente toca "Inicia el Taller" (ENVIVO).
@@ -2111,12 +2121,14 @@ setInterval(acomodarDock, 250);
 window.addEventListener('scroll', acomodarDock, true);
 window.addEventListener('resize', acomodarDock);
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-planb]'); if (!b || !MODO_PONENTE) return;
-  const inp = document.getElementById('planbUrl'), url = inp ? inp.value.trim() : '';
-  if (b.dataset.planb === 'on') {
-    if (!ytId(url)) { toast('Pega el link de tu transmisión de YouTube'); if (inp) inp.focus(); return; }
-    if (await guardarRemoto('planb', { activo: true, url })) { toast('Plan B activo: tus alumnos ya ven YouTube'); aplicarPlanB(); }
-  } else if (await guardarRemoto('planb', { activo: false, url })) { toast('Listo: tus alumnos regresan a Zoom'); aplicarPlanB(); }
+  const b = e.target.closest('[data-pb]'); if (!b || !MODO_PONENTE) return;
+  const k = b.dataset.pb, L = planBLinks();
+  if (k === 'zoom') { if (await guardarRemoto('planb', { activo: false, url: '' })) { toast('Listo: tus alumnos ven Zoom'); aplicarPlanB(); } return; }
+  const inp = document.getElementById(k === 'pc' ? 'planbPc' : 'planbCel'), url = inp ? inp.value.trim() : '';
+  if (!ytId(url)) { toast('Pega el link de YouTube de ' + (k === 'pc' ? 'la computadora' : 'el celular')); if (inp) inp.focus(); return; }
+  const links = { pc: k === 'pc' ? url : L.pc, cel: k === 'cel' ? url : L.cel };
+  await guardarRemoto('planblinks', links);
+  if (await guardarRemoto('planb', { activo: true, url })) { toast('Listo: tus alumnos ven YouTube (' + (k === 'pc' ? 'computadora' : 'celular') + ')'); aplicarPlanB(); }
 });
 function aplicarVistaDom(v) {
   const clase = k => v.grande === k ? 'grande' : v.chico === k ? 'chico' : 'oculto';
