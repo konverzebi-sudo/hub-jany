@@ -969,6 +969,7 @@ function crearApiSupabase() {
       if (r.error || !r.data?.length) return null;
       const notas = {}; return { paginas: r.data.map(x => { if (x.notas) notas['p' + x.n] = x.notas; return { n: x.n, page_id: x.page_id, nota: x.notas ? 'p' + x.n : null }; }), notas };
     },
+    async guardarNotaCanva(n, notas) { chk(await sb.from('notas_canva').update({ notas, actualizado_en: new Date().toISOString() }).eq('taller_id', T.id).eq('n', n)); },
     async soporteSesiones() { return chk(await sb.rpc('soporte_sesiones')) || []; },
     async objetivosSoporte() { return (chk(await sb.from('talleres').select('soporte_objetivos').eq('id', T.id).maybeSingle()) || {}).soporte_objetivos || {}; },
     async setObjetivosSoporte(o) { chk(await sb.rpc('set_objetivos_soporte', { t: T.id, o })); },
@@ -2812,7 +2813,9 @@ async function vistaTeleprompter() {
         ${reloj ? `<div class="ctrl-verde" style="margin-top:10px"><div class="cv-h"><b>⏱ Reloj regresivo en vivo</b><span class="pill live">TODOS LO VEN</span></div><p class="small" style="margin:6px 0">En esta diapositiva el grupo ve el reloj corriendo (cuenta hasta las 12:00 de la noche).</p><div class="row dbtns"><a class="btn sm" href="${RELOJ_URL}" target="_blank" rel="noopener">⛶ ABRIR EL RELOJ EN PANTALLA COMPLETA</a></div></div>` : ''}
         <div id="tpDin"></div></div>
       <div class="tp-notas"><div class="tp-h"><small>NOTAS DE CANVA · SOLO TÚ LAS VES</small>${titulo ? `<b>${esc(titulo.replace(/^#\s*/, ''))}</b>` : ''}<span class="tp-zoom"><button type="button" data-tpz="-1">A−</button><button type="button" data-tpz="1">A+</button></span></div>
-        <div class="tp-texto" id="tpTexto" style="font-size:${UI.tpFont || 22}px">${texto ? esc(texto).replace(/\n/g, '<br>') : NC ? '<p class="muted">Esta diapositiva no tiene notas en Canva.</p>' : '<p class="muted">Las notas de Canva todavía no están cargadas para esta versión.</p>'}</div></div></div>`;
+        ${MODO_PONENTE || S.rol === 'ponente' ? `<div class="tp-texto" id="tpTexto"><textarea id="tpEdit" rows="12" style="width:100%;font-size:${UI.tpFont || 22}px;background:#15102a;color:#fff;border:1px solid #3a2f55;border-radius:10px;padding:10px">${esc(texto || '')}</textarea><div class="row" style="margin-top:8px;gap:8px"><button class="btn sm" id="tpGuardar" data-n="${n}">Guardar nota</button><small class="muted" id="tpEstado"></small></div></div>` : `<div class="tp-texto" id="tpTexto" style="font-size:${UI.tpFont || 22}px">${texto ? esc(texto).replace(/\n/g, '<br>') : NC ? '<p class="muted">Esta diapositiva no tiene notas en Canva.</p>' : '<p class="muted">Las notas de Canva todavía no están cargadas para esta versión.</p>'}</div>`}</div></div></div>`;
+    const tg = root.querySelector('#tpGuardar');
+    if (tg) tg.onclick = async () => { const ed = root.querySelector('#tpEdit').value, st = root.querySelector('#tpEstado'); try { await api.guardarNotaCanva(+tg.dataset.n, ed); if (cargarNotasCanva.v && cargarNotasCanva.v.notas && pag && pag.nota) cargarNotasCanva.v.notas[pag.nota] = ed; st.textContent = 'Guardado ✓'; } catch (e) { st.textContent = 'No se guardó: ' + (e.message || e); } };
     root.querySelectorAll('[data-abrir-din]').forEach(b => b.onclick = async () => { try { await abrirAct(act(b.dataset.abrirDin)); toast('Dinámica abierta'); await recargar(); } catch (e) { toast(e.message); } });
     const caja = $('#tpDin');
     if (din && modoCat(din)) {
