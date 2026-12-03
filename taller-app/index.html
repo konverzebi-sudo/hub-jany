@@ -361,6 +361,18 @@
   .qz-op[data-v="a"].sel { background: #2A2238; color: #fff; border-color: #2A2238; }
   .qz-op[data-v="b"].sel { background: var(--lime); color: var(--ink); border-color: #9CCB00; }
   .medidor .med-lados { display: flex; justify-content: space-between; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
+  /* Dinámica 4: una mancha por persona (lima = planeación, blanca = improvisación) */
+  .mp-proj { margin-top: 18px; }
+  .mp-ley { display: flex; gap: 22px; justify-content: center; font: 700 18px 'Inter', sans-serif; color: #EDE4FA; margin-bottom: 16px; }
+  .mp-ley i { display: inline-block; width: 16px; height: 16px; border-radius: 50%; margin-right: 8px; vertical-align: -2px; }
+  .mp-ley i.plan { background: #C9F507; } .mp-ley i.impro { background: #fff; }
+  .mp-campo { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; align-items: center; padding: 8px 16px 24px; }
+  .mp { --k: .35; --max: clamp(110px, 16vw, 220px); width: calc(var(--max) * var(--k)); aspect-ratio: 1; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 6px; box-sizing: border-box; transition: width .6s cubic-bezier(.2,.8,.2,1), background .4s; overflow: hidden; }
+  .mp b { font: 800 clamp(12px, calc(var(--max) * var(--k) * .16), 28px)/1.05 'Sora', sans-serif; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mp small { font: 700 clamp(7px, calc(var(--max) * var(--k) * .075), 12px)/1.1 'Inter', sans-serif; letter-spacing: .5px; margin-top: 2px; }
+  .mp.plan { background: #C9F507; color: #0F0B16; } .mp.impro { background: #fff; color: #0F0B16; } .mp.sin { background: rgba(255,255,255,.18); color: #fff; }
+  .mp-vacio { text-align: center; color: #CDBCE6; font-size: 18px; }
+  @media (max-width: 600px) { .mp-campo { gap: 8px; } .mp-ley { font-size: 14px; } }
   .med-barra { display: flex; height: 22px; border-radius: 99px; overflow: hidden; background: var(--card-2); }
   .med-barra i { display: block; height: 100%; transition: width .6s; }
   .med-barra .a { background: #2A2238; } .med-barra .b { background: var(--lime); }
@@ -1366,6 +1378,35 @@ function medidorHtml(nA, nB, texto, grande) {
   return `<div class="medidor ${grande ? 'xl' : ''}"><div class="med-lados"><span>🌀 Improvisando <b>${nA}</b></span><span><b>${nB}</b> Planificando 🎯</span></div>
     <div class="med-barra"><i class="a" style="width:${pa}%"></i><i class="b" style="width:${100 - pa}%"></i></div>${texto ? `<p class="med-txt">${texto}</p>` : ''}</div>`;
 }
+/* DINÁMICA 4 · Manchas por persona. Cada participante queda marcado PLANEACIÓN o IMPROVISACIÓN según los conceptos
+   que tocó en la dinámica 3 (modo bloques). Su mancha crece con cada toque (dinámica 3) y con cada respuesta de la 4.
+   Aquí no hay porcentajes ni análisis: eso solo se muestra en la dinámica 5 (Conoce tus resultados). */
+function personasPI(aMk, rsMk, rsHi) {
+  const cs = aMk ? conceptosDe(aMk) : [], gente = {};
+  const de = r => gente[r.user_id] = gente[r.user_id] || { uid: r.user_id, nombre: r.nombre || 'Participante', ci: 0, cp: 0, ti: 0, tp: 0, toques: 0, hi: 0, hp: 0 };
+  (rsMk || []).forEach(r => { const g = de(r); Object.entries(r.datos?.conteo || {}).forEach(([k, v]) => { if (!(v > 0)) return; g.toques += v; const c = cs.find(x => x.id === k);
+    if (c?.clase === 'improvisar') { g.ci++; g.ti += v; } else if (c?.clase === 'planificar') { g.cp++; g.tp += v; } }); });
+  (rsHi || []).forEach(r => { const g = de(r); Object.values(r.datos?.resp || {}).forEach(v => { g.toques++; v === 'a' ? g.hi++ : g.hp++; }); });
+  return Object.values(gente).map(g => {
+    const d = (g.cp - g.ci) || (g.tp - g.ti) || (g.hp - g.hi);   // desempate: conceptos distintos → toques → respuestas de la 4
+    return { ...g, lado: d > 0 ? 'plan' : d < 0 ? 'impro' : null };
+  }).sort((x, y) => x.nombre.localeCompare(y.nombre));
+}
+function pintarManchasPersonas(el, lista) {
+  if (!el.querySelector('.mp-campo')) el.innerHTML = `<div class="mp-ley"><span><i class="plan"></i>Planeación</span><span><i class="impro"></i>Improvisación</span></div><div class="mp-campo"></div><p class="mp-vacio">✋ Aquí aparece cada participante en cuanto empiece a tocar.</p>`;
+  const campo = el.querySelector('.mp-campo');
+  el.querySelector('.mp-vacio').hidden = lista.length > 0;
+  lista.forEach(p => {
+    let m = campo.querySelector(`[data-uid="${CSS.escape(p.uid)}"]`);
+    if (!m) { m = document.createElement('div'); m.className = 'mp'; m.dataset.uid = p.uid; m.innerHTML = '<b></b><small></small>'; campo.appendChild(m); }
+    m.className = 'mp ' + (p.lado || 'sin');
+    m.style.setProperty('--k', (0.35 + 0.65 * Math.sqrt(Math.min(p.toques, 30) / 30)).toFixed(3));   // crece con cada toque (tope a los 30) y nunca se achica
+    m.querySelector('b').textContent = p.nombre.split(' ')[0];
+    m.querySelector('small').textContent = p.lado === 'plan' ? 'PLANEACIÓN' : p.lado === 'impro' ? 'IMPROVISACIÓN' : '';
+    m.title = `${p.nombre} · ${p.toques} ${p.toques === 1 ? 'toque' : 'toques'}`;
+  });
+  campo.querySelectorAll('.mp').forEach(m => { if (!lista.some(p => p.uid === m.dataset.uid)) m.remove(); });
+}
 const ladoDe = (nA, nB) => nA > nB ? 'IMPROVISANDO 🌀' : nB > nA ? 'PLANIFICANDO 🎯' : 'EN EQUILIBRIO ⚖️';
 
 /* Resultados agregados (los puede ver el grupo) */
@@ -1658,7 +1699,7 @@ function pintarDinamica(a, num, cont) {
       ${vis ? a.config.preguntas.slice(0, vis).map((pq, i) => `<div class="qz"><small>PREGUNTA ${i + 1}</small><b>${esc(pq.q)}</b>
         <div class="qz-ops"><button type="button" class="qz-op ${resp[i] === 'a' ? 'sel' : ''}" data-q="${i}" data-v="a">${esc(pq.a)}</button><button type="button" class="qz-op ${resp[i] === 'b' ? 'sel' : ''}" data-q="${i}" data-v="b">${esc(pq.b)}</button></div></div>`).join('')
         : '<div class="din-espera card">🎬 Las preguntas aparecerán aquí mientras te cuento mi historia.</div>'}
-      ${nA + nB ? `<h3 style="font-size:16px;margin:18px 0 10px">Tu resultado</h3>${medidorHtml(nA, nB, `Por ahora estás del lado: <b>${ladoDe(nA, nB)}</b>`)}` : ''}</div>`;
+      ${nA + nB ? '<p class="ok-msg" style="margin-top:14px">✅ Respuesta guardada. Tu resultado lo verás en la dinámica 5.</p>' : ''}</div>`;
   } else if (a.tipo === 'opciones' && a.config.unica) {
     const elegida = r?.datos?.opciones?.[0];
     cuerpo = `<div class="card"><p class="muted" style="margin-bottom:14px">${esc(a.config.instruccion || '')}</p>
@@ -2320,10 +2361,14 @@ async function vistaProyectar(clave) {
     return;
   }
   if (a.config.quiz) {
-    const rs = await api.respuestasDe(a.id); let tA = 0, tB = 0;
-    rs.forEach(r => Object.values(r.datos?.resp || {}).forEach(v => v === 'a' ? tA++ : tB++));
+    const mk = act('marketing'), [rsHi, rsMk] = await Promise.all([api.respuestasDe(a.id), mk ? api.respuestasDe(mk.id) : []]);
     const vis = Math.min(a.config.visibles || 0, a.config.preguntas.length), pq = a.config.preguntas[vis - 1];
-    cuerpo = `${pq ? `<p class="proj-q">Pregunta ${vis}: ${esc(pq.q)}</p>` : ''}${medidorHtml(tA, tB, `El grupo va: <b>${ladoDe(tA, tB)}</b>`, true)}`;
+    let el = document.querySelector(`.mp-proj[data-a="${a.id}"]`);
+    if (!el) { $('#root').innerHTML = `<div class="proj"><a class="proj-x" href="#resultados">✕ Salir</a><span class="eyebrow">Hub Jefes · En vivo</span><h1>${esc(a.titulo)}</h1><p class="proj-q" data-mp-q></p><div class="mp-proj" data-a="${a.id}"></div></div>`; el = document.querySelector('.mp-proj'); }
+    const q = document.querySelector('[data-mp-q]'); q.textContent = pq ? `Pregunta ${vis}: ${pq.q}` : ''; q.hidden = !pq;
+    pintarManchasPersonas(el, personasPI(mk, rsMk, rsHi));
+    clearTimeout(vistaProyectar.t); vistaProyectar.t = setTimeout(() => { if (UI.ruta === 'proyectar-' + clave) vistaProyectar(clave); }, 3000);
+    return;
   } else if (a.config.burbujas) {
     cuerpo = burbujasHtml(a, await api.resultados(a.id), true);
   } else if (a.config.mural) {
