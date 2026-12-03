@@ -558,7 +558,7 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina) {
   const guiaEstilo = estilo && typeof estilo.guia === 'string' ? estilo.guia.trim().slice(0, 1500) : '';
   if (guiaEstilo) lineas.push(`Estilo de referencia de la marca (destilado de los diseños que a esta persona le gustan; síguelo):\n${guiaEstilo}`);
   lineas.push('No inventes precios ni promociones que no se pidieron. Los textos sí se escriben cuando la instrucción los pide.');
-  lineas.push('Márgenes: todo texto, logo o elemento importante va al menos a un 8% de distancia de cualquier orilla; ningún texto pegado al borde ni cortado.');
+  lineas.push('Márgenes OBLIGATORIOS: el logo de la marca (la J), el texto y cualquier elemento importante quedan dentro de un área segura de al menos 10% desde cada orilla, completos y nunca cortados. El logo no va pegado a la orilla ni en la esquina extrema: colócalo con aire, visible (preferible abajo al centro o en una esquina con margen amplio).');
   if (tamano === 'cuadrado') lineas.push('Formato cuadrado (1:1) para el feed: composición centrada y equilibrada.');
   else if (tamano === 'post') lineas.push('Formato de post vertical para el feed (4:5): composición vertical con todo lo importante en el centro (los bordes pueden recortarse un poco).');
   else if (tamano === 'carrusel') {
