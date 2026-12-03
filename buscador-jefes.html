@@ -1415,8 +1415,8 @@
         '<div class="wi-fmt">' + FMT.map((f, i) => '<button type="button" data-fmt="' + f[0] + '"' + (i === 0 ? ' class="on"' : '') + '>' + esc(f[1]) + '</button>').join('') + '</div>' +
         '<div class="wi-row"><label class="wi-campo"><span>Estilo creativo</span><select data-estilo><option value="">Sin estilo (libre)</option>' + estOpts + '</select></label>' +
         '<div class="wi-campo"><span>Cantidad de propuestas</span><div class="wi-cant">' + [1, 2, 4].map(n => '<button type="button" data-cant="' + n + '"' + (n === 1 ? ' class="on"' : '') + '>' + n + '</button>').join('') + '</div></div></div>' +
+        '<div class="wi-campo"><span>Imágenes de referencia (opcional, hasta 3)</span><input type="file" data-refs accept="image/png,image/jpeg,image/webp" multiple><div class="wi-refs" data-refs-lista></div></div>' +
         '<label class="wi-campo"><span>Describe lo que necesitas</span><textarea data-q rows="2" placeholder="producto, mensaje, estilo, colores, ambiente…"></textarea></label>' +
-        '<p class="wi-ref">Las imágenes de referencia se suben en el Jefe de Diseño.</p>' +
         '<button type="button" class="wi-go" data-go>🪄 GENERA CON IA</button></div>');
       if (!window.EstilosImagen) {
         const s = document.createElement('script');
@@ -1540,8 +1540,31 @@ document.addEventListener("click", function (e) {
     var f = w.querySelector("[data-fmt].on"), c = w.querySelector("[data-cant].on");
     var est = w.querySelector("[data-estilo]").value, q = w.querySelector("[data-q]").value.trim();
     var h = "fmt=" + encodeURIComponent(f ? f.dataset.fmt : "cuadrada") + "&cant=" + encodeURIComponent(c ? c.dataset.cant : "1") + "&estilo=" + encodeURIComponent(est) + (q ? "&q=" + encodeURIComponent(q) : "");
+    try { sessionStorage.setItem("diseno-refs", JSON.stringify((window.__witRefs || []).map(function (r) { return { mediaType: r.mediaType, data: r.data }; }))); } catch (err) {}
     location.href = "/jefe-produccion-video#" + h;
   }
+});
+document.addEventListener("change", function (e) {
+  var inp = e.target.closest && e.target.closest("[data-refs]"); if (!inp) return;
+  var w = inp.closest("[data-wi]");
+  var files = Array.prototype.slice.call(inp.files || []).slice(0, 3);
+  Promise.all(files.map(function (f) { return new Promise(function (res, rej) {
+    var url = URL.createObjectURL(f), im = new Image();
+    im.onload = function () {
+      var k = Math.min(1, 1024 / Math.max(im.naturalWidth, im.naturalHeight));
+      var c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+      var x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+      var d = c.toDataURL("image/jpeg", 0.85); URL.revokeObjectURL(url);
+      res({ mediaType: "image/jpeg", data: d.split(",")[1], dataUrl: d });
+    };
+    im.onerror = function () { URL.revokeObjectURL(url); rej(new Error("imagen")); };
+    im.src = url;
+  }); })).then(function (lista) {
+    window.__witRefs = lista;
+    var lst = w && w.querySelector("[data-refs-lista]");
+    if (lst) lst.innerHTML = lista.map(function (r) { return '<img src="' + r.dataUrl + '" alt="">'; }).join("");
+  }).catch(function () { alert("No se pudo leer una de las imágenes."); });
 });
 </script>
 </body>
