@@ -2719,6 +2719,9 @@ async function cargarNotasCanva() {
 // Prueba con las primeras 14 diapositivas del Canva. Las verdes llevan su dinámica debajo.
 const DIAPOS = Array.from({ length: 14 }, (_, i) => `diapos/${String(i + 1).padStart(2, '0')}.jpg`);
 const DIAPO_DIN = { 5: 'dedicas', 6: 'delegarias', 7: 'marketing', 8: 'marketing', 14: 'historia' };
+/* Diapositivas que son video (en lugar de imagen): se reproducen dentro de la diapositiva */
+const DIAPO_VIDEO = { 15: 'img/diapos-video/15.mp4', 29: 'img/diapos-video/29.mp4', 31: 'img/diapos-video/31.mp4' };
+function mediaDiapo(n, img) { const v = DIAPO_VIDEO[n]; return v ? `<video src="${v}" controls playsinline preload="metadata" id="pImg" style="display:block;width:100%;height:auto;background:#000"></video>` : `<img src="${img}" alt="Diapositiva ${n}" id="pImg">`; }
 const DIAPO_NOTA = {
   1: 'Bienvenida. Presenta el taller y cuéntales que todo lo verán aquí: diapositivas, dinámicas y su manual.',
   2: 'Tu promesa: al final tendrán su primer asistente con IA. Pide que lo escriban en su libreta.',
@@ -2743,7 +2746,7 @@ async function vistaPresentacion() {
   root.innerHTML = `<div class="pres">
       <div class="pres-top"><span class="pill ${empezo ? 'live' : 'off'}">${empezo ? '● EN VIVO' : 'POR EMPEZAR'}</span><span class="small muted">Diapositiva ${n} de ${DIAPOS.length}</span>
         <button class="btn ghost sm" id="pFull">⛶ Pantalla completa</button></div>
-      <div class="pres-img ${DIAPO_DIN[n] ? 'verde' : ''}"><img src="${DIAPOS[n - 1]}" alt="Diapositiva ${n}" id="pImg"></div>
+      <div class="pres-img ${DIAPO_DIN[n] ? 'verde' : ''}">${mediaDiapo(n, DIAPOS[n - 1])}</div>
       ${!empezo && !ponente ? '<p class="small muted" style="margin-top:8px">La presentación avanza sola cuando yo paso de diapositiva.</p>' : ''}
       ${ponente ? `<div class="ctrl-verde"><div class="cv-h"><b>🎤 Tú controlas la presentación</b><span class="small">Todos ven la diapositiva que tú elijas</span></div>
         <div class="row dbtns" style="margin-top:10px"><button class="btn ghost sm" id="pPrev" ${n <= 1 ? 'disabled' : ''}>◀ ANTERIOR</button><button class="btn sm" id="pNext" ${n >= DIAPOS.length ? 'disabled' : ''}>SIGUIENTE ▶</button>${!empezo ? '<button class="btn dark sm" id="pIni">● EMPEZAR EN VIVO</button>' : ''}</div>
@@ -2797,7 +2800,7 @@ async function vistaTeleprompter() {
     return;
   }
   const reloj = DIAPO_RELOJ.has(pid);
-  const diapo = reloj ? `<div class="pres-img pres-reloj"><iframe src="${RELOJ_URL}" title="Reloj regresivo" id="pReloj" allow="fullscreen"></iframe></div>` : `<div class="pres-img ${din ? 'verde' : ''}">${img ? `<img src="${img}" alt="Diapositiva ${n}" id="pImg">` : `<div class="pres-sin"><b>Diapositiva ${n}</b><span>${ponente ? 'Aún sin imagen exportada (se ve en Zoom)' : 'Sigue la explicación de Jany'}</span></div>`}</div>`;
+  const diapo = reloj ? `<div class="pres-img pres-reloj"><iframe src="${RELOJ_URL}" title="Reloj regresivo" id="pReloj" allow="fullscreen"></iframe></div>` : `<div class="pres-img ${din ? 'verde' : ''}">${img || DIAPO_VIDEO[n] ? mediaDiapo(n, img) : `<div class="pres-sin"><b>Diapositiva ${n}</b><span>${ponente ? 'Aún sin imagen exportada (se ve en Zoom)' : 'Sigue la explicación de Jany'}</span></div>`}</div>`;
   if (!ponente) {
     root.innerHTML = `<div class="pres"><div class="pres-top"><span class="pill ${empezo ? 'live' : 'off'}">${empezo ? '● EN VIVO' : 'POR EMPEZAR'}</span><span class="small muted">Diapositiva ${n}</span>${img || reloj ? '<button class="btn ghost sm" id="pFull">⛶ Pantalla completa</button>' : ''}</div>${diapo}
       ${din ? `<div class="pres-din"><h3>✋ Actividad: ${esc(nombreAct(din))}</h3><ol class="din-list" id="dinamicas"></ol></div>` : ''}</div>`;
