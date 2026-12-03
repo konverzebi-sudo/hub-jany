@@ -1622,7 +1622,16 @@ document.addEventListener('click', e => {
 const MODO_PONENTE = new URLSearchParams(location.search).get('vista') === 'ponente';
 // Nombre con el que se ve la conexión de Zoom en la página (p. ej. ?nombre=Jany%20Ponente). Sin parámetro, queda "Participante".
 const NOMBRE_ZOOM = (new URLSearchParams(location.search).get('nombre') || '').slice(0, 60);
-const ZOOM_SRC = 'taller-app/zoom.html' + (NOMBRE_ZOOM ? '?nombre=' + encodeURIComponent(NOMBRE_ZOOM) : '');
+/* Nombre con el que aparece la alumna en Zoom: su nombre de perfil (o su correo) cuando inició sesión en la guía */
+let NOMBRE_SESION = '';
+async function cargarNombreSesion() {
+  try { if (!SB_G) return; const { data } = await SB_G.auth.getSession(); const u = data && data.session && data.session.user; if (!u) return;
+    const { data: p } = await SB_G.from('perfiles').select('nombre,email').eq('id', u.id).maybeSingle();
+    NOMBRE_SESION = ((p && p.nombre) || (p && p.email) || u.email || '').slice(0, 60);
+  } catch (e) {}
+}
+cargarNombreSesion();
+function zoomSrc() { const n = NOMBRE_ZOOM || NOMBRE_SESION; return 'taller-app/zoom.html' + (n ? '?nombre=' + encodeURIComponent(n) : ''); }
 (function () {
   const fab = document.getElementById('ayudaFab'), panel = document.getElementById('ayudaPanel'), fr = document.getElementById('ayudaFrame');
   if (MODO_PONENTE) { fab.hidden = true; return; }
@@ -2048,7 +2057,7 @@ function zoomDock(on) {
   if (ZDOCK) return;
   ZDOCK = document.createElement('div');
   ZDOCK.id = 'zoomDock'; ZDOCK.className = 'zoom-dock flota';
-  ZDOCK.innerHTML = `<div class="zd-bar"><span>● Clase en vivo</span><a href="#en-vivo">Volver a la clase</a></div><iframe class="zoom-vivo" src="${ZOOM_SRC}" title="Clase en vivo por Zoom" allow="camera; microphone; fullscreen; display-capture; autoplay"></iframe>`;
+  ZDOCK.innerHTML = `<div class="zd-bar"><span>● Clase en vivo</span><a href="#en-vivo">Volver a la clase</a></div><iframe class="zoom-vivo" src="${zoomSrc()}" title="Clase en vivo por Zoom" allow="camera; microphone; fullscreen; display-capture; autoplay"></iframe>`;
   document.body.appendChild(ZDOCK);
 }
 function acomodarDock() {
