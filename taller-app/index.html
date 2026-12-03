@@ -2063,6 +2063,24 @@ async function montarArchivos(D, a, soloLectura) {
       if (!soloLectura) f.querySelector('button').onclick = async () => { try { await api.borrarArchivo(p); } catch (e) {} D.E[cat] = D.E[cat].filter(x => x !== p); await api.responder(a.id, D, 'ABCDE'.split('').every(x => D._ok[x])); pintar(cat); };
       cont.appendChild(f);
     }
+    // Logotipo del brief: descarga directa sin fondo (se calcula al pedirlo)
+    if (cat === 'logo') {
+      cont.parentElement.querySelectorAll('.logo-sf').forEach(x => x.remove());
+      if (paths.length) {
+        const bl = document.createElement('div'); bl.className = 'logo-sf'; bl.style.marginTop = '10px';
+        bl.innerHTML = '<button type="button" class="btn ghost sm">⬇ Descargar mi logo sin fondo (PNG)</button>';
+        bl.querySelector('button').onclick = async e => {
+          const btn = e.currentTarget, txt = btn.textContent; btn.disabled = true; btn.textContent = 'Quitando el fondo…';
+          try {
+            const u = await api.urlArchivo(paths[0]), r = await quitarFondo(u), href = r.url || (r.yaTransparente ? u : '');
+            if (!href) throw new Error('sin resultado');
+            const l = document.createElement('a'); l.href = href; l.download = 'mi-logo-sin-fondo.png'; document.body.appendChild(l); l.click(); l.remove();
+          } catch (err) { toast('No pude quitarle el fondo a tu logo. Intenta de nuevo.'); }
+          finally { btn.disabled = false; btn.textContent = txt; }
+        };
+        cont.parentElement.appendChild(bl);
+      }
+    }
   };
   MATERIALES.forEach(([cat]) => pintar(cat));
   // 🎨 Colores de marca: se detectan del logotipo y el participante los aprueba (van al SUPERPROMPT)
