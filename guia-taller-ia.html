@@ -362,6 +362,7 @@
   .lt-nums { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .lt-num { width: 32px; height: 32px; border-radius: 50%; border: 1px solid #c9bfe0; background: #fff; color: #1B1530; font: 700 12px 'Sora', sans-serif; cursor: pointer; }
   .lt-num:hover, .lt-num:focus-visible { background: #BBF802; border-color: #BBF802; }
+  .lt-num.expuesta { background: #BBF802; border-color: #9CCB00; box-shadow: inset 0 0 0 2px #6E9E00; }
   .lt-tog { display: inline-flex; align-items: center; gap: 10px; background: none; border: 0; padding: 0; cursor: pointer; color: #111; text-align: left; }
   .lt-tog:focus-visible { outline: 3px solid #BBF802; outline-offset: 4px; border-radius: 6px; }
   .lt-flecha { font-size: 16px; color: #6B6480; }
@@ -2191,11 +2192,18 @@ function botonesDinLinea(x) {
 function ltCirculos(x) {
   const nums = [];
   x.dias.replace(/^Diapositivas\s*/, '').split(/,\s*| y /).forEach(p => { const m = p.match(/(\d+)\s*a\s*(\d+)/); if (m) { for (let k = +m[1]; k <= +m[2]; k++) nums.push(k); } else if (/\d+/.test(p)) nums.push(+p.match(/\d+/)[0]); });
-  return `<div class="lt-nums">${nums.map(k => `<button type="button" class="lt-num" data-ir-dia="${k}" title="Ir a la diapositiva ${k}">${k}</button>`).join('')}</div>`;
+  return `<div class="lt-nums">${nums.map(k => `<button type="button" class="lt-num ${expuestasLS().includes(k) ? 'expuesta' : ''}" data-ir-dia="${k}" title="Clic: ir a la diapositiva ${k} · 3 clics: marcar como expuesta">${k}</button>`).join('')}</div>`;
 }
+/* Diapositivas expuestas: 1 clic = ir a la diapositiva · 3 clics seguidos = marcarla en verde (queda guardado en este equipo) */
+const EXP_KEY = KEY + '-expuestas';
+function expuestasLS() { try { return JSON.parse(localStorage.getItem(EXP_KEY)) || []; } catch (e) { return []; } }
+let CLIC_DIA = { n: 0, t: 0, c: 0 };
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-ir-dia]'); if (!b) return;
   const n = Number(b.dataset.irDia);
+  const ahora = Date.now();
+  CLIC_DIA = (n === CLIC_DIA.n && ahora - CLIC_DIA.t < 900) ? { n, t: ahora, c: CLIC_DIA.c + 1 } : { n, t: ahora, c: 1 };
+  if (CLIC_DIA.c === 3) { CLIC_DIA.c = 0; const l = expuestasLS(), on = !l.includes(n); const nuevo = on ? l.concat(n) : l.filter(x => x !== n); try { localStorage.setItem(EXP_KEY, JSON.stringify(nuevo)); } catch (x) {} document.querySelectorAll(`[data-ir-dia="${n}"]`).forEach(el => el.classList.toggle('expuesta', on)); toast(on ? 'Diapositiva ' + n + ' marcada como expuesta' : 'Diapositiva ' + n + ' desmarcada'); return; }
   document.querySelectorAll('iframe').forEach(f => { if (/embed=presentacion/.test(f.getAttribute('src') || '') && f.contentWindow) f.contentWindow.postMessage({ taller: 'diapo-ir', n }, '*'); });
 });
 function lineaTiempoHtml() {
