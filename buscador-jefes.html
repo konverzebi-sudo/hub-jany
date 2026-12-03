@@ -350,6 +350,10 @@
 .wi-campo{display:flex;flex-direction:column;gap:6px;font:700 14px Barlow,sans-serif;}
 .wi-campo select,.wi-campo textarea{border:1px solid #E5E7EB;border-radius:12px;padding:9px 12px;font:500 14px Barlow,sans-serif;}
 .wi-ref{font:500 13px Barlow,sans-serif;color:#6B7280;margin:0;}
+.wi-drop{border:1.5px dashed #BDBDBD;border-radius:16px;padding:16px;background:#F3F4F6;text-align:center;cursor:pointer;font:500 13px Barlow,sans-serif;color:#6B7280;display:flex;flex-direction:column;align-items:center;gap:4px;}
+.wi-drop b{font:700 14px Barlow,sans-serif;color:#1A1A1A;}
+.wi-drop:focus-visible{outline:2px solid #C0F800;outline-offset:2px;}
+.wi-refs img{width:56px;height:56px;object-fit:cover;border-radius:10px;margin:4px;}
 .wi-go{border:none;border-radius:999px;background:#C0F800;color:#1A1A1A;font:800 16px Inter Tight,sans-serif;padding:14px;cursor:pointer;}
 </style>
 </head>
@@ -1415,7 +1419,7 @@
         '<div class="wi-fmt">' + FMT.map((f, i) => '<button type="button" data-fmt="' + f[0] + '"' + (i === 0 ? ' class="on"' : '') + '>' + esc(f[1]) + '</button>').join('') + '</div>' +
         '<div class="wi-row"><label class="wi-campo"><span>Estilo creativo</span><select data-estilo><option value="">Sin estilo (libre)</option>' + estOpts + '</select></label>' +
         '<div class="wi-campo"><span>Cantidad de propuestas</span><div class="wi-cant">' + [1, 2, 4].map(n => '<button type="button" data-cant="' + n + '"' + (n === 1 ? ' class="on"' : '') + '>' + n + '</button>').join('') + '</div></div></div>' +
-        '<div class="wi-campo"><span>Imágenes de referencia (opcional, hasta 3)</span><input type="file" data-refs accept="image/png,image/jpeg,image/webp" multiple><div class="wi-refs" data-refs-lista></div></div>' +
+        '<div class="wi-campo"><span>Imágenes de referencia (opcional)</span><div class="wi-drop" data-drop role="button" tabindex="0"><b>Arrastra y suelta tus imágenes aquí</b><small>o haz clic para seleccionar archivos · JPG, PNG, WEBP · hasta 3</small><div class="wi-refs" data-refs-lista></div></div><input type="file" data-refs accept="image/png,image/jpeg,image/webp" multiple hidden></div>' +
         '<label class="wi-campo"><span>Describe lo que necesitas</span><textarea data-q rows="2" placeholder="producto, mensaje, estilo, colores, ambiente…"></textarea></label>' +
         '<button type="button" class="wi-go" data-go>🪄 GENERA CON IA</button></div>');
       if (!window.EstilosImagen) {
@@ -1543,6 +1547,23 @@ document.addEventListener("click", function (e) {
     try { sessionStorage.setItem("diseno-refs", JSON.stringify((window.__witRefs || []).map(function (r) { return { mediaType: r.mediaType, data: r.data }; }))); } catch (err) {}
     location.href = "/jefe-produccion-video#" + h;
   }
+});
+document.addEventListener("click", function (e) {
+  var z = e.target.closest && e.target.closest("[data-drop]"); if (!z) return;
+  var inp = z.closest("[data-wi]").querySelector("[data-refs]"); if (inp) inp.click();
+});
+document.addEventListener("keydown", function (e) {
+  if ((e.key === "Enter" || e.key === " ") && e.target.closest && e.target.closest("[data-drop]")) { e.preventDefault(); e.target.click(); }
+});
+document.addEventListener("dragover", function (e) { if (e.target.closest && e.target.closest("[data-drop]")) e.preventDefault(); });
+document.addEventListener("drop", function (e) {
+  var z = e.target.closest && e.target.closest("[data-drop]"); if (!z) return;
+  e.preventDefault();
+  var inp = z.closest("[data-wi]").querySelector("[data-refs]"); if (!inp) return;
+  var dt = new DataTransfer();
+  Array.prototype.slice.call(e.dataTransfer.files || []).forEach(function (f) { if (/^image\//.test(f.type)) dt.items.add(f); });
+  inp.files = dt.files;
+  inp.dispatchEvent(new Event("change", { bubbles: true }));
 });
 document.addEventListener("change", function (e) {
   var inp = e.target.closest && e.target.closest("[data-refs]"); if (!inp) return;
