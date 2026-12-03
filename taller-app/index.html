@@ -1908,7 +1908,12 @@ function montarPrepara() {
       } catch (e) {}   // sin internet: queda el borrador en este equipo y se reintenta al seguir escribiendo
     }, 2000);
   };
-  if (UI.paso === 6) { box.innerHTML = resumenPrework(D); return; }
+  if (UI.paso === 6) {
+    box.innerHTML = resumenPrework(D, !soloLectura);
+    // Desde el resumen se puede volver a cualquier bloque para cambiar o agregar cosas (por ejemplo, el logo)
+    box.querySelectorAll('[data-editar-bloque]').forEach(b => b.onclick = () => { UI.paso = +b.dataset.editarBloque; render(); });
+    return;
+  }
   const b = BLOQUES[UI.paso];
   const dis = soloLectura ? 'disabled' : '';
   let html = `<h2 style="font-size:22px;margin-bottom:16px">Bloque ${b.k} · ${esc(b.t)}</h2>`;
@@ -2103,18 +2108,19 @@ function extraerColores(src) {
     img.onerror = mal; img.src = src;
   });
 }
-function resumenPrework(D) {
+function resumenPrework(D, editable) {
   const ok = 'ABCDE'.split('').filter(k => D._ok[k]).length;
   const v = (o, k) => esc(o?.[k] || '—');
-  const listo = ok === 6;
-  return `${listo ? `<div class="hero" style="margin-bottom:18px"><span class="eyebrow">Listo</span><h1>¡Tu negocio está listo para trabajar con El Hubcito!</h1><p>Puedes editar tus respuestas hasta que yo cierre la preparación. Los siguientes contenidos se habilitarán durante el taller.</p></div>` : ''}
+  const listo = ok === 5;
+  const ed = i => editable ? `<button type="button" class="btn ghost sm" data-editar-bloque="${i}" style="margin-top:6px">✏️ ${i === 4 ? 'Cambiar o agregar' : 'Editar'}</button>` : '';
+  return `${listo ? `<div class="hero" style="margin-bottom:18px"><span class="eyebrow">Listo</span><h1>¡Tu negocio está listo para trabajar con El Hubcito!</h1><p>Puedes editar tus respuestas cuando quieras, hasta que yo cierre la preparación: toca ✏️ Editar en la parte que quieras cambiar.</p></div>` : ''}
     <div class="row space"><h2 style="font-size:22px">Resumen de tu información</h2><span class="pill ${listo ? 'on' : 'warn'}">${Math.round(ok / 5 * 100)}% completado</span></div>
     <div class="grid2" style="margin-top:16px">
-      <div><b>Negocio</b><p class="muted small">${v(D.A, 'nombre')} · ${v(D.A, 'descripcion')}<br>${v(D.A, 'vende')}<br>${v(D.A, 'zona')}</p></div>
-      <div><b>Cliente ideal</b><p class="muted small">${v(D.B, 'cliente_ideal')}</p></div>
-      <div><b>Productos / servicios</b><p class="muted small">${(D.C?.items || []).map(i => esc(i.nombre || '(sin nombre)') + ' · ' + esc(i.precio || 'precio —')).join('<br>') || '—'}</p></div>
-      <div><b>Objetivo</b><p class="muted small">${esc([...(D.D?.objetivos || []), D.D?.otro].filter(Boolean).join(', ') || '—')}${D.D?.meta ? '<br>Meta: ' + esc(D.D.meta) : ''}</p></div>
-      <div><b>Materiales</b><p class="muted small">${MATERIALES.map(([k, l]) => `${esc(l.split('(')[0])}: ${(D.E?.[k] || []).length}`).join('<br>')}</p></div>
+      <div><b>Negocio</b><p class="muted small">${v(D.A, 'nombre')} · ${v(D.A, 'descripcion')}<br>${v(D.A, 'vende')}<br>${v(D.A, 'zona')}</p>${ed(0)}</div>
+      <div><b>Cliente ideal</b><p class="muted small">${v(D.B, 'cliente_ideal')}</p>${ed(1)}</div>
+      <div><b>Productos / servicios</b><p class="muted small">${(D.C?.items || []).map(i => esc(i.nombre || '(sin nombre)') + ' · ' + esc(i.precio || 'precio —')).join('<br>') || '—'}</p>${ed(2)}</div>
+      <div><b>Objetivo</b><p class="muted small">${esc([...(D.D?.objetivos || []), D.D?.otro].filter(Boolean).join(', ') || '—')}${D.D?.meta ? '<br>Meta: ' + esc(D.D.meta) : ''}</p>${ed(3)}</div>
+      <div><b>Materiales</b><p class="muted small">${MATERIALES.map(([k, l]) => `${esc(l.split('(')[0])}: ${(D.E?.[k] || []).length}`).join('<br>')}</p>${ed(4)}</div>
     </div>`;
 }
 
