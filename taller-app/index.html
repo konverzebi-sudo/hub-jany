@@ -154,6 +154,10 @@
   .msg { max-width: 80%; padding: 9px 13px; border-radius: 14px; background: var(--card-2); font-size: 14px; }
   .msg.me { margin-left: auto; background: var(--purple-d); color: #fff; }
   .msg small { display: block; font-size: 11px; opacity: .7; margin-bottom: 2px; }
+  .msg.reac { background: transparent; font-size: 34px; line-height: 1.1; padding: 2px 6px; }
+  .msg.reac small { font-size: 11px; }
+  .msg.me.reac { background: transparent; color: #333; }
+  .chat-billetes { font-size: 20px; padding: 4px 12px; }
   /* Mensaje a una persona desde el panel (doble clic en su respuesta) */
   [data-msg-uid] { cursor: pointer; }
   .msg-a-fondo { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 9999; }
@@ -2252,12 +2256,16 @@ document.addEventListener('dblclick', e => {
 });
 
 /* ---------------- CHAT reutilizable ---------------- */
+const BILLETES = '💸';
 async function montarChat(sel, canal, solicitudId, alto) {
   const box = document.querySelector(sel); if (!box) return;
   const msgs = await api.mensajes(canal, solicitudId);
-  box.innerHTML = `<div class="chat" style="${alto ? 'height:' + alto + 'px' : ''}"><div class="msgs">${msgs.map(m => `<div class="msg ${m.user_id === S.user.id ? 'me' : ''}"><small>${esc(m.nombre || '')} · ${hora(m.creado_en)}</small>${esc(m.texto)}</div>`).join('') || '<p class="small muted">Sin mensajes todavía.</p>'}</div>
-    <form><input type="text" maxlength="2000" placeholder="Escribe un mensaje…" required><button class="btn sm">Enviar</button></form></div>`;
+  box.innerHTML = `<div class="chat" style="${alto ? 'height:' + alto + 'px' : ''}"><div class="msgs">${msgs.map(m => `<div class="msg ${m.user_id === S.user.id ? 'me' : ''} ${m.texto === BILLETES ? 'reac' : ''}"><small>${esc(m.nombre || '')} · ${hora(m.creado_en)}</small>${esc(m.texto)}</div>`).join('') || '<p class="small muted">Sin mensajes todavía.</p>'}</div>
+    <form><input type="text" maxlength="2000" placeholder="Escribe un mensaje…" required>${canal === 'grupal' ? `<button type="button" class="btn ghost sm chat-billetes" data-billetes title="Reacción para el grupo (no cuenta en las dinámicas)" aria-label="Mandar reacción de billetes">${BILLETES}</button>` : ''}<button class="btn sm">Enviar</button></form></div>`;
   const list = box.querySelector('.msgs'); list.scrollTop = list.scrollHeight;
+  /* Reacción de billetes: solo se ve en el chat del grupo; no se guarda como respuesta ni suma en ninguna dinámica */
+  const bb = box.querySelector('[data-billetes]');
+  if (bb) bb.onclick = async () => { bb.disabled = true; try { await api.enviar(canal, BILLETES); montarChat(sel, canal, solicitudId, alto); } catch (err) { toast(err.message); bb.disabled = false; } };
   box.querySelector('form').onsubmit = async e => {
     e.preventDefault(); const i = box.querySelector('input'); const t = i.value.trim(); if (!t) return;
     i.value = ''; try { await api.enviar(canal, t, solicitudId); montarChat(sel, canal, solicitudId, alto); } catch (err) { toast(err.message); }
