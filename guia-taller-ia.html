@@ -2075,6 +2075,12 @@ function caraAlumnoHtml() {
   const id = m.slice(3);
   return `<div class="yt-aviso">📺 La clase sigue por YouTube</div><iframe class="yt-vivo" data-id="${id}" src="https://www.youtube.com/embed/${id}?autoplay=1&playsinline=1&rel=0" title="Clase en vivo por YouTube" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>`;
 }
+// Marca en la fila de arriba cuál respaldo está prendido (se actualiza al instante)
+function marcarRespaldo() {
+  const p = planB(), L = planBLinks();
+  const act = !p.activo ? 'zoom' : (L.cel && p.url === L.cel) ? 'cel' : 'pc';
+  document.querySelectorAll('[data-pb]').forEach(b => b.classList.toggle('on', b.dataset.pb === act));
+}
 function aplicarPlanB() {
   if (MODO_PONENTE) {
     const c = document.querySelector('.planb-ctl'); if (c) c.outerHTML = planBPonente();
@@ -2140,12 +2146,12 @@ document.addEventListener('contextmenu', async e => {
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-pb]'); if (!b || !MODO_PONENTE) return;
   const k = b.dataset.pb, L = planBLinks();
-  if (k === 'zoom') { window.open(ZOOM_INICIAR, '_blank', 'noopener'); if (await guardarRemoto('planb', { activo: false, url: '' })) { toast('Listo: tus alumnos ven Zoom'); aplicarPlanB(); } return; }
+  if (k === 'zoom') { window.open(ZOOM_INICIAR, '_blank', 'noopener'); if (await guardarRemoto('planb', { activo: false, url: '' })) { toast('Listo: tus alumnos ven Zoom'); aplicarPlanB(); marcarRespaldo(); } return; }
   const inp = document.getElementById(k === 'pc' ? 'planbPc' : 'planbCel'), url = inp ? inp.value.trim() : '';
   if (!ytId(url)) { toast('Pega el link de YouTube de ' + (k === 'pc' ? 'la computadora' : 'el celular')); if (inp) inp.focus(); return; }
   const links = { pc: k === 'pc' ? url : L.pc, cel: k === 'cel' ? url : L.cel };
   await guardarRemoto('planblinks', links);
-  if (await guardarRemoto('planb', { activo: true, url })) { toast('Listo: tus alumnos ven YouTube (' + (k === 'pc' ? 'computadora' : 'celular') + ')'); aplicarPlanB(); }
+  if (await guardarRemoto('planb', { activo: true, url })) { toast('Listo: tus alumnos ven YouTube (' + (k === 'pc' ? 'computadora' : 'celular') + ')'); aplicarPlanB(); marcarRespaldo(); }
 });
 function aplicarVistaDom(v) {
   const clase = k => v.grande === k ? 'grande' : v.chico === k ? 'chico' : 'oculto';
