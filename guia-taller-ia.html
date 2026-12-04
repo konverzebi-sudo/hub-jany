@@ -799,10 +799,9 @@
   /* Escala del manual: 80% en pantallas de escritorio (el 100% se ve apretado) */
   @media (min-width: 900px) { html { zoom: .8; } aside { top: 0; bottom: 0; height: auto; } }
   .pb-fila { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin: 14px 0 6px; }
-  .pb-circ { width: 92px; height: 92px; border-radius: 50%; border: 3px solid #d9d2e8; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; font: 700 12px 'Barlow', sans-serif; color: #1B1530; }
-  .pb-circ .pb-ico { font-size: 26px; line-height: 1; }
-  .pb-circ.zoom { border-color: #2D8CFF; } .pb-circ.yt { border-color: #FF0000; }
-  .pb-circ.on { box-shadow: 0 0 0 4px #BBF802; background: #F7FDE0; }
+  .pb-circ { width: 42px; height: 42px; border-radius: 50%; border: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 20px; color: #fff; cursor: pointer; text-decoration: none; }
+  .pb-circ.zoom { background: #2D8CFF; } .pb-circ.yt { background: #FF0000; }
+  .pb-circ.on { box-shadow: 0 0 0 3px #BBF802; }
 </style>
 </head>
 <body>
@@ -1763,7 +1762,7 @@ function avisoPonente() {
   // La barra se queda fija al bajar; el botón y los destinos van en una misma fila; en vivo el botón se pone rojo
   return '<div id="avisoPonente"><div class="aviso-fila"><button type="button" class="btn' + (ENVIVO ? ' vivo-on' : '') + '" data-vivo-toggle>' + (ENVIVO ? '• ¡Estamos en VIVO!' : '• Inicia el Taller') + '</button>'
     + '<small>Mandar a todos a:</small>' + btns
-    + '<a class="zoom-ico" href="' + ZOOM_INICIAR + '" target="_blank" rel="noopener" title="Iniciar la reunión de Zoom" aria-label="Iniciar la reunión de Zoom">🎥</a></div></div>';
+    + pbTopHtml() + '</div></div>';
 }
 /* Aviso para todos los perfiles mientras la clase está en vivo */
 function bannerVivo() { return ENVIVO && !MODO_PONENTE ? '<div id="bannerVivo" class="banner-vivo" role="link" tabindex="0" style="cursor:pointer" onclick="location.hash=\'#en-vivo\'" onkeydown="if(event.key===\'Enter\')location.hash=\'#en-vivo\'">● ¡Estamos en VIVO!</div>' : ''; }
@@ -2049,10 +2048,16 @@ function ytId(u) {
 }
 function planB() { const p = REMOTO.planb || {}; return { activo: !!p.activo && !!ytId(p.url), url: p.url || '' }; }
 function planBLinks() { const l = REMOTO.planblinks || {}; return { pc: l.pc || '', cel: l.cel || '' }; }
+function pbTopHtml() {
+  const p = planB(), L = planBLinks();
+  const act = !p.activo ? 'zoom' : (L.cel && p.url === L.cel) ? 'cel' : 'pc';
+  const b = (k, cls, ico, t) => `<button type="button" class="pb-circ ${cls} ${act === k ? 'on' : ''}" data-pb="${k}" title="${t}" aria-label="${t}">${ico}</button>`;
+  return b('zoom', 'zoom', '🎥', 'Zoom') + b('pc', 'yt', '▶', 'YouTube para computadora') + b('cel', 'yt', '📱', 'YouTube para celular');
+}
 function planBPonente() {
   const p = planB(), L = planBLinks();
   const act = !p.activo ? 'zoom' : (L.cel && p.url === L.cel) ? 'cel' : 'pc';
-  const circ = (k, txt, ico, cls) => `<button type="button" class="pb-circ ${cls} ${act === k ? 'on' : ''}" data-pb="${k}" title="${txt}"><span class="pb-ico">${ico}</span><small>${txt}</small></button>`;
+  const circ = (k, txt, ico, cls) => `<button type="button" class="pb-circ ${cls} ${act === k ? 'on' : ''}" data-pb="${k}" title="${txt}" aria-label="${txt}">${ico}</button>`;
   return `<div class="card planb-ctl ${p.activo ? 'on' : ''}">
     <div class="planb-h"><b>🆘 Respaldos de la clase</b><span class="pill">${act === 'zoom' ? 'Activo: Zoom (los alumnos ven Zoom)' : act === 'pc' ? '● ACTIVO: YouTube desde la computadora' : '● ACTIVO: YouTube desde el celular'}</span></div>
     <p class="small muted">Toca un círculo para cambiar lo que ven tus alumnos. Solo uno está activo a la vez. El de Zoom es el normal.</p>
