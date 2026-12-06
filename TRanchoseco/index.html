@@ -608,7 +608,7 @@ function saldoModal(tid){
       <div class="adeu"><b>Partido actual</b>${actual?`Cancha ${actual.field}`:'Sin partido'}</div>
     </div>
     <ul class="plist">
-      <li><span>Inscripción</span><b class="${b.insPend?'pend':'ok'}">${b.insPend?'Debe '+money(b.insPend):'✔ Pagada'}</b></li>
+      <li><span>Inscripción</span><b class="${b.insPend?'pend':'ok'}">${b.insPend?'Debe '+money(b.insPend):(sinInscripcion()?'No se cobra':'✔ Pagada')}</b></li>
       <li><span>Arbitraje${b.ms?` <small class="muted">(${b.ms} juego${b.ms===1?'':'s'})</small>`:''}</span><b class="${b.arbPend?'pend':'ok'}">${b.arbPend?'Debe '+money(b.arbPend):'✔ Al corriente'}</b></li>
     </ul>
     <p class="muted">Los pagos los registra la administración.</p>
@@ -1085,8 +1085,11 @@ function unassign(f){
 /* ---------- Pagos ---------- */
 // Quién cobró la inscripción: el que se eligió, o el que aparece en su pago de inscripción
 // Primera fila de pagos: la inscripción (0 si se pagó antes de la plataforma)
+// Inscripción en $0 (Ajustes): en este torneo no se cobra inscripción
+function sinInscripcion(){return (Number(db.config.inscripcion)||0)===0;}
 function filaInscripcionHTML(t){
   if(db.payments.some(p=>p.teamId===t.id&&p.tipo==='inscripcion')) return '';
+  if(sinInscripcion()) return `<li><span><b>Inscripción</b> · <span class="muted">No se cobra en este torneo</span></span></li>`;
   const resp=responsableInscripcion(t);
   if(t.inscripcionPrevia||resp) return `<li><span><b>Inscripción</b> · <b>$0</b> · Pagada antes de la plataforma<br><small>${esc(resp||'—')}</small></span></li>`;
   return `<li><span><b>Inscripción</b> · <span class="pend">pendiente</span></span></li>`;
@@ -1094,7 +1097,10 @@ function filaInscripcionHTML(t){
 function responsableInscripcion(t){
   if(t.inscripcionRecibio) return t.inscripcionRecibio;
   const p=db.payments.find(x=>x.teamId===t.id&&x.tipo==='inscripcion');
-  return p?p.recibio:'';
+  if(p) return p.recibio;
+  // Sin inscripción en este torneo: el equipo es de quien le cobró su primer pago
+  if(sinInscripcion()){const pr=db.payments.filter(x=>x.teamId===t.id).sort((a,b)=>String(a.creado||'').localeCompare(String(b.creado||'')))[0];if(pr) return pr.recibio;}
+  return '';
 }
 function openPay(teamId,matchId,editId=null){
   if(esArbitro()) return saldoModal(teamId); // los árbitros no registran pagos: solo ven el saldo
@@ -1227,8 +1233,9 @@ function openPay(teamId,matchId,editId=null){
     const pErr=(msg,el)=>{$('#p-err').textContent=msg;document.querySelectorAll('.faltante').forEach(x=>x.classList.remove('faltante'));if(el){el.classList.add('faltante');el.scrollIntoView({behavior:'smooth',block:'center'});}};
     if(!(mIns>0||mArb>0)){pErr('⚠️ Escribe cuánto está pagando.',document.querySelector('.montoGrande'));return;}
     if(!fd.get('recibio')){pErr('⚠️ Elige quién lo recibió.',$('#p-recibe'));return;}
-    t.inscripcionPrevia=!!fd.get('insPrevia');
-    if(t.inscripcionPrevia){
+    // Sin inscripción en este torneo: no se toca lo que el equipo tenga de inscripción
+    if(!sinInscripcion()) t.inscripcionPrevia=!!fd.get('insPrevia');
+    if(!sinInscripcion()&&t.inscripcionPrevia){
       if(b.insPend>0&&!fd.get('recibioIns')&&!responsableInscripcion(t)){pErr('⚠️ Elige a quién se le pagó la inscripción.',$('#p-insq'));return;}
       if(fd.get('recibioIns')) t.inscripcionRecibio=String(fd.get('recibioIns'));
     }
@@ -1502,7 +1509,7 @@ function dashboardHTML(pagosF,totIns,totArb,pend){
     const d=bal.insPend+bal.arbPend;
     const arbP=sum(pagosF.filter(p=>p.teamId===tid&&p.tipo==='arbitraje'));
     return `<tr>
-      <td class="cins">${celda(bal.insPend)}</td>
+      <td class="cins">${sinInscripcion()&&!bal.insPend?'<span class="muted">—</span>':celda(bal.insPend)}</td>
       <td style="color:#4ade80;font-weight:700">${m.numero||'—'}</td>
       <td class="nm"><button type="button" class="eqlink" data-act="ficha" data-team="${tid}">${esc(t?t.name:'—')}</button></td>
       <td class="res-y">${mio}</td>
@@ -1947,7 +1954,7 @@ function renderAjustes(){
     <div class="card">
       <h3>Montos</h3>
       <div class="mrow">
-        ${tarjetaMonto('inscripcion','Inscripción',Number(db.config.inscripcion)||0,money)}
+        ${tarjetaMonto('inscripcion',sinInscripcion()&&ajEdit!=='inscripcion'?'Inscripción (en $0 no se cobra)':'Inscripción · pon 0 si no se cobra',Number(db.config.inscripcion)||0,v=>v?money(v):'No se cobra')}
         ${tarjetaMonto('arbitraje','Arbitraje por equipo y juego',Number(db.config.arbitraje)||0,money)}
         ${tarjetaMonto('totalJuegos','Juegos del torneo',Number(db.config.totalJuegos)||15,v=>v)}
         ${tarjetaMonto('pagoArbitro','Pago completo al árbitro (pita solo)',Number(db.config.pagoArbitro)||0,money)}
