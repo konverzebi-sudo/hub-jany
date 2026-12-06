@@ -99,6 +99,7 @@ input[type=file]{padding:6px;width:auto}
 .ppanel .fchip.on{background:#14532d;color:#fff;border-color:#14532d;box-shadow:none;font-weight:600}
 .ppanel .frango input{background:#fff;color:#111;border:1px solid #d1d5db}
 .plbl{color:#6b7280;font-size:14px;font-weight:600;margin:14px 0 8px}
+.ppanel .fmes{width:100%;box-sizing:border-box;background:#fff;color:#111;border:1px solid #d1d5db;border-radius:12px;padding:10px 12px;font:inherit;font-size:16px}
 .yel{color:var(--yellow)}
 .reslist button.on{background:#fff8c2}
 .pqban{background:var(--panel);color:var(--text);border-radius:12px;padding:10px 14px;margin:8px 0;display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -323,6 +324,9 @@ th{color:var(--muted);font-weight:600}
 .perfil{position:absolute;top:10px;right:12px;z-index:6;background:#2a2f3f;color:var(--yellow);border:0;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 body.propio .ajfoot,body.propio [data-act="tab"][data-tab="ajustes"],body.propio [data-act="newteam"]{display:none!important}
 body.propio #tab-ajustes{display:none!important}
+/* Usuario Árbitros: solo Canchas y Resultados; sin pagos ni buscador de equipos */
+body.arbitro [data-act="tab"][data-tab="equipos"],body.arbitro [data-act="tab"][data-tab="pagos"],body.arbitro .addpago,body.arbitro header .search,body.arbitro #tab-equipos,body.arbitro #tab-pagos{display:none!important}
+.arbchip .mas{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;background:#111;color:var(--yellow);font-weight:800}
 /* Canchas solo para mirar: sin asignar, sin marcador, sin terminar partido, sin cobros */
 .sugs{max-height:260px;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .sugsep{padding:8px 4px 4px;font-size:13px}
@@ -348,7 +352,7 @@ body.propio #tab-ajustes{display:none!important}
 </header>
 
 <main>
-  <section id="tab-resultados" class="view"><div id="resultados-list"></div></section>
+  <section id="tab-resultados" class="view"><div id="resultados-filtro"></div><div id="resultados-list"></div></section>
   <section id="tab-canchas" class="view on"><div id="fields"></div><div class="ajfoot"><button class="ajbtn" data-act="tab" data-tab="ajustes" title="Ajustes" aria-label="Ajustes">⚙️</button></div></section>
   <section id="tab-equipos" class="view">
     <div class="toolbar"><button class="btn primary" data-act="newteam">+ Nuevo equipo</button></div>
@@ -362,7 +366,7 @@ body.propio #tab-ajustes{display:none!important}
 
 <script>
 const KEY='canchas-futbol-v1';
-const DEF={teams:[],matches:[],payments:[],config:{inscripcion:1500,arbitraje:500,totalJuegos:15,recibieron:['Junior','Charro','Victor','Rony','Marco'],roles:{Junior:'Director general',Charro:'Director administrativo',Victor:'Director administrativo',Rony:'Roles y logística',Marco:''},arbitros:[],pagoArbitro:0,cuentas:[]}};
+const DEF={teams:[],matches:[],payments:[],config:{inscripcion:1500,arbitraje:500,totalJuegos:15,recibieron:['Junior','Charro','Victor','Rony','Marco'],roles:{Junior:'Director general',Charro:'Director administrativo',Victor:'Director administrativo',Rony:'Roles y logística',Marco:''},arbitros:[],pagoArbitro:0,pagoArbitroDividido:null,cuentas:[]}};
 const clone=o=>JSON.parse(JSON.stringify(o));
 // Completa los datos que vengan de la nube o del celular sin estas listas
 function completar(d){
@@ -405,6 +409,13 @@ function completar(d){
     cfg.usuarios=(cfg.usuarios||[]).map(u=>u.nombre==='Marco'?{...u,admin:true}:u);
     cfg.v7=true;
   }
+  if(!cfg.v8){ // usuario para los árbitros: ven canchas, registran partidos y resultados, ven saldos; no registran pagos
+    cfg.usuarios=cfg.usuarios||[];
+    if(!cfg.usuarios.some(u=>u.nombre==='Árbitros')) cfg.usuarios.push({nombre:'Árbitros',acceso:'arbitro',admin:false,pin:null});
+    cfg.v8=true;
+  }
+  // Pago a cada árbitro cuando el juego lo pitan dos (si nunca se ha puesto, la mitad del pago completo)
+  if(cfg.pagoArbitroDividido==null) cfg.pagoArbitroDividido=Math.round((Number(cfg.pagoArbitro)||0)/2);
   // Marco es inversionista: no recibe pagos (si no tiene rol, se pone este)
   cfg.roles={...(cfg.roles||{})};
   if(!cfg.roles.Marco) cfg.roles.Marco='Inversionista';
@@ -470,6 +481,14 @@ const teamLink=(tid)=>`<button type="button" class="eqlink" data-act="ficha" dat
 const activeMatch=f=>db.matches.find(m=>m.field===f&&m.activo);
 const matchById=id=>db.matches.find(m=>m.id===id);
 const matchesOf=tid=>db.matches.filter(m=>m.a===tid||m.b===tid);
+// Árbitros de un partido: el principal y, si lo pitan dos, el segundo
+const arbitrosDe=m=>[m.arbitro,m.arbitro2].filter(Boolean);
+// Partido activo en otra cancha donde ya está pitando ese árbitro
+const pitandoOtro=(a,field)=>db.matches.find(x=>x.activo&&x.field!==field&&arbitrosDe(x).includes(a));
+// Nombre corto del árbitro para la cancha: su apodo o primer nombre y apellido
+const arbChipNom=a=>esc(((db.config.apodos)||{})[a]||arbCorto(a));
+// Cuánto se le paga a cada árbitro por un juego: completo si lo pitó solo, dividido si fueron dos
+const pagoPorArbitro=m=>m.arbitro2?(Number(db.config.pagoArbitroDividido)||0):(Number(db.config.pagoArbitro)||0);
 const teamActiveMatch=tid=>db.matches.find(m=>m.activo&&(m.a===tid||m.b===tid));
 const optionsList=arr=>arr.map(x=>`<option value="${esc(x)}">`).join('');
 function recibieronList(){return [...new Set([...db.config.recibieron,...db.payments.map(p=>p.recibio)].filter(Boolean))];}
@@ -494,7 +513,8 @@ function closeModal(){$('#modal-bg').classList.remove('show');$('#modal').innerH
 
 /* ---------- Tabs ---------- */
 function showTab(name){
-  if(!veTodo()&&name==='ajustes') name='pagos';
+  if(esArbitro()&&name!=='canchas'&&name!=='resultados') name='canchas';
+  else if(!veTodo()&&name==='ajustes') name='pagos';
   try{sessionStorage.setItem('canchas-pestana',name);}catch(e){}
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===name));
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='tab-'+name));
@@ -508,9 +528,11 @@ function showTab(name){
   document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px');
 }
 // Resultados de los partidos terminados: el más reciente arriba
+// Filtro de fechas (el mismo de Pagos): Hoy, Ayer, 15 días, mes específico o rango
 function renderResultados(){
-  const ts=db.matches.filter(m=>m.terminado);
-  if(!ts.length){$('#resultados-list').innerHTML='<p class="muted">Aún no hay partidos terminados.</p>';return;}
+  $('#resultados-filtro').innerHTML=filtroHTML();
+  const ts=db.matches.filter(m=>m.terminado&&enRango(diaLocal(m.terminadoEn||m.creado)));
+  if(!ts.length){$('#resultados-list').innerHTML=`<p class="muted">${db.matches.some(m=>m.terminado)?'No hay partidos terminados en este periodo.':'Aún no hay partidos terminados.'}</p>`;return;}
   // Agrupar por horario (día y hora en que terminaron); dentro de cada horario, cancha 1 a 4
   const grupos={}, etiq={};
   ts.forEach(m=>{const d=new Date(m.terminadoEn||m.creado||0);const k=`${diaLocal(d.toISOString())} ${String(d.getHours()).padStart(2,'0')}:00`;(grupos[k]=grupos[k]||[]).push(m);etiq[k]=d;});
@@ -518,8 +540,8 @@ function renderResultados(){
   const fila=(m)=>{
     const r=m.resultado||{a:0,b:0};
     const ga=r.a>r.b, gb=r.b>r.a;
-    const nomEq=(tid)=>veTodo()?teamLink(tid):esc(teamName(tid)); // la ficha con dinero solo para quien ve todo
-    const saldo=(tid)=>{if(!veTodo())return '';const b=balance(tid);const d=b.insPend+b.arbPend;return d?`<span class="pend">Debe ${money(d)}</span>`:'<span class="ok">Al corriente</span>';};
+    const nomEq=(tid)=>(veTodo()||esArbitro())?teamLink(tid):esc(teamName(tid)); // la ficha con dinero solo para quien ve todo (árbitros: solo el saldo)
+    const saldo=(tid)=>{if(!veTodo()&&!esArbitro())return '';const b=balance(tid);const d=b.insPend+b.arbPend;return d?`<span class="pend">Debe ${money(d)}</span>`:'<span class="ok">Al corriente</span>';};
     return `<div class="res-row"><div class="cnum-circ">${m.field}</div><div class="card res-card">
       <div class="res-m"><b class="${ga?'ganador':''}">${nomEq(m.a)}</b><span class="res-s">${r.a} – ${r.b}</span><b class="${gb?'ganador':''}">${nomEq(m.b)}</b></div>
       <div class="res-sal"><small>${saldo(m.a)}</small><small>${saldo(m.b)}</small></div>
@@ -533,7 +555,9 @@ function renderResultados(){
     return `<h3 class="yel">${fecha} · ${hora}</h3>${lista.map(fila).join('')}`;
   }).join('');
 }
-function renderAll(){renderFields();renderTeams();renderPagos();}
+function renderAll(){renderFields();renderTeams();renderPagos();if($('#tab-resultados').classList.contains('on')) renderResultados();}
+// Al cambiar el periodo se actualizan Pagos y Resultados (comparten el mismo filtro)
+function renderFiltros(){renderPagos();renderResultados();}
 
 /* ---------- Usuarios y accesos ---------- */
 const SESION_KEY='canchas-sesion';
@@ -555,7 +579,7 @@ function verComoPanel(){
   openModal(`<div>
     <h3>Ver como</h3>
     <p class="muted">Mira la app como la ve cada persona. Solo para revisar: no registres pagos ni partidos en esta vista.</p>
-    ${(db.config.usuarios||[]).map(u=>`<button type="button" class="verbtn${actual&&actual.nombre===u.nombre?' on':''}" data-act="vercomo" data-n="${esc(u.nombre)}"><b>${u.nombre===r.nombre?'Mi vista ('+esc(u.nombre)+')':esc(u.nombre)}</b><br><small>${u.acceso==='todo'?'Ve todo':'Ve solo sus cuentas y equipos'}</small></button>`).join('')}
+    ${(db.config.usuarios||[]).map(u=>`<button type="button" class="verbtn${actual&&actual.nombre===u.nombre?' on':''}" data-act="vercomo" data-n="${esc(u.nombre)}"><b>${u.nombre===r.nombre?'Mi vista ('+esc(u.nombre)+')':esc(u.nombre)}</b><br><small>${accesoTexto(u)}</small></button>`).join('')}
     <div class="actions"><button type="button" class="btn ghost" data-act="close">Cerrar</button></div>
   </div>`);
 }
@@ -564,10 +588,31 @@ function verComoSet(n){
   closeModal();
   const r=sesionReal();
   try{ if(!n||n===r.nombre) localStorage.removeItem(VER_KEY); else localStorage.setItem(VER_KEY,n); }catch(e){}
-  aplicarAcceso(); showTab(veTodo()?'ajustes':'pagos'); renderAll();
+  aplicarAcceso(); showTab(veTodo()?'ajustes':(esArbitro()?'canchas':'pagos')); renderAll();
 }
-// 'todo' (Junior, Marco, Sistemas) ve todo; 'propio' (Charro, Victor, Rony) solo lo suyo
+// 'todo' (Junior, Marco, Sistemas) ve todo; 'propio' (Charro, Victor, Rony) solo lo suyo;
+// 'arbitro' (usuario Árbitros): canchas y resultados, registra partidos y marcador, ve saldos, no registra pagos
 function veTodo(){const u=usuarioActual();return !!u&&u.acceso==='todo';}
+function esArbitro(){const u=usuarioActual();return !!u&&u.acceso==='arbitro';}
+function accesoTexto(u){return u.acceso==='todo'?'Ve todo':u.acceso==='arbitro'?'Canchas, partidos, resultados y saldos (sin pagos)':'Ve solo sus cuentas y equipos';}
+// Saldo de un equipo, solo para ver (lo que ven los árbitros al tocar un equipo o el botón de pesos)
+function saldoModal(tid){
+  const t=teamById(tid); if(!t) return;
+  const b=balance(tid), d=b.insPend+b.arbPend, actual=teamActiveMatch(tid);
+  openModal(`<div>
+    <h3>${esc(t.name)}</h3>
+    <div class="adeudos">
+      <div class="adeu"><b>Saldo</b>${d?`<span class="pend">Debe ${money(d)}</span>`:'<span class="ok">✔ Al corriente</span>'}</div>
+      <div class="adeu"><b>Partido actual</b>${actual?`Cancha ${actual.field}`:'Sin partido'}</div>
+    </div>
+    <ul class="plist">
+      <li><span>Inscripción</span><b class="${b.insPend?'pend':'ok'}">${b.insPend?'Debe '+money(b.insPend):'✔ Pagada'}</b></li>
+      <li><span>Arbitraje${b.ms?` <small class="muted">(${b.ms} juego${b.ms===1?'':'s'})</small>`:''}</span><b class="${b.arbPend?'pend':'ok'}">${b.arbPend?'Debe '+money(b.arbPend):'✔ Al corriente'}</b></li>
+    </ul>
+    <p class="muted">Los pagos los registra la administración.</p>
+    <div class="actions"><button type="button" class="btn primary" data-act="close">Cerrar</button></div>
+  </div>`);
+}
 function esAdmin(){const u=usuarioActual();return !!u&&!!u.admin;}
 // Equipo propio: el que recibió su inscripción la persona
 function equipoVisible(t){if(veTodo()) return true;const u=usuarioActual();return !!u&&!!t&&responsableInscripcion(t)===u.nombre;}
@@ -576,6 +621,7 @@ function partidoVisible(m){return veTodo()||[m.a,m.b].some(tid=>equipoVisible(te
 async function hashPin(pin){const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('rancho-seco:'+pin));return [...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,'0')).join('');}
 function aplicarAcceso(){
   document.body.classList.toggle('propio',!veTodo());
+  document.body.classList.toggle('arbitro',esArbitro());
   const pb=document.querySelector('.perfil');
   if(pb){const adm=puedeVerComo(); pb.dataset.act=adm?'verpanel':'salir'; pb.textContent=adm?'Ver como':'Salir';}
   const real=sesionReal(), vu=usuarioActual();
@@ -645,7 +691,7 @@ function entrar(n){
   loginPaso={modo:'pin',nombre:null,primera:null};
   $('#login').hidden=true; $('#login').innerHTML='';
   aplicarAcceso();
-  showTab(veTodo()?'canchas':'pagos');
+  showTab((veTodo()||esArbitro())?'canchas':'pagos');
   renderAll();
 }
 function salir(){
@@ -687,7 +733,7 @@ function renderFields(){
   for(let f=4;f>=1;f--){
     const m=activeMatch(f);
     h+=`<section class="fwrap">
-      <div class="fhead"><span>Cancha ${f}${m?' <img src="silbato.png" alt="" class="silb-mini">':''}</span>${m?`<div class="fcenter"><button class="arbchip" data-act="${m.arbitro?'arbdia':'assign'}" data-n="${esc(m.arbitro||'')}" data-field="${f}" title="${m.arbitro?'Ver partidos pitados hoy':'Asignar árbitro'}">${m.arbitro?arbNombreHTML(m.arbitro):'Sin árbitro'}</button><button class="whistle" data-act="terminar" data-match="${m.id}" title="Terminar partido" aria-label="Terminar partido">${SILBATO}</button></div><span></span>`:`<span></span><span></span>`}</div>
+      <div class="fhead"><span>Cancha ${f}${m?' <img src="silbato.png" alt="" class="silb-mini">':''}</span>${m?`<div class="fcenter"><button class="arbchip" data-act="${m.arbitro?'arbpartido':'assign'}" data-match="${m.id}" data-field="${f}" title="${m.arbitro?(m.arbitro2?'Árbitros de este juego':'Ver árbitro o agregar otro'):'Asignar árbitro'}">${m.arbitro?(m.arbitro2?`${arbChipNom(m.arbitro)} y ${arbChipNom(m.arbitro2)}`:`${arbNombreHTML(m.arbitro)}<span class="mas" aria-label="Agregar otro árbitro">+</span>`):'Sin árbitro'}</button><button class="whistle" data-act="terminar" data-match="${m.id}" title="Terminar partido" aria-label="Terminar partido">${SILBATO}</button></div><span></span>`:`<span></span><span></span>`}</div>
       <div class="field"><span class="circle"></span>`;
     if(m){
       h+=`<div class="row">
@@ -901,20 +947,22 @@ function abrirNuevoDesdeBusqueda(s,nombre){
   openTeam(null,nombre,true);
 }
 // Árbitro con buscador (igual que el buscador principal)
-function buscadorArbitro(v){
-  return `<label>Este juego lo va a pitar<input id="ar-q" autocomplete="off" placeholder="Escribe el nombre del árbitro" value="${esc(v)}"></label>
+function buscadorArbitro(v,titulo='Este juego lo va a pitar'){
+  return `<label>${esc(titulo)}<input id="ar-q" autocomplete="off" placeholder="Escribe el nombre del árbitro" value="${esc(v)}"></label>
     <div id="ar-list"></div>
     <input type="hidden" name="arbitro" id="ar-val" value="${esc(v)}">`;
 }
-function activarArbitro(){
+function activarArbitro(yaEnJuego=''){
   const q=$('#ar-q'), list=$('#ar-list'), val=$('#ar-val');
   const pintar=()=>{
     const toks=norm(q.value.trim()).split(/\s+/).filter(Boolean);
     // Al tocar la casilla salen todos los árbitros; al escribir se filtran
     const hits=(db.config.arbitros||[]).filter(a=>toks.every(k=>norm(a+' '+arbNom(a)).includes(k)));
-    // Árbitros que ya están pitando otra cancha: salen en verde y no se pueden elegir
-    const pitando=(a)=>db.matches.find(x=>x.activo&&x.field!==asignandoField&&x.arbitro===a);
-    list.innerHTML=(hits.length?`<div class="reslist">${hits.map(a=>{const pc=pitando(a);return pc
+    // Árbitros que ya están pitando otra cancha (o este mismo juego): salen en verde y no se pueden elegir
+    const pitando=(a)=>pitandoOtro(a,asignandoField);
+    list.innerHTML=(hits.length?`<div class="reslist">${hits.map(a=>{const pc=pitando(a);return a===yaEnJuego
+      ?`<button type="button" class="arbocup" disabled><b>${arbNombreHTML(a)}</b><br><small>Ya pita este juego</small></button>`
+      :pc
       ?`<button type="button" class="arbocup" disabled><b>${arbNombreHTML(a)}</b><br><small>Ya está pitando la cancha ${pc.field}</small></button>`
       :`<button type="button" data-act="ar-pick" data-n="${esc(a)}"><b>${arbNombreHTML(a)}</b></button>`;}).join('')}</div>`:'')
       +(toks.length&&!hits.length?`<div class="reslist"><button type="button" class="addteam" data-act="ar-nuevo" data-n="${esc(q.value.trim())}">+ Agregar árbitro</button></div>`:'');
@@ -925,7 +973,7 @@ function activarArbitro(){
 // Resumen de los partidos que pitó hoy un árbitro (jornada de 5 a.m. a 5 a.m.)
 function arbitroDia(n){
   const hoy=jornadaHoy();
-  const ms=db.matches.filter(m=>m.arbitro===n&&diaLocal(m.creado)===hoy).sort((x,y)=>new Date(x.creado)-new Date(y.creado));
+  const ms=db.matches.filter(m=>arbitrosDe(m).includes(n)&&diaLocal(m.creado)===hoy).sort((x,y)=>new Date(x.creado)-new Date(y.creado));
   const filas=ms.map(m=>`<li><span><b>Cancha ${m.field}</b> · ${esc(teamName(m.a))} vs ${esc(teamName(m.b))}<br><small class="muted">${esc(new Date(m.creado).toLocaleTimeString('es-MX',{hour:'numeric',minute:'2-digit'}))} · ${m.activo?'en juego':'terminado'}</small></span><b>${m.sa||0} - ${m.sb||0}</b></li>`).join('');
   const act=ms.find(m=>m.activo);
   openModal(`<div>
@@ -934,6 +982,50 @@ function arbitroDia(n){
     <ul class="plist">${filas||'<li class="muted">Hoy no ha pitado partidos.</li>'}</ul>
     <div class="actions">${act?`<button type="button" class="btn ghost" data-act="assign" data-field="${act.field}">Cambiar partido</button>`:''}<button type="button" class="btn primary" data-act="close">Cerrar</button></div>
   </div>`);
+}
+// Árbitros del juego en curso: ver sus partidos de hoy y agregar (o quitar) un segundo árbitro
+function openArbitrosPartido(mid){
+  const m=matchById(mid); if(!m||!m.arbitro) return;
+  asignandoField=m.field;
+  const hoy=jornadaHoy();
+  const nHoy=a=>db.matches.filter(x=>arbitrosDe(x).includes(a)&&diaLocal(x.creado)===hoy).length;
+  const fila=(a,quitar)=>`<li><span><b>${arbNombreHTML(a)}</b><br><small class="muted">${nHoy(a)} partido${nHoy(a)===1?'':'s'} hoy</small></span><span><button type="button" class="btn ghost sm" data-act="arbdia" data-n="${esc(a)}">Ver hoy</button>${quitar?` <button type="button" class="btn danger sm" data-act="quitararb2" data-match="${m.id}">Quitar</button>`:''}</span></li>`;
+  const completo=Number(db.config.pagoArbitro)||0, dividido=Number(db.config.pagoArbitroDividido)||0;
+  openModal(`<form id="a2-form">
+    <h3>Árbitros · Cancha ${m.field}</h3>
+    <ul class="plist">${fila(m.arbitro,false)}${m.arbitro2?fila(m.arbitro2,true):''}</ul>
+    ${m.arbitro2
+      ?`<p class="muted">Este juego lo pitan dos: a cada uno se le cuenta ${money(dividido)}.</p>`
+      :`<p class="muted">Si este juego lo pitan dos, agrega al segundo. A cada uno se le cuenta ${money(dividido)} en lugar de ${money(completo)}.</p>${buscadorArbitro('','Segundo árbitro')}`}
+    <p id="a2-err" class="pend"></p>
+    <div class="actions">
+      <button type="button" class="btn ghost" data-act="close">Cerrar</button>
+      ${m.arbitro2?'':'<button class="btn primary">Agregar árbitro</button>'}
+    </div>
+  </form>`);
+  if(m.arbitro2) return;
+  activarArbitro(m.arbitro);
+  $('#a2-form').onsubmit=e=>{
+    e.preventDefault();
+    const arb=(String($('#ar-val').value||'')||String($('#ar-q').value||'')).trim();
+    const err=t=>{$('#a2-err').textContent=t;};
+    if(!arb) return err('Elige o escribe el nombre del segundo árbitro.');
+    if(norm(arb)===norm(m.arbitro)) return err('Ese árbitro ya pita este juego. Elige otro.');
+    const otro=pitandoOtro(arb,m.field);
+    if(otro) return err(`${arb} ya está pitando en la cancha ${otro.field}. Elige otro árbitro.`);
+    const existente=(db.config.arbitros||[]).find(x=>norm(x)===norm(arb));
+    if(!existente) db.config.arbitros.push(arb);
+    m.arbitro2=existente||arb;
+    registrar(`Cancha ${m.field}: ${m.arbitro2} se agregó como segundo árbitro (con ${m.arbitro})`);
+    save(); closeModal(); renderAll();
+  };
+}
+function quitarArbitro2(mid){
+  const m=matchById(mid); if(!m||!m.arbitro2) return;
+  if(!confirm(`¿Quitar a ${m.arbitro2} de este juego? Lo pitará solo ${m.arbitro}.`)) return;
+  registrar(`Cancha ${m.field}: ${m.arbitro2} se quitó como segundo árbitro`);
+  delete m.arbitro2;
+  save(); renderAll(); openArbitrosPartido(mid);
 }
 function openAssign(f,pre){
   asignandoField=f;
@@ -951,7 +1043,7 @@ function openAssign(f,pre){
     ${buscadorEquipo('a','Equipo 1',pre?pre.a:(cur?cur.a:''))}
     <div class="vs-grande">VS</div>
     ${buscadorEquipo('b','Equipo 2',pre?pre.b:(cur?cur.b:''))}
-    ${cur?.arbitro?`<p class="muted" style="margin:0 0 10px">Lo pita: <b style="color:#111">${arbNombreHTML(cur.arbitro)}</b></p><input type="hidden" name="arbitro" id="ar-val" value="${esc(cur.arbitro)}">`:buscadorArbitro('')}
+    ${cur?.arbitro?`<p class="muted" style="margin:0 0 10px">${cur.arbitro2?'Lo pitan':'Lo pita'}: <b style="color:#111">${arbitrosDe(cur).map(arbNombreHTML).join(' y ')}</b></p><input type="hidden" name="arbitro" id="ar-val" value="${esc(cur.arbitro)}">`:buscadorArbitro('')}
     <p id="as-err" class="pend"></p>
     <div class="actions">
       ${cur?`<button type="button" class="btn danger" data-act="unassign" data-field="${f}">Quitar partido</button>`:''}
@@ -971,13 +1063,15 @@ function openAssign(f,pre){
     const enOtraCancha=(tid)=>{const mm=db.matches.find(x=>x.activo&&x.field!==f&&(x.a===tid||x.b===tid));return mm?mm.field:null;};
     const ca=enOtraCancha(a), cb=enOtraCancha(b);
     if(ca||cb){$('#as-err').textContent=`${teamName(ca?a:b)} ya está jugando en la cancha ${ca||cb}. Primero quítalo de esa cancha.`;return;}
-    db.matches.forEach(m=>{if(m.field===f&&m.activo)cerrarPartido(m);});
     const arb=(String(fd.get('arbitro')||'')||($('#ar-q')?.value||'')).trim();
     // Un árbitro solo puede pitar un juego a la vez
-    const pitandoEn=arb&&db.matches.find(x=>x.activo&&x.field!==f&&x.arbitro===arb);
+    const pitandoEn=arb&&pitandoOtro(arb,f);
     if(pitandoEn){$('#as-err').textContent=`${arb} ya está pitando en la cancha ${pitandoEn.field}. Elige otro árbitro.`;return;}
+    // Si el juego anterior lo pitaban dos, el nuevo juego sigue con los mismos dos
+    const arb2=cur&&cur.arbitro===arb?(cur.arbitro2||''):'';
+    db.matches.forEach(m=>{if(m.field===f&&m.activo)cerrarPartido(m);});
     if(arb&&!(db.config.arbitros||[]).some(x=>norm(x)===norm(arb))) db.config.arbitros.push(arb);
-    db.matches.push({id:uid(),field:f,a,b,arbitro:arb,sa:0,sb:0,activo:true,creado:new Date().toISOString()});
+    db.matches.push({id:uid(),field:f,a,b,arbitro:arb,...(arb2?{arbitro2:arb2}:{}),sa:0,sb:0,activo:true,creado:new Date().toISOString()});
     save(); closeModal(); renderAll();
   };
 }
@@ -1001,6 +1095,7 @@ function responsableInscripcion(t){
   return p?p.recibio:'';
 }
 function openPay(teamId,matchId,editId=null){
+  if(esArbitro()) return saldoModal(teamId); // los árbitros no registran pagos: solo ven el saldo
   const t=teamById(teamId); if(!t) return;
   const ed=editId?db.payments.find(x=>x.id===editId):null;
   const m=matchById(matchId);
@@ -1166,6 +1261,7 @@ function openPay(teamId,matchId,editId=null){
 }
 // Ficha del equipo: integrantes, representante, estadísticas, partidos y pagos
 function abrirFicha(tid){
+  if(esArbitro()) return saldoModal(tid);
   const t=teamById(tid); if(!t) return;
   if(!equipoVisible(t)) return;
   const b=balance(tid);
@@ -1243,6 +1339,7 @@ function fechaCorta(ymd){
 }
 // Registrar un pago sin partido: buscar equipo o jugador
 function openBuscarPago(){
+  if(esArbitro()) return;
   openModal(`<div>
     <h3>Registrar pago</h3>
     <label>Busca el equipo o el jugador<input id="bp-q" autocomplete="off" placeholder="Escribe el nombre"></label>
@@ -1291,7 +1388,7 @@ function openTerminar(mid){
     <div class="marcador"><b class="${(m.sa||0)>(m.sb||0)?'ganador':''}">${teamLink(m.a)}</b><span class="marcin"><input type="number" min="0" max="99" inputmode="numeric" name="sa" id="tp-sa" value="${m.sa||0}"> – <input type="number" min="0" max="99" inputmode="numeric" name="sb" id="tp-sb" value="${m.sb||0}"></span><b class="${(m.sb||0)>(m.sa||0)?'ganador':''}">${teamLink(m.b)}</b></div>
     <div class="adeudos">${adeudoHTML(m.a)}${adeudoHTML(m.b)}</div>
     ${yaArb
-      ?`<p class="muted" style="margin:0 0 10px">Lo pita: <b style="color:#111">${arbNombreHTML(m.arbitro)}</b></p><input type="hidden" name="arbitro" id="tp-val" value="${esc(m.arbitro)}">`
+      ?`<p class="muted" style="margin:0 0 10px">${m.arbitro2?'Lo pitan':'Lo pita'}: <b style="color:#111">${arbitrosDe(m).map(arbNombreHTML).join(' y ')}</b></p><input type="hidden" name="arbitro" id="tp-val" value="${esc(m.arbitro)}">`
       :`<label>Árbitro<input id="tp-q" autocomplete="off" placeholder="Escribe el nombre del árbitro"></label>
         <div class="sugs" id="tp-list"></div>
         <input type="hidden" name="arbitro" id="tp-val" value="">`}
@@ -1339,7 +1436,7 @@ function partidosTerminadosHTML(){
     ${ts.length?ts.map(m=>`<tr><td>${m.field}</td>
       <td>${teamLink(m.a)} vs ${teamLink(m.b)}</td>
       <td>${m.resultado?m.resultado.a:0} – ${m.resultado?m.resultado.b:0}</td>
-      <td>${m.arbitro?arbNombreHTML(m.arbitro):'—'}</td></tr>`).join(''):'<tr><td colspan="5" class="muted">Aún no hay partidos terminados</td></tr>'}
+      <td>${m.arbitro?arbitrosDe(m).map(arbNombreHTML).join(' y '):'—'}</td></tr>`).join(''):'<tr><td colspan="5" class="muted">Aún no hay partidos terminados</td></tr>'}
   </table></div>`;
 }
 function deletePayment(id,teamId,matchId){
@@ -1377,14 +1474,17 @@ function dashboardHTML(pagosF,totIns,totArb,pend){
     return `<div class="dcard dsq cancha-card"><div class="cnum">${f}</div><div class="muted">${ms.length} juego${ms.length===1?'':'s'}</div><b>${money(dinero)}</b></div>`;
   }).join('');
   // Conteo de juegos por árbitro: todos los perfiles ven todos los juegos de cada árbitro
+  // Juego pitado solo: pago completo. Juego pitado entre dos: a cada uno el pago dividido
   const arbs={};
-  db.matches.filter(m=>m.terminado&&enRango(diaLocal(m.terminadoEn))).forEach(m=>{arbs[m.arbitro]=(arbs[m.arbitro]||0)+1;});
-  const pagoA=Number(db.config.pagoArbitro)||0;
+  db.matches.filter(m=>m.terminado&&enRango(diaLocal(m.terminadoEn))).forEach(m=>{
+    const v=pagoPorArbitro(m);
+    arbitrosDe(m).forEach(a=>{const o=(arbs[a]=arbs[a]||{c:0,dos:0,v:0}); o.c++; o.v+=v; if(m.arbitro2) o.dos++;});
+  });
   // Gráfica de barras: arriba lo que va generando cada árbitro, abajo su nombre
-  const arbEntries=Object.entries(arbs).sort((a,b)=>b[1]-a[1]);
-  const maxA=Math.max(1,...arbEntries.map(([n,c])=>c*pagoA));
+  const arbEntries=Object.entries(arbs).sort((a,b)=>b[1].v-a[1].v||b[1].c-a[1].c);
+  const maxA=Math.max(1,...arbEntries.map(([n,o])=>o.v));
   const arbHTML=arbEntries.length
-    ?`<div class="barras">${arbEntries.map(([n,c])=>{const v=c*pagoA;const h=Math.max(8,Math.round(v/maxA*140));return `<div class="barcol"><small>${money(v)}</small><div class="bar" style="height:${h}px"></div><b>${arbNombreHTML(n)}</b><small class="muted">${c} juego${c===1?'':'s'}</small></div>`;}).join('')}</div>`
+    ?`<div class="barras">${arbEntries.map(([n,o])=>{const h=Math.max(8,Math.round(o.v/maxA*140));return `<div class="barcol"><small>${money(o.v)}</small><div class="bar" style="height:${h}px"></div><b>${arbNombreHTML(n)}</b><small class="muted">${o.c} juego${o.c===1?'':'s'}${o.dos?` · ${o.dos} entre dos`:''}</small></div>`;}).join('')}</div>`
     :'<p class="muted">Aún no hay juegos arbitrados.</p>';
   // Juegos del periodo elegido (Hoy, Ayer, etc.)
   const jd=db.matches.filter(m=>partidoVisible(m)&&enRango(diaLocal(m.creado)));
@@ -1417,7 +1517,7 @@ function dashboardHTML(pagosF,totIns,totArb,pend){
         <tr><th class="cins">Inscripción</th><th>Juego</th><th class="nm">Equipo</th><th>Goles</th><th>Arbitraje</th><th>Saldo pasado</th><th>Saldo final</th>${veTodo()?'<th>Cobró</th>':''}</tr>
         ${porCancha.map(c=>{
           const lista=jd.filter(m=>m.field===c).sort((x,y)=>String(y.creado||'').localeCompare(String(x.creado||'')));
-          return `<tr class="cancha-sep"><td colspan="${nCols}"><b>Cancha ${c}</b></td></tr>`+lista.map(m=>`<tr class="sep"><td colspan="${nCols}" style="text-align:left"><span class="vs">vs</span> <b style="color:var(--yellow)">${m.numero?'Juego '+m.numero+' · ':''}${esc(new Date(m.creado||0).toLocaleTimeString('es-MX',{hour:'numeric',minute:'2-digit'}))}</b>${m.arbitro?` <b style="color:var(--yellow)">· ${esc(m.arbitro)}</b>`:''}</td></tr>${(()=>{ // El equipo que va ganando (o ganó) va primero
+          return `<tr class="cancha-sep"><td colspan="${nCols}"><b>Cancha ${c}</b></td></tr>`+lista.map(m=>`<tr class="sep"><td colspan="${nCols}" style="text-align:left"><span class="vs">vs</span> <b style="color:var(--yellow)">${m.numero?'Juego '+m.numero+' · ':''}${esc(new Date(m.creado||0).toLocaleTimeString('es-MX',{hour:'numeric',minute:'2-digit'}))}</b>${m.arbitro?` <b style="color:var(--yellow)">· ${arbitrosDe(m).map(esc).join(' y ')}</b>`:''}</td></tr>${(()=>{ // El equipo que va ganando (o ganó) va primero
             const r=m.terminado?(m.resultado||{a:0,b:0}):{a:m.sa||0,b:m.sb||0};
             const [p,q]=r.b>r.a?[m.b,m.a]:[m.a,m.b];
             return fila(m,p)+fila(m,q);
@@ -1451,7 +1551,7 @@ function dashboardHTML(pagosF,totIns,totArb,pend){
 }
 // Filtro de fechas en Pagos (hoy, semana, mes, rango o todo)
 let filtroPagos={modo:'hoy',desde:'',hasta:'',abierto:false};
-const PERIODOS=[['hoy','Hoy'],['ayer','Ayer'],['semana','Esta semana'],['semana_pas','Semana pasada'],['mes','Este mes'],['mes_pas','Mes pasado'],['d30','Últimos 30 días'],['anio','Este año'],['todo','Total']];
+const PERIODOS=[['hoy','Hoy'],['ayer','Ayer'],['semana','Esta semana'],['semana_pas','Semana pasada'],['d15','Últimos 15 días'],['mes','Este mes'],['mes_pas','Mes pasado'],['d30','Últimos 30 días'],['anio','Este año'],['todo','Total']];
 function ymd(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
 // Fechas (desde, hasta) de cada periodo; vacío = sin límite
 function rangoDe(modo){
@@ -1465,7 +1565,9 @@ function rangoDe(modo){
   if(modo==='semana_pas'){const a=lunes(1);const b=new Date(a);b.setDate(b.getDate()+6);return [ymd(a),ymd(b)];}
   if(modo==='mes') return [h.slice(0,8)+'01',h];
   if(modo==='mes_pas'){return [ymd(new Date(hoy.getFullYear(),hoy.getMonth()-1,1)),ymd(new Date(hoy.getFullYear(),hoy.getMonth(),0))];}
+  if(modo==='d15') return [dias(-14),h];
   if(modo==='d30') return [dias(-29),h];
+  if(modo==='mesx'&&filtroPagos.mes){const [y,m]=filtroPagos.mes.split('-').map(Number);return [ymd(new Date(y,m-1,1)),ymd(new Date(y,m,0))];}
   if(modo==='anio') return [h.slice(0,4)+'-01-01',h];
   if(modo==='rango') return [filtroPagos.desde,filtroPagos.hasta];
   return ['',''];
@@ -1477,6 +1579,7 @@ function enRango(f){
 function etiquetaPeriodo(){
   const p=PERIODOS.find(x=>x[0]===filtroPagos.modo);
   if(p) return p[1];
+  if(filtroPagos.modo==='mesx'&&filtroPagos.mes){const [y,m]=filtroPagos.mes.split('-').map(Number);const t=new Date(y,m-1,1).toLocaleDateString('es-MX',{month:'long',year:'numeric'});return t.charAt(0).toUpperCase()+t.slice(1);}
   const [a,b]=rangoDe('rango');
   const fmt=s=>s?`${s.slice(8,10)}/${s.slice(5,7)}/${s.slice(0,4)}`:'…';
   return `${fmt(a)} → ${fmt(b)}`;
@@ -1489,6 +1592,8 @@ function filtroHTML(){
     </button>
     ${filtroPagos.abierto?`<div class="ppanel">
       <div class="fchips">${chips}</div>
+      <div class="plbl">Mes específico</div>
+      <input type="month" class="fmes" id="f-mes" value="${esc(filtroPagos.modo==='mesx'?filtroPagos.mes:'')}" aria-label="Elegir un mes">
       <div class="plbl">Rango personalizado</div>
       ${calHTML()}
     </div>`:''}
@@ -1554,7 +1659,7 @@ function enFoco(p,f){
   if(!f) return true;
   if(f.tipo==='cobrador') return p.recibio===f.nombre;
   if(f.tipo==='equipo') return p.teamId===f.id;
-  if(f.tipo==='arbitro'){const ids=new Set(db.matches.filter(m=>m.arbitro===f.nombre).map(m=>m.id)); return ids.has(p.matchId);}
+  if(f.tipo==='arbitro'){const ids=new Set(db.matches.filter(m=>arbitrosDe(m).includes(f.nombre)).map(m=>m.id)); return ids.has(p.matchId);}
   return true;
 }
 // Enlace de WhatsApp al responsable (líder) del equipo con el saldo pendiente
@@ -1808,7 +1913,7 @@ function editArbitro(n){
     const cambios=[];
     if(nn!==n){
       db.config.arbitros=lista.map(x=>x===n?nn:x);
-      db.matches=db.matches.map(m=>m.arbitro===n?{...m,arbitro:nn}:m);
+      db.matches=db.matches.map(m=>m.arbitro===n?{...m,arbitro:nn}:(m.arbitro2===n?{...m,arbitro2:nn}:m));
       cambios.push(`nombre "${n}" → "${nn}"`);
     }
     const apodos={...(db.config.apodos||{})};
@@ -1843,7 +1948,8 @@ function renderAjustes(){
         ${tarjetaMonto('inscripcion','Inscripción',Number(db.config.inscripcion)||0,money)}
         ${tarjetaMonto('arbitraje','Arbitraje por equipo y juego',Number(db.config.arbitraje)||0,money)}
         ${tarjetaMonto('totalJuegos','Juegos del torneo',Number(db.config.totalJuegos)||15,v=>v)}
-        ${tarjetaMonto('pagoArbitro','Pago por juego al árbitro',Number(db.config.pagoArbitro)||0,money)}
+        ${tarjetaMonto('pagoArbitro','Pago completo al árbitro (pita solo)',Number(db.config.pagoArbitro)||0,money)}
+        ${tarjetaMonto('pagoArbitroDividido','Pago a cada árbitro (pitan dos)',Number(db.config.pagoArbitroDividido)||0,money)}
       </div>
     </div>
     <div class="card">
@@ -1860,7 +1966,7 @@ function renderAjustes(){
     </div>
     <div class="card">
       <h3>Usuarios</h3>
-      <ul class="plist">${(db.config.usuarios||[]).map(u=>`<li><span><b>${esc(u.nombre)}</b><br><small class="muted">${u.acceso==='todo'?'Ve todo':'Ve solo sus cuentas y equipos'} · ${u.pin?'con clave':'sin clave'}</small></span>${esAdmin()&&u.pin?`<button class="btn ghost sm" data-act="quitarclave" data-n="${esc(u.nombre)}">Quitar clave</button>`:''}</li>`).join('')}</ul>
+      <ul class="plist">${(db.config.usuarios||[]).map(u=>`<li><span><b>${esc(u.nombre)}</b><br><small class="muted">${accesoTexto(u)} · ${u.pin?'con clave':'sin clave'}</small></span>${esAdmin()&&u.pin?`<button class="btn ghost sm" data-act="quitarclave" data-n="${esc(u.nombre)}">Quitar clave</button>`:''}</li>`).join('')}</ul>
     </div>
     <div class="card">
       <h3>Historial de cambios</h3>
@@ -1931,6 +2037,8 @@ document.addEventListener('click',e=>{
   switch(d.act){
     case 'tab': showTab(d.tab); break;
     case 'arbdia': arbitroDia(d.n); break;
+    case 'arbpartido': openArbitrosPartido(d.match); break;
+    case 'quitararb2': quitarArbitro2(d.match); break;
     case 'lgn': lgElegir(d.n); break;
     case 'lgback': loginPaso={modo:'pin',nombre:null,primera:null}; mostrarLogin(); break;
     case 'verpanel': verComoPanel(); break;
@@ -1986,22 +2094,28 @@ document.addEventListener('click',e=>{
     case 'addarb': addArbitro(); break;
     case 'quitarb': quitarArbitro(d.n); break;
     case 'editapodo': editArbitro(d.n); break;
-    case 'filtro': filtroPagos={...filtroPagos,modo:d.modo,abierto:false}; renderPagos(); break;
-    case 'periodo': filtroPagos={...filtroPagos,abierto:!filtroPagos.abierto}; renderPagos(); break;
+    case 'filtro': filtroPagos={...filtroPagos,modo:d.modo,abierto:false}; renderFiltros(); break;
+    case 'periodo': filtroPagos={...filtroPagos,abierto:!filtroPagos.abierto}; renderFiltros(); break;
     case 'calprev':
     case 'calnext': {
       const base=new Date(filtroPagos.calY??new Date().getFullYear(),filtroPagos.calM??new Date().getMonth(),1);
       base.setMonth(base.getMonth()+(d.act==='calnext'?1:-1));
-      filtroPagos={...filtroPagos,calY:base.getFullYear(),calM:base.getMonth()}; renderPagos(); break;
+      filtroPagos={...filtroPagos,calY:base.getFullYear(),calM:base.getMonth()}; renderFiltros(); break;
     }
     case 'caldia': {
       const {desde,hasta}=filtroPagos, s=d.d;
       let nd=s, nh='';
       if(desde&&!hasta&&s>=desde){nd=desde;nh=s;}
       filtroPagos={...filtroPagos,modo:'rango',desde:nd,hasta:nh,abierto:!nh};
-      renderPagos(); break;
+      renderFiltros(); break;
     }
   }
+});
+// Mes específico en el filtro de fechas
+document.addEventListener('change',e=>{
+  if(e.target.id!=='f-mes'||!e.target.value) return;
+  filtroPagos={...filtroPagos,modo:'mesx',mes:e.target.value,abierto:false};
+  renderFiltros();
 });
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape') closeModal();
