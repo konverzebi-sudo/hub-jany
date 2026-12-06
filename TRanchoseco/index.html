@@ -495,6 +495,8 @@ function fijarBase(d,cuando){
   try{localStorage.setItem(BASE_KEY,JSON.stringify(base));localStorage.setItem(SYNC_KEY,ultimaSync);}catch(e){}
 }
 const igual=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// La nube devuelve la hora como ...+00:00 y aquí se guarda como ...Z: se comparan como fechas
+const mismaHora=(a,b)=>!!a&&!!b&&new Date(a).getTime()===new Date(b).getTime();
 // Combina listas por clave: toma la de la nube y le aplica lo que este celular agregó, cambió o borró
 function combinarLista(rem,loc,bas,key){
   rem=rem||[]; loc=loc||[]; bas=bas||[];
@@ -552,7 +554,7 @@ async function subirNubeAhora(){
   // ¿Alguien más guardó desde la última vez? Entonces se baja lo suyo y se combina
   const {data:fila,error:e1}=await sb.from('estado').select('updated_at').eq('id',ESTADO_ID).maybeSingle();
   if(e1){alert('No se pudo guardar en la nube: '+e1.message);return;}
-  if(fila&&base&&fila.updated_at!==ultimaSync){
+  if(fila&&base&&!mismaHora(fila.updated_at,ultimaSync)){
     const {data,error}=await sb.from('estado').select('data,updated_at').eq('id',ESTADO_ID).maybeSingle();
     if(error){alert('No se pudo guardar en la nube: '+error.message);return;}
     if(data&&data.data) final=completar(combinarEstado(data.data,db,base));
@@ -584,7 +586,7 @@ async function cargarNube(){
 async function revisarNube(){
   if(document.hidden||modalAbierto()||escribiendo()) return;
   const {data,error}=await sb.from('estado').select('updated_at').eq('id',ESTADO_ID).maybeSingle();
-  if(!error&&data&&data.updated_at!==ultimaSync) cargarNube();
+  if(!error&&data&&!mismaHora(data.updated_at,ultimaSync)) cargarNube();
 }
 setInterval(revisarNube,15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden) cargarNube();});
