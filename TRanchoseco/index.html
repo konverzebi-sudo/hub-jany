@@ -328,6 +328,21 @@ body.propio #tab-ajustes{display:none!important}
 body.arbitro [data-act="tab"][data-tab="equipos"],body.arbitro [data-act="tab"][data-tab="pagos"],body.arbitro .addpago,body.arbitro header .search,body.arbitro #tab-equipos,body.arbitro #tab-pagos{display:none!important}
 /* Árbitros: sin el botón $ en la cancha (se oculta sin mover los equipos; el saldo se ve en "Debe" y al tocar el equipo) */
 body.arbitro .field .dollar{visibility:hidden;pointer-events:none}
+/* Mis juegos: solo para árbitros. 🔔 Movimientos: solo para quien ve todo */
+.tab[data-tab="misjuegos"]{display:none}
+body.arbitro .tab[data-tab="misjuegos"]{display:inline-block}
+.campana{position:absolute;top:10px;left:12px;z-index:6;background:#2a2f3f;color:var(--yellow);border:0;border-radius:999px;padding:5px 10px;font:inherit;font-size:15px;cursor:pointer}
+body.propio .campana,body.arbitro .campana{display:none!important}
+.campana.on{background:var(--yellow);color:#111}
+.mov{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #2c3247}
+.mov .hora{color:var(--muted);font-size:13px;min-width:62px}
+.mov .tip{font-size:16px}
+.mov .quien{color:var(--yellow);font-weight:700}
+.movfil{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.movfil select,.movfil input{background:#2a2f3f;color:#fff;border:1px solid #3a4157;border-radius:10px;padding:8px 10px;font:inherit;font-size:15px}
+#login .lgsec{margin:16px 0 4px;color:#666;font-weight:700;text-align:left}
+#login .lglbl{display:block;text-align:left;font-weight:600;margin:10px 0 0;color:#333}
+#login .lglbl input{display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:13px 14px;font:inherit;font-size:17px;border:1px solid #d6dcd6;border-radius:12px;background:#f5f7f5;color:#111}
 .arbchip .mas{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;background:#111;color:var(--yellow);font-weight:800}
 /* Canchas solo para mirar: sin asignar, sin marcador, sin terminar partido, sin cobros */
 .sugs{max-height:260px;overflow-y:auto;-webkit-overflow-scrolling:touch}
@@ -338,6 +353,7 @@ body.arbitro .field .dollar{visibility:hidden;pointer-events:none}
 <div id="login" hidden></div>
 <header>
   <button class="perfil" data-act="salir">Salir</button>
+  <button class="campana" data-act="tab" data-tab="actividad" title="Movimientos: quién hizo qué" aria-label="Movimientos">🔔</button>
   <img class="logo" src="escudo.png" alt="Rancho Seco Fútbol Rápido">
   <div class="search">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -349,6 +365,7 @@ body.arbitro .field .dollar{visibility:hidden;pointer-events:none}
     <button class="tab" data-act="tab" data-tab="resultados">Resultados</button>
     <button class="tab" data-act="tab" data-tab="equipos">Equipos</button>
     <button class="tab" data-act="tab" data-tab="pagos">Pagos</button>
+    <button class="tab" data-act="tab" data-tab="misjuegos">Mis juegos</button>
     <button class="addpago" data-act="pagonuevo" title="Registrar pago" aria-label="Registrar pago">+</button>
   </nav>
 </header>
@@ -362,12 +379,15 @@ body.arbitro .field .dollar{visibility:hidden;pointer-events:none}
   </section>
   <section id="tab-pagos" class="view"><div id="pagos"></div><div class="ajfoot"><button class="ajbtn" data-act="tab" data-tab="ajustes" title="Ajustes" aria-label="Ajustes">⚙️</button></div></section>
   <section id="tab-ajustes" class="view"><div id="ajustes"></div></section>
+  <section id="tab-misjuegos" class="view"><div id="misjuegos-filtro"></div><div id="misjuegos"></div></section>
+  <section id="tab-actividad" class="view"><div id="actividad-filtro"></div><div id="actividad"></div></section>
 </main>
 
 <div id="modal-bg" class="modal-bg"><div id="modal" class="modal"></div></div>
 
 <script>
 const KEY='canchas-futbol-v1';
+const HIST_MAX=2500; // movimientos que se guardan (los más recientes)
 const DEF={teams:[],matches:[],payments:[],config:{inscripcion:1500,arbitraje:500,totalJuegos:15,recibieron:['Junior','Charro','Victor','Rony','Marco'],roles:{Junior:'Director general',Charro:'Director administrativo',Victor:'Director administrativo',Rony:'Roles y logística',Marco:''},arbitros:[],pagoArbitro:0,pagoArbitroDividido:null,cuentas:[]}};
 const clone=o=>JSON.parse(JSON.stringify(o));
 // Completa los datos que vengan de la nube o del celular sin estas listas
@@ -416,12 +436,26 @@ function completar(d){
     if(!cfg.usuarios.some(u=>u.nombre==='Árbitros')) cfg.usuarios.push({nombre:'Árbitros',acceso:'arbitro',admin:false,pin:null});
     cfg.v8=true;
   }
+  if(!cfg.v9){ // cada árbitro tiene su propia cuenta: se quita el usuario compartido "Árbitros"
+    cfg.usuarios=(cfg.usuarios||[]).filter(u=>u.nombre!=='Árbitros');
+    cfg.v9=true;
+  }
+  if(!cfg.sueldosArb) cfg.sueldosArb={};
+  if(!cfg.telArb) cfg.telArb={};
+  asegurarUsuariosArbitros(cfg);
   // Pago a cada árbitro cuando el juego lo pitan dos (si nunca se ha puesto, la mitad del pago completo)
   if(cfg.pagoArbitroDividido==null) cfg.pagoArbitroDividido=Math.round((Number(cfg.pagoArbitro)||0)/2);
   // Marco es inversionista: no recibe pagos (si no tiene rol, se pone este)
   cfg.roles={...(cfg.roles||{})};
   if(!cfg.roles.Marco) cfg.roles.Marco='Inversionista';
   return {...clone(DEF),...d,matches:matchesMig,config:cfg};
+}
+// Cada árbitro de la lista tiene su cuenta (entra con su nombre y crea su PIN); si lo quitan de la lista, se quita su cuenta
+function asegurarUsuariosArbitros(cfg){
+  const arbs=cfg.arbitros||[];
+  let us=(cfg.usuarios||[]).filter(u=>u.acceso!=='arbitro'||arbs.includes(u.nombre));
+  arbs.forEach(a=>{if(!us.some(u=>u.nombre===a)) us.push({nombre:a,acceso:'arbitro',admin:false,pin:null});});
+  cfg.usuarios=us;
 }
 // Personas que reciben pagos (quitando a los inversionistas)
 function cobradores(){
@@ -444,29 +478,115 @@ const SUPA_KEY='sb_publishable_fy739Px-yWNLc9aripC7Ag_evHkSvgz';
 const sb=supabase.createClient(SUPA_URL,SUPA_KEY,{db:{schema:'canchas'}});
 const ESTADO_ID='rancho-seco';
 function save(){
+  asegurarUsuariosArbitros(db.config);
   try{localStorage.setItem(KEY,JSON.stringify(db));}
   catch(e){alert('No se pudo guardar en este navegador.');}
   subirNube();
 }
-async function subirNube(){
-  const {error}=await sb.from('estado').upsert({id:ESTADO_ID,data:db,updated_at:new Date().toISOString()});
-  if(error) alert('No se pudo guardar en la nube: '+error.message);
+/* ---------- Varios celulares a la vez ----------
+   Todos guardan el mismo estado en la nube. Para que un celular no borre lo que guardó otro,
+   antes de subir se baja lo último de la nube y se combina: se aplican solo los cambios de este celular
+   (lo que cambió desde la última vez que se sincronizó), y se respeta lo que hicieron los demás. */
+const BASE_KEY='canchas-base', SYNC_KEY='canchas-sync';
+let base=null, ultimaSync='';
+try{base=JSON.parse(localStorage.getItem(BASE_KEY)||'null');ultimaSync=localStorage.getItem(SYNC_KEY)||'';}catch(e){base=null;}
+function fijarBase(d,cuando){
+  base=clone(d); if(cuando) ultimaSync=cuando;
+  try{localStorage.setItem(BASE_KEY,JSON.stringify(base));localStorage.setItem(SYNC_KEY,ultimaSync);}catch(e){}
+}
+const igual=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// Combina listas por clave: toma la de la nube y le aplica lo que este celular agregó, cambió o borró
+function combinarLista(rem,loc,bas,key){
+  rem=rem||[]; loc=loc||[]; bas=bas||[];
+  const bM=new Map(bas.map(x=>[key(x),x])), lM=new Map(loc.map(x=>[key(x),x]));
+  const out=new Map(rem.map(x=>[key(x),x]));
+  lM.forEach((x,k)=>{if(!bM.has(k)||!igual(bM.get(k),x)) out.set(k,x);});
+  bM.forEach((x,k)=>{if(!lM.has(k)) out.delete(k);});
+  return [...out.values()];
+}
+// Igual que combinarLista pero para objetos {clave: valor} (apodos, sueldos, teléfonos, roles)
+function combinarMapa(rem,loc,bas){
+  rem=rem||{}; loc=loc||{}; bas=bas||{};
+  const out={...rem};
+  Object.keys(loc).forEach(k=>{if(!(k in bas)||!igual(bas[k],loc[k])) out[k]=loc[k];});
+  Object.keys(bas).forEach(k=>{if(!(k in loc)) delete out[k];});
+  return out;
+}
+function combinarEstado(rem,loc,bas){
+  const id=x=>x.id;
+  const out={...rem,
+    teams:combinarLista(rem.teams,loc.teams,bas.teams,id),
+    matches:combinarLista(rem.matches,loc.matches,bas.matches,id),
+    payments:combinarLista(rem.payments,loc.payments,bas.payments,id)};
+  const rc=rem.config||{}, lc=loc.config||{}, bc=bas.config||{};
+  const cfg={...rc};
+  new Set([...Object.keys(rc),...Object.keys(lc)]).forEach(k=>{
+    if(k==='historial'){ // movimientos: se juntan los de todos
+      const todos=[...(rc.historial||[]),...(lc.historial||[])];
+      const vistos=new Set();
+      cfg.historial=todos.filter(h=>{const kk=h.id||(h.fecha+h.texto);if(vistos.has(kk)) return false;vistos.add(kk);return true;})
+        .sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha))).slice(0,HIST_MAX);
+    }else if(k==='usuarios') cfg.usuarios=combinarLista(rc.usuarios,lc.usuarios,bc.usuarios,u=>u.nombre);
+    else if(k==='arbitros') cfg.arbitros=combinarLista(rc.arbitros,lc.arbitros,bc.arbitros,a=>a);
+    else if(['apodos','sueldosArb','telArb','roles'].includes(k)) cfg[k]=combinarMapa(rc[k],lc[k],bc[k]);
+    else if(!igual(lc[k],bc[k])) cfg[k]=lc[k]; // este celular lo cambió: gana lo de aquí
+  });
+  out.config=cfg;
+  return out;
+}
+const modalAbierto=()=>$('#modal-bg').classList.contains('show');
+const escribiendo=()=>{const a=document.activeElement;return !!a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);};
+// Pone el estado combinado en pantalla (si hay una ventana abierta se espera: sus datos siguen siendo los de antes)
+function aplicarEstado(nuevo,cuando){
+  if(modalAbierto()) return false;
+  const cambio=!igual(nuevo,db);
+  db=nuevo; fijarBase(nuevo,cuando);
+  try{localStorage.setItem(KEY,JSON.stringify(db));}catch(e){}
+  if(cambio&&!escribiendo()){renderAll();aplicarAcceso();}
+  return true;
+}
+let colaNube=Promise.resolve();
+function subirNube(){colaNube=colaNube.then(subirNubeAhora,subirNubeAhora);return colaNube;}
+async function subirNubeAhora(){
+  let final=db;
+  // ¿Alguien más guardó desde la última vez? Entonces se baja lo suyo y se combina
+  const {data:fila,error:e1}=await sb.from('estado').select('updated_at').eq('id',ESTADO_ID).maybeSingle();
+  if(e1){alert('No se pudo guardar en la nube: '+e1.message);return;}
+  if(fila&&base&&fila.updated_at!==ultimaSync){
+    const {data,error}=await sb.from('estado').select('data,updated_at').eq('id',ESTADO_ID).maybeSingle();
+    if(error){alert('No se pudo guardar en la nube: '+error.message);return;}
+    if(data&&data.data) final=completar(combinarEstado(data.data,db,base));
+  }
+  const cuando=new Date().toISOString();
+  const {error}=await sb.from('estado').upsert({id:ESTADO_ID,data:final,updated_at:cuando});
+  if(error){alert('No se pudo guardar en la nube: '+error.message);return;}
+  // Ventana abierta: la pantalla sigue con sus datos; el siguiente guardado vuelve a combinar con la nube
+  if(!aplicarEstado(final,cuando)) ultimaSync='combinar';
 }
 async function cargarNube(){
-  const {data,error}=await sb.from('estado').select('data').eq('id',ESTADO_ID).maybeSingle();
+  const {data,error}=await sb.from('estado').select('data,updated_at').eq('id',ESTADO_ID).maybeSingle();
   if(error) return;
   if(data&&data.data){
-    // Se combinan los árbitros de este celular con los de la nube, para no perder los que se agregaron sin guardar
-    const locales=(db.config&&db.config.arbitros)||[];
-    db=completar(data.data);
-    const todos=[...db.config.arbitros,...locales];
-    db.config.arbitros=[...new Map(todos.map(a=>[norm(a),a])).values()];
-    localStorage.setItem(KEY,JSON.stringify(db));
-    renderAll();
+    const remoto=completar(data.data);
+    // Si este celular tiene cambios que no alcanzó a subir, se combinan y se suben
+    const pendientes=base&&!igual(db,base);
+    if(pendientes){
+      const comb=completar(combinarEstado(remoto,db,base));
+      if(!modalAbierto()){ fijarBase(remoto,data.updated_at); db=comb; try{localStorage.setItem(KEY,JSON.stringify(db));}catch(e){} renderAll(); aplicarAcceso(); subirNube(); }
+      return;
+    }
+    aplicarEstado(remoto,data.updated_at);
   }else if(db.teams.length||db.payments.length){
     subirNube(); // la nube está vacía: sube lo que ya hay en este celular
   }
 }
+// Revisa cada 15 segundos si alguien más guardó algo (solo baja todo cuando hubo cambios)
+async function revisarNube(){
+  if(document.hidden||modalAbierto()||escribiendo()) return;
+  const {data,error}=await sb.from('estado').select('updated_at').eq('id',ESTADO_ID).maybeSingle();
+  if(!error&&data&&data.updated_at!==ultimaSync) cargarNube();
+}
+setInterval(revisarNube,15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden) cargarNube();});
 
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -489,8 +609,14 @@ const arbitrosDe=m=>[m.arbitro,m.arbitro2].filter(Boolean);
 const pitandoOtro=(a,field)=>db.matches.find(x=>x.activo&&x.field!==field&&arbitrosDe(x).includes(a));
 // Nombre corto del árbitro para la cancha: su apodo o primer nombre y apellido
 const arbChipNom=a=>esc(((db.config.apodos)||{})[a]||arbCorto(a));
-// Cuánto se le paga a cada árbitro por un juego: completo si lo pitó solo, dividido si fueron dos
-const pagoPorArbitro=m=>m.arbitro2?(Number(db.config.pagoArbitroDividido)||0):(Number(db.config.pagoArbitro)||0);
+// Cuánto se le paga a un árbitro por un juego: completo si lo pitó solo, dividido si fueron dos.
+// Si el árbitro tiene sueldo propio (Ajustes → Árbitros → Editar) se usa el suyo; si no, el general
+function sueldoDe(a){
+  const s=((db.config.sueldosArb)||{})[a]||{};
+  const num=v=>v===''||v==null||isNaN(Number(v))?null:Number(v);
+  return {completo:num(s.completo)??(Number(db.config.pagoArbitro)||0),dividido:num(s.dividido)??(Number(db.config.pagoArbitroDividido)||0),propio:num(s.completo)!=null||num(s.dividido)!=null};
+}
+const pagoDe=(a,m)=>m.arbitro2?sueldoDe(a).dividido:sueldoDe(a).completo;
 const teamActiveMatch=tid=>db.matches.find(m=>m.activo&&(m.a===tid||m.b===tid));
 const optionsList=arr=>arr.map(x=>`<option value="${esc(x)}">`).join('');
 function recibieronList(){return [...new Set([...db.config.recibieron,...db.payments.map(p=>p.recibio)].filter(Boolean))];}
@@ -511,12 +637,14 @@ function balance(tid){
 
 /* ---------- Modal ---------- */
 function openModal(html){$('#modal').innerHTML=html;$('#modal-bg').classList.add('show');}
-function closeModal(){$('#modal-bg').classList.remove('show');$('#modal').innerHTML='';}
+function closeModal(){$('#modal-bg').classList.remove('show');$('#modal').innerHTML='';if(ultimaSync==='combinar') setTimeout(cargarNube,0);}
 
 /* ---------- Tabs ---------- */
 function showTab(name){
-  if(esArbitro()&&name!=='canchas'&&name!=='resultados') name='canchas';
-  else if(!veTodo()&&name==='ajustes') name='pagos';
+  if(esArbitro()&&!['canchas','resultados','misjuegos'].includes(name)) name='canchas';
+  else if(!veTodo()&&(name==='ajustes'||name==='actividad')) name='pagos';
+  else if(!esArbitro()&&name==='misjuegos') name=veTodo()?'canchas':'pagos';
+  const cb=document.querySelector('.campana'); if(cb) cb.classList.toggle('on',name==='actividad');
   try{sessionStorage.setItem('canchas-pestana',name);}catch(e){}
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===name));
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='tab-'+name));
@@ -526,6 +654,8 @@ function showTab(name){
   if(buscadorTop){buscadorTop.style.display=name==='pagos'?'none':'';}
   if(name==='pagos'){const r=$('#results'); if(r) r.classList.remove('show');}
   if(name==='resultados') renderResultados();
+  if(name==='misjuegos') renderMisJuegos();
+  if(name==='actividad') renderActividad();
   // La altura de la barra de arriba cambia al ocultar su buscador: se recalcula para que el filtro quede pegado
   document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px');
 }
@@ -557,9 +687,64 @@ function renderResultados(){
     return `<h3 class="yel">${fecha} · ${hora}</h3>${lista.map(fila).join('')}`;
   }).join('');
 }
-function renderAll(){renderFields();renderTeams();renderPagos();if($('#tab-resultados').classList.contains('on')) renderResultados();}
-// Al cambiar el periodo se actualizan Pagos y Resultados (comparten el mismo filtro)
-function renderFiltros(){renderPagos();renderResultados();}
+function renderAll(){
+  renderFields();renderTeams();renderPagos();
+  if($('#tab-resultados').classList.contains('on')) renderResultados();
+  if($('#tab-misjuegos').classList.contains('on')) renderMisJuegos();
+  if($('#tab-actividad').classList.contains('on')) renderActividad();
+}
+// Al cambiar el periodo se actualizan todas las vistas que usan el filtro de fechas
+function renderFiltros(){renderPagos();renderResultados();if(esArbitro()) renderMisJuegos();if(veTodo()) renderActividad();}
+// Mis juegos (árbitros): los partidos que pitó en el periodo, solo o entre dos, y cuánto lleva ganado
+function renderMisJuegos(){
+  const u=usuarioActual(); if(!u||u.acceso!=='arbitro'){$('#misjuegos').innerHTML='';return;}
+  const yo=u.nombre, sd=sueldoDe(yo);
+  $('#misjuegos-filtro').innerHTML=filtroHTML();
+  const mios=db.matches.filter(m=>arbitrosDe(m).includes(yo));
+  const term=mios.filter(m=>m.terminado&&enRango(diaLocal(m.terminadoEn||m.creado))).sort((a,b)=>String(b.terminadoEn||'').localeCompare(String(a.terminadoEn||'')));
+  const enJuego=mios.filter(m=>m.activo);
+  const total=term.reduce((t,m)=>t+pagoDe(yo,m),0), dos=term.filter(m=>m.arbitro2).length;
+  const fila=m=>{const r=m.resultado||{a:m.sa||0,b:m.sb||0};const otro=arbitrosDe(m).find(x=>x!==yo);
+    return `<li><span><b>Cancha ${m.field}</b> · ${esc(teamName(m.a))} <b>${r.a} – ${r.b}</b> ${esc(teamName(m.b))}<br><small class="muted">${esc(fechaCorta(diaLocal(m.terminadoEn||m.creado)))} · ${esc(new Date(m.terminadoEn||m.creado).toLocaleTimeString('es-MX',{hour:'numeric',minute:'2-digit'}))} · ${otro?'entre dos, con '+esc(arbNom(otro)):'solo'}</small></span><b class="ok">${money(pagoDe(yo,m))}</b></li>`;};
+  $('#misjuegos').innerHTML=`
+    <h3 class="yel">Hola, ${arbChipNom(yo)}</h3>
+    <div class="kpis">
+      <div><small>Juegos pitados</small><b>${term.length}</b></div>
+      <div><small>Entre dos</small><b>${dos}</b></div>
+      <div><small>Llevas ganado</small><b class="ok">${money(total)}</b></div>
+    </div>
+    <p class="muted">Tu pago: ${money(sd.completo)} por juego completo · ${money(sd.dividido)} por juego entre dos.</p>
+    ${enJuego.length?`<h4>En juego ahora</h4><ul class="plist">${enJuego.map(m=>`<li><span><b>Cancha ${m.field}</b> · ${esc(teamName(m.a))} <b>${m.sa||0} – ${m.sb||0}</b> ${esc(teamName(m.b))}</span></li>`).join('')}</ul>`:''}
+    <h4>Juegos de ${esc(etiquetaPeriodo().toLowerCase())}</h4>
+    <ul class="plist">${term.map(fila).join('')||'<li class="muted">No pitaste juegos en este periodo.</li>'}</ul>`;
+}
+// 🔔 Movimientos: todo lo que se hace en la plataforma, quién y cuándo (solo Junior, Marco y Sistemas)
+let movFiltro={quien:'',tipo:'',q:''};
+const TIPOS_MOV=[['','Todo'],['partido','⚽ Partidos'],['pago','💵 Pagos'],['equipo','👥 Equipos'],['ajustes','⚙️ Ajustes'],['acceso','🔑 Accesos']];
+const ICO_MOV={partido:'⚽',pago:'💵',equipo:'👥',ajustes:'⚙️',acceso:'🔑'};
+function renderActividad(){
+  if(!veTodo()){$('#actividad').innerHTML='';return;}
+  $('#actividad-filtro').innerHTML=filtroHTML();
+  const hist=(db.config.historial||[]).filter(h=>enRango(diaLocal(h.fecha)));
+  const personas=[...new Set((db.config.historial||[]).map(h=>(h.quien||'Sistema').replace(/ \(viendo como .*\)$/,'')))].sort((a,b)=>a.localeCompare(b,'es'));
+  const qq=norm(movFiltro.q.trim());
+  const lista=hist.filter(h=>(!movFiltro.tipo||h.tipo===movFiltro.tipo)&&(!movFiltro.quien||(h.quien||'Sistema').startsWith(movFiltro.quien))&&(!qq||norm(h.texto+' '+(h.quien||'')).includes(qq)));
+  const porDia={};
+  lista.forEach(h=>{(porDia[diaLocal(h.fecha)]=porDia[diaLocal(h.fecha)]||[]).push(h);});
+  const dias=Object.keys(porDia).sort((a,b)=>b.localeCompare(a));
+  $('#actividad').innerHTML=`
+    <h3 class="yel">🔔 Movimientos</h3>
+    <p class="muted">Todo lo que se registra en la plataforma: quién lo hizo y a qué hora.</p>
+    <div class="fchips">${TIPOS_MOV.map(([k,l])=>`<button type="button" class="fchip${movFiltro.tipo===k?' on':''}" data-act="movtipo" data-t="${k}">${l}</button>`).join('')}</div>
+    <div class="movfil">
+      <select id="mov-quien" aria-label="Persona"><option value="">Todas las personas</option>${personas.map(p=>`<option value="${esc(p)}"${movFiltro.quien===p?' selected':''}>${esc(p)}</option>`).join('')}</select>
+      <input id="mov-q" type="search" placeholder="Buscar (equipo, cancha, monto…)" value="${esc(movFiltro.q)}" autocomplete="off">
+    </div>
+    <p class="muted">${lista.length} movimiento${lista.length===1?'':'s'}</p>
+    ${dias.map(d=>`<h4>${esc(diaCompleto(porDia[d][0].fecha))}</h4>${porDia[d].map(h=>`<div class="mov"><span class="hora">${esc(new Date(h.fecha).toLocaleTimeString('es-MX',{hour:'numeric',minute:'2-digit'}))}</span><span class="tip">${ICO_MOV[h.tipo]||'📝'}</span><span><span class="quien">${esc(h.quien||'Sistema')}</span><br>${esc(h.texto)}</span></div>`).join('')}`).join('')||'<p class="muted">No hay movimientos con estos filtros.</p>'}`;
+}
+document.addEventListener('change',e=>{if(e.target.id==='mov-quien'){movFiltro.quien=e.target.value;renderActividad();}});
+document.addEventListener('input',e=>{if(e.target.id==='mov-q'){movFiltro.q=e.target.value;renderActividad();const i=$('#mov-q');if(i){i.focus();i.setSelectionRange(movFiltro.q.length,movFiltro.q.length);}}});
 
 /* ---------- Usuarios y accesos ---------- */
 const SESION_KEY='canchas-sesion';
@@ -581,7 +766,7 @@ function verComoPanel(){
   openModal(`<div>
     <h3>Ver como</h3>
     <p class="muted">Mira la app como la ve cada persona. Solo para revisar: no registres pagos ni partidos en esta vista.</p>
-    ${(db.config.usuarios||[]).map(u=>`<button type="button" class="verbtn${actual&&actual.nombre===u.nombre?' on':''}" data-act="vercomo" data-n="${esc(u.nombre)}"><b>${u.nombre===r.nombre?'Mi vista ('+esc(u.nombre)+')':esc(u.nombre)}</b><br><small>${accesoTexto(u)}</small></button>`).join('')}
+    ${(db.config.usuarios||[]).map(u=>`<button type="button" class="verbtn${actual&&actual.nombre===u.nombre?' on':''}" data-act="vercomo" data-n="${esc(u.nombre)}"><b>${u.nombre===r.nombre?'Mi vista ('+esc(u.nombre)+')':(u.acceso==='arbitro'?arbNombreHTML(u.nombre):esc(u.nombre))}</b><br><small>${accesoTexto(u)}</small></button>`).join('')}
     <div class="actions"><button type="button" class="btn ghost" data-act="close">Cerrar</button></div>
   </div>`);
 }
@@ -596,7 +781,7 @@ function verComoSet(n){
 // 'arbitro' (usuario Árbitros): canchas y resultados, registra partidos y marcador, ve saldos, no registra pagos
 function veTodo(){const u=usuarioActual();return !!u&&u.acceso==='todo';}
 function esArbitro(){const u=usuarioActual();return !!u&&u.acceso==='arbitro';}
-function accesoTexto(u){return u.acceso==='todo'?'Ve todo':u.acceso==='arbitro'?'Canchas, partidos, resultados y saldos (sin pagos)':'Ve solo sus cuentas y equipos';}
+function accesoTexto(u){return u.acceso==='todo'?'Ve todo':u.acceso==='arbitro'?'Árbitro: canchas, resultados, saldos y sus juegos (sin pagos)':'Ve solo sus cuentas y equipos';}
 // Saldo de un equipo, solo para ver (lo que ven los árbitros al tocar un equipo o el botón de pesos)
 function saldoModal(tid){
   const t=teamById(tid); if(!t) return;
@@ -664,20 +849,47 @@ function mostrarLogin(){
   const msg=lgMsg; lgMsg='';
   if(loginPaso.modo==='nombres'){
     const libres=(db.config.usuarios||[]).filter(u=>!u.pin);
-    cont.innerHTML=`<div class="logo"></div><div class="lbox"><h3>Bienvenido al Centro de Control</h3><p class="muted">${libres.length?'Elige tu nombre para crear tu PIN':'Todos ya tienen PIN. Escríbelo arriba.'}</p>${libres.map(u=>`<button type="button" class="uopt" data-act="lgn" data-n="${esc(u.nombre)}">${esc(u.nombre)}</button>`).join('')}<button type="button" class="linkb" data-act="lgback">Volver</button></div>`;
+    const eq=libres.filter(u=>u.acceso!=='arbitro'), ar=libres.filter(u=>u.acceso==='arbitro').sort((a,b)=>arbNom(a.nombre).localeCompare(arbNom(b.nombre),'es'));
+    const btn=u=>`<button type="button" class="uopt" data-act="lgn" data-n="${esc(u.nombre)}">${u.acceso==='arbitro'?arbNombreHTML(u.nombre):esc(u.nombre)}</button>`;
+    cont.innerHTML=`<div class="logo"></div><div class="lbox"><h3>Bienvenido al Centro de Control</h3><p class="muted">${libres.length?'Elige tu nombre para crear tu PIN':'Todos ya tienen PIN. Escríbelo arriba.'}</p>${eq.map(btn).join('')}${ar.length?`<p class="lgsec">Árbitros</p>${ar.map(btn).join('')}`:''}<button type="button" class="linkb" data-act="lgback">Volver</button></div>`;
     return;
   }
   if(loginPaso.modo==='crear'){
     const u=(db.config.usuarios||[]).find(x=>x.nombre===loginPaso.nombre);
     if(!u){loginPaso={modo:'pin',nombre:null,primera:null};return mostrarLogin();}
     const titulo=loginPaso.primera===null?'Crea tu PIN de 4 dígitos':'Repite tu PIN';
-    cont.innerHTML=`<div class="logo"></div><form class="lbox" id="lg-form"><h3>Bienvenido al Centro de Control</h3><p class="muted">${esc(u.nombre)}: ${titulo}</p>${PINBOX}<div class="lerr" id="lg-err">${esc(msg)}</div><button class="btn primary big">Continuar</button><button type="button" class="linkb" data-act="lgback">Volver</button></form>`;
+    cont.innerHTML=`<div class="logo"></div><form class="lbox" id="lg-form"><h3>Bienvenido al Centro de Control</h3><p class="muted">${u.acceso==='arbitro'?arbNombreHTML(u.nombre):esc(u.nombre)}: ${titulo}</p>${PINBOX}<div class="lerr" id="lg-err">${esc(msg)}</div><button class="btn primary big">Continuar</button><button type="button" class="linkb" data-act="lgback">Volver</button></form>`;
     lgConectarPin(async (pin,h)=>{
       if(loginPaso.primera===null){loginPaso.primera=pin; mostrarLogin(); return;}
       if(loginPaso.primera!==pin){loginPaso.primera=null; lgMsg='No coinciden. Intenta de nuevo.'; mostrarLogin(); return;}
       if(usuarioPorPin(h)){loginPaso.primera=null; lgMsg='Ese PIN ya lo usa alguien más. Elige otro.'; mostrarLogin(); return;}
-      u.pin=h; save(); entrar(u.nombre);
+      u.pin=h; registrar(`${u.nombre} creó su PIN`,'acceso',u.nombre); save();
+      // Árbitros: la primera vez ponen su apodo y su teléfono
+      if(u.acceso==='arbitro'){loginPaso={modo:'perfil',nombre:u.nombre,primera:null}; mostrarLogin(); return;}
+      entrar(u.nombre);
     });
+    return;
+  }
+  if(loginPaso.modo==='perfil'){
+    const u=(db.config.usuarios||[]).find(x=>x.nombre===loginPaso.nombre);
+    if(!u){loginPaso={modo:'pin',nombre:null,primera:null};return mostrarLogin();}
+    const ap=(db.config.apodos||{})[u.nombre]||'', tel=(db.config.telArb||{})[u.nombre]||'';
+    cont.innerHTML=`<div class="logo"></div><form class="lbox" id="pf-form"><h3>¡Listo, ${esc(arbCorto(u.nombre))}!</h3><p class="muted">Para terminar, escribe tu apodo y tu teléfono</p>
+      <label class="lglbl">Apodo<input id="pf-ap" autocomplete="off" value="${esc(ap)}" placeholder="Cómo te dicen (ej. OSO)"></label>
+      <label class="lglbl">Teléfono<input id="pf-tel" type="tel" inputmode="tel" autocomplete="off" value="${esc(tel)}" placeholder="10 dígitos"></label>
+      <div class="lerr" id="lg-err">${esc(msg)}</div><button class="btn primary big">Entrar</button></form>`;
+    $('#pf-tel').addEventListener('input',e=>{const d=e.target.value.replace(/\D/g,'').slice(0,10);e.target.value=[d.slice(0,3),d.slice(3,6),d.slice(6)].filter(Boolean).join(' ');});
+    $('#pf-ap').focus();
+    $('#pf-form').onsubmit=e=>{
+      e.preventDefault();
+      const apodo=$('#pf-ap').value.trim(), t=$('#pf-tel').value.replace(/\D/g,'');
+      if(!apodo){$('#lg-err').textContent='Escribe tu apodo.';return;}
+      if(!/^\d{10}$/.test(t)){$('#lg-err').textContent='Escribe tu teléfono (10 dígitos).';return;}
+      db.config.apodos={...(db.config.apodos||{}),[u.nombre]:apodo};
+      db.config.telArb={...(db.config.telArb||{}),[u.nombre]:t};
+      registrar(`${u.nombre} puso su apodo "${apodo}" y su teléfono ${t}`,'acceso',u.nombre);
+      save(); entrar(u.nombre);
+    };
     return;
   }
   // modo 'pin': sin nombre, solo la clave
@@ -690,6 +902,7 @@ function mostrarLogin(){
 }
 function entrar(n){
   try{localStorage.setItem(SESION_KEY,n);localStorage.removeItem(VER_KEY);}catch(e){}
+  registrar(`${n} entró`,'acceso',n); save();
   loginPaso={modo:'pin',nombre:null,primera:null};
   $('#login').hidden=true; $('#login').innerHTML='';
   aplicarAcceso();
@@ -697,6 +910,7 @@ function entrar(n){
   renderAll();
 }
 function salir(){
+  const r=sesionReal(); if(r){registrar(`${r.nombre} salió`,'acceso',r.nombre); save();}
   try{localStorage.removeItem(SESION_KEY);localStorage.removeItem(VER_KEY);}catch(e){}
   loginPaso={modo:'pin',nombre:null,primera:null};
   aplicarAcceso(); mostrarLogin();
@@ -706,7 +920,7 @@ function quitarClave(n){
   if(!esAdmin()) return;
   const u=(db.config.usuarios||[]).find(x=>x.nombre===n); if(!u) return;
   if(!confirm(`¿Quitar la clave de ${n}? Al entrar creará una nueva.`)) return;
-  u.pin=null; registrar(`Clave de ${n} quitada (creará una nueva al entrar)`);
+  u.pin=null; registrar(`Clave de ${n} quitada (creará una nueva al entrar)`,'acceso');
   save(); renderAjustes();
 }
 
@@ -754,7 +968,9 @@ function renderFields(){
 function changeScore(mid,side,d){
   const m=matchById(mid); if(!m) return;
   const k=side==='A'?'sa':'sb';
-  m[k]=Math.max(0,(m[k]||0)+d);
+  const antes=m[k]||0;
+  m[k]=Math.max(0,antes+d);
+  if(m[k]!==antes) registrar(`Cancha ${m.field}: ${d>0?'gol':'gol quitado'} de ${teamName(side==='A'?m.a:m.b)} · ${teamName(m.a)} ${m.sa||0} – ${m.sb||0} ${teamName(m.b)}`,'partido');
   save(); renderFields();
 }
 // Campo para escribir el equipo: al escribir, salen abajo los equipos que coinciden
@@ -887,6 +1103,7 @@ function ceGuardar(){
   if(similares(name).length) return err('Se parece a un equipo que ya existe. Búscalo arriba.');
   if(!/^\d{10}$/.test(tel)) return err('Escribe el teléfono (10 dígitos).');
   db.teams.push({id:uid(),name,players:[jug],lider:jug,telefonos:{[jug]:tel}});
+  registrar(`Equipo nuevo: ${name} (líder ${jug})`,'equipo');
   save(); closeModal(); renderAll();
 }
 function chooserJugador(n){
@@ -915,6 +1132,7 @@ function cjPick(tid){
   if(!t.players.some(p=>norm(p)===norm(pl))){
     t.players.push(pl);
     if(!t.lider) t.lider=pl;
+    registrar(`Jugador ${pl} agregado a ${t.name}`,'equipo');
   }
   save(); closeModal(); renderAll();
 }
@@ -942,6 +1160,7 @@ function cjGuardar(){
   if(!/^\d{10}$/.test(tel)) return err('Escribe el teléfono del responsable (10 dígitos).');
   const pl=nombreChooser();
   db.teams.push({id:uid(),name,players:[pl],lider:pl,telefonos:{[pl]:tel}});
+  registrar(`Equipo nuevo: ${name} (líder ${pl})`,'equipo');
   save(); closeModal(); renderAll();
 }
 function abrirNuevoDesdeBusqueda(s,nombre){
@@ -997,8 +1216,8 @@ function openArbitrosPartido(mid){
     <h3>Árbitros · Cancha ${m.field}</h3>
     <ul class="plist">${fila(m.arbitro,false)}${m.arbitro2?fila(m.arbitro2,true):''}</ul>
     ${m.arbitro2
-      ?`<p class="muted">Este juego lo pitan dos: a cada uno se le cuenta ${money(dividido)}.</p>`
-      :`<p class="muted">Si este juego lo pitan dos, agrega al segundo. A cada uno se le cuenta ${money(dividido)} en lugar de ${money(completo)}.</p>${buscadorArbitro('','Segundo árbitro')}`}
+      ?`<p class="muted">Este juego lo pitan dos: a cada uno se le cuenta su pago de juego entre dos.</p>`
+      :`<p class="muted">Si este juego lo pitan dos, agrega al segundo. A cada uno se le cuenta su pago de juego entre dos (general: ${money(dividido)} en lugar de ${money(completo)}).</p>${buscadorArbitro('','Segundo árbitro')}`}
     <p id="a2-err" class="pend"></p>
     <div class="actions">
       <button type="button" class="btn ghost" data-act="close">Cerrar</button>
@@ -1018,14 +1237,14 @@ function openArbitrosPartido(mid){
     const existente=(db.config.arbitros||[]).find(x=>norm(x)===norm(arb));
     if(!existente) db.config.arbitros.push(arb);
     m.arbitro2=existente||arb;
-    registrar(`Cancha ${m.field}: ${m.arbitro2} se agregó como segundo árbitro (con ${m.arbitro})`);
+    registrar(`Cancha ${m.field}: ${m.arbitro2} se agregó como segundo árbitro (con ${m.arbitro})`,'partido');
     save(); closeModal(); renderAll();
   };
 }
 function quitarArbitro2(mid){
   const m=matchById(mid); if(!m||!m.arbitro2) return;
   if(!confirm(`¿Quitar a ${m.arbitro2} de este juego? Lo pitará solo ${m.arbitro}.`)) return;
-  registrar(`Cancha ${m.field}: ${m.arbitro2} se quitó como segundo árbitro`);
+  registrar(`Cancha ${m.field}: ${m.arbitro2} se quitó como segundo árbitro`,'partido');
   delete m.arbitro2;
   save(); renderAll(); openArbitrosPartido(mid);
 }
@@ -1053,7 +1272,12 @@ function openAssign(f,pre){
       <button class="btn primary">Iniciar juego</button>
     </div>
   </form>`);
-  if($('#ar-q')) activarArbitro();
+  if($('#ar-q')){
+    activarArbitro();
+    // Si entra un árbitro con su cuenta, ya sale su nombre (lo puede cambiar)
+    const yo=usuarioActual();
+    if(yo&&yo.acceso==='arbitro'&&!pitandoOtro(yo.nombre,f)){$('#ar-q').value=yo.nombre;$('#ar-val').value=yo.nombre;}
+  }
   ['a','b'].forEach(s=>activarBuscador(s));
   $('#as-form').onsubmit=e=>{
     e.preventDefault();
@@ -1071,14 +1295,15 @@ function openAssign(f,pre){
     if(pitandoEn){$('#as-err').textContent=`${arb} ya está pitando en la cancha ${pitandoEn.field}. Elige otro árbitro.`;return;}
     // Si el juego anterior lo pitaban dos, el nuevo juego sigue con los mismos dos
     const arb2=cur&&cur.arbitro===arb?(cur.arbitro2||''):'';
-    db.matches.forEach(m=>{if(m.field===f&&m.activo)cerrarPartido(m);});
-    if(arb&&!(db.config.arbitros||[]).some(x=>norm(x)===norm(arb))) db.config.arbitros.push(arb);
+    db.matches.forEach(m=>{if(m.field===f&&m.activo){cerrarPartido(m);registrar(`Cancha ${f}: se cerró ${teamName(m.a)} ${m.sa||0} – ${m.sb||0} ${teamName(m.b)} al iniciar otro juego`,'partido');}});
+    if(arb&&!(db.config.arbitros||[]).some(x=>norm(x)===norm(arb))){db.config.arbitros.push(arb);registrar(`Árbitro agregado: ${arb}`);}
+    registrar(`Cancha ${f}: inició ${teamName(a)} vs ${teamName(b)}${arb?` · lo pita ${arb}${arb2?' y '+arb2:''}`:' · sin árbitro'}`,'partido');
     db.matches.push({id:uid(),field:f,a,b,arbitro:arb,...(arb2?{arbitro2:arb2}:{}),sa:0,sb:0,activo:true,creado:new Date().toISOString()});
     save(); closeModal(); renderAll();
   };
 }
 function unassign(f){
-  db.matches.forEach(m=>{if(m.field===f&&m.activo)cerrarPartido(m);});
+  db.matches.forEach(m=>{if(m.field===f&&m.activo){cerrarPartido(m);registrar(`Cancha ${f}: partido quitado ${teamName(m.a)} ${m.sa||0} – ${m.sb||0} ${teamName(m.b)} (se cerró con ese marcador)`,'partido');}});
   save(); closeModal(); renderAll();
 }
 
@@ -1257,13 +1482,18 @@ function openPay(teamId,matchId,editId=null){
       nota:String(fd.get('nota')||'').trim(),
       creado:new Date().toISOString()
     };
+    const metTxt=base.metodo==='transferencia'?'transferencia':'efectivo';
     if(editId){
       const ex=db.payments.find(x=>x.id===editId);
       if(!ex||ex.fecha!==jornadaHoy()){pErr('⚠️ Solo se pueden modificar pagos de esta jornada.',null);return;}
-      if(ex){const {id,...resto}=base; Object.assign(ex,resto,{tipo:mIns>0?'inscripcion':'arbitraje',monto:mIns>0?mIns:mArb});}
+      if(ex){
+        const antes=`${money(ex.monto)} ${ex.tipo==='inscripcion'?'inscripción':'arbitraje'} · recibió ${ex.recibio}`;
+        const {id,...resto}=base; Object.assign(ex,resto,{tipo:mIns>0?'inscripcion':'arbitraje',monto:mIns>0?mIns:mArb});
+        registrar(`Pago editado de ${t.name}: ${antes} → ${money(ex.monto)} ${ex.tipo==='inscripcion'?'inscripción':'arbitraje'} · recibió ${ex.recibio} (${metTxt})`,'pago');
+      }
     }else{
-      if(mIns>0) db.payments.push({...base,id:uid(),tipo:'inscripcion',monto:mIns});
-      if(mArb>0) db.payments.push({...base,id:uid(),tipo:'arbitraje',monto:mArb});
+      if(mIns>0){db.payments.push({...base,id:uid(),tipo:'inscripcion',monto:mIns});registrar(`Pago de ${t.name}: ${money(mIns)} de inscripción · recibió ${base.recibio} (${metTxt})`,'pago');}
+      if(mArb>0){db.payments.push({...base,id:uid(),tipo:'arbitraje',monto:mArb});registrar(`Pago de ${t.name}: ${money(mArb)} de arbitraje · recibió ${base.recibio} (${metTxt})`,'pago');}
     }
     save(); closeModal(); renderAll();
   };
@@ -1384,6 +1614,7 @@ function openMarcadorManual(mid){
     const fd=new FormData(e.target);
     const sa=parseInt(fd.get('sa'),10), sb=parseInt(fd.get('sb'),10);
     if(!(sa>=0&&sb>=0)){$('#mm-err').textContent='Escribe el marcador con números de 0 en adelante.';return;}
+    if(sa!==(m.sa||0)||sb!==(m.sb||0)) registrar(`Cancha ${m.field}: marcador manual ${teamName(m.a)} ${m.sa||0} – ${m.sb||0} ${teamName(m.b)} → ${sa} – ${sb}`,'partido');
     m.sa=sa; m.sb=sb;
     save(); closeModal(); renderAll();
   };
@@ -1426,7 +1657,8 @@ function openTerminar(mid){
     if(!arb){$('#tp-err').textContent='Para terminar el partido, elige o agrega quién lo pitó.';return;}
     const sa=parseInt(fd.get('sa'),10), sb=parseInt(fd.get('sb'),10);
     if(!(sa>=0&&sb>=0)){$('#tp-err').textContent='Escribe el marcador final con números de 0 en adelante.';return;}
-    if(!db.config.arbitros.some(a=>norm(a)===norm(arb))) db.config.arbitros.push(arb);
+    if(!db.config.arbitros.some(a=>norm(a)===norm(arb))){db.config.arbitros.push(arb);registrar(`Árbitro agregado: ${arb}`);}
+    registrar(`Cancha ${m.field}: terminó ${teamName(m.a)} ${sa} – ${sb} ${teamName(m.b)} · lo pitó ${[arb,m.arbitro2].filter(Boolean).join(' y ')}`,'partido');
     m.terminado=true;
     // Cada equipo avanza al siguiente juego al terminar su partido
     [teamById(m.a),teamById(m.b)].forEach(t=>{if(t?.juegoActual) t.juegoActual=Math.min(db.config.totalJuegos,t.juegoActual+1);});
@@ -1453,6 +1685,7 @@ function deletePayment(id,teamId,matchId){
   if(!pg||pg.fecha!==today()){alert('Solo se pueden borrar pagos del mismo día.');return;}
   if(!confirm('¿Borrar este pago?')) return;
   db.payments=db.payments.filter(p=>p.id!==id);
+  registrar(`Pago borrado de ${teamName(pg.teamId)}: ${money(pg.monto)} ${pg.tipo==='inscripcion'?'inscripción':'arbitraje'} · recibió ${pg.recibio}`,'pago');
   save(); renderAll();
   openPay(teamId,matchId);
 }
@@ -1486,8 +1719,7 @@ function dashboardHTML(pagosF,totIns,totArb,pend){
   // Juego pitado solo: pago completo. Juego pitado entre dos: a cada uno el pago dividido
   const arbs={};
   db.matches.filter(m=>m.terminado&&enRango(diaLocal(m.terminadoEn))).forEach(m=>{
-    const v=pagoPorArbitro(m);
-    arbitrosDe(m).forEach(a=>{const o=(arbs[a]=arbs[a]||{c:0,dos:0,v:0}); o.c++; o.v+=v; if(m.arbitro2) o.dos++;});
+    arbitrosDe(m).forEach(a=>{const o=(arbs[a]=arbs[a]||{c:0,dos:0,v:0}); o.c++; o.v+=pagoDe(a,m); if(m.arbitro2) o.dos++;});
   });
   // Gráfica de barras: arriba lo que va generando cada árbitro, abajo su nombre
   const arbEntries=Object.entries(arbs).sort((a,b)=>b[1].v-a[1].v||b[1].c-a[1].c);
@@ -1800,8 +2032,19 @@ function saveDraft(){
   const data={name,players:[...draft.players],lider:draft.lider||draft.players[0],telefonos};
   const t=draft.id?teamById(draft.id):null;
   let id;
-  if(t){Object.assign(t,data);id=t.id;}
-  else{id=uid();db.teams.push({id,...data});}
+  if(t){
+    const cambios=[];
+    if(t.name!==data.name) cambios.push(`nombre "${t.name}" → "${data.name}"`);
+    const ant=new Set(t.players), nue=new Set(data.players);
+    const ag=data.players.filter(x=>!ant.has(x)), qu=t.players.filter(x=>!nue.has(x));
+    if(ag.length) cambios.push('agregó '+ag.join(', '));
+    if(qu.length) cambios.push('quitó '+qu.join(', '));
+    if(t.lider!==data.lider) cambios.push('líder '+data.lider);
+    if(!igual(t.telefonos||{},data.telefonos)) cambios.push('teléfonos');
+    Object.assign(t,data);id=t.id;
+    if(cambios.length) registrar(`Equipo ${data.name} editado: ${cambios.join(', ')}`,'equipo');
+  }
+  else{id=uid();db.teams.push({id,...data});registrar(`Equipo nuevo: ${data.name} (${data.players.length} jugador${data.players.length===1?'':'es'}, líder ${data.lider})`,'equipo');}
   const vuelta=alVolver; alVolver=null;
   draft=null; save(); closeModal(); renderAll();
   if(vuelta){vuelta[vuelta.side]=id; openAssign(vuelta.f,vuelta);}
@@ -1836,7 +2079,7 @@ function deleteTeam(id){
   db.matches=db.matches.filter(m=>!idsM.has(m.id));
   db.payments=db.payments.filter(p=>p.teamId!==id);
   db.teams=db.teams.filter(x=>x.id!==id);
-  registrar(`Equipo borrado: ${t.name} (${ms.length} partido(s), ${pays.length} pago(s))`);
+  registrar(`Equipo borrado: ${t.name} (${ms.length} partido(s), ${pays.length} pago(s))`,'equipo');
   save(); closeModal(); renderAll();
 }
 // Día completo de un partido, por ejemplo "sábado 21 de noviembre"
@@ -1865,6 +2108,9 @@ function tarjetaMonto(k,titulo,val,fmt){
 }
 function ajSave(k){
   const v=Math.max(k==='totalJuegos'?1:0,Number($('#ed-'+k).value)||0);
+  const nombres={inscripcion:'Inscripción',arbitraje:'Arbitraje por equipo y juego',totalJuegos:'Juegos del torneo',pagoArbitro:'Pago completo al árbitro',pagoArbitroDividido:'Pago a cada árbitro (pitan dos)'};
+  const f=x=>k==='totalJuegos'?x:money(x);
+  if(Number(db.config[k])!==v) registrar(`${nombres[k]||k}: ${f(Number(db.config[k])||0)} → ${f(v)}`);
   db.config[k]=v; ajEdit=null;
   save(); renderAll(); renderAjustes();
 }
@@ -1874,12 +2120,14 @@ function addPersona(){
   if(db.config.recibieron.some(x=>norm(x)===norm(n))) return alert('Esa persona ya está en la lista');
   db.config.recibieron.push(n);
   db.config.roles={...(db.config.roles||{}),[n]:r};
+  registrar(`Persona agregada al equipo: ${n}${r?' ('+r+')':''}`);
   save(); renderAll(); renderAjustes();
 }
 function quitarPersona(n){
   if(!confirm(`¿Quitar a ${n} de la lista?`)) return;
   db.config.recibieron=db.config.recibieron.filter(x=>x!==n);
   delete (db.config.roles||{})[n];
+  registrar(`Persona quitada del equipo: ${n}`);
   save(); renderAll(); renderAjustes();
 }
 // Nombre que se muestra del árbitro: su apodo si tiene, si no el nombre completo
@@ -1905,23 +2153,57 @@ function cerrarPartido(m){
   m.resultado={a:m.sa||0,b:m.sb||0};
   m.terminadoEn=new Date().toISOString();
 }
-function registrar(texto){
-  db.config.historial=[{fecha:new Date().toISOString(),texto},...(db.config.historial||[])].slice(0,200);
+// Registro de movimientos: quién hizo qué y cuándo (se ve en el panel 🔔 Movimientos)
+// tipo: 'partido' | 'pago' | 'equipo' | 'ajustes' | 'acceso'
+function quienSoy(){
+  const r=sesionReal(), v=usuarioActual();
+  if(!r) return 'Sistema';
+  return v&&v.nombre!==r.nombre?`${r.nombre} (viendo como ${v.nombre})`:r.nombre;
+}
+function registrar(texto,tipo='ajustes',quien=null){
+  db.config.historial=[{id:uid(),fecha:new Date().toISOString(),quien:quien||quienSoy(),tipo,texto},...(db.config.historial||[])].slice(0,HIST_MAX);
 }
 // Editar nombre completo y apodo de un árbitro
 function editArbitro(n){
   const ap0=(db.config.apodos||{})[n]||'';
-  openModal(`<form id="ap-form"><h3>Editar árbitro</h3><label>Nombre completo<input id="ar-n" autocomplete="off" value="${esc(n)}"></label><label>Apodo<input id="ap-v" autocomplete="off" value="${esc(ap0)}" placeholder="Ej. OSO (opcional)"></label><div class="actions"><button type="button" class="btn ghost" data-act="close">Cancelar</button><button class="btn primary">Guardar</button></div></form>`);
+  const tel0=(db.config.telArb||{})[n]||'';
+  const s0=(db.config.sueldosArb||{})[n]||{};
+  const gC=Number(db.config.pagoArbitro)||0, gD=Number(db.config.pagoArbitroDividido)||0;
+  const val=v=>v===''||v==null?'':esc(String(v));
+  openModal(`<form id="ap-form"><h3>Editar árbitro</h3>
+    <label>Nombre completo<input id="ar-n" autocomplete="off" value="${esc(n)}"></label>
+    <label>Apodo<input id="ap-v" autocomplete="off" value="${esc(ap0)}" placeholder="Ej. OSO (opcional)"></label>
+    <label>Teléfono<input id="ap-tel" type="tel" inputmode="tel" autocomplete="off" value="${esc(tel0)}" placeholder="10 dígitos (opcional)"></label>
+    <div class="lbl">Sueldo propio (déjalo vacío para usar el general)</div>
+    <div class="dosc">
+      <label>Juego completo<input id="ap-sc" type="number" min="0" step="1" value="${val(s0.completo)}" placeholder="General ${money(gC)}"></label>
+      <label>Juego entre dos<input id="ap-sd" type="number" min="0" step="1" value="${val(s0.dividido)}" placeholder="General ${money(gD)}"></label>
+    </div>
+    <div class="actions"><button type="button" class="btn ghost" data-act="close">Cancelar</button><button class="btn primary">Guardar</button></div></form>`);
   $('#ap-form').onsubmit=e=>{
     e.preventDefault();
     const nn=$('#ar-n').value.trim();
     const v=$('#ap-v').value.trim();
+    const tel=$('#ap-tel').value.replace(/\D/g,'');
+    const sc=$('#ap-sc').value.trim(), sd=$('#ap-sd').value.trim();
     if(!nn) return alert('Escribe el nombre');
+    if(tel&&!/^\d{10}$/.test(tel)) return alert('El teléfono debe tener 10 números');
+    if((sc&&!(Number(sc)>=0))||(sd&&!(Number(sd)>=0))) return alert('El sueldo debe ser un número de 0 en adelante');
     const lista=db.config.arbitros||[];
     if(nn!==n && lista.some(x=>norm(x)===norm(nn))) return alert('Ya hay un árbitro con ese nombre');
     const cambios=[];
+    // Sueldo y teléfono (se guardan con el nombre nuevo)
+    const sueldos={...(db.config.sueldosArb||{})}; delete sueldos[n];
+    const nuevoS={}; if(sc!=='') nuevoS.completo=Number(sc); if(sd!=='') nuevoS.dividido=Number(sd);
+    if(Object.keys(nuevoS).length) sueldos[nn]=nuevoS;
+    db.config.sueldosArb=sueldos;
+    const sTxt=x=>x.completo!=null||x.dividido!=null?`completo ${x.completo!=null?money(x.completo):'general'}, entre dos ${x.dividido!=null?money(x.dividido):'general'}`:'el general';
+    if(!igual(s0,nuevoS)) cambios.push(`sueldo ${sTxt(nuevoS)}`);
+    const tels={...(db.config.telArb||{})}; delete tels[n]; if(tel) tels[nn]=tel; db.config.telArb=tels;
+    if(tel!==tel0) cambios.push(tel?`teléfono ${tel}`:'teléfono quitado');
     if(nn!==n){
       db.config.arbitros=lista.map(x=>x===n?nn:x);
+      db.config.usuarios=(db.config.usuarios||[]).map(u=>u.nombre===n?{...u,nombre:nn}:u); // su cuenta conserva el PIN
       db.matches=db.matches.map(m=>m.arbitro===n?{...m,arbitro:nn}:(m.arbitro2===n?{...m,arbitro2:nn}:m));
       cambios.push(`nombre "${n}" → "${nn}"`);
     }
@@ -1969,7 +2251,8 @@ function renderAjustes(){
     </div>
     <div class="card">
       <h3>Árbitros</h3>
-      <ul class="plist">${(db.config.arbitros||[]).map(a=>`<li><span><b>${arbRegistroHTML(a)}</b></span><span><button class="btn ghost sm" data-act="editapodo" data-n="${esc(a)}">Editar</button> <button class="btn danger sm" data-act="quitarb" data-n="${esc(a)}">Quitar</button></span></li>`).join('')||'<li class="muted">Aún no hay árbitros.</li>'}</ul>
+      <p class="muted">Sueldo general: ${money(Number(db.config.pagoArbitro)||0)} juego completo · ${money(Number(db.config.pagoArbitroDividido)||0)} juego entre dos. En Editar se le puede poner un sueldo propio a cada árbitro.</p>
+      <ul class="plist">${(db.config.arbitros||[]).map(a=>{const sd=sueldoDe(a), tel=(db.config.telArb||{})[a], u=(db.config.usuarios||[]).find(x=>x.nombre===a);return `<li><span><b>${arbRegistroHTML(a)}</b><br><small class="muted">${sd.propio?`<b class="yel">Sueldo propio:</b> ${money(sd.completo)} completo · ${money(sd.dividido)} entre dos`:'Sueldo general'}${tel?' · 📞 '+esc(tel):''} · ${u&&u.pin?'con cuenta':'sin cuenta aún'}</small></span><span><button class="btn ghost sm" data-act="editapodo" data-n="${esc(a)}">Editar</button> <button class="btn danger sm" data-act="quitarb" data-n="${esc(a)}">Quitar</button></span></li>`;}).join('')||'<li class="muted">Aún no hay árbitros.</li>'}</ul>
       <div class="addrow"><input id="na-n" autocomplete="off" placeholder="Nombre del árbitro"></div>
       <div class="actions" style="justify-content:flex-start;margin-top:0"><button class="btn primary sm" data-act="addarb">+ Agregar árbitro</button></div>
     </div>
@@ -1979,7 +2262,9 @@ function renderAjustes(){
     </div>
     <div class="card">
       <h3>Historial de cambios</h3>
-      <ul class="plist">${(db.config.historial||[]).map(h=>`<li><span><small class="muted">${esc(new Date(h.fecha).toLocaleString('es-MX',{dateStyle:'medium',timeStyle:'short'}))}</small><br>${esc(h.texto)}</span></li>`).join('')||'<li class="muted">Aún no hay cambios.</li>'}</ul>
+      <p class="muted">Todos los movimientos (partidos, pagos, equipos, ajustes y entradas) con quién los hizo están en 🔔 Movimientos.</p>
+      <ul class="plist">${(db.config.historial||[]).slice(0,5).map(h=>`<li><span><small class="muted">${esc(new Date(h.fecha).toLocaleString('es-MX',{dateStyle:'medium',timeStyle:'short'}))} · ${esc(h.quien||'Sistema')}</small><br>${esc(h.texto)}</span></li>`).join('')||'<li class="muted">Aún no hay cambios.</li>'}</ul>
+      <div class="actions" style="justify-content:flex-start"><button class="btn primary sm" data-act="tab" data-tab="actividad">🔔 Ver todos los movimientos</button></div>
     </div>
     <div class="card">
       <h3>Respaldo</h3>
@@ -1995,7 +2280,8 @@ function renderAjustes(){
     file.text().then(txt=>{
       const d=JSON.parse(txt);
       if(!Array.isArray(d.teams)||!Array.isArray(d.matches)||!Array.isArray(d.payments)) throw new Error('formato');
-      db={...clone(DEF),...d,config:{...DEF.config,...(d.config||{})}};
+      db=completar({...clone(DEF),...d,config:{...DEF.config,...(d.config||{})}});
+      registrar('Respaldo importado (se reemplazaron los datos)');
       save(); renderAll(); renderAjustes(); alert('Respaldo importado');
     }).catch(()=>alert('El archivo no es un respaldo válido.'));
   };
@@ -2047,6 +2333,7 @@ document.addEventListener('click',e=>{
     case 'tab': showTab(d.tab); break;
     case 'arbdia': arbitroDia(d.n); break;
     case 'arbpartido': openArbitrosPartido(d.match); break;
+    case 'movtipo': movFiltro.tipo=d.t; renderActividad(); break;
     case 'quitararb2': quitarArbitro2(d.match); break;
     case 'lgn': lgElegir(d.n); break;
     case 'lgback': loginPaso={modo:'pin',nombre:null,primera:null}; mostrarLogin(); break;
