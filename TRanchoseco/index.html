@@ -328,6 +328,24 @@ body.propio #tab-ajustes{display:none!important}
 body.arbitro [data-act="tab"][data-tab="equipos"],body.arbitro [data-act="tab"][data-tab="pagos"],body.arbitro .addpago,body.arbitro header .search,body.arbitro #tab-equipos,body.arbitro #tab-pagos{display:none!important}
 /* Árbitros: sin el botón $ en la cancha (se oculta sin mover los equipos; el saldo se ve en "Debe" y al tocar el equipo) */
 body.arbitro .field .dollar{visibility:hidden;pointer-events:none}
+/* Árbitro pitando: canchas de otros opacas y oscuras, con botones chiquitos; las suyas normales */
+.fwrap.ajena{opacity:.3;filter:brightness(.5);transition:opacity .2s,filter .2s}
+.fwrap.ajena .plus,.fwrap.ajena .whistle,.fwrap.ajena .dollar{transform:scale(.6)}
+.fwrap.ajena .fhead{transform:scale(.9);transform-origin:left center}
+/* Su nombre como árbitro en la cancha: amarillo cuando es él */
+.arbchip.mio{background:var(--yellow)!important;color:#111!important}
+/* Itinerario de juegos programados (todos menos árbitros) */
+.itbar{display:flex;justify-content:flex-end;margin:0 0 6px;min-height:0}
+.itbar:empty{display:none}
+.itbtn{background:#2a2f3f;color:var(--yellow);border:0;border-radius:999px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer}
+.prog{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #2c3247}
+.prog .hora{font-weight:800;color:var(--yellow);min-width:58px}
+.prog .info{flex:1;min-width:0}
+.prog .arbs{font-size:13px;color:var(--muted)}
+.prog button.silbt{background:#fff;border:0;border-radius:12px;padding:6px 8px;cursor:pointer}
+.prog button.silbt img{width:26px;height:26px;display:block}
+.progform{display:grid;grid-template-columns:1fr;gap:8px;margin-top:12px}
+.progform select,.progform input{width:100%;box-sizing:border-box;background:#2a2f3f;color:#fff;border:1px solid #3a4157;border-radius:10px;padding:9px 10px;font:inherit;font-size:15px}
 /* Mis juegos: solo para árbitros. 🔔 Movimientos: solo para quien ve todo */
 .tab[data-tab="misjuegos"]{display:none}
 body.arbitro .tab[data-tab="misjuegos"]{display:inline-block}
@@ -372,7 +390,7 @@ body.propio .campana,body.arbitro .campana{display:none!important}
 
 <main>
   <section id="tab-resultados" class="view"><div id="resultados-filtro"></div><div id="resultados-list"></div></section>
-  <section id="tab-canchas" class="view on"><div id="fields"></div><div class="ajfoot"><button class="ajbtn" data-act="tab" data-tab="ajustes" title="Ajustes" aria-label="Ajustes">⚙️</button></div></section>
+  <section id="tab-canchas" class="view on"><div class="itbar" id="itbar"></div><div id="fields"></div><div class="ajfoot"><button class="ajbtn" data-act="tab" data-tab="ajustes" title="Ajustes" aria-label="Ajustes">⚙️</button></div></section>
   <section id="tab-equipos" class="view">
     <div class="toolbar"><button class="btn primary" data-act="newteam">+ Nuevo equipo</button></div>
     <div id="teams-list"></div>
@@ -448,7 +466,7 @@ function completar(d){
   // Marco es inversionista: no recibe pagos (si no tiene rol, se pone este)
   cfg.roles={...(cfg.roles||{})};
   if(!cfg.roles.Marco) cfg.roles.Marco='Inversionista';
-  return {...clone(DEF),...d,matches:matchesMig,config:cfg};
+  return {...clone(DEF),...d,matches:matchesMig,programados:d.programados||[],config:cfg};
 }
 // Cada árbitro de la lista tiene su cuenta (entra con su nombre y crea su PIN); si lo quitan de la lista, se quita su cuenta
 function asegurarUsuariosArbitros(cfg){
@@ -519,7 +537,8 @@ function combinarEstado(rem,loc,bas){
   const out={...rem,
     teams:combinarLista(rem.teams,loc.teams,bas.teams,id),
     matches:combinarLista(rem.matches,loc.matches,bas.matches,id),
-    payments:combinarLista(rem.payments,loc.payments,bas.payments,id)};
+    payments:combinarLista(rem.payments,loc.payments,bas.payments,id),
+    programados:combinarLista(rem.programados,loc.programados,bas.programados,id)};
   const rc=rem.config||{}, lc=loc.config||{}, bc=bas.config||{};
   const cfg={...rc};
   new Set([...Object.keys(rc),...Object.keys(lc)]).forEach(k=>{
@@ -690,13 +709,88 @@ function renderResultados(){
   }).join('');
 }
 function renderAll(){
-  renderFields();renderTeams();renderPagos();
+  renderFields();renderItBar();renderTeams();renderPagos();
   if($('#tab-resultados').classList.contains('on')) renderResultados();
   if($('#tab-misjuegos').classList.contains('on')) renderMisJuegos();
   if($('#tab-actividad').classList.contains('on')) renderActividad();
 }
 // Al cambiar el periodo se actualizan todas las vistas que usan el filtro de fechas
 function renderFiltros(){renderPagos();renderResultados();if(esArbitro()) renderMisJuegos();if(veTodo()) renderActividad();}
+// Itinerario: juegos que se programan con hora, equipos y árbitro (los pueden agregar todos menos los árbitros)
+function renderItBar(){
+  const b=$('#itbar'); if(!b) return;
+  b.innerHTML=esArbitro()?'':`<button type="button" class="itbtn" data-act="itinerario" aria-label="Itinerario de juegos">🕒 Itinerario</button>`;
+}
+function openItinerario(){
+  if(esArbitro()) return;
+  const hoy=jornadaHoy();
+  const lista=(db.programados||[]).filter(p=>p.fecha>=hoy).sort((x,y)=>(x.fecha+x.hora).localeCompare(y.fecha+y.hora));
+  const eqs=[...db.teams].sort((x,y)=>x.name.localeCompare(y.name,'es',{sensitivity:'base'}));
+  const opts=(sel)=>`<option value="">Elige el equipo</option>${eqs.map(t=>`<option value="${t.id}"${sel===t.id?' selected':''}>${esc(t.name)}</option>`).join('')}`;
+  openModal(`<div>
+    <h3>🕒 Itinerario de juegos</h3>
+    ${lista.length?lista.map(p=>`<div class="prog">
+        <span class="hora">${esc(p.hora)}</span>
+        <div class="info"><b>${esc(teamName(p.a))}</b> vs <b>${esc(teamName(p.b))}</b>
+          <div class="arbs">${p.arbitro?'Lo pita: '+arbitrosDe(p).map(x=>esc(arbNom(x))).join(' y '):'Sin árbitro'}${p.fecha!==hoy?' · '+esc(fechaCorta(p.fecha)):''}</div></div>
+        <button type="button" class="silbt" data-act="prog-arb" data-id="${p.id}" title="Agregar quién pita" aria-label="Agregar quién pita">${SILBATO}</button>
+        <button type="button" class="btn ghost sm" data-act="prog-del" data-id="${p.id}" aria-label="Quitar juego">Quitar</button>
+      </div>`).join(''):'<p class="muted">No hay juegos programados.</p>'}
+    <h4>Programar un juego</h4>
+    <form id="prog-form" class="progform">
+      <input type="date" name="fecha" value="${hoy}" aria-label="Fecha">
+      <input type="time" name="hora" value="" aria-label="Hora" required>
+      <select name="a" aria-label="Equipo 1">${opts('')}</select>
+      <div class="vs-grande" style="margin:0">VS</div>
+      <select name="b" aria-label="Equipo 2">${opts('')}</select>
+      <p id="prog-err" class="pend" style="margin:0"></p>
+      <div class="actions"><button type="button" class="btn ghost" data-act="close">Cerrar</button><button class="btn primary">Agregar juego</button></div>
+    </form>
+  </div>`);
+  $('#prog-form').onsubmit=e=>{
+    e.preventDefault();
+    const fd=new FormData(e.target);
+    const err=t=>{$('#prog-err').textContent=t;};
+    const fecha=String(fd.get('fecha')||''), hora=String(fd.get('hora')||''), a=String(fd.get('a')||''), b=String(fd.get('b')||'');
+    if(!fecha) return err('Elige la fecha.');
+    if(!hora) return err('Escribe la hora.');
+    if(!a||!b) return err('Elige los dos equipos.');
+    if(a===b) return err('Elige dos equipos distintos.');
+    const p={id:uid(),fecha,hora,a,b,arbitro:''};
+    db.programados=[...(db.programados||[]),p];
+    registrar(`Juego programado: ${fechaCorta(fecha)} ${hora} · ${teamName(a)} vs ${teamName(b)}`,'partido');
+    save(); openItinerario(); renderItBar();
+  };
+}
+// Silbato del itinerario: elegir quién pita ese juego
+function openProgArb(id){
+  const p=(db.programados||[]).find(x=>x.id===id); if(!p) return;
+  asignandoField=null; // no hay cancha todavía: solo se evita que un árbitro esté en dos juegos activos
+  openModal(`<form id="pa-form">
+    <h3>¿Quién pita?</h3>
+    <p class="muted"><b>${esc(teamName(p.a))}</b> vs <b>${esc(teamName(p.b))}</b> · ${esc(p.hora)}</p>
+    ${buscadorArbitro(p.arbitro||'','Árbitro')}
+    <p id="pa-err" class="pend"></p>
+    <div class="actions"><button type="button" class="btn ghost" data-act="close">Cancelar</button><button class="btn primary">Guardar</button></div>
+  </form>`);
+  activarArbitro();
+  $('#pa-form').onsubmit=e=>{
+    e.preventDefault();
+    const arb=(String($('#ar-val').value||'')||String($('#ar-q').value||'')).trim();
+    if(!arb){$('#pa-err').textContent='Elige o escribe el árbitro.';return;}
+    if(!(db.config.arbitros||[]).some(x=>norm(x)===norm(arb))){db.config.arbitros.push(arb);registrar(`Árbitro agregado: ${arb}`);}
+    p.arbitro=arb;
+    registrar(`Juego programado: ${teamName(p.a)} vs ${teamName(p.b)} (${p.hora}) lo pitará ${arb}`,'partido');
+    save(); closeModal(); openItinerario(); renderItBar();
+  };
+}
+function quitarProgramado(id){
+  const p=(db.programados||[]).find(x=>x.id===id); if(!p) return;
+  if(!confirm(`¿Quitar el juego ${teamName(p.a)} vs ${teamName(p.b)} (${p.hora})?`)) return;
+  db.programados=db.programados.filter(x=>x.id!==id);
+  registrar(`Juego programado quitado: ${teamName(p.a)} vs ${teamName(p.b)} (${p.hora})`,'partido');
+  save(); openItinerario(); renderItBar();
+}
 // Mis juegos (árbitros): los partidos que pitó en el periodo, solo o entre dos, y cuánto lleva ganado
 function renderMisJuegos(){
   const u=usuarioActual(); if(!u||u.acceso!=='arbitro'){$('#misjuegos').innerHTML='';return;}
@@ -712,10 +806,9 @@ function renderMisJuegos(){
     <h3 class="yel">Hola, ${arbChipNom(yo)}</h3>
     <div class="kpis">
       <div><small>Juegos pitados</small><b>${term.length}</b></div>
-      <div><small>Entre dos</small><b>${dos}</b></div>
+      <div><small>Partidos compartidos</small><b>${dos}</b></div>
       <div><small>Llevas ganado</small><b class="ok">${money(total)}</b></div>
     </div>
-    <p class="muted">Tu pago: ${money(sd.completo)} por juego completo · ${money(sd.dividido)} por juego entre dos.</p>
     ${enJuego.length?`<h4>En juego ahora</h4><ul class="plist">${enJuego.map(m=>`<li><span><b>Cancha ${m.field}</b> · ${esc(teamName(m.a))} <b>${m.sa||0} – ${m.sb||0}</b> ${esc(teamName(m.b))}</span></li>`).join('')}</ul>`:''}
     <h4>Juegos de ${esc(etiquetaPeriodo().toLowerCase())}</h4>
     <ul class="plist">${term.map(fila).join('')||'<li class="muted">No pitaste juegos en este periodo.</li>'}</ul>`;
@@ -946,12 +1039,18 @@ function estadoPago(tid){
   const b=balance(tid);
   return (b.insPend+b.arbPend)>0?'debe':'ok';
 }
+// Cancha en la que el usuario actual es árbitro (para resaltarla)
+function mioArb(m){const u=usuarioActual();return !!(m&&m.arbitro&&u&&u.acceso==='arbitro'&&arbitrosDe(m).includes(u.nombre));}
 function renderFields(){
   let h='';
+  // Árbitro que está pitando: sus canchas se ven normales y las demás opacas y más chicas
+  const yo=esArbitro()?usuarioActual():null;
+  const pitandoYo=!!yo&&db.matches.some(x=>x.activo&&arbitrosDe(x).includes(yo.nombre));
   for(let f=4;f>=1;f--){
     const m=activeMatch(f);
-    h+=`<section class="fwrap">
-      <div class="fhead"><span>Cancha ${f}${m?' <img src="silbato.png" alt="" class="silb-mini">':''}</span>${m?`<div class="fcenter"><button class="arbchip" data-act="${m.arbitro?'arbpartido':'assign'}" data-match="${m.id}" data-field="${f}" title="${m.arbitro?(m.arbitro2?'Árbitros de este juego':'Ver árbitro o agregar otro'):'Asignar árbitro'}">${m.arbitro?(m.arbitro2?`${arbChipNom(m.arbitro)} y ${arbChipNom(m.arbitro2)}`:`${arbNombreHTML(m.arbitro)}<span class="mas" aria-label="Agregar otro árbitro">+</span>`):'Sin árbitro'}</button><button class="whistle" data-act="terminar" data-match="${m.id}" title="Terminar partido" aria-label="Terminar partido">${SILBATO}</button></div><span></span>`:`<span></span><span></span>`}</div>
+    const ajena=pitandoYo&&!(m&&arbitrosDe(m).includes(yo.nombre));
+    h+=`<section class="fwrap${ajena?' ajena':''}">
+      <div class="fhead"><span>Cancha ${f}${m?' <img src="silbato.png" alt="" class="silb-mini">':''}</span>${m?`<div class="fcenter"><button class="arbchip${mioArb(m)?' mio':''}" data-act="${m.arbitro?'arbpartido':'assign'}" data-match="${m.id}" data-field="${f}" title="${m.arbitro?(m.arbitro2?'Árbitros de este juego':'Ver árbitro o agregar otro'):'Asignar árbitro'}">${m.arbitro?(m.arbitro2?`${arbChipNom(m.arbitro)} y ${arbChipNom(m.arbitro2)}`:`${arbNombreHTML(m.arbitro)}<span class="mas" aria-label="Agregar otro árbitro">+</span>`):'Sin árbitro'}</button><button class="whistle" data-act="terminar" data-match="${m.id}" title="Terminar partido" aria-label="Terminar partido">${SILBATO}</button></div><span></span>`:`<span></span><span></span>`}</div>
       <div class="field"><span class="circle"></span>`;
     if(m){
       h+=`<div class="row">
@@ -2335,6 +2434,9 @@ document.addEventListener('click',e=>{
     case 'tab': showTab(d.tab); break;
     case 'arbdia': arbitroDia(d.n); break;
     case 'arbpartido': openArbitrosPartido(d.match); break;
+    case 'itinerario': openItinerario(); break;
+    case 'prog-arb': openProgArb(d.id); break;
+    case 'prog-del': quitarProgramado(d.id); break;
     case 'movtipo': movFiltro.tipo=d.t; renderActividad(); break;
     case 'quitararb2': quitarArbitro2(d.match); break;
     case 'lgn': lgElegir(d.n); break;
