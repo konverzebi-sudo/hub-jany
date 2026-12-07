@@ -346,9 +346,9 @@ body.arbitro .field .dollar{visibility:hidden;pointer-events:none}
 .fwrap.ajena .fhead{opacity:.3;filter:brightness(.5);transition:opacity .2s,filter .2s}
 .velo{display:none;position:absolute;inset:0;background:rgba(8,10,16,.72);pointer-events:none;z-index:5;border-radius:6px}
 .fwrap.ajena .velo{display:block}
-.cuenta{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;pointer-events:none;text-align:center;color:#ffd600;text-shadow:0 0 8px rgba(255,214,0,.45);font-family:'Courier New',Courier,monospace;font-weight:700;white-space:nowrap}
-.cuenta small{display:block;font-size:13px;letter-spacing:.5px;margin-bottom:4px}
-.cuenta b{display:block;font-size:34px;letter-spacing:3px;line-height:1}
+.cuenta{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;pointer-events:none;text-align:center;color:#fff200;text-shadow:0 0 6px #fff200,0 0 14px rgba(255,242,0,.9),0 0 26px rgba(255,242,0,.6);font-family:'Courier New',Courier,monospace;font-weight:700;white-space:nowrap}
+.cuenta small{display:block;font-size:15px;letter-spacing:.5px;margin-bottom:4px;font-weight:700}
+.cuenta b{display:block;font-size:40px;letter-spacing:3px;line-height:1}
 .fwrap.ajena .cuenta{display:block}
 .fwrap.ajena .plus,.fwrap.ajena .whistle,.fwrap.ajena .dollar{transform:scale(.6)}
 .fwrap.ajena .fhead{transform:scale(.9);transform-origin:left center}
@@ -1447,6 +1447,13 @@ function quitarArbitro2(mid){
   delete m.arbitro2;
   save(); renderAll(); openArbitrosPartido(mid);
 }
+// Juego programado para esta cancha, el más cercano en tiempo (máximo 3 horas de diferencia)
+function programadoParaCancha(f){
+  const ahora=Date.now();
+  const lista=(db.programados||[]).filter(x=>x.field===f&&x.fecha&&x.hora&&Math.abs(new Date(x.fecha+'T'+x.hora)-ahora)<=3*3600e3);
+  lista.sort((x,y)=>Math.abs(new Date(x.fecha+'T'+x.hora)-ahora)-Math.abs(new Date(y.fecha+'T'+y.hora)-ahora));
+  return lista[0]||null;
+}
 function openAssign(f,pre){
   asignandoField=f;
   if(db.teams.length<2){
@@ -1458,8 +1465,12 @@ function openAssign(f,pre){
     return;
   }
   const cur=activeMatch(f);
+  // Si hay un juego programado para esta cancha, se llenan los equipos
+  const prog=(!pre&&!cur)?programadoParaCancha(f):null;
+  if(prog) pre={a:prog.a,b:prog.b};
   openModal(`<form id="as-form">
     <h3>Cancha ${f}</h3>
+    ${prog?`<p class="muted" style="margin:0 0 8px">Juego programado a las <b style="color:#111">${esc(prog.hora)}</b></p>`:''}
     ${buscadorEquipo('a','Equipo 1',pre?pre.a:(cur?cur.a:''))}
     <div class="vs-grande">VS</div>
     ${buscadorEquipo('b','Equipo 2',pre?pre.b:(cur?cur.b:''))}
