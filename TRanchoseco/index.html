@@ -365,6 +365,9 @@ body.arbitro .field .dollar{visibility:hidden;pointer-events:none}
 .prog .hora{font-weight:800;color:var(--yellow);min-width:58px}
 .prog .info{flex:1;min-width:0}
 .prog .arbs{font-size:13px;color:var(--muted)}
+.proximos{margin:0 0 12px;background:rgba(0,0,0,.25);border-radius:12px;padding:6px 12px}
+.proximos h4{margin:8px 0 4px;color:var(--yellow)}
+.cnumbtn{background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;text-decoration:underline dotted}
 .prog button.silbt{background:#fff;border:0;border-radius:12px;padding:6px 8px;cursor:pointer}
 .prog button.silbt img{width:26px;height:26px;display:block}
 .progform{display:grid;grid-template-columns:1fr;gap:8px;margin-top:12px}
@@ -1120,7 +1123,14 @@ function fmtCuenta(ms){const t=Math.max(0,Math.floor(ms/1000));const hh=String(M
 function tickCuentas(){const now=Date.now();document.querySelectorAll('.cuenta[data-fin]').forEach(el=>{const b=el.querySelector('b');if(b) b.textContent=fmtCuenta(Number(el.dataset.fin)-now);});}
 setInterval(tickCuentas,1000);
 function renderFields(){
-  let h='';
+  // Próximos partidos programados (arriba de las canchas)
+  const hoyJ=jornadaHoy();
+  const prox2=(db.programados||[]).filter(p=>p.fecha>=hoyJ).sort((x,y)=>(x.fecha+x.hora).localeCompare(y.fecha+y.hora));
+  let h=prox2.length?`<div class="proximos"><h4>Próximos partidos</h4>${prox2.slice(0,8).map(p=>`<div class="prog">
+      <span class="hora">${esc(p.hora)}</span>
+      <div class="info"><b>${esc(teamName(p.a))}</b> vs <b>${esc(teamName(p.b))}</b>
+        <div class="arbs">Cancha ${p.field||'—'} · ${p.arbitro?'Lo pita: '+arbitrosDe(p).map(x=>esc(arbNom(x))).join(' y '):'Sin árbitro'}${p.fecha!==hoyJ?' · '+esc(fechaCorta(p.fecha)):''}</div></div>
+    </div>`).join('')}</div>`:'';
   // Árbitro que está pitando: sus canchas se ven normales y las demás opacas y más chicas
   const yo=esArbitro()?usuarioActual():null;
   const ahora=new Date();
@@ -1132,7 +1142,7 @@ function renderFields(){
     const prox=yo?(db.programados||[]).filter(x=>x.field===f&&(x.arbitro===yo.nombre||x.arbitro2===yo.nombre)&&x.fecha&&x.hora).map(x=>({x,t:new Date(x.fecha+'T'+x.hora)})).filter(o=>o.t>ahora).sort((a,b)=>a.t-b.t)[0]:null;
     const cuentaHTML=prox?`<div class="cuenta" data-fin="${prox.t.getTime()}"><small>Próximo juego en:</small><b>${fmtCuenta(prox.t-ahora)}</b></div>`:'';
     h+=`<section class="fwrap${ajena?' ajena':''}">
-      <div class="fhead"><span>Cancha ${f}${m?' <img src="silbato.png" alt="" class="silb-mini">':''}</span>${m?`<div class="fcenter"><button class="arbchip${mioArb(m)?' mio':''}" data-act="${m.arbitro?'arbpartido':'assign'}" data-match="${m.id}" data-field="${f}" title="${m.arbitro?(m.arbitro2?'Árbitros de este juego':'Ver árbitro o agregar otro'):'Asignar árbitro'}">${m.arbitro?(m.arbitro2?`${arbChipNom(m.arbitro)} y ${arbChipNom(m.arbitro2)}`:`${arbNombreHTML(m.arbitro)}<span class="mas" aria-label="Agregar otro árbitro">+</span>`):'Sin árbitro'}</button><button class="whistle" data-act="terminar" data-match="${m.id}" title="Terminar partido" aria-label="Terminar partido">${SILBATO}</button></div><span></span>`:`<span></span><span></span>`}</div>
+      <div class="fhead"><span>${esArbitro()?'':`<button class="cnumbtn" data-act="itinerario" title="Ver itinerario" aria-label="Ver itinerario de cancha ${f}">`}Cancha ${f}${m?' <img src="silbato.png" alt="" class="silb-mini">':''}${esArbitro()?'':'</button>'}</span>${m?`<div class="fcenter"><button class="arbchip${mioArb(m)?' mio':''}" data-act="${m.arbitro?'arbpartido':'assign'}" data-match="${m.id}" data-field="${f}" title="${m.arbitro?(m.arbitro2?'Árbitros de este juego':'Ver árbitro o agregar otro'):'Asignar árbitro'}">${m.arbitro?(m.arbitro2?`${arbChipNom(m.arbitro)} y ${arbChipNom(m.arbitro2)}`:`${arbNombreHTML(m.arbitro)}<span class="mas" aria-label="Agregar otro árbitro">+</span>`):'Sin árbitro'}</button><button class="whistle" data-act="terminar" data-match="${m.id}" title="Terminar partido" aria-label="Terminar partido">${SILBATO}</button></div><span></span>`:`<span></span><span></span>`}</div>
       <div class="field"><span class="circle"></span><div class="velo"></div>${cuentaHTML}`;
     if(m){
       h+=`<div class="row">
