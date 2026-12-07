@@ -131,6 +131,9 @@ input[type=file]{padding:6px;width:auto}
 .barcol small{font-size:14px;color:var(--text)}
 .bar{width:44px;background:var(--yellow);border-radius:8px 8px 0 0;margin:6px 0}
 .barcol b{font-size:14px}
+.arbet{font-weight:400;text-align:center;line-height:1.3;margin-top:4px}
+.arbet .arbap{display:block;font-weight:400;font-size:15px}
+.arbet small{font-size:14px;color:var(--text)}
 h3.yel{margin-top:28px}
 .pq{width:100%;padding:12px 16px;border-radius:999px;border:0;font-size:16px;background:#fff;color:#111;margin:4px 0 10px;box-sizing:border-box}
 .bres{background:var(--panel);border-radius:12px;padding:12px;margin-bottom:10px}
@@ -390,6 +393,8 @@ body.propio .campana,body.arbitro .campana{display:none!important}
 .cobcard summary .cobtot{color:#fff;font-size:16px;font-weight:700}
 .cobcard summary .cobv{color:var(--muted);font-size:12px;white-space:nowrap}
 .cobcard .plist{margin:0;padding:0 8px 8px;text-align:left}
+.cobcard .cobsplit{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:13px;padding:0 8px 8px}
+.cobcard:not([open]) .cobsplit,.cobcard:not([open]) .plist,.cobcard:not([open]) .muted{display:none}
 .filrow{display:flex;align-items:center;gap:10px}
 .filrow>.fbox{flex:1;min-width:0}
 .corte-btn{width:56px;height:56px;border-radius:50%;background:#bcf800;flex:none;border:0;display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.35)}
@@ -1915,7 +1920,8 @@ function dashboardHTML(pagosF,totIns,totArb,pend){
     const porEq={};
     ps.forEach(p=>{const e=(porEq[p.teamId]=porEq[p.teamId]||{ef:0,tr:0}); const mt=Number(p.monto)||0; if(p.metodo==='transferencia') e.tr+=mt; else e.ef+=mt;});
     const filas=Object.entries(porEq).sort((a,b)=>(b[1].ef+b[1].tr)-(a[1].ef+a[1].tr)).map(([tid,v])=>`<li><span><b>${esc(teamName(tid))}</b><br><small class="muted">💸 ${money(v.ef)} · 💳 ${money(v.tr)}</small></span><b>${money(v.ef+v.tr)}</b></li>`).join('');
-    return `<details class="cobcard"><summary><b>${esc(n)}</b><span class="cobtot">${money(ef+tr)}</span><span class="cobv">💸 ${money(ef)}</span><span class="cobv">💳 ${money(tr)}</span></summary>
+    return `<details class="cobcard"><summary><b>${esc(n)}</b><span class="cobtot">${money(ef+tr)}</span></summary>
+      <div class="cobsplit"><span>💸 ${money(ef)}</span><span>💳 ${money(tr)}</span></div>
       ${filas?`<ul class="plist">${filas}</ul>`:'<p class="muted">Sin pagos en este periodo.</p>'}</details>`;
   }).join('');
   const terminados=db.matches.filter(m=>m.terminado&&partidoVisible(m)&&enRango(diaLocal(m.terminadoEn)));
@@ -1935,7 +1941,7 @@ function dashboardHTML(pagosF,totIns,totArb,pend){
   const arbEntries=Object.entries(arbs).sort((a,b)=>b[1].v-a[1].v||b[1].c-a[1].c);
   const maxA=Math.max(1,...arbEntries.map(([n,o])=>o.v));
   const arbHTML=arbEntries.length
-    ?`<div class="barras">${arbEntries.map(([n,o])=>{const h=Math.max(8,Math.round(o.v/maxA*140));return `<div class="barcol"><small>${money(o.v)}</small><div class="bar" style="height:${h}px"></div><b>${arbNombreHTML(n)}</b><small class="muted">${o.c} juego${o.c===1?'':'s'}${o.dos?` · ${o.dos} entre dos`:''}</small></div>`;}).join('')}</div>`
+    ?`<div class="barras">${arbEntries.map(([n,o])=>{const h=Math.max(8,Math.round(o.v/maxA*140));return `<div class="barcol"><small>${money(o.v)}</small><div class="bar" style="height:${h}px"></div><div class="arbet">${arbEtiqueta(n)}</div><small class="muted">${o.c} juego${o.c===1?'':'s'}${o.dos?` · ${o.dos} entre dos`:''}</small></div>`;}).join('')}</div>`
     :'<p class="muted">Aún no hay juegos arbitrados.</p>';
   // Juegos del periodo elegido (Hoy, Ayer, etc.)
   const jd=db.matches.filter(m=>partidoVisible(m)&&enRango(diaLocal(m.creado)));
@@ -2467,6 +2473,13 @@ function arbCorto(a){
   const part=['de','la','del','las','los','da','do'];
   let i=nom; while(i<ps.length-1&&part.includes(ps[i].toLowerCase())) i++;
   return cap(ps[0])+' '+cap(ps[i]);
+}
+// Etiqueta de la barra: apodo (si hay), y abajo primer nombre y apellido; sin negritas
+function arbEtiqueta(a){
+  const ap=((db.config.apodos)||{})[a];
+  const p=String(a).trim().split(/\s+/);
+  const nom=p.length>=3?`${p[0]} ${p[p.length-2]}`:p.slice(0,2).join(' ');
+  return `${ap?`<span class="arbap">${esc(ap)}</span>`:''}<small>${esc(nom)}</small>`;
 }
 function arbNombreHTML(a){const ap=((db&&db.config&&db.config.apodos)||{})[a];const c=esc(arbCorto(a));return ap?`<b>${esc(ap)}</b> - ${c}`:c;}
 // Registro interno (Ajustes): nombre completo y apodo entre paréntesis
