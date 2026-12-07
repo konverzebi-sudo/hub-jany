@@ -370,6 +370,9 @@ body.arbitro .field .dollar{visibility:hidden;pointer-events:none}
 .proximos summary::-webkit-details-marker{display:none}
 .proximos summary::after{content:' ▾';font-size:14px}
 .proximos[open] summary::after{content:' ▴'}
+.badge-mio{display:inline-block;margin-left:8px;background:var(--yellow);color:#111;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:800;vertical-align:middle}
+.prog.mio{background:rgba(250,204,21,.15);border-radius:10px;padding:10px 8px;border-bottom-color:transparent}
+.prog.mio .arbs{color:var(--yellow);font-weight:700}
 .cnumbtn{background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;text-decoration:underline dotted}
 .prog button.silbt{background:#fff;border:0;border-radius:12px;padding:6px 8px;cursor:pointer}
 .prog button.silbt img{width:26px;height:26px;display:block}
@@ -1129,7 +1132,12 @@ function renderFields(){
   // Próximos partidos programados (arriba de las canchas)
   const hoyJ=jornadaHoy();
   const prox2=(db.programados||[]).filter(p=>p.fecha>=hoyJ).sort((x,y)=>(x.fecha+x.hora).localeCompare(y.fecha+y.hora));
-  let h=prox2.length?`<details class="proximos"><summary>Próximos partidos</summary>${prox2.slice(0,8).map(p=>`<div class="prog">
+  // Árbitro: sus juegos se marcan en amarillo y la lista se abre sola si tiene juegos
+  const miNom=esArbitro()?usuarioActual()?.nombre:null;
+  const esMio=p=>!!miNom&&(p.arbitro===miNom||p.arbitro2===miNom);
+  const misProx=prox2.filter(esMio).length;
+  const campana=misProx?` <span class="badge-mio">🔔 ${misProx} tuyo${misProx>1?'s':''}</span>`:'';
+  let h=prox2.length?`<details class="proximos"${misProx?' open':''}><summary>Próximos partidos${campana}</summary>${prox2.slice(0,8).map(p=>`<div class="prog${esMio(p)?' mio':''}">
       <span class="hora">${esc(p.hora)}</span>
       <div class="info"><b>${esc(teamName(p.a))}</b> vs <b>${esc(teamName(p.b))}</b>
         <div class="arbs">Cancha ${p.field||'—'} · ${p.arbitro?'Lo pita: '+arbitrosDe(p).map(x=>esc(arbNom(x))).join(' y '):'Sin árbitro'}${p.fecha!==hoyJ?' · '+esc(fechaCorta(p.fecha)):''}</div></div>
