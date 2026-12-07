@@ -741,7 +741,26 @@ function renderFiltros(){renderPagos();renderResultados();if(esArbitro()) render
 // Itinerario: juegos que se programan con hora, equipos y árbitro (los pueden agregar todos menos los árbitros)
 function renderItBar(){
   const b=$('#itbar'); if(!b) return;
-  b.innerHTML=esArbitro()?'':`<button type="button" class="itbtn" data-act="itinerario" aria-label="Itinerario de juegos">🕒 Itinerario</button>`;
+  b.innerHTML='';
+}
+// Botón +: pago, partido, equipo o jugador
+function openMas(){
+  if(esArbitro()) return;
+  openModal(`<div>
+    <h3>¿Qué quieres registrar?</h3>
+    <div class="cuadros" style="grid-template-columns:1fr 1fr">
+      <button type="button" class="sq" data-act="mas-pago"><span class="ico-txt">💸</span><br>Pago</button>
+      <button type="button" class="sq" data-act="mas-partido"><span class="ico-txt">🕒</span><br>Partido</button>
+      <button type="button" class="sq" data-act="mas-equipo">${ICO_EQUIPO}<br>Equipo</button>
+      <button type="button" class="sq" data-act="mas-jugador">${ICO_JUGADOR}<br>Jugador</button>
+    </div>
+    <div id="mas-jug"></div>
+    <div class="actions"><button type="button" class="btn ghost" data-act="close">Cancelar</button></div>
+  </div>`);
+  // Al tocar Jugador se pide su nombre antes de seguir
+  document.querySelector('[data-act="mas-jugador"]').onclick=(e)=>{e.stopPropagation();
+    $('#mas-jug').innerHTML=`<label>Nombre del jugador<input id="mj-nombre" autocomplete="off" placeholder="Escribe el nombre"></label><p id="mj-err" class="pend"></p><div class="actions"><button type="button" class="btn primary" data-act="mas-jugador-ok">Seguir</button></div>`;
+    $('#mj-nombre').focus();};
 }
 function openItinerario(){
   if(esArbitro()) return;
@@ -2585,7 +2604,11 @@ document.addEventListener('click',e=>{
     case 'corte': openCorte(); break;
     case 'cortepdf': imprimirCorte(); break;
     case 'cortecopiar': navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('corte-txt').value); break;
-    case 'pagonuevo': openBuscarPago(); break;
+    case 'pagonuevo': openMas(); break;
+    case 'mas-pago': closeModal(); openBuscarPago(); break;
+    case 'mas-partido': closeModal(); openItinerario(); break;
+    case 'mas-equipo': closeModal(); openTeam(null); break;
+    case 'mas-jugador-ok': { const n=($('#mj-nombre')?.value||'').trim(); if(!n){ $('#mj-err').textContent='Escribe el nombre del jugador.'; break; } closeModal(); abrirChooser(n); chooserJugador(nombreChooser()); break; }
     case 'pagopick': openPay(d.team,null); break;
     case 'ficha': abrirFicha(d.team); break;
     case 'close': closeModal(); break;
