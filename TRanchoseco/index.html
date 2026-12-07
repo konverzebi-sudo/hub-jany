@@ -2611,7 +2611,12 @@ function renderAjustes(){
         <button class="btn ghost" data-act="export">Exportar respaldo</button>
         <input type="file" id="imp" accept="application/json,.json">
       </div>
-    </div>`;
+    </div>
+    ${['Junior','Sistemas'].includes(sesionReal()?.nombre)?`<div class="card">
+      <h3>Reiniciar todo</h3>
+      <p class="muted">Borra todos los pagos, partidos y juegos programados. Pone las inscripciones en $0. Los equipos y jugadores se quedan. <b>No se puede deshacer:</b> exporta el respaldo antes.</p>
+      <div class="actions" style="justify-content:flex-start"><button class="btn danger" data-act="reiniciar">Poner todo en cero</button></div>
+    </div>`:''}`;
   $('#imp').onchange=e=>{
     const file=e.target.files[0]; if(!file) return;
     if(!confirm('Esto reemplaza los datos actuales de este navegador. ¿Continuar?')){e.target.value='';return;}
@@ -2623,6 +2628,19 @@ function renderAjustes(){
       save(); renderAll(); renderAjustes(); alert('Respaldo importado');
     }).catch(()=>alert('El archivo no es un respaldo válido.'));
   };
+}
+// Solo Junior y Sistemas: borra pagos, partidos y programados; inscripción en $0
+function reiniciarTodo(){
+  const r=sesionReal();
+  if(!r||!['Junior','Sistemas'].includes(r.nombre)) return alert('Solo Junior o Sistemas pueden reiniciar.');
+  if(!confirm('Esto borra TODOS los pagos, partidos y juegos programados, y pone las inscripciones en $0. Los equipos y jugadores se quedan.\n\n¿Ya exportaste el respaldo?')) return;
+  const t=prompt('Para confirmar, escribe BORRAR (en mayúsculas):');
+  if(t!=='BORRAR') return alert('No se borró nada.');
+  db.payments=[]; db.matches=[]; db.programados=[];
+  db.teams.forEach(x=>{x.inscripcionRecibio=null;});
+  db.config.inscripcion=0;
+  registrar('Reinicio general: se borraron pagos, partidos y programados; inscripción en $0','ajustes');
+  save(); renderAll(); renderAjustes(); alert('Listo: todo quedó en cero.');
 }
 function exportDb(){
   const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});
@@ -2736,6 +2754,7 @@ document.addEventListener('click',e=>{
     case 'equiponuevo': openTeam(null,d.n,true); break;
     case 'registrarjugador': openTeam(null,'',true,d.n); break;
     case 'export': exportDb(); break;
+    case 'reiniciar': reiniciarTodo(); break;
     case 'ajedit': ajEdit=d.k; renderAjustes(); break;
     case 'ajcancel': ajEdit=null; renderAjustes(); break;
     case 'ajsave': ajSave(d.k); break;
