@@ -343,7 +343,8 @@ body.arbitro [data-act="tab"][data-tab="equipos"],body.arbitro [data-act="tab"][
 /* Árbitros: sin el botón $ en la cancha (se oculta sin mover los equipos; el saldo se ve en "Debe" y al tocar el equipo) */
 body.arbitro .field .dollar{visibility:hidden;pointer-events:none}
 /* Árbitro pitando: canchas de otros opacas y oscuras, con botones chiquitos; las suyas normales */
-.fwrap.ajena{opacity:.3;filter:brightness(.5);transition:opacity .2s,filter .2s}
+.fwrap.ajena .fhead,.fwrap.ajena .field{opacity:.3;filter:brightness(.5);transition:opacity .2s,filter .2s}
+.proxjuego{display:inline-block;margin:0 0 6px;padding:4px 10px;border-radius:999px;background:#fff;color:#111;font-weight:700;font-size:13px}
 .fwrap.ajena .plus,.fwrap.ajena .whistle,.fwrap.ajena .dollar{transform:scale(.6)}
 .fwrap.ajena .fhead{transform:scale(.9);transform-origin:left center}
 /* Su nombre como árbitro en la cancha: amarillo cuando es él */
@@ -800,6 +801,7 @@ function openItinerario(){
       <select name="a" aria-label="Equipo 1">${opts('')}</select>
       <div class="vs-grande" style="margin:0">VS</div>
       <select name="b" aria-label="Equipo 2">${opts('')}</select>
+      <select name="f" aria-label="Cancha"><option value="">Cancha (opcional)</option><option value="1">Cancha 1</option><option value="2">Cancha 2</option><option value="3">Cancha 3</option><option value="4">Cancha 4</option></select>
       <p id="prog-err" class="pend" style="margin:0"></p>
       <div class="actions"><button type="button" class="btn ghost" data-act="close">Cerrar</button><button class="btn primary">Agregar juego</button></div>
     </form>
@@ -813,7 +815,8 @@ function openItinerario(){
     if(!hora) return err('Escribe la hora.');
     if(!a||!b) return err('Elige los dos equipos.');
     if(a===b) return err('Elige dos equipos distintos.');
-    const p={id:uid(),fecha,hora,a,b,arbitro:''};
+    const fi=Number(fd.get('f'))||null;
+    const p={id:uid(),fecha,hora,a,b,arbitro:'',...(fi?{field:fi}:{})};
     db.programados=[...(db.programados||[]),p];
     registrar(`Juego programado: ${fechaCorta(fecha)} ${hora} · ${teamName(a)} vs ${teamName(b)}`,'partido');
     save(); openItinerario(); renderItBar();
@@ -1102,11 +1105,17 @@ function renderFields(){
   let h='';
   // Árbitro que está pitando: sus canchas se ven normales y las demás opacas y más chicas
   const yo=esArbitro()?usuarioActual():null;
-  const pitandoYo=!!yo&&db.matches.some(x=>x.activo&&arbitrosDe(x).includes(yo.nombre));
+  const ahora=new Date();
   for(let f=4;f>=1;f--){
     const m=activeMatch(f);
-    const ajena=pitandoYo&&!(m&&arbitrosDe(m).includes(yo.nombre));
+    // Árbitro: si no está pitando en esta cancha, se ve atenuada (incluso si no tiene ningún juego)
+    const ajena=!!yo&&!(m&&arbitrosDe(m).includes(yo.nombre));
+    // Próximo juego programado para este árbitro en esta cancha
+    const prox=yo?(db.programados||[]).filter(x=>x.field===f&&x.arbitro===yo.nombre&&x.fecha&&x.hora).map(x=>({x,t:new Date(x.fecha+'T'+x.hora)})).filter(o=>o.t>ahora).sort((a,b)=>a.t-b.t)[0]:null;
+    let proxTxt='';
+    if(prox){const min=Math.max(1,Math.round((prox.t-ahora)/60000));proxTxt=min<60?`⏰ en ${min} min`:`⏰ en ${Math.floor(min/60)} h ${min%60} min`;}
     h+=`<section class="fwrap${ajena?' ajena':''}">
+      ${proxTxt?`<div class="proxjuego">${proxTxt}</div>`:''}
       <div class="fhead"><span>Cancha ${f}${m?' <img src="silbato.png" alt="" class="silb-mini">':''}</span>${m?`<div class="fcenter"><button class="arbchip${mioArb(m)?' mio':''}" data-act="${m.arbitro?'arbpartido':'assign'}" data-match="${m.id}" data-field="${f}" title="${m.arbitro?(m.arbitro2?'Árbitros de este juego':'Ver árbitro o agregar otro'):'Asignar árbitro'}">${m.arbitro?(m.arbitro2?`${arbChipNom(m.arbitro)} y ${arbChipNom(m.arbitro2)}`:`${arbNombreHTML(m.arbitro)}<span class="mas" aria-label="Agregar otro árbitro">+</span>`):'Sin árbitro'}</button><button class="whistle" data-act="terminar" data-match="${m.id}" title="Terminar partido" aria-label="Terminar partido">${SILBATO}</button></div><span></span>`:`<span></span><span></span>`}</div>
       <div class="field"><span class="circle"></span>`;
     if(m){
