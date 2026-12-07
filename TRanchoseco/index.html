@@ -284,6 +284,14 @@ h4{margin:18px 0 8px}
 .kpis b{display:block;font-size:18px;margin-top:4px}
 .kpis small{color:var(--muted)}
 .scroll{overflow-x:auto}
+.ico-txt{font-size:28px;line-height:1}
+/* Pagos: en computadora más ancho; en celular la tabla se ajusta a la pantalla */
+main:has(#tab-pagos.on){max-width:1100px}
+@media (max-width:600px){
+  #tab-pagos table{font-size:12px}
+  #tab-pagos td,#tab-pagos th{padding:4px 3px;white-space:normal;word-break:break-word}
+  #tab-pagos .scroll{overflow-x:visible}
+}
 table{width:100%;border-collapse:collapse;font-size:14px;margin-bottom:8px}
 th,td{padding:8px 6px;border-bottom:1px solid #2f3445;text-align:left;white-space:nowrap}
 th{color:var(--muted);font-weight:600}
@@ -362,6 +370,20 @@ body.propio .campana,body.arbitro .campana{display:none!important}
 #login .lglbl{display:block;text-align:left;font-weight:600;margin:10px 0 0;color:#333}
 #login .lglbl input{display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:13px 14px;font:inherit;font-size:17px;border:1px solid #d6dcd6;border-radius:12px;background:#f5f7f5;color:#111}
 .arbchip .mas{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;background:#111;color:var(--yellow);font-weight:800}
+/* Cobradores en lista: una fila por persona */
+.cobgrid{display:block!important}
+.cobrow{background:#232735;border:1px solid #2c3247;border-radius:12px;margin-bottom:6px}
+.cobrow summary{display:grid;grid-template-columns:1fr auto auto auto;gap:10px;align-items:center;padding:10px 12px;list-style:none;cursor:pointer;font-size:15px}
+.cobrow summary::-webkit-details-marker{display:none}
+.cobrow .cobv{color:var(--muted);font-size:14px;white-space:nowrap}
+.cobrow summary b:not(.x){color:#fff}
+.cobrow .plist{margin:0;padding:0 12px 8px}
+.corterow{display:flex;justify-content:flex-end;margin:4px 0 8px}
+.corte-btn{width:56px;height:56px;border-radius:50%;background:#b8f04a;border:0;display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+.corte-btn svg{width:30px;height:30px}
+.corte-acc{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.corte-acc .btn{width:100%}
+.corte-txt{width:100%;box-sizing:border-box;min-height:260px;background:#2a2f3f;color:#fff;border:1px solid #3a4157;border-radius:12px;padding:10px;font:inherit;font-size:14px;white-space:pre}
 /* Canchas solo para mirar: sin asignar, sin marcador, sin terminar partido, sin cobros */
 .sugs{max-height:260px;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .sugsep{padding:8px 4px 4px;font-size:13px}
@@ -801,7 +823,7 @@ function renderMisJuegos(){
   const enJuego=mios.filter(m=>m.activo);
   const total=term.reduce((t,m)=>t+pagoDe(yo,m),0), dos=term.filter(m=>m.arbitro2).length;
   const fila=m=>{const r=m.resultado||{a:m.sa||0,b:m.sb||0};const otro=arbitrosDe(m).find(x=>x!==yo);
-    return `<li><span><b>Cancha ${m.field}</b> · ${esc(teamName(m.a))} <b>${r.a} – ${r.b}</b> ${esc(teamName(m.b))}<br><small class="muted">${esc(fechaCorta(diaLocal(m.terminadoEn||m.creado)))} · ${esc(new Date(m.terminadoEn||m.creado).toLocaleTimeString('es-MX',{hour:'numeric',minute:'2-digit'}))} · ${otro?'entre dos, con '+esc(arbNom(otro)):'solo'}</small></span><b class="ok">${money(pagoDe(yo,m))}</b></li>`;};
+    return `<li><span><b>Cancha ${m.field}</b> · ${esc(teamName(m.a))} <b>${r.a} – ${r.b}</b> ${esc(teamName(m.b))}<br><small class="muted">${esc(new Date(m.terminadoEn||m.creado).toLocaleTimeString('es-MX',{hour:'numeric',minute:'2-digit'}))}</small></span></li>`;};
   $('#misjuegos').innerHTML=`
     <h3 class="yel">Hola, ${arbChipNom(yo)}</h3>
     <div class="kpis">
@@ -1144,8 +1166,10 @@ function abrirChooser(nombre){
     <div id="ch-coinc"></div>
     <p class="muted">¿Qué es este nombre?</p>
     <div class="cuadros" style="grid-template-columns:1fr 1fr">
-      <button type="button" class="sq" data-act="esjugador">${ICO_JUGADOR}<br>Es un jugador</button>
-      <button type="button" class="sq" data-act="esequipo">${ICO_EQUIPO}<br>Es un equipo</button>
+      <button type="button" class="sq" data-act="esjugador">${ICO_JUGADOR}<br>Jugador</button>
+      <button type="button" class="sq" data-act="esequipo">${ICO_EQUIPO}<br>Equipo</button>
+      <button type="button" class="sq" data-act="espago"><span class="ico-txt">💸</span><br>Pago</button>
+      <button type="button" class="sq" data-act="espartido"><span class="ico-txt">🕒</span><br>Partido</button>
     </div>
     <div id="ch-body"></div>
     <div class="actions"><button type="button" class="btn ghost" data-act="close">Cancelar</button></div>
@@ -1226,15 +1250,34 @@ function chooserJugador(n){
   pintar();
   q.focus();
 }
-// Equipo encontrado: el jugador se suma a ese equipo (sin pedir teléfono)
+// Equipo encontrado: el jugador se suma a ese equipo con su nombre y teléfono
 function cjPick(tid){
   const t=teamById(tid); if(!t) return;
+  $('#cj-list').innerHTML='';
+  $('#cj-nuevo').innerHTML=`
+    <p class="muted">Se agrega a <b>${esc(t.name)}</b></p>
+    <label>Teléfono de ${esc(nombreChooser())}<input id="cj-tel" type="tel" inputmode="tel" autocomplete="off" placeholder="10 dígitos"></label>
+    <p id="cj-err" class="pend"></p>
+    <div class="actions"><button type="button" class="btn primary" data-act="cj-agregar" data-team="${tid}">Agregar a ${esc(t.name)}</button></div>`;
+  $('#cj-tel').addEventListener('input',e=>{
+    const d=e.target.value.replace(/\D/g,'').slice(0,10);
+    e.target.value=[d.slice(0,3),d.slice(3,6),d.slice(6)].filter(Boolean).join(' ');
+  });
+  $('#cj-tel').focus();
+}
+function cjAgregar(tid){
+  const t=teamById(tid); if(!t) return;
   const pl=nombreChooser();
+  const tel=($('#cj-tel').value||'').replace(/\D/g,'');
+  if(!pl) return $('#cj-err').textContent='Escribe el nombre del jugador.';
+  if(!/^\d{10}$/.test(tel)) return $('#cj-err').textContent='Escribe el teléfono del jugador (10 dígitos).';
   if(!t.players.some(p=>norm(p)===norm(pl))){
     t.players.push(pl);
     if(!t.lider) t.lider=pl;
     registrar(`Jugador ${pl} agregado a ${t.name}`,'equipo');
   }
+  t.telefonos=t.telefonos||{};
+  t.telefonos[pl]=tel;
   save(); closeModal(); renderAll();
 }
 // Equipo no encontrado: se registra aquí mismo y se pide el teléfono del responsable
@@ -1647,6 +1690,7 @@ function abrirFicha(tid){
   </div>`);
 }
 const SILBATO='<img src="silbato.png" alt="" class="silb">';
+const ICO_CORTE='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="3.5" height="9" rx="1" fill="#1f5c33"/><rect x="10.25" y="6" width="3.5" height="14" rx="1" fill="#2f8f50"/><rect x="16.5" y="3" width="3.5" height="17" rx="1" fill="#14522b"/></svg>';
 // Registro de arbitraje por juego: cuánto debía y cuánto pagó en cada juego
 function juegosTablaHTML(tid){
   const t=teamById(tid); if(!t) return '';
@@ -1805,8 +1849,7 @@ function dashboardHTML(pagosF,totIns,totArb,pend){
     const porEq={};
     ps.forEach(p=>{const e=(porEq[p.teamId]=porEq[p.teamId]||{ef:0,tr:0}); const mt=Number(p.monto)||0; if(p.metodo==='transferencia') e.tr+=mt; else e.ef+=mt;});
     const filas=Object.entries(porEq).sort((a,b)=>(b[1].ef+b[1].tr)-(a[1].ef+a[1].tr)).map(([tid,v])=>`<li><span><b>${esc(teamName(tid))}</b><br><small class="muted">💸 ${money(v.ef)} · 💳 ${money(v.tr)}</small></span><b>${money(v.ef+v.tr)}</b></li>`).join('');
-    return `<details class="dcard dcob"><summary><b>${esc(n)}</b><div class="cobtot">${money(ef+tr)}</div></summary>
-      <div class="cobsplit"><span>💸 Efectivo<br><b>${money(ef)}</b></span><span>💳 Transferencia<br><b>${money(tr)}</b></span></div>
+    return `<details class="cobrow"><summary><b>${esc(n)}</b><span class="cobv">${money(ef+tr)}</span><span class="cobv">💸 ${money(ef)}</span><span class="cobv">💳 ${money(tr)}</span></summary>
       ${filas?`<ul class="plist">${filas}</ul>`:'<p class="muted">Sin pagos en este periodo.</p>'}</details>`;
   }).join('');
   const terminados=db.matches.filter(m=>m.terminado&&partidoVisible(m)&&enRango(diaLocal(m.terminadoEn)));
@@ -2012,6 +2055,85 @@ function waLink(t,d){
   const msg=`Hola ${lider}, Te escribimos de Rancho Seco: para recordarte tu saldo pendiente de ${t.name} es de ${money(d)}.⚽ Te pedimos pasar a pagarlo antes de su próximo juego. ¡Gracias!`;
   return `<a class="wa" href="https://wa.me/52${tel}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" title="Enviar saldo por WhatsApp" aria-label="Enviar saldo por WhatsApp"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="#25D366" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z"/><path fill="#fff" d="M9 8c.3-.6.6-.6 1-.6h.5c.2 0 .4 0 .5.4l.7 1.6c.1.2 0 .4-.1.6l-.5.6c.6 1.2 1.6 2.2 2.8 2.8l.6-.5c.2-.1.4-.2.6-.1l1.6.7c.4.2.4.3.4.5v.5c0 .4 0 .7-.6 1-.6.3-1.5.6-2.8 0-2-1-3.4-2.4-4.3-4.3-.6-1.3-.3-2.2 0-2.8z"/></svg></a>`;
 }
+// ---- Corte del día: pantalla de texto para WhatsApp y reporte imprimible ----
+function diaCorte(){
+  const [a,b]=rangoDe(filtroPagos.modo);
+  return a&&a===b?a:jornadaHoy();
+}
+function fechaBonita(d){const [y,m,dd]=String(d).split('-');return `${dd}/${m}/${y}`;}
+function datosCorte(dia){
+  const pagos=db.payments.filter(p=>String(p.fecha)===dia&&pagoVisible(p));
+  const efOf=ps=>sum(ps.filter(p=>p.metodo!=='transferencia'));
+  const trOf=ps=>sum(ps.filter(p=>p.metodo==='transferencia'));
+  const cob=cobradores().map(n=>{const ps=pagos.filter(p=>p.recibio===n);return {n,e:efOf(ps),t:trOf(ps)};});
+  const pendiente=db.teams.filter(equipoVisible).reduce((s,t)=>{const b=balance(t.id);return s+b.insPend+b.arbPend;},0);
+  const terminados=db.matches.filter(m=>m.terminado&&partidoVisible(m)&&diaLocal(m.terminadoEn)===dia);
+  const arb={};
+  terminados.forEach(m=>arbitrosDe(m).forEach(a=>{
+    const r=(arb[a]=arb[a]||{a,c:0,m:0,total:0});
+    if(m.arbitro2) r.m++; else r.c++;
+    r.total+=pagoDe(a,m);
+  }));
+  const arbs=Object.values(arb).sort((x,y)=>(y.c+y.m)-(x.c+x.m));
+  return {dia, ins:sum(pagos.filter(p=>p.tipo==='inscripcion')), arbi:sum(pagos.filter(p=>p.tipo==='arbitraje')),
+    pendiente, partidos:terminados.length, ef:efOf(pagos), tr:trOf(pagos), cob, arbs, pagos};
+}
+function textoCorte(c){
+  const L=[];
+  L.push(`TOTAL ${fechaBonita(c.dia)}:`);
+  L.push(`* ⚽Inscripciones: ${money(c.ins)}`);
+  L.push(`* ⚽Arbitrajes: ${money(c.arbi)}`);
+  L.push(`* ⚽Pendiente de cobrar: ${money(c.pendiente)}`);
+  L.push(`* ⚽Partidos: ${c.partidos}`);
+  L.push('');
+  L.push(`💸 Total en depósito: ${money(c.ef)}`);
+  L.push(`💳 Total en transferencia: ${money(c.tr)}`);
+  L.push('');
+  c.cob.forEach(x=>L.push(`${x.n}: ${money(x.e+x.t)} / 💸 ${money(x.e)} / 💳 ${money(x.t)}`));
+  L.push('');
+  L.push('Pagos por árbitro:');
+  c.arbs.forEach(r=>L.push(`⚽ ${arbNom(r.a)}: ${money(r.total)} (${r.c} completos - ${r.m} medios)`));
+  return L.join('\n');
+}
+function openCorte(){
+  const c=datosCorte(diaCorte());
+  const txt=textoCorte(c);
+  openModal(`<h3>Corte ${fechaBonita(c.dia)}</h3>
+    <div class="corte-acc">
+      <button type="button" class="btn primary" data-act="cortepdf">Imprimir / guardar PDF</button>
+      <label class="muted">Texto para WhatsApp</label>
+      <textarea id="corte-txt" class="corte-txt" readonly>${esc(txt)}</textarea>
+      <div class="actions"><button type="button" class="btn ghost" data-act="close">Cerrar</button><button type="button" class="btn ghost" data-act="cortecopiar">Copiar texto</button><a class="btn primary" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Abrir en WhatsApp</a></div>
+    </div>`);
+}
+function imprimirCorte(){
+  const c=datosCorte(diaCorte());
+  const w=window.open('','_blank');
+  if(!w){alert('Permite las ventanas emergentes para imprimir el corte.');return;}
+  const tab=(head,rows)=>`<table><tr>${head.map((h,i)=>`<th${i?' class="n"':''}>${h}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map((x,i)=>`<td${i?' class="n"':''}>${x}</td>`).join('')}</tr>`).join('')}</table>`;
+  const kpi=(l,v)=>`<div class="kpi"><small>${l}</small><br><b>${v}</b></div>`;
+  const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Corte ${fechaBonita(c.dia)}</title><style>
+    body{background:#fff;color:#111;font-family:Arial,sans-serif;margin:24px;font-size:13px}
+    h1{font-size:20px;margin:0 0 12px} h2{font-size:15px;margin:18px 0 6px;border-bottom:1px solid #ccc;padding-bottom:3px}
+    .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+    .kpi{border:1px solid #ccc;border-radius:8px;padding:8px}
+    table{width:100%;border-collapse:collapse;margin-bottom:6px} td,th{border-bottom:1px solid #eee;padding:5px 6px;text-align:left}
+    th{background:#f3f3f3} .n{text-align:right}
+    @media print{body{margin:12mm}}
+  </style></head><body>
+    <h1>Corte de pagos ${fechaBonita(c.dia)}</h1>
+    <div class="kpis">${kpi('⚽ Inscripciones',money(c.ins))}${kpi('⚽ Arbitrajes',money(c.arbi))}${kpi('⚽ Pendiente de cobrar',money(c.pendiente))}${kpi('⚽ Partidos',c.partidos)}${kpi('💸 Total en depósito',money(c.ef))}${kpi('💳 Total en transferencia',money(c.tr))}</div>
+    <h2>Cobradores</h2>
+    ${tab(['Cobrador','Total','💸 Efectivo','💳 Transferencia'],c.cob.map(x=>[esc(x.n),money(x.e+x.t),money(x.e),money(x.t)]))}
+    <h2>Pagos por árbitro</h2>
+    ${tab(['Árbitro','Completos','Medios','Total'],c.arbs.map(r=>[esc(arbNom(r.a)),r.c,r.m,money(r.total)]))}
+    <h2>Pagos del día</h2>
+    ${tab(['Equipo','Tipo','Método','Recibió','Monto'],c.pagos.map(p=>[esc(teamName(p.teamId)),esc(p.tipo||''),esc(p.metodo||''),esc(p.recibio||''),money(p.monto)]))}
+  </body></html>`;
+  w.document.open(); w.document.write(html); w.document.close();
+  setTimeout(()=>{try{w.focus();w.print();}catch(e){}},300);
+}
+
 function renderPagos(){
   const foco=pqFoco();
   const rows=db.teams.filter(equipoVisible).filter(t=>!foco||foco.tipo!=='equipo'||t.id===foco.id).map(t=>({t,b:balance(t.id)}));
@@ -2031,6 +2153,7 @@ function renderPagos(){
   $('#pagos').innerHTML=`
     <input id="pq" class="pq" autocomplete="off" placeholder="Busca cobrador, equipo, jugador o árbitro" value="${esc(pqTerm)}">
     <div id="pqres">${resultadoBusqueda()}${pqSel?`<div class="pqban">Mostrando: <b>${esc(etiquetaSeleccion())}</b> <button type="button" class="link" data-act="pqclear">Quitar</button></div>`:''}</div>
+    ${veTodo()?`<div class="corterow"><button type="button" class="corte-btn" data-act="corte" title="Descargar corte" aria-label="Descargar corte">${ICO_CORTE}</button></div>`:''}
     ${filtroHTML()}
     ${dashboardHTML(pagosF,totIns,totArb,pend)}
     <h3 class="yel">Saldo por equipo</h3>
@@ -2459,6 +2582,9 @@ document.addEventListener('click',e=>{
     case 'editpay': openPay(d.team,d.match||null,d.id); break;
     case 'pqsel': pqSel={tipo:d.tipo,val:d.val}; renderPagos(); break;
     case 'pqclear': pqSel=null; renderPagos(); break;
+    case 'corte': openCorte(); break;
+    case 'cortepdf': imprimirCorte(); break;
+    case 'cortecopiar': navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('corte-txt').value); break;
     case 'pagonuevo': openBuscarPago(); break;
     case 'pagopick': openPay(d.team,null); break;
     case 'ficha': abrirFicha(d.team); break;
@@ -2476,7 +2602,10 @@ document.addEventListener('click',e=>{
     case 'addteam': q.value=''; $('#results').classList.remove('show'); abrirChooser(d.name); break;
     case 'editnombre': $('#ch-titulo').style.display='none'; $('#ch-nombre').style.display='block'; $('#ch-nombre').focus(); break;
     case 'esjugador': chooserJugador(nombreChooser()); break;
+    case 'espago': { const n=nombreChooser(); closeModal(); openBuscarPago(); const b=$('#bp-q'); if(b){b.value=n; b.dispatchEvent(new Event('input'));} break; }
+    case 'espartido': closeModal(); openItinerario(); break;
     case 'cj-pick': cjPick(d.team); break;
+    case 'cj-agregar': cjAgregar(d.team); break;
     case 'cj-nuevo': cjNuevo(); break;
     case 'cj-guardar': cjGuardar(); break;
     case 'esequipo': chooserEquipo(nombreChooser()); break;
