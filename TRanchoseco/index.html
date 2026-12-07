@@ -388,6 +388,15 @@ body.propio .campana,body.arbitro .campana{display:none!important}
 .filrow>.fbox{flex:1;min-width:0}
 .corte-btn{width:56px;height:56px;border-radius:50%;background:#bcf800;flex:none;border:0;display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.35)}
 .corte-btn svg{width:30px;height:30px}
+.cortem{width:100%;max-width:520px;margin:0 auto}
+.corte-box{position:relative}
+.corte-box .corte-txt{padding-right:46px;color:#111;background:#fff;border-color:#d6d9e0}
+.corte-copy{position:absolute;top:8px;right:8px;width:34px;height:34px;border-radius:8px;border:1px solid #d6d9e0;background:#fff;color:#111;display:grid;place-items:center;cursor:pointer;padding:0}
+.corte-copy svg,.corte-iconos svg{width:22px;height:22px}
+.corte-iconos{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px}
+.corte-iconos button{background:#f3f4f6;border:1px solid #d6d9e0;border-radius:12px;padding:10px 2px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;font:inherit;color:#111}
+.corte-iconos button.wa{color:#1a9e52}
+.corte-iconos small{font-size:11px;font-weight:700}
 .corte-acc{display:flex;flex-direction:column;gap:10px;margin-top:12px}
 .corte-acc .btn{width:100%}
 .corte-txt{width:100%;box-sizing:border-box;min-height:260px;background:#2a2f3f;color:#fff;border:1px solid #3a4157;border-radius:12px;padding:10px;font:inherit;font-size:14px;white-space:pre}
@@ -2121,24 +2130,10 @@ function textoCorte(c){
   c.arbs.forEach(r=>L.push(`⚽ ${arbNom(r.a)}: ${money(r.total)} (${r.c} completos - ${r.m} medios)`));
   return L.join('\n');
 }
-function openCorte(){
-  const c=datosCorte(diaCorte());
-  const txt=textoCorte(c);
-  openModal(`<h3>Corte ${fechaBonita(c.dia)}</h3>
-    <div class="corte-acc">
-      <button type="button" class="btn primary" data-act="cortepdf">Imprimir / guardar PDF</button>
-      <label class="muted">Texto para WhatsApp</label>
-      <textarea id="corte-txt" class="corte-txt" readonly>${esc(txt)}</textarea>
-      <div class="actions"><button type="button" class="btn ghost" data-act="close">Cerrar</button><button type="button" class="btn ghost" data-act="cortecopiar">Copiar texto</button><a class="btn primary" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Abrir en WhatsApp</a></div>
-    </div>`);
-}
-function imprimirCorte(){
-  const c=datosCorte(diaCorte());
-  const w=window.open('','_blank');
-  if(!w){alert('Permite las ventanas emergentes para imprimir el corte.');return;}
+function htmlReporte(c){
   const tab=(head,rows)=>`<table><tr>${head.map((h,i)=>`<th${i?' class="n"':''}>${h}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map((x,i)=>`<td${i?' class="n"':''}>${x}</td>`).join('')}</tr>`).join('')}</table>`;
   const kpi=(l,v)=>`<div class="kpi"><small>${l}</small><br><b>${v}</b></div>`;
-  const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Corte ${fechaBonita(c.dia)}</title><style>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Corte ${fechaBonita(c.dia)}</title><style>
     body{background:#fff;color:#111;font-family:Arial,sans-serif;margin:24px;font-size:13px}
     h1{font-size:20px;margin:0 0 12px} h2{font-size:15px;margin:18px 0 6px;border-bottom:1px solid #ccc;padding-bottom:3px}
     .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -2156,10 +2151,60 @@ function imprimirCorte(){
     <h2>Pagos del día</h2>
     ${tab(['Equipo','Tipo','Método','Recibió','Monto'],c.pagos.map(p=>[esc(teamName(p.teamId)),esc(p.tipo||''),esc(p.metodo||''),esc(p.recibio||''),money(p.monto)]))}
   </body></html>`;
-  w.document.open(); w.document.write(html); w.document.close();
-  setTimeout(()=>{try{w.focus();w.print();}catch(e){}},300);
 }
-
+const svgI=(p)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const CI_VER=svgI('<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>');
+const CI_WA=svgI('<path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 21l2.1-5.3A8.5 8.5 0 1 1 21 11.5z"/>');
+const CI_COPIA=svgI('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>');
+const CI_IMP=svgI('<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>');
+const CI_XLS=svgI('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 8l8 8M16 8l-8 8"/>');
+function openCorte(){
+  const c=datosCorte(diaCorte());
+  const txt=textoCorte(c);
+  openModal(`<div class="cortem">
+    <h3>Corte ${fechaBonita(c.dia)}</h3>
+    <div class="corte-box">
+      <textarea id="corte-txt" class="corte-txt" readonly>${esc(txt)}</textarea>
+      <button type="button" class="corte-copy" data-act="cortecopiar" title="Copiar texto" aria-label="Copiar texto">${CI_COPIA}</button>
+    </div>
+    <div class="corte-iconos">
+      <button type="button" data-act="cortever" title="Ver reporte (PDF)" aria-label="Ver reporte">${CI_VER}<small>Ver reporte</small></button>
+      <button type="button" class="wa" data-act="cortewa" title="Enviar por WhatsApp" aria-label="Enviar por WhatsApp">${CI_WA}<small>Enviar</small></button>
+      <button type="button" data-act="cortecopiar" title="Copiar texto" aria-label="Copiar texto">${CI_COPIA}<small>Copiar</small></button>
+      <button type="button" data-act="cortepdf" title="Imprimir" aria-label="Imprimir">${CI_IMP}<small>Imprimir</small></button>
+      <button type="button" data-act="cortexls" title="Descargar en Excel" aria-label="Descargar en Excel">${CI_XLS}<small>Excel</small></button>
+    </div>
+    <div class="actions"><button type="button" class="btn ghost" data-act="close">Cerrar</button></div>
+  </div>`);
+}
+// Abre el reporte en otra pestaña; con imprimir=true abre el diálogo de impresión (Guardar como PDF)
+function abrirReporte(imprimir){
+  const c=datosCorte(diaCorte());
+  const w=window.open('','_blank');
+  if(!w){alert('Permite las ventanas emergentes para ver el reporte.');return;}
+  w.document.open(); w.document.write(htmlReporte(c)); w.document.close();
+  if(imprimir) setTimeout(()=>{try{w.focus();w.print();}catch(e){}},300);
+}
+function verReporte(){abrirReporte(false);}
+function imprimirCorte(){abrirReporte(true);}
+function enviarWa(){
+  const txt=textoCorte(datosCorte(diaCorte()));
+  window.open('https://wa.me/?text='+encodeURIComponent(txt),'_blank','noopener');
+}
+function descargarExcel(){
+  const c=datosCorte(diaCorte());
+  const rows=[['Corte',fechaBonita(c.dia)],[],['Concepto','Monto'],
+    ['Inscripciones',c.ins],['Arbitrajes',c.arbi],['Pendiente de cobrar',c.pendiente],['Partidos',c.partidos],
+    ['Total en depósito',c.ef],['Total en transferencia',c.tr],[],
+    ['Cobrador','Total','Efectivo','Transferencia'],...c.cob.map(x=>[x.n,x.e+x.t,x.e,x.t]),[],
+    ['Árbitro','Completos','Medios','Total'],...c.arbs.map(r=>[arbNom(r.a),r.c,r.m,r.total]),[],
+    ['Equipo','Tipo','Método','Recibió','Monto'],...c.pagos.map(p=>[teamName(p.teamId),p.tipo||'',p.metodo||'',p.recibio||'',Number(p.monto)||0])];
+  const csv='\ufeff'+rows.map(r=>r.map(v=>{const t=String(v??'');return /[",;\n]/.test(t)?`"${t.replace(/"/g,'""')}"`:t;}).join(',')).join('\r\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download=`corte-${c.dia}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+}
 function renderPagos(){
   const foco=pqFoco();
   const rows=db.teams.filter(equipoVisible).filter(t=>!foco||foco.tipo!=='equipo'||t.id===foco.id).map(t=>({t,b:balance(t.id)}));
@@ -2609,6 +2654,9 @@ document.addEventListener('click',e=>{
     case 'pqclear': pqSel=null; renderPagos(); break;
     case 'corte': openCorte(); break;
     case 'cortepdf': imprimirCorte(); break;
+    case 'cortever': verReporte(); break;
+    case 'cortewa': enviarWa(); break;
+    case 'cortexls': descargarExcel(); break;
     case 'cortecopiar': navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('corte-txt').value); break;
     case 'pagonuevo': openMas(); break;
     case 'mas-pago': closeModal(); openBuscarPago(); break;
