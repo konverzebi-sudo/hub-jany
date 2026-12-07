@@ -284,6 +284,12 @@ h4{margin:18px 0 8px}
 .kpis b{display:block;font-size:18px;margin-top:4px}
 .kpis small{color:var(--muted)}
 .scroll{overflow-x:auto}
+.masm{width:100%;max-width:420px;margin:0 auto}
+.masm h3{font-size:18px;margin:0 0 4px}
+.masgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
+.mas-t{background:#f3f4f6;border:1px solid #d6d9e0;border-radius:12px;padding:10px 2px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;font:inherit;color:#111}
+.mas-t span{font-size:24px;line-height:1}
+.mas-t small{font-size:12px;font-weight:700}
 .ico-txt{font-size:28px;line-height:1}
 /* Pagos: en computadora más ancho; en celular la tabla se ajusta a la pantalla */
 main:has(#tab-pagos.on){max-width:1100px}
@@ -746,13 +752,13 @@ function renderItBar(){
 // Botón +: pago, partido, equipo o jugador
 function openMas(){
   if(esArbitro()) return;
-  openModal(`<div>
+  openModal(`<div class="masm">
     <h3>¿Qué quieres registrar?</h3>
-    <div class="cuadros" style="grid-template-columns:1fr 1fr">
-      <button type="button" class="sq" data-act="mas-pago"><span class="ico-txt">💸</span><br>Pago</button>
-      <button type="button" class="sq" data-act="mas-partido"><span class="ico-txt">🕒</span><br>Partido</button>
-      <button type="button" class="sq" data-act="mas-equipo">${ICO_EQUIPO}<br>Equipo</button>
-      <button type="button" class="sq" data-act="mas-jugador">${ICO_JUGADOR}<br>Jugador</button>
+    <div class="masgrid">
+      <button type="button" class="mas-t" data-act="mas-pago"><span>💸</span><small>Pago</small></button>
+      <button type="button" class="mas-t" data-act="mas-partido"><span>🕒</span><small>Partido</small></button>
+      <button type="button" class="mas-t" data-act="mas-equipo"><span>🛡️</span><small>Equipo</small></button>
+      <button type="button" class="mas-t" data-act="mas-jugador"><span>👤</span><small>Jugador</small></button>
     </div>
     <div id="mas-jug"></div>
     <div class="actions"><button type="button" class="btn ghost" data-act="close">Cancelar</button></div>
@@ -2081,12 +2087,12 @@ function diaCorte(){
 }
 function fechaBonita(d){const [y,m,dd]=String(d).split('-');return `${dd}/${m}/${y}`;}
 function datosCorte(dia){
-  const pagos=db.payments.filter(p=>String(p.fecha)===dia&&pagoVisible(p));
+  const pagos=db.payments.filter(p=>String(p.fecha)===dia);
   const efOf=ps=>sum(ps.filter(p=>p.metodo!=='transferencia'));
   const trOf=ps=>sum(ps.filter(p=>p.metodo==='transferencia'));
   const cob=cobradores().map(n=>{const ps=pagos.filter(p=>p.recibio===n);return {n,e:efOf(ps),t:trOf(ps)};});
-  const pendiente=db.teams.filter(equipoVisible).reduce((s,t)=>{const b=balance(t.id);return s+b.insPend+b.arbPend;},0);
-  const terminados=db.matches.filter(m=>m.terminado&&partidoVisible(m)&&diaLocal(m.terminadoEn)===dia);
+  const pendiente=db.teams.reduce((s,t)=>{const b=balance(t.id);return s+b.insPend+b.arbPend;},0);
+  const terminados=db.matches.filter(m=>m.terminado&&diaLocal(m.terminadoEn)===dia);
   const arb={};
   terminados.forEach(m=>arbitrosDe(m).forEach(a=>{
     const r=(arb[a]=arb[a]||{a,c:0,m:0,total:0});
@@ -2172,7 +2178,7 @@ function renderPagos(){
   $('#pagos').innerHTML=`
     <input id="pq" class="pq" autocomplete="off" placeholder="Busca cobrador, equipo, jugador o árbitro" value="${esc(pqTerm)}">
     <div id="pqres">${resultadoBusqueda()}${pqSel?`<div class="pqban">Mostrando: <b>${esc(etiquetaSeleccion())}</b> <button type="button" class="link" data-act="pqclear">Quitar</button></div>`:''}</div>
-    ${veTodo()?`<div class="corterow"><button type="button" class="corte-btn" data-act="corte" title="Descargar corte" aria-label="Descargar corte">${ICO_CORTE}</button></div>`:''}
+    ${sesionReal()?.acceso==='todo'?`<div class="corterow"><button type="button" class="corte-btn" data-act="corte" title="Descargar corte" aria-label="Descargar corte">${ICO_CORTE}</button></div>`:''}
     ${filtroHTML()}
     ${dashboardHTML(pagosF,totIns,totArb,pend)}
     <h3 class="yel">Saldo por equipo</h3>
