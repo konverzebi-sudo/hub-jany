@@ -74,9 +74,9 @@
   }
 
   // Sube un archivo a la carpeta. Reanudable: un solo PUT con el archivo completo (ya sirve hasta varios GB).
-  function subir(file) {
+  function subir(file, nombre) {
     return carpeta().then(function (id) {
-      var meta = { name: file.name, parents: [id] };
+      var meta = { name: nombre || file.name, parents: [id] };
       return api('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Upload-Content-Type': file.type || 'application/octet-stream', 'X-Upload-Content-Length': String(file.size) },
@@ -86,6 +86,33 @@
         return fetch(url, { method: 'PUT', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file });
       }).then(function (r) { if (!r.ok) throw new Error('subida ' + r.status); return r.json(); });
     });
+  }
+
+  // Cambia el nombre de un archivo en el Drive del cliente (solo archivos que subió la app).
+  function renombrar(id, nombre) {
+    return api('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?fields=id,name', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nombre })
+    }).then(function (r) { return r.json(); });
+  }
+  // Extensión del archivo (.jpg, .mp4…), para conservarla al renombrarlo.
+  function extension(n) { var m = /\.[A-Za-z0-9]{1,6}$/.exec(String(n || '')); return m ? m[0] : ''; }
+  // Nombre que debe tener el archivo número i del anuncio: "<título>", "<título> (2)", … más su extensión.
+  function nombreDeseado(i, base, original) {
+    base = String(base || '').trim();
+    return base + (i > 0 ? ' (' + (i + 1) + ')' : '') + extension(original);
+  }
+  // Pone los nombres de los archivos de un anuncio igual que su título. Si no hay permiso ahora, no hace nada
+  // (se corrige la próxima vez que se abre el anuncio con la nube conectada).
+  function sincronizar(archivos, titulo, alRenombrar) {
+    if (!tokenOk() || !titulo || !Array.isArray(archivos)) return Promise.resolve();
+    return archivos.reduce(function (p, f, i) {
+      return p.then(function () {
+        if (!f || !f.id) return;
+        var nuevo = nombreDeseado(i, titulo, f.nombre);
+        if (f.nombre === nuevo) return;
+        return renombrar(f.id, nuevo).then(function () { f.nombre = nuevo; if (alRenombrar) alRenombrar(f); }).catch(function () {});
+      });
+    }, Promise.resolve());
   }
 
   function descargar(f) {
@@ -100,6 +127,7 @@
   function montar(host, opts) {
     if (!host || host.__nube) return;
     host.__nube = true;
+    var o = opts || {};
     host.innerHTML =
       '<div class="nube">' +
         '<div class="nube-conectar" hidden><button type="button" class="nube-btn nube-prim" data-nube="conectar">Conectar mi Google Drive</button>' +
@@ -117,6 +145,8 @@
 
     function mostrarConectado() {
       conec.hidden = true; zona.hidden = false;
+      // al conectar, se corrigen los nombres que quedaron pendientes (si el título cambió sin permiso)
+      sincronizar(o.archivos, o.nombre, o.onRenombrado);
       return refrescar();
     }
     function refrescar() {
@@ -137,7 +167,13 @@
       (function siguiente() {
         if (i >= lis.length) { aviso('✅ Listo: ' + lis.length + (lis.length === 1 ? ' archivo subido.' : ' archivos subidos.')); refrescar(); return; }
         aviso('Subiendo ' + (i + 1) + ' de ' + lis.length + ': ' + lis[i].name + '…');
-        subir(lis[i]).then(function () { i++; siguiente(); }).catch(function (e) {
+        // el archivo nuevo ya toma el nombre del anuncio (y se guarda en el anuncio para renombrarlo después)
+        var idx = (o.archivos ? o.archivos.length : 0);
+        var nombre = o.nombre ? nombreDeseado(idx, o.nombre, lis[i].name) : lis[i].name;
+        subir(lis[i], nombre).then(function (f) {
+          if (o.onSubido) o.onSubido({ id: f.id, nombre: f.name || nombre });
+          i++; siguiente();
+        }).catch(function (e) {
           aviso(e.message === 'sesion' ? 'Tu permiso de Google venció. Vuelve a conectar tu Drive.' : 'No se pudo subir ' + lis[i].name + '. Intenta de nuevo.');
           if (e.message === 'sesion') { zona.hidden = true; conec.hidden = false; }
         });
@@ -167,5 +203,5 @@
     if (tokenOk()) mostrarConectado();
   }
 
-  window.JHNube = { montar: montar };
+  window.JHNube = { montar: montar, sincronizar: sincronizar };
 })();

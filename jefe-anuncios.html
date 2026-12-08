@@ -4077,7 +4077,13 @@ function abrirPostModal(id){
   pintarPreviewPost(item);
   bindCardEvents(el);
   linkVistaId = '';
-  if (window.JHNube) window.JHNube.montar(el.querySelector('#pm-nube'), { hub: CLIENTE_ID });
+  if (window.JHNube) window.JHNube.montar(el.querySelector('#pm-nube'), {
+    hub: CLIENTE_ID,
+    nombre: item.titulo || '',
+    archivos: item.drive_archivos || [],
+    onSubido: (f) => { item.drive_archivos = (item.drive_archivos || []).concat([f]); scheduleCardsSave(); },
+    onRenombrado: () => scheduleCardsSave()
+  });
   pintarLinks(item, el);
   pintarPiezas(item, el);
   pintarCampanaDelAnuncio(item, el);
@@ -4136,6 +4142,14 @@ function setField(item, field, value){
   item[field]=value;
 }
 
+// Si cambia el nombre del anuncio, los archivos que ya están en su carpeta de Drive se renombran igual (con una pausa para no hacerlo letra por letra).
+const rnTimers = {};
+function sincronizarNombresDrive(item){
+  if(!window.JHNube || !item.drive_archivos || !item.drive_archivos.length) return;
+  clearTimeout(rnTimers[item.id]);
+  rnTimers[item.id] = setTimeout(()=>{ window.JHNube.sincronizar(item.drive_archivos, item.titulo, ()=>scheduleCardsSave()); }, 1200);
+}
+
 function bindCardEvents(container){
   container.querySelectorAll('select.estado-select').forEach(sel=>{
     sel.addEventListener('change',(e)=>{
@@ -4154,6 +4168,7 @@ function bindCardEvents(container){
       if(!item) return;
       setField(item, e.target.dataset.field, e.target.value);
       scheduleCardsSave();
+      if(e.target.dataset.field==='titulo') sincronizarNombresDrive(item);
     });
   });
   container.querySelectorAll('.item-del').forEach(btn=>{
