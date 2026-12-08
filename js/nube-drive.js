@@ -243,17 +243,17 @@
     var actual = AREAS[0];
     host.innerHTML = '<div class="nube-ex">' +
       '<div class="nube-ex-top"><div class="nube-ex-tabs" role="tablist">' + AREAS.map(function (a) {
-        return '<button type="button" role="tab" class="nube-ex-tab" data-k="' + a.k + '">' + esc(a.t) + '</button>';
+        return '<button type="button" role="tab" class="pb-chip nube-ex-tab" data-k="' + a.k + '">' + esc(a.t) + '</button>';
       }).join('') + '</div>' +
-      '<button type="button" class="nube-ex-con">Conectar mi Drive</button></div>' +
-      '<div class="nube-ex-zona" tabindex="0">Arrastra archivos aquí o <label class="nube-ex-elegir">elige archivos<input type="file" multiple hidden></label>' +
+      '<button type="button" class="pb-btn nube-ex-con">Conectar mi Drive</button></div>' +
+      '<div class="pb-card nube-ex-zona" tabindex="0">Arrastra archivos aquí o <label class="nube-ex-elegir">elige archivos<input type="file" multiple hidden></label>' +
       '<small class="nube-ex-dest"></small></div>' +
       '<p class="nube-ex-estado" aria-live="polite"></p><div class="nube-ex-lista"></div></div>';
     var $ = function (s) { return host.querySelector(s); };
     var estado = $('.nube-ex-estado'), lista = $('.nube-ex-lista'), zona = $('.nube-ex-zona');
     function aviso(t) { estado.textContent = t || ''; }
     function marcarTab() {
-      host.querySelectorAll('.nube-ex-tab').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.k === actual.k)); });
+      host.querySelectorAll('.nube-ex-tab').forEach(function (b) { b.classList.toggle('activo', b.dataset.k === actual.k); b.setAttribute('aria-selected', String(b.dataset.k === actual.k)); });
       $('.nube-ex-dest').textContent = 'Se guardan en: Hub de Jefes / ' + actual.ruta.join(' / ');
     }
     function refrescar() {
@@ -262,7 +262,7 @@
         aviso(fs.length ? '' : 'Esta carpeta está vacía.');
         lista.innerHTML = fs.map(function (f) {
           return '<div class="nube-ex-fila"><span class="nube-ex-nom">' + esc(f.name) + '</span><span class="nube-ex-tam">' + tamano(f.size) + '</span>' +
-            '<button type="button" class="nube-ex-bajar" data-id="' + esc(f.id) + '" data-nom="' + esc(f.name) + '">Descargar</button></div>';
+            '<button type="button" class="pb-btn-borde nube-ex-bajar" data-id="' + esc(f.id) + '" data-nom="' + esc(f.name) + '">Descargar</button></div>';
         }).join('');
       }).catch(function (e) {
         aviso(e.message === 'sesion' ? 'Conecta tu Drive para ver tus archivos.' : 'No pude cargar la carpeta. Intenta de nuevo.');
