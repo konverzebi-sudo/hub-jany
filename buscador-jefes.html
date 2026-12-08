@@ -150,6 +150,17 @@
   .btn-pin{ font:600 13px 'Barlow'; background:transparent; border:1.5px solid var(--borde); border-radius:999px; padding:7px 12px; cursor:pointer; }
   .btn-pin:hover{ border-color:var(--negro); }
   .btn-pin[aria-pressed="true"]{ background:var(--negro); color:var(--lima); border-color:var(--negro); }
+  /* Burbuja de chat del Jefe de Contenido: escribe una idea, pega un link o adjunta una foto */
+  .w-burbuja{ margin:0 0 12px; display:flex; flex-direction:column; gap:8px; }
+  .wb-fila{ display:flex; align-items:flex-end; gap:8px; background:#fff; border:1.5px solid var(--borde); border-radius:22px; padding:6px 6px 6px 8px; }
+  .wb-fila:focus-within{ border-color:var(--negro); }
+  .wb-fila textarea{ flex:1; min-width:0; border:0; outline:0; resize:none; font:500 15px 'Barlow'; padding:8px 4px; background:transparent; max-height:120px; }
+  .wb-ic{ flex:none; width:36px; height:36px; border-radius:50%; border:0; background:transparent; cursor:pointer; font-size:18px; display:inline-flex; align-items:center; justify-content:center; }
+  .wb-ic:hover{ background:#F1F1EC; }
+  .wb-env{ flex:none; width:40px; height:40px; border-radius:50%; border:0; background:var(--negro); color:var(--lima); cursor:pointer; font-size:16px; }
+  .wb-link-in{ font:500 14px 'Barlow'; border:1.5px solid var(--borde); border-radius:12px; padding:9px 12px; }
+  .wb-prev{ font:600 13px 'Barlow'; color:var(--negro); display:flex; gap:8px; align-items:center; }
+  .wb-prev button{ border:0; background:transparent; cursor:pointer; text-decoration:underline; font:inherit; }
   .btn-x{ width:34px; height:34px; border-radius:50%; border:1.5px solid var(--borde); background:transparent; cursor:pointer; font-size:18px; line-height:1; }
   .btn-x:hover{ border-color:var(--negro); }
   .w-cuerpo .eti{ font-size:12px; font-weight:700; color:var(--gris); text-transform:uppercase; letter-spacing:.08em; margin:0 0 6px; }
@@ -987,12 +998,65 @@
   const W = $('widget');
   function cabecera(j){
     const fijo = prefs.fijo === j.id;
+    const burbuja = j.id === 'contenido' ? burbujaHTML() : '';
     return '<div class="w-cab"><div class="wl"><img src="' + logoSrc(j) + '" alt=""></div>' +
       '<div class="wt"><div class="wn">' + esc(j.nombre) + '</div><div class="wq">' + esc(j.que) + '</div></div>' +
       '<div class="w-acc"><button type="button" class="btn-pin" data-acc="fijar" aria-pressed="' + fijo + '" title="Este resumen sale abierto cada vez que entras">' + (fijo ? '● Fijo' : 'Dejar fijo') + '</button>' +
       '<button type="button" class="btn-pri" data-acc="abrir">Abrir Jefe completo ›</button>' +
-      '<button type="button" class="btn-x" data-acc="cerrar" aria-label="Cerrar resumen">×</button></div></div>';
+      '<button type="button" class="btn-x" data-acc="cerrar" aria-label="Cerrar resumen">×</button></div></div>' + burbuja;
   }
+  // Burbuja de chat (Jefe de Contenido): te deja pedirle una idea, pegar un link o adjuntar una foto, y lo manda al Jefe.
+  let wbFoto = null;
+  function burbujaHTML(){
+    return '<form class="w-burbuja" id="wbForm" autocomplete="off">' +
+      '<div class="wb-prev" id="wbPrev" hidden></div>' +
+      '<input type="url" id="wbLink" class="wb-link-in" placeholder="Pega el link para que lo analice" hidden>' +
+      '<div class="wb-fila">' +
+        '<label class="wb-ic" title="Adjuntar foto" aria-label="Adjuntar foto">📎<input type="file" id="wbFoto" accept="image/*" hidden></label>' +
+        '<button type="button" class="wb-ic" id="wbLinkBtn" title="Pegar un link" aria-label="Pegar un link">🔗</button>' +
+        '<textarea id="wbTxt" rows="1" placeholder="Pídele una idea de post, o pega un link o una foto…"></textarea>' +
+        '<button type="submit" class="wb-env" aria-label="Enviar al Jefe de Contenido">➤</button>' +
+      '</div></form>';
+  }
+  function pintarPrevBurbuja(){
+    const p = $('wbPrev'); if (!p) return;
+    p.hidden = !wbFoto;
+    p.innerHTML = wbFoto ? '📷 ' + esc(wbFoto.name) + ' <button type="button" data-wb-quitar>quitar</button>' : '';
+  }
+  function fotoADataURL(file){
+    return new Promise((res, rej) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => {
+        const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('foto')); };
+      img.src = url;
+    });
+  }
+  async function enviarBurbuja(){
+    const j = porId.contenido; if (!j) return;
+    const txt = ($('wbTxt').value || '').trim();
+    const crudo = ($('wbLink').hidden ? '' : ($('wbLink').value || '').trim());
+    const lin = crudo ? urlSegura(crudo) : '';
+    if (crudo && !lin) { aviso('Ese link no se puede usar: pega una dirección web.'); return; }
+    if (!txt && !lin && !wbFoto) { aviso('Escribe algo, pega un link o adjunta una foto.'); return; }
+    let msg = txt || 'Analiza esta foto y recomiéndame un post.';
+    if (lin) msg += '\n\nLink para analizar: ' + lin;
+    if (wbFoto) {
+      try { const data = await fotoADataURL(wbFoto); sessionStorage.setItem('jh-pregunta-foto', JSON.stringify({ data, nombre: wbFoto.name, t: Date.now() })); }
+      catch (e) { aviso('No pude leer la foto. Prueba con otra.'); return; }
+    }
+    ir(j, msg);
+  }
+  W.addEventListener('submit', e => { if (e.target.id === 'wbForm') { e.preventDefault(); enviarBurbuja(); } });
+  W.addEventListener('change', e => { if (e.target.id === 'wbFoto') { wbFoto = e.target.files[0] || null; pintarPrevBurbuja(); } });
+  W.addEventListener('click', e => {
+    if (e.target.closest('#wbLinkBtn')) { const i = $('wbLink'); i.hidden = !i.hidden; if (!i.hidden) i.focus(); return; }
+    if (e.target.closest('[data-wb-quitar]')) { wbFoto = null; $('wbFoto').value = ''; pintarPrevBurbuja(); }
+  });
   function abrirWidget(id){
     const j = porId[id]; if (!j) return;
     if (abierto === id && !W.hidden) return;
