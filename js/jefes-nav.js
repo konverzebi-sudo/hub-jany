@@ -808,10 +808,29 @@
       var c = campos[0];
       if (!c) { if (intentos++ < 12) setTimeout(poner, 500); return; }
       try { sessionStorage.removeItem('jh-pregunta'); } catch (e) { /* nada */ }
+      var hayFoto = adjuntarFotoDelBuscador();
       c.value = p.texto;
       c.dispatchEvent(new Event('input', { bubbles: true }));
-      setTimeout(function () { enviarCampo(c); }, 400);
+      setTimeout(function () { enviarCampo(c); }, hayFoto ? 1800 : 400);
     })();
+  }
+
+  // Foto que se adjuntó en la burbuja del buscador: se pone en el campo de imagen del Jefe (si tiene uno) antes de mandar.
+  function adjuntarFotoDelBuscador() {
+    var f = null;
+    try { f = JSON.parse(sessionStorage.getItem('jh-pregunta-foto') || 'null'); sessionStorage.removeItem('jh-pregunta-foto'); } catch (e) { return false; }
+    var inp = document.getElementById('go-pregunta-img');
+    if (!f || !f.data || !inp || typeof DataTransfer === 'undefined') return false;
+    try {
+      var partes = f.data.split(','), mime = (partes[0].match(/:(.*?);/) || [])[1] || 'image/jpeg';
+      var bin = atob(partes[1]), arr = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      var dt = new DataTransfer();
+      dt.items.add(new File([arr], f.nombre || 'foto.jpg', { type: mime }));
+      inp.files = dt.files;
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    } catch (e) { return false; }
   }
 
   // Manda lo que hay en la caja: con el botón de enviar de su misma zona o, si no hay, con Enter.
