@@ -330,6 +330,21 @@
   /* todos los botones tipo pastilla (Formato, Visual, Meta Ads, Estructura) con la misma altura y letra */
   .pm-pill{border:1.5px solid var(--line);background:#fff;border-radius:100px;height:44px;box-sizing:border-box;padding:0 20px;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;font-family:'Barlow',sans-serif;font-weight:700;font-size:15px;color:var(--text);cursor:pointer;transition:.12s;}
   .pm-pill:hover{border-color:#999;}
+  /* Vista previa para compartir: solo en celular (en computadora ya se ve la vista previa normal) */
+  .pm-share-open{display:none;margin:0 auto 10px;}
+  @media (max-width:820px){.pm-share-open{display:inline-flex;}}
+  .pm-share-ov{position:fixed;inset:0;z-index:9999;background:rgba(10,10,20,.6);display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box;}
+  .pm-share-ov[hidden]{display:none;}
+  .pm-share-card{background:#fff;border-radius:18px;padding:18px;width:100%;max-width:400px;max-height:92vh;overflow:auto;position:relative;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;}
+  .pm-share-x{position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:15px;}
+  .pm-share-media{background:#F2F2F2;border-radius:12px;min-height:180px;display:flex;align-items:center;justify-content:center;overflow:hidden;}
+  .pm-share-media img,.pm-share-media video{width:100%;max-height:52vh;object-fit:contain;display:block;}
+  .pm-share-sin{padding:24px;text-align:center;color:var(--text-dim);font-size:14px;}
+  .pm-share-copy{font-size:14.5px;line-height:1.45;white-space:pre-wrap;max-height:140px;overflow:auto;background:#F7F7F7;border-radius:10px;padding:10px 12px;}
+  .pm-share-acc{display:flex;gap:10px;}
+  .pm-share-btn{flex:1;height:46px;border-radius:100px;border:1.5px solid #10101A;background:#fff;color:#10101A;font:700 15px 'Barlow',sans-serif;cursor:pointer;}
+  .pm-share-prim{background:#10101A;color:var(--accent);}
+  .pm-share-aviso{margin:0;font-size:13.5px;color:var(--text-dim);min-height:1em;}
   .pm-pill.on{background:#10101A;color:var(--accent);border-color:#10101A;}
   .pm-side{background:#F7F7F7;border-left:1px solid var(--line);padding:20px 18px;overflow-y:auto;display:flex;flex-direction:column;align-items:center;gap:12px;}
   .pm-nets{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;}
@@ -3532,9 +3547,11 @@ function pintarPreviewPost(item){
   if(!box) return;
   const est = ESTADO_LABEL[item.estado] ? item.estado : 'idea';
   const gr = ESTADO_GRAD[est];
+  box._item = item;
   if(!box.querySelector('.adp')){
     box.innerHTML = `
       <div class="adp-etq">Así se verá tu anuncio</div>
+      <button type="button" class="pm-pill pm-share-open" data-share-open>📱 Vista previa para compartir</button>
       <div class="pm-linkchips"></div>
       <div class="adp">
         <div class="adp-top"><span class="adp-av"></span><div class="adp-quien"><b class="adp-marca"></b><small>Publicidad · 🌐</small></div></div>
@@ -3544,6 +3561,9 @@ function pintarPreviewPost(item){
       </div>
       <p class="pm-hint"></p>`;
     box.dataset.media = '';
+    box.addEventListener('click', (e)=>{
+      if(e.target.closest('[data-share-open]') && box._item) abrirVistaCompartir(box._item);
+    });
   }
   const marca = marcaVisible() || 'Tu marca';
   box.querySelector('.adp-av').textContent = marca.trim().charAt(0).toUpperCase();
@@ -3585,6 +3605,60 @@ function pintarPreviewPost(item){
           : `<a href="${mi.abrir}" target="_blank" rel="noopener">Abrir en una pestaña ↗</a>${mi.host==='drive.google.com' ? '<br>Si no se ve, en Drive comparte el archivo con “Cualquier persona con el enlace”.' : ''}`);
   }
   pintarChipsLinks(item, box);
+}
+
+// Vista previa para compartir (celular): muestra la imagen y el copy, copia el texto y lanza la hoja de compartir del teléfono.
+function abrirVistaCompartir(item){
+  const lv = linkVista(item);
+  const mi = infoMaterial(lv && lv.url);
+  const copy = (item.copy_publicacion || '').trim();
+  const imgSrc = mi && mi.tipo === 'img' ? mi.src : '';
+  let ov = document.getElementById('pm-share-ov');
+  if(!ov){ ov = document.createElement('div'); ov.id = 'pm-share-ov'; ov.className = 'pm-share-ov'; document.body.appendChild(ov); }
+  const medio = imgSrc ? `<img src="${escHtml(imgSrc)}" alt="">`
+    : (mi && mi.tipo === 'video' ? `<video src="${escHtml(mi.src)}" controls playsinline></video>`
+    : '<div class="pm-share-sin">Este anuncio todavía no tiene imagen o video para mostrar. Puedes compartir solo el texto.</div>');
+  ov.innerHTML = `<div class="pm-share-card" role="dialog" aria-modal="true" aria-label="Vista previa para compartir">
+      <button type="button" class="pm-share-x" data-share-cerrar aria-label="Cerrar">✕</button>
+      <div class="pm-share-media">${medio}</div>
+      <div class="pm-share-copy">${copy ? escHtml(copy) : '<em>Todavía no hay copy.</em>'}</div>
+      <div class="pm-share-acc">
+        <button type="button" class="pm-share-btn" data-share-txt>📋 Copiar texto</button>
+        <button type="button" class="pm-share-btn pm-share-prim" data-share-go>📤 Compartir</button>
+      </div>
+      <p class="pm-share-aviso" aria-live="polite"></p>
+    </div>`;
+  ov.hidden = false;
+  const aviso = ov.querySelector('.pm-share-aviso');
+  const cerrar = ()=>{ ov.hidden = true; };
+  ov.querySelector('[data-share-cerrar]').addEventListener('click', cerrar);
+  ov.addEventListener('click', (e)=>{ if(e.target === ov) cerrar(); });
+  ov.querySelector('[data-share-txt]').addEventListener('click', async ()=>{
+    try{ await navigator.clipboard.writeText(copy); aviso.textContent = '✅ Texto copiado. Ya puedes pegarlo.'; }
+    catch(e){ aviso.textContent = 'No pude copiar el texto. Mantén presionado el copy y cópialo.'; }
+  });
+  ov.querySelector('[data-share-go]').addEventListener('click', async ()=>{
+    // 1) copiar el texto al portapapeles; 2) pasar la imagen a la hoja de compartir del teléfono
+    try{ if(copy) await navigator.clipboard.writeText(copy); }catch(e){}
+    let archivos = [];
+    if(imgSrc){
+      try{
+        const b = await (await fetch(imgSrc)).blob();
+        const ext = (b.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+        archivos = [new File([b], 'anuncio.' + ext, { type: b.type })];
+      }catch(e){ archivos = []; }
+    }
+    if(navigator.share && (!archivos.length || (navigator.canShare && navigator.canShare({ files: archivos })))){
+      try{
+        await navigator.share(archivos.length ? { text: copy, files: archivos } : { text: copy });
+        aviso.textContent = '✅ Listo.';
+        return;
+      }catch(e){ if(e && e.name === 'AbortError') return; }
+    }
+    aviso.textContent = copy
+      ? '✅ El texto ya está copiado. Esta vista no puede enviar la imagen: usa "Abrir material" o descárgala y compártela en tu red.'
+      : 'Esta vista no puede compartir directo en tu teléfono. Usa "Abrir material" para compartirlo.';
+  });
 }
 
 // Con 2 o más links, chips con su nombre sobre el celular para elegir cuál se ve.
