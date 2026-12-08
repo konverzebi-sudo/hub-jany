@@ -833,7 +833,8 @@ async function manejarSaldo(req, res) {
   if (!SLUG_HUB.test(slug)) return res.status(400).json({ error: 'Hub inválido.' });
   try {
     const ahora = new Date().toISOString();
-    const e = saldo.estado(await saldo.cargar(slug, kvLeer, ahora), slug, ahora);
+    const reg = await kvLeer('hubs:registro').catch(() => null);
+    const e = saldo.estado(await saldo.cargar(slug, kvLeer, ahora, reg), slug, ahora, saldo.opcionesDe(slug, reg));
     const link = (process.env.STRIPE_LINK_PAQUETE || '').trim();
     e.linkCompra = link ? link + (link.includes('?') ? '&' : '?') + 'client_reference_id=' + encodeURIComponent(slug) : null;
     return res.status(200).json(e);
