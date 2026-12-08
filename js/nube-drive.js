@@ -8,7 +8,7 @@
   var CARPETA = 'Hub de Jefes';
   // ID de cliente de Google (OAuth, tipo "Aplicación web"). Se pega aquí una sola vez para toda la plataforma.
   var GOOGLE_CLIENT_ID_PUBLICO = '67534127909-vvvqc9qq6df7l2lomd5102uau6cai2oj.apps.googleusercontent.com';
-  var token = null, tokenVence = 0, carpetaId = null;
+  var token = null, tokenVence = 0;
 
   function config() { return (window.JH_GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID_PUBLICO || '').trim(); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -53,29 +53,48 @@
     });
   }
 
-  // Busca la carpeta «Hub de Jefes» en el Drive del cliente; si no existe, la crea.
-  function carpeta() {
-    if (carpetaId) return Promise.resolve(carpetaId);
-    var q = "name='" + CARPETA.replace(/'/g, "\\'") + "' and mimeType='application/vnd.google-apps.folder' and trashed=false";
+  // Carpetas dentro de «Hub de Jefes»: 3 áreas. Anuncios va a «Campañas» y Contenido a «Contenido».
+  var CARPETAS = {
+    material: ['1. Material crudo'],
+    campana: ['2. Anuncio y contenido usado', 'Campañas'],
+    contenido: ['2. Anuncio y contenido usado', 'Contenido'],
+    ia: ['3. Creaciones IA sin usar']
+  };
+  var cacheCarpetas = {};
+
+  // Busca una carpeta por nombre dentro de otra (padreId; sin padre = Mi unidad). Si no existe, la crea.
+  function buscarOCrear(nombre, padreId) {
+    var padre = padreId || 'root', clave = padre + '/' + nombre;
+    if (cacheCarpetas[clave]) return Promise.resolve(cacheCarpetas[clave]);
+    var q = "name='" + nombre.replace(/'/g, "\\'") + "' and mimeType='application/vnd.google-apps.folder' and trashed=false and '" + padre + "' in parents";
     return api('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) + '&fields=files(id)').then(function (r) { return r.json(); }).then(function (d) {
-      if (d.files && d.files[0]) { carpetaId = d.files[0].id; return carpetaId; }
+      if (d.files && d.files[0]) return d.files[0].id;
       return api('https://www.googleapis.com/drive/v3/files?fields=id', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: CARPETA, mimeType: 'application/vnd.google-apps.folder' })
-      }).then(function (r) { return r.json(); }).then(function (f) { carpetaId = f.id; return carpetaId; });
+        body: JSON.stringify({ name: nombre, mimeType: 'application/vnd.google-apps.folder', parents: [padre] })
+      }).then(function (r) { return r.json(); }).then(function (f) { return f.id; });
+    }).then(function (id) { cacheCarpetas[clave] = id; return id; });
+  }
+
+  // Carpeta de una ruta, p. ej. ['2. Anuncio y contenido usado', 'Campañas'], dentro de «Hub de Jefes».
+  function carpeta(ruta) {
+    return buscarOCrear(CARPETA, null).then(function (raiz) {
+      return (ruta || []).reduce(function (p, nombre) {
+        return p.then(function (id) { return buscarOCrear(nombre, id); });
+      }, Promise.resolve(raiz));
     });
   }
 
-  function listar() {
-    return carpeta().then(function (id) {
+  function listar(ruta) {
+    return carpeta(ruta || CARPETAS.campana).then(function (id) {
       var q = "'" + id + "' in parents and trashed=false";
       return api('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) + '&orderBy=modifiedTime desc&pageSize=200&fields=files(id,name,mimeType,size,modifiedTime)').then(function (r) { return r.json(); });
     }).then(function (d) { return d.files || []; });
   }
 
-  // Sube un archivo a la carpeta. Reanudable: un solo PUT con el archivo completo (ya sirve hasta varios GB).
-  function subir(file, nombre) {
-    return carpeta().then(function (id) {
+  // Sube un archivo a la carpeta de la ruta (por defecto, Anuncios). Reanudable: un solo PUT con el archivo completo (ya sirve hasta varios GB).
+  function subir(file, nombre, ruta) {
+    return carpeta(ruta || CARPETAS.campana).then(function (id) {
       var meta = { name: nombre || file.name, parents: [id] };
       return api('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {
         method: 'POST',
@@ -211,5 +230,5 @@
     if (tokenOk()) mostrarConectado();
   }
 
-  window.JHNube = { montar: montar, migrar: migrar, conectadoAhora: conectadoAhora };
+  window.JHNube = { montar: montar, migrar: migrar, conectadoAhora: conectadoAhora, listar: listar, subir: subir, CARPETAS: CARPETAS };
 })();
