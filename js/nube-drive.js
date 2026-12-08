@@ -103,8 +103,9 @@
   }
   // Pone los nombres de los archivos de un anuncio igual que su título. Si no hay permiso ahora, no hace nada
   // (se corrige la próxima vez que se abre el anuncio con la nube conectada).
+  // Resuelve true si hubo permiso para hacerlo, false si falta conectar el Drive.
   function sincronizar(archivos, titulo, alRenombrar) {
-    if (!tokenOk() || !titulo || !Array.isArray(archivos)) return Promise.resolve();
+    if (!tokenOk() || !titulo || !Array.isArray(archivos)) return Promise.resolve(false);
     return archivos.reduce(function (p, f, i) {
       return p.then(function () {
         if (!f || !f.id) return;
@@ -112,8 +113,9 @@
         if (f.nombre === nuevo) return;
         return renombrar(f.id, nuevo).then(function () { f.nombre = nuevo; if (alRenombrar) alRenombrar(f); }).catch(function () {});
       });
-    }, Promise.resolve());
+    }, Promise.resolve()).then(function () { return true; });
   }
+  function conectadoAhora() { return !!tokenOk(); }
 
   function descargar(f) {
     return api('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id) + '?alt=media').then(function (r) { return r.blob(); })
@@ -145,8 +147,6 @@
 
     function mostrarConectado() {
       conec.hidden = true; zona.hidden = false;
-      // al conectar, se corrigen los nombres que quedaron pendientes (si el título cambió sin permiso)
-      sincronizar(o.archivos, o.nombre, o.onRenombrado);
       return refrescar();
     }
     function refrescar() {
@@ -203,5 +203,5 @@
     if (tokenOk()) mostrarConectado();
   }
 
-  window.JHNube = { montar: montar, sincronizar: sincronizar };
+  window.JHNube = { montar: montar, sincronizar: sincronizar, conectadoAhora: conectadoAhora };
 })();

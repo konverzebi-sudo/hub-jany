@@ -356,6 +356,11 @@
   .nube-lista li{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font-size:14px;}
   .nube-nom{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .nube-estado{font-size:13.5px;color:var(--text-dim);min-height:1em;margin-top:6px;}
+  /* pregunta al cambiar el título: ¿también cambiamos el nombre de los archivos? */
+  .pm-rn-aviso{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#F4FFC7;border:1.5px solid #10101A;border-radius:12px;padding:10px 12px;font-size:14px;margin-top:8px;}
+  .pm-rn-aviso span{flex:1 1 100%;}
+  .pm-rn-aviso button{border-radius:100px;padding:7px 14px;font:700 13.5px 'Barlow',sans-serif;cursor:pointer;border:1.5px solid #10101A;background:#fff;}
+  .pm-rn-aviso button[data-rn="si"]{background:#10101A;color:var(--accent);}
   .pm-pill.on{background:#10101A;color:var(--accent);border-color:#10101A;}
   .pm-side{background:#F7F7F7;border-left:1px solid var(--line);padding:20px 18px;overflow-y:auto;display:flex;flex-direction:column;align-items:center;gap:12px;}
   .pm-nets{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;}
@@ -4142,12 +4147,32 @@ function setField(item, field, value){
   item[field]=value;
 }
 
-// Si cambia el nombre del anuncio, los archivos que ya están en su carpeta de Drive se renombran igual (con una pausa para no hacerlo letra por letra).
+// Si cambia el título del anuncio y ya tiene archivos en Drive, pregunta: ¿también cambiamos el nombre de los archivos?
+// El título y el nombre del anuncio van iguales; el cliente decide cada vez si se cambia o se deja como estaba.
 const rnTimers = {};
 function sincronizarNombresDrive(item){
   if(!window.JHNube || !item.drive_archivos || !item.drive_archivos.length) return;
   clearTimeout(rnTimers[item.id]);
-  rnTimers[item.id] = setTimeout(()=>{ window.JHNube.sincronizar(item.drive_archivos, item.titulo, ()=>scheduleCardsSave()); }, 1200);
+  rnTimers[item.id] = setTimeout(()=>preguntarNombreDrive(item), 1200);
+}
+function preguntarNombreDrive(item){
+  const t = document.querySelector('.pm-titulo[data-id="'+item.id+'"]'); if(!t) return;
+  document.querySelectorAll('.pm-rn-aviso').forEach(a=>a.remove());
+  const av = document.createElement('div');
+  av.className = 'pm-rn-aviso';
+  av.innerHTML = '<span>¿También cambiar el nombre de los archivos en Drive a «'+escHtml(item.titulo)+'»?</span>' +
+    '<button type="button" data-rn="si">Sí, cambiar</button><button type="button" data-rn="no">No, dejar como estaba</button>';
+  t.insertAdjacentElement('afterend', av);
+  av.addEventListener('click', (e)=>{
+    const b = e.target.closest('[data-rn]'); if(!b) return;
+    if(b.dataset.rn === 'no'){ av.remove(); return; }
+    if(!window.JHNube.conectadoAhora()){
+      av.querySelector('span').textContent = 'Primero conecta tu Google Drive en «Archivos del anuncio» y vuelve a elegir.';
+      av.querySelectorAll('button').forEach(x=>x.remove());
+      return;
+    }
+    window.JHNube.sincronizar(item.drive_archivos, item.titulo, ()=>scheduleCardsSave()).then(()=>{ av.remove(); });
+  });
 }
 
 function bindCardEvents(container){
