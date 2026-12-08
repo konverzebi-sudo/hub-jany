@@ -327,7 +327,8 @@
   .pm-form{overflow-y:auto;padding:20px 26px;display:flex;flex-direction:column;gap:20px;min-width:0;}
   .pm-label{font-weight:800;font-size:16px;margin-bottom:10px;}
   .pm-pills{display:flex;flex-wrap:wrap;gap:10px;}
-  .pm-pill{border:1.5px solid var(--line);background:#fff;border-radius:100px;padding:10px 20px;font-family:'Barlow',sans-serif;font-weight:700;font-size:15.5px;color:var(--text);cursor:pointer;transition:.12s;}
+  /* todos los botones tipo pastilla (Formato, Visual, Meta Ads, Estructura) con la misma altura y letra */
+  .pm-pill{border:1.5px solid var(--line);background:#fff;border-radius:100px;height:44px;box-sizing:border-box;padding:0 20px;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;font-family:'Barlow',sans-serif;font-weight:700;font-size:15px;color:var(--text);cursor:pointer;transition:.12s;}
   .pm-pill:hover{border-color:#999;}
   .pm-pill.on{background:#10101A;color:var(--accent);border-color:#10101A;}
   .pm-side{background:#F7F7F7;border-left:1px solid var(--line);padding:20px 18px;overflow-y:auto;display:flex;flex-direction:column;align-items:center;gap:12px;}
@@ -403,10 +404,10 @@
   .pm-linkchip{border:1px solid var(--line);background:#fff;border-radius:100px;padding:4px 12px;font-size:12.5px;font-weight:700;cursor:pointer;color:var(--text-dim);}
   .pm-linkchip.on{background:#10101A;color:var(--accent);border-color:#10101A;}
   @media (max-width:600px){.pm-lk-editor{grid-template-columns:1fr;}}
-  .pm-fila-pills{display:flex;flex-direction:column;gap:16px;}
+  .pm-fila-pills{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:flex-end;}
   /* redes: solo el ícono, un clic para elegir en cuáles se publica */
   .pm-redes-ic{display:flex;flex-wrap:wrap;gap:10px;}
-  .pm-red{width:48px;height:48px;border-radius:50%;border:1.5px solid var(--line);background:#fff;color:var(--text);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background .12s,border-color .12s,color .12s;}
+  .pm-red{width:44px;height:44px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--line);background:#fff;color:var(--text);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background .12s,border-color .12s,color .12s;}
   .pm-red svg{width:24px;height:24px;}
   .pm-red:hover{border-color:#999;}
   .pm-red.on{background:#10101A;color:var(--accent);border-color:#10101A;}
@@ -3786,7 +3787,7 @@ function pintarPiezas(item, modal){
   box.innerHTML = `
     <div class="pm-prod-head">
       <span class="pm-prod-ic"><img src="/img/jefe-produccion-video-logo-lima.webp" alt="" aria-hidden="true"></span>
-      <div><div class="pm-bloque-t">Conectado directo con el Jefe Productor de <em class="ia">IA</em></div>
+      <div><div class="pm-bloque-t">Conectado directo con el Jefe de Diseño con <em class="ia">IA</em></div>
       <p class="pm-hint-inline pm-piezas-sub">Pídele que te ayude con:</p></div>
     </div>
     <div class="pm-pieza-btns">${ORDEN.map(btn).join('')}</div>
@@ -3834,6 +3835,22 @@ function pintarPiezas(item, modal){
     copiarConAviso(b, (t==='video' ? item.prompt_video : item.prompt_imagen) || '', '✅ Copiado <span>pégalo en '+(t==='video'?'Gemini':'ChatGPT')+'</span>');
   }));
   box.querySelectorAll('[data-copiar-texto="guion"]').forEach(b=>b.addEventListener('click',()=>copiarConAviso(b, guionComoTexto(item), '✅ Guion copiado')));
+}
+
+// Formato (Reel / Imagen / Carrusel): al elegir uno, los demás se ocultan y queda un botón "Cambiar" para volver a elegir.
+const formatoCambiar = new Set();
+function bindFormatos(item, el){
+  const c = el.querySelector('#pm-formatos'); if(!c) return;
+  const cambiando = formatoCambiar.has(item.id);
+  const mostrar = FORMATOS.filter(f => !item.formato || cambiando || f===item.formato);
+  c.innerHTML = mostrar.map(f=>`<button type="button" class="pm-pill${item.formato===f?' on':''}" data-formato="${f}">${FORMATO_ICO[f]||''} ${f.charAt(0).toUpperCase()+f.slice(1)}</button>`).join('')
+    + (item.formato && !cambiando ? `<button type="button" class="pm-pill" data-cambiar-formato>✏️ Cambiar</button>` : '');
+  c.querySelectorAll('[data-formato]').forEach(b=>b.addEventListener('click',()=>{
+    item.formato = b.dataset.formato; formatoCambiar.delete(item.id);
+    bindFormatos(item, el); scheduleCardsSave(); pintarPreviewPost(item);
+  }));
+  const cb = c.querySelector('[data-cambiar-formato]');
+  if(cb) cb.addEventListener('click',()=>{ formatoCambiar.add(item.id); bindFormatos(item, el); });
 }
 
 async function crearPieza(item, tipo, texto, material, box, promptActual){
@@ -3931,7 +3948,7 @@ function abrirPostModal(id){
         <div class="pm-form">
           <div class="pm-fila-pills">
             <div class="pm-sec"><div class="pm-label">Formato</div>
-              <div class="pm-pills" id="pm-formatos">${FORMATOS.map(f=>`<button type="button" class="pm-pill${item.formato===f?' on':''}" data-formato="${f}">${FORMATO_ICO[f]||''} ${f.charAt(0).toUpperCase()+f.slice(1)}</button>`).join('')}</div></div>
+              <div class="pm-pills" id="pm-formatos"></div></div>
             <div class="pm-sec"><div class="pm-label">Redes donde se publica</div>
               <div class="pm-redes-ic" id="pm-redes">${REDES.map(([k,n])=>`<button type="button" class="pm-red${redesDe(item).includes(k)?' on':''}" data-red="${k}" title="${n}" aria-label="${n}" aria-pressed="${redesDe(item).includes(k)?'true':'false'}">${ICONOS_RED[k]||n}</button>`).join('')}</div></div>
           </div>
@@ -3954,7 +3971,6 @@ function abrirPostModal(id){
 
           <section class="pm-bloque pm-mas">
             <div class="pm-bloque-t">🎯 Más sobre este anuncio</div>
-            ${textFieldHtml(item,'objetivo','Objetivo del anuncio')}
             <div class="detail-field retro-field">
               <label>💬 Retroalimentación (se usa en las próximas generaciones)</label>
               <textarea data-id="${item.id}" data-field="retroalimentacion" placeholder="Ej: falta mencionar el resultado que obtuvieron los clientes...">${escHtml(item.retroalimentacion)}</textarea>
@@ -3980,11 +3996,7 @@ function abrirPostModal(id){
 
   // La vista previa y el chip de estado se mantienen al día mientras se edita.
   el.addEventListener('input', ()=>pintarPreviewPost(item));
-  el.querySelectorAll('#pm-formatos [data-formato]').forEach(b=>b.addEventListener('click',()=>{
-    item.formato = b.dataset.formato;
-    el.querySelectorAll('#pm-formatos .pm-pill').forEach(x=>x.classList.toggle('on', x===b));
-    scheduleCardsSave(); pintarPreviewPost(item);
-  }));
+  bindFormatos(item, el);
   const fechaBtn = el.querySelector('#pm-fecha-btn');
   if(fechaBtn) fechaBtn.addEventListener('click',()=>abrirFechaPicker(fechaBtn, item));
   // botones "Visual sugerido" y "Meta Ads": cada uno abre y cierra su caja de campos
