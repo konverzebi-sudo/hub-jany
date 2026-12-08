@@ -675,7 +675,7 @@
   // Link de la carpeta «Hub de Jefes» del Drive del cliente (fijo). Si aún no se ha conectado el Drive, abre Mi unidad.
   function carpetaHubHref() {
     try { var id = localStorage.getItem('jh-nube-raiz'); if (id) return 'https://drive.google.com/drive/folders/' + encodeURIComponent(id); } catch (e) {}
-    return 'https://drive.google.com/drive/my-drive';
+    return (prefix || '') + '/archivos'; // aún no hay carpeta guardada: se abre «Mis archivos» para conectar el Drive
   }
   var LINKS = [
     { k: 'bm', key: HUB + ':anuncios-bm-link', titulo: 'Business Manager (Meta Ads)', ph: 'Pega el link de tu Business Manager',
@@ -692,7 +692,7 @@
       // «Mis archivos» va primero en la fila de links: abre las carpetas de la nube en todos los Jefes.
       // Carpeta fija (no se edita): abre «Hub de Jefes» en el Drive del cliente; se crea al conectar el Drive.
       var FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-      var carpetaFija = '<a class="jn-red" href="' + esc(carpetaHubHref()) + '" target="_blank" rel="noopener" title="Carpeta Hub de Jefes en tu Drive" aria-label="Carpeta Hub de Jefes en tu Drive">' + FOLDER + '</a>';
+      var carpetaFija = '<a class="jn-red" href="' + esc(carpetaHubHref()) + '" title="Carpeta Hub de Jefes en tu Drive" aria-label="Carpeta Hub de Jefes en tu Drive">' + FOLDER + '</a>';
       var misArchivos = '<a class="jn-red" href="' + prefix + '/archivos" title="Mis archivos" aria-label="Mis archivos">' + FOLDER + '</a>';
       cont.innerHTML = '<div class="jn-sec">Links de trabajo</div><div class="jn-redes">' + misArchivos + carpetaFija + LINKS.map(function (l) {
         var v = (valores[l.k] || '').trim();
