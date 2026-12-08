@@ -5,17 +5,27 @@
   var CSS = "\n  :host{ --bg:#FFFFFF; --text:#1A1A1A; --dim:#6B6B6B; --line:#E4E4E4; --pill:#F0F0F0; --lime:#C0F800; --lime-deep:#A6E000; --ok:#1F9D55; --err:#D92D20; }\n  *{box-sizing:border-box;margin:0;padding:0}\n  body{background:var(--bg);color:var(--text);font-family:'Libre Franklin',system-ui,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh}\n  button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}\n  .wrap{max-width:1100px;margin:0 auto;padding:8px 20px 80px}\n  .top{display:flex;align-items:center;gap:14px;margin-bottom:6px}\n  .robot{width:54px;height:54px;flex:none}\n  h1{font-size:clamp(26px,5vw,36px);font-weight:800;letter-spacing:-.01em;line-height:1.1}\n  .sub{color:var(--dim);margin:6px 0 26px;font-size:15.5px;line-height:1.5;max-width:60ch}\n  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:18px}\n  .card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:0 4px 18px rgba(0,0,0,.04);transition:box-shadow .18s ease}\n  .card:hover{box-shadow:0 12px 30px rgba(0,0,0,.09)}\n  .card.abierta{grid-column:1/-1}\n  .logo{height:150px;border-radius:14px;background:#FAFAFA;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;user-select:none;-webkit-user-select:none;transition:background .15s}\n  .logo:hover{background:#F2F2F2}\n  .logo:focus-visible{outline:3px solid var(--lime);outline-offset:2px}\n  .logo img{max-width:80%;max-height:118px;object-fit:contain;pointer-events:none}\n  .ini{width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:28px;color:#111}\n  .logo[aria-expanded=true]{background:#F4FBE0}\n  .panel{display:flex;flex-direction:column;gap:12px}\n  .panel[hidden]{display:none}\n  .panel{animation:abre .18s ease both}\n  @keyframes abre{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}\n  .tokdet{background:#FAFAFA;border:1px solid var(--line);border-radius:12px;padding:12px 13px;font-size:13px;line-height:1.5}\n  .tokdet .gr{font-size:24px;font-weight:800;letter-spacing:-.01em}\n  .tokdet .gr small{font-size:12px;font-weight:600;color:var(--dim);margin-left:4px}\n  .tokdet table{width:100%;border-collapse:collapse;margin:8px 0 4px}\n  .tokdet td{padding:3px 0;color:var(--dim)}\n  .tokdet td:last-child{text-align:right;color:var(--text);font-variant-numeric:tabular-nums}\n  .tokdet .nota{font-size:11.5px;color:var(--dim);margin-top:6px}\n  .tokdet .tit{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin-top:10px}\n  .tokdet table.meses td{color:var(--text)}\n  .tokdet table.meses td:first-child{color:var(--dim)}\n  .tokdet table.meses th{font-size:11px;font-weight:600;color:var(--dim);text-align:right;padding:2px 0}\n  .tokdet table.meses th:first-child{text-align:left}\n  .tokdet table.meses td:nth-child(2),.tokdet table.meses td:nth-child(3){text-align:right;font-variant-numeric:tabular-nums}\n  .tokdet table.meses tr.actual td{font-weight:700}\n  .tope{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 13px;font-size:13px}\n  .tope .tit{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin-bottom:8px}\n  .tope .trow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}\n  .tope .pre{color:var(--dim);font-weight:600}\n  .tope input[type=number]{width:110px;font:inherit;font-size:15px;border:2px solid var(--line);border-radius:10px;padding:8px 10px;outline:none}\n  .tope input[type=number]:focus{border-color:#111}\n  .tope input[type=number]:disabled{background:var(--pill);color:var(--dim)}\n  .tope .chk{display:flex;gap:6px;align-items:center;font-weight:600}\n  .tope .chk input{width:16px;height:16px;accent-color:#111}\n  .tope .nota{font-size:11.5px;color:var(--dim);margin-top:8px;line-height:1.45}\n  .acts{display:flex;gap:8px;flex-wrap:wrap}\n  .btn{background:var(--lime);color:#111;font-weight:700;font-size:14px;padding:10px 16px;border-radius:11px;text-decoration:none;display:inline-block}\n  .btn:hover{background:var(--lime-deep)}\n  .btn.sec{background:var(--pill);font-weight:600}\n  .btn.sec:hover{background:#E4E4E4}\n  .btn:disabled{opacity:.5;cursor:default}\n  .nom{font-weight:700;font-size:18px;line-height:1.2}\n  .nom-clic{cursor:pointer;user-select:none;-webkit-user-select:none;border-radius:8px;transition:color .15s}\n  .nom-clic:hover{color:#4B6E00}\n  .nom-clic:focus-visible{outline:3px solid var(--lime);outline-offset:2px}\n  .nom-clic[aria-expanded=true]{color:#4B6E00}\n  .ruta{font-size:12.5px;color:var(--dim);margin-top:2px}\n  .nuevo{border:2px dashed #C9C9C9;background:#FAFAFA;align-items:center;justify-content:center;text-align:center;min-height:250px;cursor:pointer;color:var(--dim);gap:8px}\n  .nuevo:hover{border-color:#111;color:#111}\n  .nuevo .mas{width:64px;height:64px;border-radius:14px;background:var(--lime);color:#111;font-size:38px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1}\n  .msg{margin-top:14px;font-size:13.5px;min-height:18px}\n  .msg.err{color:var(--err)} .msg.ok{color:var(--ok)}\n  /* modal */\n  .velo{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;padding:24px 16px;overflow:auto;z-index:20}\n  .velo.on{display:flex}\n  .modal{background:#fff;border-radius:20px;padding:24px 22px;width:min(560px,100%);margin:auto;box-shadow:0 24px 70px rgba(0,0,0,.3)}\n  .modal h2{font-size:24px;margin-bottom:4px}\n  .modal p.d{color:var(--dim);font-size:14px;margin-bottom:16px;line-height:1.5}\n  .f{margin-bottom:14px}\n  .f label{display:block;font-weight:600;font-size:13.5px;margin-bottom:6px}\n  .f small{font-weight:400;color:var(--dim)}\n  input[type=text]{width:100%;font:inherit;font-size:16px;border:2px solid var(--line);border-radius:12px;padding:12px 14px;outline:none}\n  input[type=text]:focus{border-color:#111}\n  .slugrow{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--dim)}\n  .slugrow input{flex:1}\n  .color{display:flex;gap:10px;align-items:center}\n  .color input{width:52px;height:44px;border:2px solid var(--line);border-radius:10px;padding:2px;background:#fff;cursor:pointer}\n  .jefes{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}\n  .jefes label{display:flex;gap:9px;align-items:center;background:var(--pill);border-radius:10px;padding:9px 11px;font-weight:500;font-size:13.5px;margin:0;cursor:pointer}\n  .jefes input{width:17px;height:17px;accent-color:#111}\n  .mact{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}\n  .res .lk{background:var(--pill);border-radius:12px;padding:11px 13px;margin:8px 0;font-size:13.5px;word-break:break-all}\n  .res .lk b{display:block;font-size:12px;color:var(--dim);margin-bottom:3px;text-transform:uppercase;letter-spacing:.05em}\n  .res .row{display:flex;gap:8px;align-items:center;justify-content:space-between}\n";
   var MARCADO = "<div class=\"wrap\">\n  <div class=\"top\">\n    <svg class=\"robot\" viewBox=\"0 0 200 200\" role=\"img\" aria-label=\"JefesHub\">\n      <circle cx=\"100\" cy=\"16\" r=\"11\" fill=\"#C0F800\"/><path d=\"M97 25 L94 52 L106 52 L103 25 Z\" fill=\"#C0F800\"/>\n      <rect x=\"64\" y=\"46\" width=\"72\" height=\"34\" rx=\"14\" fill=\"#C0F800\"/><ellipse cx=\"100\" cy=\"132\" rx=\"78\" ry=\"62\" fill=\"#C0F800\"/>\n      <rect x=\"12\" y=\"98\" width=\"30\" height=\"62\" rx=\"15\" fill=\"#C0F800\"/><rect x=\"158\" y=\"98\" width=\"30\" height=\"62\" rx=\"15\" fill=\"#C0F800\"/>\n      <ellipse cx=\"100\" cy=\"134\" rx=\"58\" ry=\"44\" fill=\"#FFFFFF\"/><ellipse cx=\"78\" cy=\"132\" rx=\"9\" ry=\"14\" fill=\"#C0F800\"/><ellipse cx=\"122\" cy=\"132\" rx=\"9\" ry=\"14\" fill=\"#C0F800\"/>\n    </svg>\n    <h1>Hub de Hubs</h1>\n  </div>\n  <p class=\"sub\">Todos los hubs de tus clientes en un solo lugar. Crea uno nuevo, mándale su link para que llene su ADN y revisa cuántos tokens y dólares lleva usados, mes por mes.</p>\n  <div class=\"grid\" id=\"grid\"></div>\n  <div class=\"msg\" id=\"msg\"></div>\n</div>\n\n<div class=\"velo\" id=\"velo\">\n  <div class=\"modal\" id=\"modal\"></div>\n</div>\n\n";
   var TOKEN_KEY = 'jefeshub_storage_token';
+  // La API vive en agentes.jefeshub.com (jefeshub.com no la tiene). Desde jefeshub.com se llama a esa dirección.
+  var ORIGEN = location.hostname === 'jefeshub.com' ? 'https://agentes.jefeshub.com' : location.origin;
+  var API = ORIGEN;
   var store = {
     get: async function (key) {
-      var r = await fetch('/api/storage/' + encodeURIComponent(key), { cache: 'no-store' });
+      var r = await fetch(API + '/api/storage/' + encodeURIComponent(key), { cache: 'no-store' });
       if (!r.ok) { var e1 = new Error('get'); e1.status = r.status; throw e1; }
       return r.json();
     },
     set: async function (key, value) {
       var h = { 'Content-Type': 'application/json' };
       var t = ''; try { t = (localStorage.getItem(TOKEN_KEY) || '').trim(); } catch (e) {}
-      if (t) h['X-Storage-Token'] = t;
-      var r = await fetch('/api/storage/' + encodeURIComponent(key), { method: 'POST', cache: 'no-store', headers: h, body: JSON.stringify({ value: value }) });
+      if (!t) {
+        // Primera vez en este navegador: se pide la clave una sola vez y se recuerda aquí.
+        t = (window.prompt('Pega tu clave de acceso (la misma de la página de hubs). Solo se pide la primera vez en este navegador:') || '').trim();
+        if (!t) { var e0 = new Error('sin clave'); e0.status = 401; throw e0; }
+        try { localStorage.setItem(TOKEN_KEY, t); } catch (e) {}
+      }
+      h['X-Storage-Token'] = t;
+      var r = await fetch(API + '/api/storage/' + encodeURIComponent(key), { method: 'POST', cache: 'no-store', headers: h, body: JSON.stringify({ value: value }) });
+      if (r.status === 401) { try { localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
       if (!r.ok) { var e2 = new Error('set'); e2.status = r.status; throw e2; }
       return r.json().catch(function () { return {}; });
     }
@@ -91,12 +101,12 @@
           var t = token();
           if (!t) { t = (window.prompt('Token de acceso:') || '').trim(); if (!t) return ''; }
           try {
-            var r = await fetch('/api/storage/adn-previo?cliente=' + encodeURIComponent(slug), { headers: { 'X-Storage-Token': t }, cache: 'no-store' });
+            var r = await fetch(API + '/api/storage/adn-previo?cliente=' + encodeURIComponent(slug), { headers: { 'X-Storage-Token': t }, cache: 'no-store' });
             var d = await r.json().catch(function () { return {}; });
             if (r.status === 401) { try { localStorage.removeItem(KEY); } catch (e) {} aviso('Token incorrecto.', 'err'); return ''; }
             if (!r.ok || !d.codigo) { aviso(d.error || 'No se pudo generar el link.', 'err'); return ''; }
             try { localStorage.setItem(KEY, t); } catch (e) {}
-            return location.origin + '/pre-hub?c=' + encodeURIComponent(slug) + '&k=' + d.codigo;
+            return ORIGEN + '/pre-hub?c=' + encodeURIComponent(slug) + '&k=' + d.codigo;
           } catch (e) { aviso('Error de conexión.', 'err'); return ''; }
         }
       
@@ -105,18 +115,18 @@
           var t = token();
           if (!t) { t = (window.prompt('Token de acceso:') || '').trim(); if (!t) return ''; }
           try {
-            var r = await fetch('/api/storage/acceso-hub?cliente=' + encodeURIComponent(h.slug), { headers: { 'X-Storage-Token': t }, cache: 'no-store' });
+            var r = await fetch(API + '/api/storage/acceso-hub?cliente=' + encodeURIComponent(h.slug), { headers: { 'X-Storage-Token': t }, cache: 'no-store' });
             var d = await r.json().catch(function () { return {}; });
             if (r.status === 401) { try { localStorage.removeItem(KEY); } catch (e) {} aviso('Token incorrecto.', 'err'); return ''; }
             if (!r.ok || !d.codigo) { aviso(d.error || 'No se pudo generar el link de acceso.', 'err'); return ''; }
             try { localStorage.setItem(KEY, t); } catch (e) {}
-            return location.origin + h.home + '?k=' + d.codigo;
+            return h.home + '?k=' + d.codigo;
           } catch (e) { aviso('Error de conexión.', 'err'); return ''; }
         }
       
         async function datosDe(h) {
           var res = await Promise.all([leer(h.slug + ':brand-book.visual'), leer(h.slug + ':brand-book.identidad'), leer(h.slug + ':uso-tokens-log'), leer(h.slug + ':uso-tokens-mensual'),
-            fetch('/api/storage/saldo?cliente=' + encodeURIComponent(h.slug), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })]);
+            fetch(API + '/api/storage/saldo?cliente=' + encodeURIComponent(h.slug), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })]);
           var logo = res[0] && res[0].logo ? res[0].logo : '';
           var nombre = (res[1] && res[1].nombre) || h.nombre || h.slug;
           var items = Array.isArray(res[2]) ? res[2] : [];
@@ -242,7 +252,7 @@
         }
       
         async function guardarTope(slug) {
-          var h = hubDe(slug), box = root.querySelector('[data-tope="' + slug + '"]');
+          var h = hubDe(slug), box = document.querySelector('[data-tope="' + slug + '"]');
           if (!h || !box) return;
           var sin = box.querySelector('.sinin').checked, n = Math.round(parseFloat(box.querySelector('.topein').value));
           if (!sin && !(n >= 1 && n <= 10000)) return aviso('El tope debe ser de 1 a 10,000 dólares.', 'err');
@@ -267,7 +277,7 @@
           var b = grid.querySelector('[data-respaldo="' + slug + '"]');
           if (b) b.disabled = true;
           try {
-            var r = await fetch('/api/storage/respaldo-hub?cliente=' + encodeURIComponent(slug), { headers: { 'X-Storage-Token': t }, cache: 'no-store' });
+            var r = await fetch(API + '/api/storage/respaldo-hub?cliente=' + encodeURIComponent(slug), { headers: { 'X-Storage-Token': t }, cache: 'no-store' });
             if (r.status === 401) { aviso('Token incorrecto.', 'err'); return; }
             var d = await r.json().catch(function () { return {}; });
             if (!r.ok) { aviso(d.error || 'No se pudo hacer el respaldo.', 'err'); return; }
@@ -288,6 +298,7 @@
           HUBS = BASE.concat(reg.hubs.filter(function (h) { return !BASE.some(function (b) { return b.slug === h.slug; }); }).map(function (h) {
             return { slug: h.slug, nombre: h.nombre, color: h.color || '#B8F725', home: '/' + h.slug + '/buscar', adn: '/' + h.slug + '/adn', jefes: h.jefes, creado: h.creado };
           }));
+          HUBS = HUBS.map(function (h) { return Object.assign({}, h, { home: ORIGEN + h.home, adn: ORIGEN + h.adn }); });
           var datos = await Promise.all(HUBS.map(datosDe));
           HUBS.forEach(function (h, i) { DATOS[h.slug] = datos[i]; });
           grid.innerHTML = HUBS.map(function (h) { return tarjeta(h, DATOS[h.slug]); }).join('') +
@@ -342,7 +353,7 @@
       
         function cerrar() { velo.classList.remove('on'); modal.innerHTML = ''; }
         velo.addEventListener('click', function (e) { if (e.target === velo) cerrar(); });
-        root.addEventListener('keydown', function (e) { if (e.key === 'Escape') cerrar(); });
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cerrar(); });
       
         function abrirModal() {
           modal.innerHTML = '<h2>Crear nuevo hub</h2><p class="d">Cada hub guarda su información por separado. Después de crearlo le mandas su link para que llene su ADN.</p>' +
@@ -383,7 +394,7 @@
             return err(e && e.status === 401 ? 'Token incorrecto. Intenta de nuevo.' : 'No se pudo crear el hub. Intenta de nuevo.');
           }
           var link = await linkPreRegistro(slug);
-          var base = location.origin;
+          var base = ORIGEN;
           var hubUrl = base + '/' + slug + '/buscar';
           modal.innerHTML = '<div class="res"><h2>✅ ' + esc(nombre) + ' ya tiene su hub</h2><p class="d">Esto es lo que sigue: mándale el link de pre-registro para que llene su ADN. El hub se lo das tú cuando quieras.</p>' +
             '<div class="lk"><b>Link de pre-registro (para el cliente)</b><div class="row"><span>' + esc(link || 'No se pudo generar ahora; usa el botón 🔗 Link de su tarjeta.') + '</span>' +
