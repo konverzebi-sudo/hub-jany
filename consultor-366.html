@@ -448,6 +448,10 @@
     .voz-btn { margin-left: 0; min-width: 44px; padding: 0 12px; font-size: 16px; }
     .voz-btn.on { outline: 2px solid var(--accent); outline-offset: 2px; }
     .voz-btn[hidden] { display: none !important; }
+    .nombre-codigo-row { display: flex; gap: 12px; align-items: flex-start; }
+    .nombre-codigo-txt { flex: 1; min-width: 0; }
+    .codigo-campo { width: 120px; flex: none; }
+    .codigo-campo input { text-transform: uppercase; letter-spacing: .12em; font-weight: 700; }
     .ask-btn:disabled { opacity: 0.5; cursor: wait; }
 
     /* ── SISTEMA TABLE ── */
@@ -680,6 +684,7 @@
   <script src="/js/storage-client.js"></script>
   <script>window.__focoConfig = { grupos: true, productos366: true, soloCompletos366: true, pagina: '366' }; // la pastilla también deja elegir un grupo completo y las ofertas de Producto 366</script>
   <script src="/js/jefes-foco.js"></script>
+  <script src="/js/nombres-drive.js"></script>
   <script src="/js/guia-jefe.js"></script>
   <script>
     // Multi-tenant: detectado por pathname — Vercel no expone ?cliente= al browser (mismo patron
@@ -697,7 +702,7 @@
     bar.style.borderColor=b.color;
     var el=document.getElementById('brand-marca-label');
     el.textContent=b.fallback;
-    try{var r=await window.storage.get(CLIENTE_ID+':brand-book.identidad');if(r&&r.value){var d=JSON.parse(r.value);if(d.nombre)el.textContent=d.nombre;}}catch(e){}
+    try{var r=await window.storage.get(CLIENTE_ID+':brand-book.identidad');if(r&&r.value){var d=JSON.parse(r.value);if(d.nombre){el.textContent=d.nombre;window.MARCA_366=d.nombre;}}}catch(e){}
   })();</script>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="robot366" viewBox="0 0 200 200">
     <circle cx="100" cy="16" r="11" fill="#C0F800"/><path d="M97 25 L94 52 L106 52 L103 25 Z" fill="#C0F800"/>
@@ -3761,6 +3766,16 @@ const CAMPOS_TABLA_EP = ['pilar_deseo', 'pilar_confianza', 'pilar_facilidad', 'f
 let productosState = [];
 let productoActivo = 0;
 
+// Código de 3 letras del producto: lo pone la plataforma (las iniciales de tu marca) y se puede cambiar a mano.
+function codigoDeProducto366(p) {
+  if (p && p.codigo) return p.codigo;
+  return window.NombresDrive ? NombresDrive.codigoDeMarca(window.MARCA_366 || '') : '';
+}
+function cambiarCodigoProducto366(i, valor) {
+  const limpio = String(valor || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 3);
+  if (productosState[i]) { productosState[i].codigo = limpio; guardarProductos(); }
+}
+
 function sincronizarNombreProducto(i, valor) {
   if (productosState[i]) productosState[i].nombre = valor;
   renderEpTabs();
@@ -3809,7 +3824,10 @@ function panelHtmlEp(p, i) {
   return `
     <div class="card">
       <p class="card-label">Esta oferta</p>
-      ${ta('nombre', 'Nombre de esta oferta 366 (opcional, ej. Capacitaciones)', 'Ej. Capacitaciones, Consultoría 1 a 1...')}
+      <div class="nombre-codigo-row">
+        <div class="nombre-codigo-txt">${ta('nombre', 'Nombre de esta oferta 366 (opcional, ej. Capacitaciones)', 'Ej. Capacitaciones, Consultoría 1 a 1...')}</div>
+        <div class="field codigo-campo"><label>Código</label><input type="text" id="ep-codigo-${i}" maxlength="3" value="${escaparAttrBuilder(codigoDeProducto366(p))}" title="Lo pone la plataforma a partir de tu marca; puedes cambiarlo" oninput="cambiarCodigoProducto366(${i}, this.value)"></div>
+      </div>
       ${grupoMiniHtml('producto', i, p.grupo_id)}
       ${vinculados.length ? `<div class="field"><label>Perfiles de Cliente vinculados a esta oferta</label><div style="font-size:12.5px;color:var(--text-dim);line-height:1.6;">${vinculados.map((v) => escaparHtmlBuilder(v.nombre || '(sin nombre)')).join(', ')} — <span style="opacity:.8;">se vinculan escribiendo el nombre de esta oferta en "Producto relacionado" dentro de cada perfil</span></div></div>` : `<div class="field"><label>Perfiles de Cliente vinculados a esta oferta</label><div style="font-size:12.5px;color:var(--text-dim);">Ninguno todavía -- ponle el mismo nombre de esta oferta en "Producto relacionado" del Perfil de Cliente que aplique.</div></div>`}
       ${ta('que_vendemos', 'Qué vendemos', '')}
@@ -3887,6 +3905,7 @@ function guardarProductos() {
     nuevo.grupo_id = p.grupo_id || '';
     if (p.uid) nuevo.uid = p.uid;
     if (p.catalogo_id) nuevo.catalogo_id = p.catalogo_id;
+    if (p.codigo) nuevo.codigo = p.codigo;
     const importantes = {};
     CAMPOS_TEXTO_EP.forEach((campo) => {
       const el = document.getElementById('ep-' + campo + '-' + i);
