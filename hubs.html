@@ -104,7 +104,7 @@
     </svg>
     <h1>Hub de Hubs</h1>
   </div>
-  <p class="sub">Todos los hubs de tus clientes en un solo lugar. Clic en el logo para ver sus botones; doble clic para abrir su hub.</p>
+  <p class="sub">Todos los hubs de tus clientes en un solo lugar. Crea uno nuevo, mándale su link para que llene su ADN y revisa cuántos tokens y dólares lleva usados, mes por mes.</p>
   <div class="grid" id="grid"></div>
   <div class="msg" id="msg"></div>
 </div>
@@ -124,14 +124,10 @@
     { slug: 'optica-one', nombre: 'Óptica One', color: '#38BDF8', home: '/optica-one', adn: '/optica-one/adn', fijo: true }
   ];
   var JEFES = [['jefe-366', 'Jefe 366'], ['jefe-contenido', 'Jefe de Contenido'], ['jefe-whatsapp', 'Jefe de WhatsApp y Ventas'], ['jefe-financiero', 'Jefe de Finanzas'],
-    ['jefe-radar', 'Jefe del Faro'], ['jefe-anuncios', 'Jefe de Anuncios'], ['jefe-produccion-video', 'Jefe Productor IA'], ['jefe-cierre', 'Jefe de Resultados'],
+    ['jefe-radar', 'Jefe del Faro'], ['jefe-anuncios', 'Jefe de Anuncios'], ['jefe-produccion-video', 'Jefe de Diseño con IA'], ['jefe-cierre', 'Jefe de Resultados'],
     ['jefe-temporada', 'Jefe de Temporada'], ['jefe-agenda', 'Jefe de Agenda']];
   var RESERVADOS = ['adn', 'jefes', 'hubs', 'api', 'js', 'css', 'img', 'pre-hub', 'adn-previo', 'adn-previo-admin', 'nodisenes', 'herramientas', 'prospeccion',
     'taller-gracias', 'jefeshub', 'rancho-seco', 'rim', 'optica-one', 'hub', 'index', 'admin', 'login', 'terminos', 'aviso-privacidad', 'bienvenida', 'oficial'];
-  // Datos que se respaldan de cada hub (su ADN y su marca). Los que no existan se saltan.
-  var LLAVES_RESPALDO = ['brand-book.identidad', 'brand-book.visual', 'brand-book.tono', 'brand-book.redes', 'brand-book.audiencias', 'brand-book.audiencia',
-    'brand-book.contenido', 'brand-book.metricas', 'brand-book.financieros', 'brand-book.whatsapp-guiones', 'brand-book.customer',
-    'brand-book.evergreen-comunicacion', 'brand-book.evergreen-producto', 'brand-book.evergreen-perfil-cliente', 'brand-book.evergreen-sistema'];
   // Tarifa de Claude Sonnet 4.6 (el modelo que usan los Jefes): USD por millon de tokens. Es una estimacion.
   // Con caché: escribir cuesta 1.25x la entrada y leer 0.1x.
   var USD_ENTRADA = 3, USD_SALIDA = 15, USD_CACHE_ESCRITURA = 3.75, USD_CACHE_LECTURA = 0.30, DIA = 86400000;
@@ -149,7 +145,7 @@
   // Nombre del Jefe a partir del servicio que quedó en el registro (cada Jefe usa varios, ej. generar-anuncios-pieza-imagen).
   var JEFE_POR_PREFIJO = [['consultor-366', 'Jefe 366'], ['consultor-evergreen', 'Jefe 366'], ['generar-ideas-366', 'Jefe 366'], ['generar-ideas-evergreen', 'Jefe 366'],
     ['consultor-temporada', 'Jefe de Temporada'], ['consultor-cierre', 'Jefe de Resultados'], ['consultor-financiero', 'Jefe de Finanzas'],
-    ['consultor-optimizacion', 'Jefe de Resultados'], ['consultor-produccion-video', 'Jefe Productor IA'], ['consultor-radar', 'Jefe del Faro'],
+    ['consultor-optimizacion', 'Jefe de Resultados'], ['consultor-produccion-video', 'Jefe de Diseño con IA'], ['consultor-radar', 'Jefe del Faro'],
     ['generar-anuncios', 'Jefe de Anuncios'], ['generar-guion-organico', 'Jefe de Contenido'],
     ['jefe-conversion', 'Jefe de WhatsApp y Ventas'], ['agente-conversion', 'Jefe de WhatsApp y Ventas'], ['jefe-estrategia-whatsapp', 'Jefe de WhatsApp y Ventas'], ['agente-estrategia-whatsapp', 'Jefe de WhatsApp y Ventas']];
   function jefeDe(ep) { for (var i = 0; i < JEFE_POR_PREFIJO.length; i++) if (ep.indexOf(JEFE_POR_PREFIJO[i][0]) === 0) return JEFE_POR_PREFIJO[i][1]; return ep; }
@@ -353,25 +349,26 @@
     if (!panel.hidden) panel.innerHTML = panelHtml(h, DATOS[slug]);
   }
 
-  // Respaldo: un archivo .json con la marca y el ADN del hub, para guardarlo fuera de la plataforma.
+  // Respaldo: descarga todo lo guardado del hub (API respaldo-hub, con el token maestro).
   async function respaldar(slug) {
-    var h = hubDe(slug);
-    if (!h) return;
-    aviso('Preparando el respaldo de ' + h.nombre + '…');
+    var t = token();
+    if (!t) { t = (window.prompt('Token de acceso:') || '').trim(); if (!t) return; }
+    var b = grid.querySelector('[data-respaldo="' + slug + '"]');
+    if (b) b.disabled = true;
     try {
-      var datos = {};
-      await Promise.all(LLAVES_RESPALDO.map(async function (k) { var v = await leer(h.slug + ':' + k); if (v != null) datos[k] = v; }));
-      var reg = await leerRegistro();
-      var pack = { respaldo: 'Hub de Hubs · JefesHub', hub: h.slug, nombre: DATOS[slug] ? DATOS[slug].nombre : h.nombre, fecha: new Date().toISOString(),
-        alta: reg.hubs.filter(function (x) { return x.slug === slug; })[0] || null, tope: reg.topes ? reg.topes[slug] || null : null, datos: datos };
-      var blob = new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' });
+      var r = await fetch('/api/storage/respaldo-hub?cliente=' + encodeURIComponent(slug), { headers: { 'X-Storage-Token': t }, cache: 'no-store' });
+      if (r.status === 401) { aviso('Token incorrecto.', 'err'); return; }
+      var d = await r.json().catch(function () { return {}; });
+      if (!r.ok) { aviso(d.error || 'No se pudo hacer el respaldo.', 'err'); return; }
+      var blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' });
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'respaldo-' + h.slug + '-' + new Date().toISOString().slice(0, 10) + '.json';
-      document.body.appendChild(a); a.click();
-      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-      aviso('Respaldo de ' + h.nombre + ' descargado ✓ (' + Object.keys(datos).length + ' secciones)', 'ok');
-    } catch (e) { aviso('No se pudo preparar el respaldo.', 'err'); }
+      a.download = 'respaldo-' + slug + '-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      aviso('Respaldo de ' + slug + ' descargado (' + d.total + ' datos) ✓', 'ok');
+    } catch (e) { aviso('Error de conexión.', 'err'); }
+    finally { if (b) b.disabled = false; }
   }
 
   async function pintar() {
