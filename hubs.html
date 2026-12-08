@@ -63,6 +63,10 @@
   .btn.sec:hover{background:#E4E4E4}
   .btn:disabled{opacity:.5;cursor:default}
   .nom{font-weight:700;font-size:18px;line-height:1.2}
+  .nom-clic{cursor:pointer;user-select:none;-webkit-user-select:none;border-radius:8px;transition:color .15s}
+  .nom-clic:hover{color:#4B6E00}
+  .nom-clic:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+  .nom-clic[aria-expanded=true]{color:#4B6E00}
   .ruta{font-size:12.5px;color:var(--dim);margin-top:2px}
   .nuevo{border:2px dashed #C9C9C9;background:#FAFAFA;align-items:center;justify-content:center;text-align:center;min-height:250px;cursor:pointer;color:var(--dim);gap:8px}
   .nuevo:hover{border-color:#111;color:#111}
@@ -242,6 +246,7 @@
     var cab = d.logo ? '<img src="' + esc(d.logo) + '" alt="Logo de ' + esc(d.nombre) + '">' : '<span class="ini" style="background:' + esc(h.color) + '">' + esc((d.nombre || '?').charAt(0).toUpperCase()) + '</span>';
     return '<article class="card" data-slug="' + esc(h.slug) + '">' +
       '<div class="logo" data-logo="' + esc(h.slug) + '" role="button" tabindex="0" aria-expanded="false" aria-label="' + esc(d.nombre) + ': clic para ver opciones, doble clic para abrir su hub" title="' + esc(d.nombre) + ' · clic: opciones · doble clic: abrir hub">' + cab + '</div>' +
+      '<div class="nom nom-clic" data-logo="' + esc(h.slug) + '" role="button" tabindex="0" aria-expanded="false" title="Clic: opciones · doble clic: abrir hub">' + esc(d.nombre) + '</div>' +
       '<div class="panel" id="det-' + esc(h.slug) + '" hidden></div></article>';
   }
 
@@ -322,12 +327,12 @@
     panel.innerHTML = panelHtml(h, DATOS[slug]);
     panel.hidden = false;
     card.classList.add('abierta');
-    card.querySelector('.logo').setAttribute('aria-expanded', 'true');
+    card.querySelectorAll('[data-logo]').forEach(function (x) { x.setAttribute('aria-expanded', 'true'); });
   }
   function cerrarCard(card) {
     card.classList.remove('abierta');
     var p = card.querySelector('.panel'); if (p) p.hidden = true;
-    var l = card.querySelector('.logo'); if (l) l.setAttribute('aria-expanded', 'false');
+    card.querySelectorAll('[data-logo]').forEach(function (x) { x.setAttribute('aria-expanded', 'false'); });
   }
 
   async function guardarTope(slug) {
@@ -387,7 +392,7 @@
 
   // Un solo manejador para toda la rejilla (las tarjetas se vuelven a pintar).
   grid.addEventListener('click', function (e) {
-    var logo = e.target.closest('.logo[data-logo]');
+    var logo = e.target.closest('[data-logo]');
     if (logo) {
       // Espera un momento: si llega el segundo clic es doble clic (abre el hub), no se abre ni cierra nada.
       clearTimeout(clickT);
@@ -413,14 +418,14 @@
     })();
   });
   grid.addEventListener('dblclick', function (e) {
-    var logo = e.target.closest('.logo[data-logo]');
+    var logo = e.target.closest('[data-logo]');
     if (!logo) return;
     clearTimeout(clickT);
     var h = hubDe(logo.getAttribute('data-logo'));
     if (h) window.open(h.home, '_blank', 'noopener');
   });
   grid.addEventListener('keydown', function (e) {
-    var logo = e.target.closest && e.target.closest('.logo[data-logo]');
+    var logo = e.target.closest && e.target.closest('[data-logo]');
     if (logo && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); alternar(logo.getAttribute('data-logo')); }
   });
   grid.addEventListener('change', function (e) {
