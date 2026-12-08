@@ -687,7 +687,9 @@
     if (!cont) return;
     var valores = {};
     function pintar() {
-      cont.innerHTML = '<div class="jn-sec">Links de trabajo</div><div class="jn-redes">' + LINKS.map(function (l) {
+      // «Mis archivos» va primero en la fila de links: abre las carpetas de la nube en todos los Jefes.
+      var misArchivos = '<a class="jn-red" href="' + prefix + '/archivos" title="Mis archivos" aria-label="Mis archivos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></a>';
+      cont.innerHTML = '<div class="jn-sec">Links de trabajo</div><div class="jn-redes">' + misArchivos + LINKS.map(function (l) {
         var v = (valores[l.k] || '').trim();
         var svg = '<svg viewBox="0 0 24 24" aria-hidden="true">' + l.svg + '</svg>';
         return v
@@ -1078,8 +1080,6 @@
       var ico = archivo ? '<img src="/img/' + archivo + '.webp" alt="" loading="lazy">' : j.emoji;
       html += item(prefix + '/' + j.slug, ico, j.nombre, esActivo(j)).replace('<a class="jn-item', '<a data-slug="' + j.slug + '" class="jn-item');
     });
-    // «Mis archivos»: las carpetas de la nube (Material, Anuncios y contenido, Creaciones IA) en todos los Jefes.
-    html += item(prefix + '/archivos', '📁', 'Mis archivos', last === 'archivos');
     html += '</div>';
     // Redes del negocio y luego Configuracion (ADN) al final de la lista, con un espacio antes.
     html += '<div class="jn-spacer"></div><div class="jn-links" aria-label="Links de trabajo"></div><div class="jn-redes" aria-label="Mis redes"></div>';
