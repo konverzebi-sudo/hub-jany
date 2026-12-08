@@ -345,6 +345,22 @@
   .pm-share-btn{flex:1;height:46px;border-radius:100px;border:1.5px solid #10101A;background:#fff;color:#10101A;font:700 15px 'Barlow',sans-serif;cursor:pointer;}
   .pm-share-prim{background:#10101A;color:var(--accent);}
   .pm-share-aviso{margin:0;font-size:13.5px;color:var(--text-dim);min-height:1em;}
+  /* Nube de archivos del anuncio (se guarda en el Drive del cliente) */
+  .nube [hidden]{display:none !important;}
+  .nube-zona{border:2px dashed var(--line);border-radius:14px;padding:18px;text-align:center;font-size:15px;}
+  .nube-zona.arrastrando{border-color:#10101A;background:#F4FFC7;}
+  .nube-zona small,.nube-conectar small{display:block;color:var(--text-dim);font-size:13px;margin-top:4px;}
+  .nube-prim{background:#10101A;color:var(--accent);border:0;border-radius:100px;padding:10px 18px;font:700 15px 'Barlow',sans-serif;cursor:pointer;}
+  .nube-link{background:none;border:0;padding:0;text-decoration:underline;cursor:pointer;color:inherit;font:inherit;}
+  .nube-lista{list-style:none;padding:0;margin:10px 0 0;display:flex;flex-direction:column;gap:6px;}
+  .nube-lista li{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font-size:14px;}
+  .nube-nom{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .nube-estado{font-size:13.5px;color:var(--text-dim);min-height:1em;margin-top:6px;}
+  /* pregunta al cambiar el título: ¿también cambiamos el nombre de los archivos? */
+  .pm-rn-aviso{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#F4FFC7;border:1.5px solid #10101A;border-radius:12px;padding:10px 12px;font-size:14px;margin-top:8px;}
+  .pm-rn-aviso span{flex:1 1 100%;}
+  .pm-rn-aviso button{border-radius:100px;padding:7px 14px;font:700 13.5px 'Barlow',sans-serif;cursor:pointer;border:1.5px solid #10101A;background:#fff;}
+  .pm-rn-aviso button[data-rn="si"]{background:#10101A;color:var(--accent);}
   .pm-pill.on{background:#10101A;color:var(--accent);border-color:#10101A;}
   .pm-side{background:#F7F7F7;border-left:1px solid var(--line);padding:20px 18px;overflow-y:auto;display:flex;flex-direction:column;align-items:center;gap:12px;}
   .pm-nets{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;}
@@ -960,6 +976,7 @@
   <script src="/js/storage-client.js"></script>
   <script>window.__focoConfig = { grupos: true, productos366: true, soloCompletos366: true, campanaLocal: true, pagina: 'anuncios' }; // la pastilla de foco también deja elegir un grupo completo</script>
   <script src="/js/jefes-foco.js"></script>
+  <script src="/js/nube-drive.js"></script>
   <script>(async function(){
     var BRANDS=window.__hub.marcas({'rancho-seco':{fallback:'Rancho Seco',color:'#F2C230'},'rim':{fallback:'RIM',color:'#F472B6'},'optica-one':{fallback:'Óptica One',color:'#38BDF8'},'jefeshub':{fallback:'JefesHub',color:'#B8F725'}});
     var p=location.pathname;
@@ -4028,6 +4045,7 @@ function abrirPostModal(id){
           </div>
 
           <section class="pm-bloque" id="pm-b-links"><div class="pm-links" id="pm-links"></div></section>
+          <section class="pm-bloque" id="pm-b-nube"><div class="pm-bloque-t">📁 Archivos del anuncio</div><div id="pm-nube"></div></section>
 
           <section class="pm-bloque" id="pm-b-copy">
             <div class="pm-bloque-t">✍️ Copy para publicar</div>
@@ -4064,6 +4082,13 @@ function abrirPostModal(id){
   pintarPreviewPost(item);
   bindCardEvents(el);
   linkVistaId = '';
+  if (window.JHNube) window.JHNube.montar(el.querySelector('#pm-nube'), {
+    hub: CLIENTE_ID,
+    nombre: item.titulo || '',
+    archivos: item.drive_archivos || [],
+    onSubido: (f) => { item.drive_archivos = (item.drive_archivos || []).concat([f]); scheduleCardsSave(); },
+    onRenombrado: () => scheduleCardsSave()
+  });
   pintarLinks(item, el);
   pintarPiezas(item, el);
   pintarCampanaDelAnuncio(item, el);
@@ -4122,6 +4147,34 @@ function setField(item, field, value){
   item[field]=value;
 }
 
+// Si cambia el título del anuncio y ya tiene archivos en Drive, pregunta: ¿también cambiamos el nombre de los archivos?
+// El título y el nombre del anuncio van iguales; el cliente decide cada vez si se cambia o se deja como estaba.
+const rnTimers = {};
+function sincronizarNombresDrive(item){
+  if(!window.JHNube || !item.drive_archivos || !item.drive_archivos.length) return;
+  clearTimeout(rnTimers[item.id]);
+  rnTimers[item.id] = setTimeout(()=>preguntarNombreDrive(item), 1200);
+}
+function preguntarNombreDrive(item){
+  const t = document.querySelector('.pm-titulo[data-id="'+item.id+'"]'); if(!t) return;
+  document.querySelectorAll('.pm-rn-aviso').forEach(a=>a.remove());
+  const av = document.createElement('div');
+  av.className = 'pm-rn-aviso';
+  av.innerHTML = '<span>¿También cambiar el nombre de los archivos en Drive a «'+escHtml(item.titulo)+'»?</span>' +
+    '<button type="button" data-rn="si">Sí, cambiar</button><button type="button" data-rn="no">No, dejar como estaba</button>';
+  t.insertAdjacentElement('afterend', av);
+  av.addEventListener('click', (e)=>{
+    const b = e.target.closest('[data-rn]'); if(!b) return;
+    if(b.dataset.rn === 'no'){ av.remove(); return; }
+    if(!window.JHNube.conectadoAhora()){
+      av.querySelector('span').textContent = 'Primero conecta tu Google Drive en «Archivos del anuncio» y vuelve a elegir.';
+      av.querySelectorAll('button').forEach(x=>x.remove());
+      return;
+    }
+    window.JHNube.sincronizar(item.drive_archivos, item.titulo, ()=>scheduleCardsSave()).then(()=>{ av.remove(); });
+  });
+}
+
 function bindCardEvents(container){
   container.querySelectorAll('select.estado-select').forEach(sel=>{
     sel.addEventListener('change',(e)=>{
@@ -4140,6 +4193,7 @@ function bindCardEvents(container){
       if(!item) return;
       setField(item, e.target.dataset.field, e.target.value);
       scheduleCardsSave();
+      if(e.target.dataset.field==='titulo') sincronizarNombresDrive(item);
     });
   });
   container.querySelectorAll('.item-del').forEach(btn=>{
