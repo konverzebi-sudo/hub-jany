@@ -101,19 +101,18 @@
     base = String(base || '').trim();
     return base + (i > 0 ? ' (' + (i + 1) + ')' : '') + extension(original);
   }
-  // Pone los nombres de los archivos de un anuncio igual que su título. Si no hay permiso ahora, no hace nada
-  // (se corrige la próxima vez que se abre el anuncio con la nube conectada).
-  // Resuelve true si hubo permiso para hacerlo, false si falta conectar el Drive.
-  function sincronizar(archivos, titulo, alRenombrar) {
-    if (!tokenOk() || !titulo || !Array.isArray(archivos)) return Promise.resolve(false);
+  // Cambio de una sola vez: los archivos viejos toman el nombre nuevo y el viejo queda entre paréntesis para ubicarlos.
+  // Ej.: "Ca_Capacitación_RSC_01 (antes: CAP3_002_ A_HUB_A-002)". Resuelve true si hubo permiso, false si no.
+  function migrar(archivos, base, alTerminar) {
+    if (!tokenOk() || !base || !Array.isArray(archivos)) return Promise.resolve(false);
     return archivos.reduce(function (p, f, i) {
       return p.then(function () {
         if (!f || !f.id) return;
-        var nuevo = nombreDeseado(i, titulo, f.nombre);
-        if (f.nombre === nuevo) return;
-        return renombrar(f.id, nuevo).then(function () { f.nombre = nuevo; if (alRenombrar) alRenombrar(f); }).catch(function () {});
+        var viejo = String(f.nombre || '').replace(/\.[A-Za-z0-9]{1,6}$/, '');
+        var nuevo = String(base).trim() + (i > 0 ? ' (' + (i + 1) + ')' : '') + ' (antes: ' + viejo + ')' + extension(f.nombre);
+        return renombrar(f.id, nuevo).then(function () { f.nombre = nuevo; }).catch(function () {});
       });
-    }, Promise.resolve()).then(function () { return true; });
+    }, Promise.resolve()).then(function () { if (alTerminar) alTerminar(); return true; });
   }
   function conectadoAhora() { return !!tokenOk(); }
 
@@ -138,6 +137,8 @@
           '<div>Arrastra aquí tus archivos o <button type="button" class="nube-link" data-nube="elegir">elígelos</button></div>' +
           '<small>Se suben a tu Google Drive y desde aquí los puedes ver y descargar.</small>' +
           '<input type="file" multiple hidden data-nube="archivo"></div>' +
+        '<div class="nube-migrar" hidden><button type="button" class="nube-btn nube-prim" data-nube="migrar">Poner el nombre nuevo a estos archivos</button>' +
+          '<small>Se hace una sola vez. El nombre viejo queda entre paréntesis para ubicarlos.</small></div>' +
         '<div class="nube-estado" role="status" aria-live="polite"></div>' +
         '<ul class="nube-lista" hidden></ul>' +
       '</div>';
@@ -147,6 +148,8 @@
 
     function mostrarConectado() {
       conec.hidden = true; zona.hidden = false;
+      var mg = host.querySelector('.nube-migrar');
+      if (mg) mg.hidden = !(o.migrar && o.archivos && o.archivos.length);
       return refrescar();
     }
     function refrescar() {
@@ -189,6 +192,11 @@
         conectar().then(mostrarConectado).catch(function () { aviso('No se conectó tu Google Drive. Intenta de nuevo.'); });
       }
       if (acc === 'elegir') $('input[type=file]').click();
+      if (acc === 'migrar') {
+        aviso('Poniendo el nombre nuevo…');
+        migrar(o.archivos, o.nombre, function () { if (o.onMigrado) o.onMigrado(); var mg = $('.nube-migrar'); if (mg) mg.hidden = true; refrescar(); })
+          .catch(function () { aviso('No pude cambiar los nombres. Intenta de nuevo.'); });
+      }
       if (acc === 'bajar') { aviso('Descargando…'); descargar({ id: b.dataset.id, name: b.dataset.nom }).then(function () { aviso(''); }).catch(function () { aviso('No pude descargar ese archivo.'); }); }
     });
     var inp = $('input[type=file]');
@@ -203,5 +211,5 @@
     if (tokenOk()) mostrarConectado();
   }
 
-  window.JHNube = { montar: montar, sincronizar: sincronizar, conectadoAhora: conectadoAhora };
+  window.JHNube = { montar: montar, migrar: migrar, conectadoAhora: conectadoAhora };
 })();

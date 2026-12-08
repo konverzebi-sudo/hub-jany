@@ -976,6 +976,7 @@
   <script src="/js/storage-client.js"></script>
   <script>window.__focoConfig = { grupos: true, productos366: true, soloCompletos366: true, campanaLocal: true, pagina: 'anuncios' }; // la pastilla de foco también deja elegir un grupo completo</script>
   <script src="/js/jefes-foco.js"></script>
+  <script src="/js/nombres-drive.js"></script>
   <script src="/js/nube-drive.js"></script>
   <script>(async function(){
     var BRANDS=window.__hub.marcas({'rancho-seco':{fallback:'Rancho Seco',color:'#F2C230'},'rim':{fallback:'RIM',color:'#F472B6'},'optica-one':{fallback:'Óptica One',color:'#38BDF8'},'jefeshub':{fallback:'JefesHub',color:'#B8F725'}});
@@ -4082,13 +4083,18 @@ function abrirPostModal(id){
   pintarPreviewPost(item);
   bindCardEvents(el);
   linkVistaId = '';
-  if (window.JHNube) window.JHNube.montar(el.querySelector('#pm-nube'), {
-    hub: CLIENTE_ID,
-    nombre: item.titulo || '',
-    archivos: item.drive_archivos || [],
-    onSubido: (f) => { item.drive_archivos = (item.drive_archivos || []).concat([f]); scheduleCardsSave(); },
-    onRenombrado: () => scheduleCardsSave()
-  });
+  if (window.JHNube) {
+    const base = nombreArchivoAnuncio(item);
+    window.JHNube.montar(el.querySelector('#pm-nube'), {
+      hub: CLIENTE_ID,
+      nombre: base,
+      archivos: item.drive_archivos || [],
+      migrar: !!(item.drive_archivos && item.drive_archivos.length) && item.drive_nombre_base !== base,
+      onSubido: (f) => { item.drive_archivos = (item.drive_archivos || []).concat([f]); item.drive_nombre_base = base; scheduleCardsSave(); },
+      onRenombrado: () => scheduleCardsSave(),
+      onMigrado: () => { item.drive_nombre_base = base; scheduleCardsSave(); }
+    });
+  }
   pintarLinks(item, el);
   pintarPiezas(item, el);
   pintarCampanaDelAnuncio(item, el);
@@ -4147,32 +4153,25 @@ function setField(item, field, value){
   item[field]=value;
 }
 
-// Si cambia el título del anuncio y ya tiene archivos en Drive, pregunta: ¿también cambiamos el nombre de los archivos?
-// El título y el nombre del anuncio van iguales; el cliente decide cada vez si se cambia o se deja como estaba.
-const rnTimers = {};
-function sincronizarNombresDrive(item){
-  if(!window.JHNube || !item.drive_archivos || !item.drive_archivos.length) return;
-  clearTimeout(rnTimers[item.id]);
-  rnTimers[item.id] = setTimeout(()=>preguntarNombreDrive(item), 1200);
-}
-function preguntarNombreDrive(item){
-  const t = document.querySelector('.pm-titulo[data-id="'+item.id+'"]'); if(!t) return;
-  document.querySelectorAll('.pm-rn-aviso').forEach(a=>a.remove());
-  const av = document.createElement('div');
-  av.className = 'pm-rn-aviso';
-  av.innerHTML = '<span>¿También cambiar el nombre de los archivos en Drive a «'+escHtml(item.titulo)+'»?</span>' +
-    '<button type="button" data-rn="si">Sí, cambiar</button><button type="button" data-rn="no">No, dejar como estaba</button>';
-  t.insertAdjacentElement('afterend', av);
-  av.addEventListener('click', (e)=>{
-    const b = e.target.closest('[data-rn]'); if(!b) return;
-    if(b.dataset.rn === 'no'){ av.remove(); return; }
-    if(!window.JHNube.conectadoAhora()){
-      av.querySelector('span').textContent = 'Primero conecta tu Google Drive en «Archivos del anuncio» y vuelve a elegir.';
-      av.querySelectorAll('button').forEach(x=>x.remove());
-      return;
-    }
-    window.JHNube.sincronizar(item.drive_archivos, item.titulo, ()=>scheduleCardsSave()).then(()=>{ av.remove(); });
+// Nombre de los archivos del anuncio (Ca_<campaña>_<CÓDIGO>_<01>). El título del anuncio no mueve el archivo.
+function nombreArchivoAnuncio(item){
+  const camp = campanasDeAnuncio(item.id)[0];
+  const campId = camp ? camp.id : 'sin-campana';
+  return NombresDrive.nombreAnuncio({
+    campana: camp ? nombreAlcance(camp) : 'Sin campaña',
+    codigo: camp ? camp.codigo : '',
+    marca: marcaVisible() || '',
+    numero: numeroCaParaAnuncio(item, campId)
   });
+}
+// Número del anuncio dentro de su campaña: 01, 02… (se guarda en el anuncio y no cambia mientras siga en la misma campaña)
+function numeroCaParaAnuncio(item, campId){
+  if(item.drive_ca && item.drive_ca.campana === campId) return item.drive_ca.n;
+  const usados = cards.filter(c=>c.id!==item.id && c.drive_ca && c.drive_ca.campana===campId).map(c=>c.drive_ca.n);
+  const n = (usados.length ? Math.max(...usados) : 0) + 1;
+  item.drive_ca = { campana: campId, n };
+  scheduleCardsSave();
+  return n;
 }
 
 function bindCardEvents(container){
@@ -4193,7 +4192,6 @@ function bindCardEvents(container){
       if(!item) return;
       setField(item, e.target.dataset.field, e.target.value);
       scheduleCardsSave();
-      if(e.target.dataset.field==='titulo') sincronizarNombresDrive(item);
     });
   });
   container.querySelectorAll('.item-del').forEach(btn=>{
