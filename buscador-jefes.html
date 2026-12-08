@@ -715,6 +715,17 @@
     }
     menu.hidden = true; sel = -1; actualizarTodo(); q.focus();
   }
+  // "Hablemos de…" del 366: el producto queda como etiqueta en el buscador de arriba con "hablemos de" escrito.
+  // No manda nada todavía: tú le das Enter y va al Jefe 366 con ese producto.
+  function hablemosDe(nombre){
+    ponerProy({ tipo: 'producto', nombre });
+    [...q.childNodes].filter(n => !(n.nodeType === 1 && n.classList.contains('tag'))).forEach(n => n.remove());
+    q.append(document.createTextNode('hablemos de '));
+    crecer(); actualizarTodo(); q.focus();
+    const r = document.createRange(); r.selectNodeContents(q); r.collapse(false);
+    const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
   function elegirArroba(o){ o.k === 'proy' ? ponerProy(o.p) : ponerJefe(o.j); }
   function quitarJefe(){ elegido = null; quitarBurbujas('jefe'); actualizarTodo(); q.focus(); pintarMenu(); }
   function quitarProy(){ proy = null; quitarBurbujas('proy'); actualizarTodo(); q.focus(); pintarMenu(); }
@@ -1082,6 +1093,8 @@
       }
       return;
     }
+    const hb = e.target.closest('[data-hablemos]');
+    if (hb) { hablemosDe(hb.dataset.hablemos); return; }
     const s = e.target.closest('[data-pide]');
     if (s) { ir(porId[s.dataset.jefe || abierto], s.dataset.pide); return; }
     const c = e.target.closest('[data-copiar]');
@@ -1161,9 +1174,9 @@
       const precio = x => (x.precio != null && String(x.precio).trim() !== '') ? '$' + String(x.precio).replace(/^\$/, '') : (x.que_vendemos ? corta(x.que_vendemos, 50) : '');
       pinta((d.doc366 ? '<span class="chip">Documento Maestro listo</span>' : '<p class="vacio">Todavía no armas tu Documento Maestro: es la base que usan todos tus Jefes.</p>') +
         '<div class="eti" style="margin-top:6px">Hablemos de…</div><div class="hablemos">' +
-        prods.slice(0, 8).map(x => '<button type="button" data-pide="' + esc('@Jefe 366 hablemos de ' + String(x.nombre).trim()) + '" data-jefe="366"><span class="ini">' + esc(String(x.nombre).trim().charAt(0).toUpperCase()) + '</span><b>' + esc(String(x.nombre).trim()) + '</b>' + (precio(x) ? '<small>' + esc(precio(x)) + '</small>' : '') + '</button>').join('') +
+        prods.slice(0, 8).map(x => '<button type="button" data-hablemos="' + esc(String(x.nombre).trim()) + '"><span class="ini">' + esc(String(x.nombre).trim().charAt(0).toUpperCase()) + '</span><b>' + esc(String(x.nombre).trim()) + '</b>' + (precio(x) ? '<small>' + esc(precio(x)) + '</small>' : '') + '</button>').join('') +
         '<button type="button" class="nuevo" data-pide="@Jefe 366 quiero agregar un producto o servicio nuevo a mi estrategia" data-jefe="366">＋ Agregar uno nuevo</button></div>' +
-        (prods.length ? '' : pide(d.doc366 ? ['Revisa mi estrategia de este mes'] : ['Arma mi Documento Maestro'])));
+        (prods.length ? '' : pide(['¿Cuál es tu producto que puedes vender los 366 días del año?'], '366')));
     },
     contenido(d, pinta){
       const lista = T.porPublicar ? T.porPublicar(d.contenido) : [];
