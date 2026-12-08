@@ -905,6 +905,7 @@
   <script src="/js/jefes-foco.js"></script>
   <script src="/js/banco-ganchos.js"></script>
   <script src="/js/formatos-imagen.js"></script>
+  <script src="/js/nombres-drive.js"></script>
   <script src="/js/guia-jefe.js"></script>
   <script>(async function(){
     var BRANDS=window.__hub.marcas({'rancho-seco':{fallback:'Rancho Seco',color:'#F2C230'},'rim':{fallback:'RIM',color:'#F472B6'},'optica-one':{fallback:'Óptica One',color:'#38BDF8'},'jefeshub':{fallback:'JefesHub',color:'#B8F725'}});
@@ -1011,6 +1012,17 @@
 // ─── CLIENTE ID (detectado por pathname — Vercel no expone ?cliente= al browser) ───
 function detectClienteId(){ return window.__hub.slug; }
 const CLIENTE_ID = detectClienteId();
+// Número corrido de cada post o historia producida (Cc_..._NN). Nunca se reinicia.
+// Se guarda en el storage de la marca; si el storage falla, usa 1 (y no avanza).
+async function siguienteNumeroCc(){
+  const k = CLIENTE_ID + ':contenido-cc-contador';
+  try {
+    const r = await window.storage.get(k);
+    const n = (r && r.value ? (JSON.parse(r.value).n || 0) : 0) + 1;
+    await window.storage.set(k, JSON.stringify({ n }));
+    return n;
+  } catch (e) { return 1; }
+}
 const STORAGE_KEY = CLIENTE_ID + ':agente-contenido';
 const AGENDA_KEY = CLIENTE_ID + ':agenda-eventos';
 // La carpeta y el link de Meta (Administrador de Facebook / Business Manager) son los MISMOS que los de la barra de la izquierda y los del Jefe de Anuncios:
@@ -3942,7 +3954,12 @@ function enlazarProducir(ov,refMini){
     for(const it of (e.clipboardData&&e.clipboardData.items)||[]){ if(it.kind==='file'&&/^image\//.test(it.type)){ e.preventDefault(); cargarRef(it.getAsFile()); return; } }
   });
   $b('[data-pr-ajuste]').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); producir(); } });
-  const nombreArchivo=i=>`${(draft.gancho||'imagen').normalize('NFD').replace(/[^\w]+/g,'-').replace(/^-|-$/g,'').slice(0,40).toLowerCase()||'imagen'}-${st.f}${st.imgs.length>1?'-'+(i+1):''}.png`;
+  // Nombre de archivo: Cc_<CÓDIGO>_<h|p>_<NN> (NN corrido por marca, ver siguienteNumeroCc)
+  const nombreArchivo=i=>{
+    const marcaTxt=(document.getElementById('brand-marca-label')||{}).textContent||'';
+    const base=window.NombresDrive?NombresDrive.nombreContenido({marca:marcaTxt, formato:st.f, numero:st.num||1}):'imagen';
+    return base+(st.imgs.length>1?'-'+(i+1):'')+'.png';
+  };
   const contexto=()=>[draft.descripcion,draft.guion,draft.caption].map(x=>(x||'').trim()).filter(Boolean).join('\n\n').slice(0,2500);
   const pintarRes=(total,estado)=>{
     const f=FI.FORMATOS[st.f];
@@ -3974,6 +3991,7 @@ function enlazarProducir(ov,refMini){
     st.creando=true; go.disabled=true; go.textContent='Produciendo…'; avisar('');
     const total=st.f==='carrusel'?st.laminas:1, estado=[];
     st.imgs=[]; st.tipos=[]; pintarRes(total,estado);
+    st.num=await siguienteNumeroCc();
     $b('[data-pr-pie]').hidden=false; $b('[data-pr-todas]').hidden=true;
     st.letras=await FI.muestraLetras(CLIENTE_ID); // las letras del ADN, para que el texto salga con ellas
     try{
