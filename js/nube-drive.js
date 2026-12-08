@@ -79,6 +79,8 @@
   // Carpeta de una ruta, p. ej. ['2. Anuncio y contenido usado', 'Campañas'], dentro de «Hub de Jefes».
   function carpeta(ruta) {
     return buscarOCrear(CARPETA, null).then(function (raiz) {
+      // Se recuerda el id de «Hub de Jefes» para que el link fijo de la barra abra esa carpeta.
+      try { localStorage.setItem('jh-nube-raiz', raiz); } catch (e) {}
       return (ruta || []).reduce(function (p, nombre) {
         return p.then(function (id) { return buscarOCrear(nombre, id); });
       }, Promise.resolve(raiz));

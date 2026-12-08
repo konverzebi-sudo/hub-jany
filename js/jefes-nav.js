@@ -672,10 +672,12 @@
   // lo que se pegue ahí o aquí es lo mismo. Clic abre el link; clic derecho o dejar presionado: Copiar /
   // Editar / Borrar; si falta, clic abre la caja para pegarlo.
   var HUB = tenant || 'jefeshub';
+  // Link de la carpeta «Hub de Jefes» del Drive del cliente (fijo). Si aún no se ha conectado el Drive, abre Mi unidad.
+  function carpetaHubHref() {
+    try { var id = localStorage.getItem('jh-nube-raiz'); if (id) return 'https://drive.google.com/drive/folders/' + encodeURIComponent(id); } catch (e) {}
+    return 'https://drive.google.com/drive/my-drive';
+  }
   var LINKS = [
-    { k: 'carpeta', key: HUB + ':anuncios-carpeta-link', titulo: 'Carpeta de trabajo (Drive)', ph: 'Pega el link de tu carpeta de Drive',
-      ayuda: 'En Google Drive: clic derecho en la carpeta, Compartir, "Cualquier persona con el enlace" y Copiar vínculo.',
-      svg: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>' },
     { k: 'bm', key: HUB + ':anuncios-bm-link', titulo: 'Business Manager (Meta Ads)', ph: 'Pega el link de tu Business Manager',
       ayuda: 'Entra a business.facebook.com, abre tu negocio y copia la dirección de la barra del navegador.',
       svg: '<path d="M6.6 8C4.2 8 2.6 10 2.6 12s1.6 4 4 4c2.2 0 3.6-1.7 5.4-4s3.2-4 5.4-4c2.4 0 4 2 4 4s-1.6 4-4 4c-2.2 0-3.6-1.7-5.4-4S8.8 8 6.6 8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' }
@@ -688,8 +690,11 @@
     var valores = {};
     function pintar() {
       // «Mis archivos» va primero en la fila de links: abre las carpetas de la nube en todos los Jefes.
-      var misArchivos = '<a class="jn-red" href="' + prefix + '/archivos" title="Mis archivos" aria-label="Mis archivos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></a>';
-      cont.innerHTML = '<div class="jn-sec">Links de trabajo</div><div class="jn-redes">' + misArchivos + LINKS.map(function (l) {
+      // Carpeta fija (no se edita): abre «Hub de Jefes» en el Drive del cliente; se crea al conectar el Drive.
+      var FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      var carpetaFija = '<a class="jn-red" href="' + esc(carpetaHubHref()) + '" target="_blank" rel="noopener" title="Carpeta Hub de Jefes en tu Drive" aria-label="Carpeta Hub de Jefes en tu Drive">' + FOLDER + '</a>';
+      var misArchivos = '<a class="jn-red" href="' + prefix + '/archivos" title="Mis archivos" aria-label="Mis archivos">' + FOLDER + '</a>';
+      cont.innerHTML = '<div class="jn-sec">Links de trabajo</div><div class="jn-redes">' + misArchivos + carpetaFija + LINKS.map(function (l) {
         var v = (valores[l.k] || '').trim();
         var svg = '<svg viewBox="0 0 24 24" aria-hidden="true">' + l.svg + '</svg>';
         return v
