@@ -445,6 +445,9 @@
 
     .ask-btn { margin-left: auto; background: var(--accent); border: none; color: #0F0B16; font-weight: 700; font-size: 13.5px; padding: 10px 18px; border-radius: 9px; cursor: pointer; transition: 0.15s; }
     .ask-btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .voz-btn { margin-left: 0; min-width: 44px; padding: 0 12px; font-size: 16px; }
+    .voz-btn.on { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .voz-btn[hidden] { display: none !important; }
     .ask-btn:disabled { opacity: 0.5; cursor: wait; }
 
     /* ── SISTEMA TABLE ── */
@@ -740,6 +743,8 @@
       </div>
       <div class="builder-controls">
         <textarea rows="1" class="builder-input" id="builderInput" placeholder="Escribe tu respuesta... (Shift+Enter para salto de línea)" onkeydown="if(event.key==='Enter' && !event.shiftKey && enterEnvia366()){event.preventDefault();enviarMensajeConstructor();}" oninput="autoAlturaTextarea(this)"></textarea>
+        <button type="button" class="ask-btn voz-btn" id="builderMicBtn" onclick="toggleDictado366()" aria-label="Dictar con la voz" title="Dictar con la voz" hidden>🎤</button>
+        <button type="button" class="ask-btn voz-btn" id="builderVozBtn" onclick="toggleVoz366()" aria-label="Leer las respuestas en voz alta" title="Leer las respuestas en voz alta" aria-pressed="false" hidden>🔊</button>
         <button class="ask-btn" id="builderSendBtn" onclick="enviarMensajeConstructor()">Enviar</button>
       </div>
     </div>
@@ -2653,6 +2658,7 @@ async function llamarConstructor(senalOnb) {
       builderMessages.push({ role: 'assistant', content: '⚠️ ' + (data.error || 'No se pudo generar respuesta. Intenta de nuevo.') });
     } else {
       builderMessages.push({ role: 'assistant', content: data.text });
+      hablar366(data.text);
     }
   } catch (err) {
     builderMessages.push({ role: 'assistant', content: '⚠️ Hubo un error de conexión. Intenta de nuevo en un momento.' });
@@ -2736,6 +2742,64 @@ function enviarMensajeConstructor() {
   input.style.height = 'auto';
   renderBuilderChat();
   llamarConstructor(senalOnb);
+}
+
+/* ─── VOZ DEL JEFE 366: dictar con el micrófono y escuchar las respuestas (si el navegador lo permite) ─── */
+const VOZ366_LS = 'j366-voz-respuestas';
+const REC366 = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recVoz366 = null, dictando366 = false;
+function vozLeerActiva366() { try { return localStorage.getItem(VOZ366_LS) === '1'; } catch (e) { return false; } }
+function pintarVoz366() {
+  const vb = document.getElementById('builderVozBtn');
+  if (vb) { const on = vozLeerActiva366(); vb.classList.toggle('on', on); vb.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  const mb = document.getElementById('builderMicBtn');
+  if (mb) mb.classList.toggle('on', dictando366);
+}
+function iniciarVoz366() {
+  if (REC366) { const mb = document.getElementById('builderMicBtn'); if (mb) mb.hidden = false; }
+  if ('speechSynthesis' in window) { const vb = document.getElementById('builderVozBtn'); if (vb) vb.hidden = false; }
+  pintarVoz366();
+}
+function toggleDictado366() {
+  if (!REC366) return;
+  if (dictando366) { if (recVoz366) recVoz366.stop(); return; }
+  if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+  recVoz366 = new REC366();
+  recVoz366.lang = 'es-MX';
+  recVoz366.continuous = false;
+  recVoz366.interimResults = false;
+  recVoz366.onresult = (ev) => {
+    const input = document.getElementById('builderInput');
+    const txt = Array.from(ev.results).map((r) => r[0].transcript).join(' ').trim();
+    if (input && txt) { input.value = (input.value ? input.value.trimEnd() + ' ' : '') + txt; input.dispatchEvent(new Event('input')); }
+  };
+  recVoz366.onend = () => { dictando366 = false; pintarVoz366(); };
+  recVoz366.onerror = () => { dictando366 = false; pintarVoz366(); };
+  try { recVoz366.start(); dictando366 = true; } catch (e) { dictando366 = false; }
+  pintarVoz366();
+}
+function toggleVoz366() {
+  const nuevo = !vozLeerActiva366();
+  try { localStorage.setItem(VOZ366_LS, nuevo ? '1' : '0'); } catch (e) {}
+  if (!nuevo && typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+  pintarVoz366();
+}
+function hablar366(texto) {
+  if (!vozLeerActiva366() || typeof speechSynthesis === 'undefined' || !texto) return;
+  // quita el formato (negritas, títulos, links) para que suene natural
+  const limpio = String(texto)
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[*_#`>|]/g, '')
+    .replace(/^\s*[-•]\s+/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!limpio) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(limpio);
+  u.lang = 'es-MX';
+  u.rate = 1.05;
+  speechSynthesis.speak(u);
 }
 
 function continuarConstructor() {
@@ -4755,6 +4819,7 @@ cargarGruposNegocio();
 calcular();
 cargarNotas366().then(inicializarFoco366);
 cargarConversacionEnProgreso();
+iniciarVoz366();
 
 window.addEventListener('load', () => actualizarAjuste366());
 setTimeout(() => actualizarAjuste366(), 900);
