@@ -1,0 +1,171 @@
+/* Nube de archivos del Jefe de Anuncios (y de quien la use): el cliente arrastra sus archivos en la plataforma,
+   se suben a SU Google Drive (carpeta «Hub de Jefes») y desde aquí mismo los puede ver y descargar.
+   No hay servidor de por medio: la conexión es directa del navegador a Google con permiso drive.file
+   (la app solo ve los archivos que ella misma sube). El ID de cliente de Google es público (no es secreto).
+   Configuración: window.JH_GOOGLE_CLIENT_ID (se pone una vez para toda la plataforma). */
+(function () {
+  var SCOPE = 'https://www.googleapis.com/auth/drive.file';
+  var CARPETA = 'Hub de Jefes';
+  // ID de cliente de Google (OAuth, tipo "Aplicación web"). Se pega aquí una sola vez para toda la plataforma.
+  var GOOGLE_CLIENT_ID_PUBLICO = '';
+  var token = null, tokenVence = 0, carpetaId = null;
+
+  function config() { return (window.JH_GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID_PUBLICO || '').trim(); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function tamano(b) { b = Number(b) || 0; if (b < 1024) return b + ' B'; if (b < 1048576) return (b / 1024).toFixed(0) + ' KB'; if (b < 1073741824) return (b / 1048576).toFixed(1) + ' MB'; return (b / 1073741824).toFixed(2) + ' GB'; }
+
+  // Carga el script de Google (Identity Services) una sola vez.
+  function cargarGis() {
+    if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
+    if (cargarGis.p) return cargarGis.p;
+    cargarGis.p = new Promise(function (res, rej) {
+      var s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+      s.onload = function () { res(); }; s.onerror = function () { rej(new Error('gis')); };
+      document.head.appendChild(s);
+    });
+    return cargarGis.p;
+  }
+
+  // Pide permiso para subir/ver archivos en la cuenta de Google del cliente (debe venir de un clic).
+  function conectar() {
+    return cargarGis().then(function () {
+      return new Promise(function (res, rej) {
+        var cli = google.accounts.oauth2.initTokenClient({
+          client_id: config(), scope: SCOPE, callback: function (r) {
+            if (r && r.access_token) { token = r.access_token; tokenVence = Date.now() + (Number(r.expires_in) || 3000) * 1000 - 60000; res(token); }
+            else rej(new Error((r && r.error) || 'sin permiso'));
+          }, error_callback: function (e) { rej(new Error((e && e.type) || 'cancelado')); }
+        });
+        cli.requestAccessToken({ prompt: '' });
+      });
+    });
+  }
+  function tokenOk() { return token && Date.now() < tokenVence; }
+
+  function api(url, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({ Authorization: 'Bearer ' + token }, opts.headers || {});
+    return fetch(url, opts).then(function (r) {
+      if (r.status === 401) { token = null; throw new Error('sesion'); }
+      if (!r.ok) throw new Error('drive ' + r.status);
+      return r;
+    });
+  }
+
+  // Busca la carpeta «Hub de Jefes» en el Drive del cliente; si no existe, la crea.
+  function carpeta() {
+    if (carpetaId) return Promise.resolve(carpetaId);
+    var q = "name='" + CARPETA.replace(/'/g, "\\'") + "' and mimeType='application/vnd.google-apps.folder' and trashed=false";
+    return api('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) + '&fields=files(id)').then(function (r) { return r.json(); }).then(function (d) {
+      if (d.files && d.files[0]) { carpetaId = d.files[0].id; return carpetaId; }
+      return api('https://www.googleapis.com/drive/v3/files?fields=id', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: CARPETA, mimeType: 'application/vnd.google-apps.folder' })
+      }).then(function (r) { return r.json(); }).then(function (f) { carpetaId = f.id; return carpetaId; });
+    });
+  }
+
+  function listar() {
+    return carpeta().then(function (id) {
+      var q = "'" + id + "' in parents and trashed=false";
+      return api('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) + '&orderBy=modifiedTime desc&pageSize=200&fields=files(id,name,mimeType,size,modifiedTime)').then(function (r) { return r.json(); });
+    }).then(function (d) { return d.files || []; });
+  }
+
+  // Sube un archivo a la carpeta. Reanudable: un solo PUT con el archivo completo (ya sirve hasta varios GB).
+  function subir(file) {
+    return carpeta().then(function (id) {
+      var meta = { name: file.name, parents: [id] };
+      return api('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Upload-Content-Type': file.type || 'application/octet-stream', 'X-Upload-Content-Length': String(file.size) },
+        body: JSON.stringify(meta)
+      }).then(function (r) {
+        var url = r.headers.get('Location');
+        return fetch(url, { method: 'PUT', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file });
+      }).then(function (r) { if (!r.ok) throw new Error('subida ' + r.status); return r.json(); });
+    });
+  }
+
+  function descargar(f) {
+    return api('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id) + '?alt=media').then(function (r) { return r.blob(); })
+      .then(function (b) {
+        var u = URL.createObjectURL(b);
+        var a = document.createElement('a'); a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(u); }, 20000);
+      });
+  }
+
+  function montar(host, opts) {
+    if (!host || host.__nube) return;
+    host.__nube = true;
+    host.innerHTML =
+      '<div class="nube">' +
+        '<div class="nube-conectar" hidden><button type="button" class="nube-btn nube-prim" data-nube="conectar">Conectar mi Google Drive</button>' +
+          '<small>Tus archivos se guardan en tu propio Drive, en la carpeta «' + CARPETA + '».</small></div>' +
+        '<div class="nube-zona" tabindex="0" hidden>' +
+          '<div>Arrastra aquí tus archivos o <button type="button" class="nube-link" data-nube="elegir">elígelos</button></div>' +
+          '<small>Se suben a tu Google Drive y desde aquí los puedes ver y descargar.</small>' +
+          '<input type="file" multiple hidden data-nube="archivo"></div>' +
+        '<div class="nube-estado" role="status" aria-live="polite"></div>' +
+        '<ul class="nube-lista" hidden></ul>' +
+      '</div>';
+    var $ = function (s) { return host.querySelector(s); };
+    var conec = $('.nube-conectar'), zona = $('.nube-zona'), lista = $('.nube-lista'), estado = $('.nube-estado');
+    function aviso(t) { estado.textContent = t || ''; }
+
+    function mostrarConectado() {
+      conec.hidden = true; zona.hidden = false;
+      return refrescar();
+    }
+    function refrescar() {
+      aviso('Cargando tus archivos…');
+      return listar().then(function (fs) {
+        lista.hidden = false;
+        lista.innerHTML = fs.length ? fs.map(function (f) {
+          return '<li><span class="nube-nom">' + esc(f.name) + '</span><small>' + tamano(f.size) + '</small>' +
+            '<button type="button" class="nube-link" data-nube="bajar" data-id="' + esc(f.id) + '" data-nom="' + esc(f.name) + '">Descargar</button></li>';
+        }).join('') : '<li class="nube-vacio">Todavía no hay archivos. Arrastra el primero.</li>';
+        aviso('');
+      }).catch(function (e) { aviso(e.message === 'sesion' ? 'Tu permiso de Google venció. Vuelve a conectar tu Drive.' : 'No pude cargar tus archivos. Intenta de nuevo.'); if (e.message === 'sesion') { zona.hidden = true; conec.hidden = false; } });
+    }
+    function subirVarios(files) {
+      var lis = Array.prototype.slice.call(files || []);
+      if (!lis.length) return;
+      var i = 0;
+      (function siguiente() {
+        if (i >= lis.length) { aviso('✅ Listo: ' + lis.length + (lis.length === 1 ? ' archivo subido.' : ' archivos subidos.')); refrescar(); return; }
+        aviso('Subiendo ' + (i + 1) + ' de ' + lis.length + ': ' + lis[i].name + '…');
+        subir(lis[i]).then(function () { i++; siguiente(); }).catch(function (e) {
+          aviso(e.message === 'sesion' ? 'Tu permiso de Google venció. Vuelve a conectar tu Drive.' : 'No se pudo subir ' + lis[i].name + '. Intenta de nuevo.');
+          if (e.message === 'sesion') { zona.hidden = true; conec.hidden = false; }
+        });
+      })();
+    }
+
+    host.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-nube]'); if (!b) return;
+      var acc = b.dataset.nube;
+      if (acc === 'conectar') {
+        if (!config()) { aviso('Falta configurar Google: pon el ID de cliente en JH_GOOGLE_CLIENT_ID.'); return; }
+        aviso('Abriendo Google…');
+        conectar().then(mostrarConectado).catch(function () { aviso('No se conectó tu Google Drive. Intenta de nuevo.'); });
+      }
+      if (acc === 'elegir') $('input[type=file]').click();
+      if (acc === 'bajar') { aviso('Descargando…'); descargar({ id: b.dataset.id, name: b.dataset.nom }).then(function () { aviso(''); }).catch(function () { aviso('No pude descargar ese archivo.'); }); }
+    });
+    var inp = $('input[type=file]');
+    inp.addEventListener('change', function () { var f = inp.files; inp.value = ''; subirVarios(f); });
+    zona.addEventListener('dragover', function (e) { e.preventDefault(); zona.classList.add('arrastrando'); });
+    zona.addEventListener('dragleave', function () { zona.classList.remove('arrastrando'); });
+    zona.addEventListener('drop', function (e) { e.preventDefault(); zona.classList.remove('arrastrando'); subirVarios(e.dataTransfer.files); });
+
+    // Estado inicial: sin permiso todavía → botón de conectar.
+    if (!config()) { conec.hidden = false; aviso('La nube aún no está configurada en la plataforma.'); return; }
+    conec.hidden = false;
+    if (tokenOk()) mostrarConectado();
+  }
+
+  window.JHNube = { montar: montar };
+})();
