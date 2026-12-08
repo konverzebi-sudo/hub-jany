@@ -55,6 +55,13 @@ Si Jany dice "agrégalo al CLAUDE.md", se agrega aquí en pocas líneas.
 
 Vercel Hobby: **máximo 12 funciones**. Lógica nueva va dentro de un archivo de `api/` existente, no en uno nuevo.
 
+## Entrada de cada hub (formato nuevo, decidido por Jany)
+
+- La entrada de todo hub de cliente es **`/<hub>/buscar`**: buscador "¿En qué te ayudo hoy?" + widgets, con el título "HUB DE JEFES DE: <nombre>". Es el formato de Jany (`/buscar`).
+- Hubs base: `rancho-seco`, `rim`, `optica-one`, y los nuevos del Hub de Hubs. `jefeshub` usa `/`.
+- Hub de Hubs (`/hubs`, y la pestaña de jefeshub.com/x): clic en logo o nombre muestra los botones; doble clic abre `/<hub>/buscar`.
+- `js/hub-de-hubs.js` se genera desde `hubs.html`: al cambiar uno, cambiar el otro.
+
 ## Los Jefes
 
 Ruta del hub de Jany sin prefijo; clientes: `/<hub>/<ruta>`. Hubs (mapa de Jefes): `consultor.html` (Jany),
