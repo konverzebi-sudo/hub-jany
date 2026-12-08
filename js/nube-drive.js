@@ -53,12 +53,12 @@
     });
   }
 
-  // Carpetas dentro de «Hub de Jefes»: 3 áreas. Anuncios va a «Campañas» y Contenido a «Contenido».
+  // Las 4 carpetas dentro de «Hub de Jefes».
   var CARPETAS = {
-    material: ['1. Material crudo'],
-    campana: ['2. Anuncio y contenido usado', 'Campañas'],
-    contenido: ['2. Anuncio y contenido usado', 'Contenido'],
-    ia: ['3. Creaciones IA sin usar']
+    material: ['Material crudo'],
+    campana: ['Anuncios (Campañas)'],
+    contenido: ['Contenido'],
+    ia: ['Creaciones IA sin usar']
   };
   var cacheCarpetas = {};
 
@@ -76,7 +76,7 @@
     }).then(function (id) { cacheCarpetas[clave] = id; return id; });
   }
 
-  // Carpeta de una ruta, p. ej. ['2. Anuncio y contenido usado', 'Campañas'], dentro de «Hub de Jefes».
+  // Carpeta de una ruta (p. ej. ['Contenido']) dentro de «Hub de Jefes».
   function carpeta(ruta) {
     return buscarOCrear(CARPETA, null).then(function (raiz) {
       // Se recuerda el id de «Hub de Jefes» para que el link fijo de la barra abra esa carpeta.
