@@ -1078,6 +1078,8 @@
       var ico = archivo ? '<img src="/img/' + archivo + '.webp" alt="" loading="lazy">' : j.emoji;
       html += item(prefix + '/' + j.slug, ico, j.nombre, esActivo(j)).replace('<a class="jn-item', '<a data-slug="' + j.slug + '" class="jn-item');
     });
+    // «Mis archivos»: las carpetas de la nube (Material, Anuncios y contenido, Creaciones IA) en todos los Jefes.
+    html += item(prefix + '/archivos', '📁', 'Mis archivos', last === 'archivos');
     html += '</div>';
     // Redes del negocio y luego Configuracion (ADN) al final de la lista, con un espacio antes.
     html += '<div class="jn-spacer"></div><div class="jn-links" aria-label="Links de trabajo"></div><div class="jn-redes" aria-label="Mis redes"></div>';

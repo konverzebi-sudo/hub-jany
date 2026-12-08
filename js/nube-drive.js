@@ -230,5 +230,71 @@
     if (tokenOk()) mostrarConectado();
   }
 
-  window.JHNube = { montar: montar, migrar: migrar, conectadoAhora: conectadoAhora, listar: listar, subir: subir, CARPETAS: CARPETAS };
+  // Explorador «Mis archivos»: las 3 áreas de «Hub de Jefes», con su lista, subida y descarga.
+  function montarExplorador(host) {
+    var AREAS = [
+      { k: 'material', t: 'Material crudo', ruta: CARPETAS.material },
+      { k: 'campana', t: 'Anuncios (Campañas)', ruta: CARPETAS.campana },
+      { k: 'contenido', t: 'Contenido', ruta: CARPETAS.contenido },
+      { k: 'ia', t: 'Creaciones IA sin usar', ruta: CARPETAS.ia }
+    ];
+    var actual = AREAS[0];
+    host.innerHTML = '<div class="nube-ex">' +
+      '<div class="nube-ex-top"><div class="nube-ex-tabs" role="tablist">' + AREAS.map(function (a) {
+        return '<button type="button" role="tab" class="nube-ex-tab" data-k="' + a.k + '">' + esc(a.t) + '</button>';
+      }).join('') + '</div>' +
+      '<button type="button" class="nube-ex-con">Conectar mi Drive</button></div>' +
+      '<div class="nube-ex-zona" tabindex="0">Arrastra archivos aquí o <label class="nube-ex-elegir">elige archivos<input type="file" multiple hidden></label>' +
+      '<small class="nube-ex-dest"></small></div>' +
+      '<p class="nube-ex-estado" aria-live="polite"></p><div class="nube-ex-lista"></div></div>';
+    var $ = function (s) { return host.querySelector(s); };
+    var estado = $('.nube-ex-estado'), lista = $('.nube-ex-lista'), zona = $('.nube-ex-zona');
+    function aviso(t) { estado.textContent = t || ''; }
+    function marcarTab() {
+      host.querySelectorAll('.nube-ex-tab').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.k === actual.k)); });
+      $('.nube-ex-dest').textContent = 'Se guardan en: Hub de Jefes / ' + actual.ruta.join(' / ');
+    }
+    function refrescar() {
+      aviso('Cargando…'); lista.innerHTML = '';
+      return listar(actual.ruta).then(function (fs) {
+        aviso(fs.length ? '' : 'Esta carpeta está vacía.');
+        lista.innerHTML = fs.map(function (f) {
+          return '<div class="nube-ex-fila"><span class="nube-ex-nom">' + esc(f.name) + '</span><span class="nube-ex-tam">' + tamano(f.size) + '</span>' +
+            '<button type="button" class="nube-ex-bajar" data-id="' + esc(f.id) + '" data-nom="' + esc(f.name) + '">Descargar</button></div>';
+        }).join('');
+      }).catch(function (e) {
+        aviso(e.message === 'sesion' ? 'Conecta tu Drive para ver tus archivos.' : 'No pude cargar la carpeta. Intenta de nuevo.');
+      });
+    }
+    function subirVarios(files) {
+      var lis = Array.prototype.slice.call(files || []);
+      if (!lis.length) return;
+      aviso('Subiendo ' + lis.length + ' archivo(s)…');
+      lis.reduce(function (p, f) {
+        return p.then(function () { return subir(f, f.name, actual.ruta); });
+      }, Promise.resolve()).then(function () { aviso('Listo.'); refrescar(); })
+        .catch(function (e) { aviso(e.message === 'sesion' ? 'Conecta tu Drive primero.' : 'No se pudo subir todo. Revisa e intenta de nuevo.'); });
+    }
+    host.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-k]');
+      if (t && t.classList.contains('nube-ex-tab')) {
+        actual = AREAS.filter(function (a) { return a.k === t.dataset.k; })[0];
+        marcarTab(); refrescar(); return;
+      }
+      if (e.target.closest('.nube-ex-con')) {
+        conectar().then(function () { refrescar(); }).catch(function () { aviso('No se conectó tu Google Drive. Intenta de nuevo.'); });
+        return;
+      }
+      var b = e.target.closest('.nube-ex-bajar');
+      if (b) { aviso('Descargando…'); descargar({ id: b.dataset.id, name: b.dataset.nom }).then(function () { aviso(''); }).catch(function () { aviso('No se pudo descargar.'); }); }
+    });
+    $('.nube-ex-elegir input').addEventListener('change', function (e) { var f = e.target.files; e.target.value = ''; subirVarios(f); });
+    zona.addEventListener('dragover', function (e) { e.preventDefault(); zona.classList.add('arrastrando'); });
+    zona.addEventListener('dragleave', function () { zona.classList.remove('arrastrando'); });
+    zona.addEventListener('drop', function (e) { e.preventDefault(); zona.classList.remove('arrastrando'); subirVarios(e.dataTransfer.files); });
+    marcarTab();
+    refrescar();
+  }
+
+  window.JHNube = { montar: montar, migrar: migrar, conectadoAhora: conectadoAhora, listar: listar, subir: subir, descargar: descargar, conectar: conectar, montarExplorador: montarExplorador, CARPETAS: CARPETAS };
 })();
