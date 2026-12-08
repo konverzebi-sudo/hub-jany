@@ -163,6 +163,10 @@
     '#tablero .seccion{margin:34px 0 14px;display:flex;align-items:center;gap:12px;}' +
     '#tablero .seccion h2{font-family:"Inter Tight",sans-serif;font-weight:800;font-size:22px;letter-spacing:-.025em;margin:0;}' +
     '#tablero .seccion .linea{flex:1;height:1px;background:var(--gris-borde);}' +
+    '#tablero .p366{margin-bottom:10px;}#tablero .p366-top{display:flex;justify-content:space-between;gap:10px;font-size:14px;}' +
+    '#tablero .p366-top span{font-family:"Bebas Neue",sans-serif;font-size:20px;letter-spacing:.02em;}' +
+    '#tablero .p366-barra{height:8px;border-radius:99px;background:var(--gris-borde);overflow:hidden;margin-top:4px;}' +
+    '#tablero .p366-barra i{display:block;height:100%;background:var(--lima,#C9F507);border-radius:99px;}' +
     '#tablero .compactos{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;}' +
     '#tablero .c{background:var(--blanco);border:1px solid var(--gris-borde);border-radius:16px;padding:14px;display:flex;gap:12px;align-items:flex-start;transition:transform .18s,box-shadow .18s;}' +
     '#tablero .c:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(15,14,12,.08);}' +
@@ -251,12 +255,56 @@
     }
     function pinta(id, html) { var el = document.getElementById(id); if (el) el.innerHTML = html; }
 
-    // ── Jefe 366: estrategia + idea del día del Faro ──
-    leer('366-documento-maestro-conversacion').then(function (conv) {
-      var listo = Array.isArray(conv) && conv.some(function (m) { return m && m.role === 'assistant' && String(m.content || '').length > 200; });
-      pinta('tb366Estado', listo
-        ? '<span class="chip">Documento Maestro listo</span>'
-        : '<div class="vacio">Todavía no armas tu Documento Maestro. <a href="' + esc(r('/jefe-366')) + '" style="text-decoration:underline">Empieza aquí</a>.</div>');
+    // ── Jefe 366: % de llenado de CADA producto registrado en el 366 ──
+    // Misma regla que calcular366() en js/jefes-foco.js (4 partes: ficha, cliente ideal, sistema, comunicación).
+    // Si cambia allá, cambia aquí también.
+    function aLista366(o) { if (!o) return []; if (Array.isArray(o.lista)) return o.lista.filter(Boolean); return Object.keys(o).length ? [o] : []; }
+    function norm366(t) { return String(t == null ? '' : t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim(); }
+    var IGN366 = { nombre: 1, uid: 1, catalogo_id: 1, producto_uid: 1, grupo_id: 1, producto_relacionado: 1, activa: 1, id: 1, _importantes: 1 };
+    function tieneVal366(v) {
+      if (v == null) return false;
+      if (typeof v === 'string') return !!v.trim();
+      if (typeof v === 'number') return true;
+      if (Array.isArray(v)) return v.some(tieneVal366);
+      if (typeof v === 'object') return Object.keys(v).some(function (k) { return tieneVal366(v[k]); });
+      return false;
+    }
+    function llenos366(it) { var n = 0; Object.keys(it || {}).forEach(function (k) { if (!IGN366[k] && tieneVal366(it[k])) n++; }); return n; }
+    function porcentaje366(prod, perf, sis, com) {
+      var n = norm366(prod.nombre), uid = prod.uid || '', ok = 0;
+      function propio(it, esPerfil) {
+        if (!it) return false;
+        if (uid && it.producto_uid === uid) return true;
+        return !!esPerfil && String(it.producto_relacionado || '').split(/\r?\n/).some(function (l) { return norm366(l) === n; });
+      }
+      function hecha(lista, esPerfil, min) { return lista.some(function (it) { return propio(it, esPerfil) && llenos366(it) >= min; }); }
+      if (llenos366(prod) >= 2) ok++;
+      if (hecha(perf, true, 4)) ok++;
+      if (hecha(sis, false, 2)) ok++;
+      if (hecha(com, false, 3)) ok++;
+      return Math.round(ok / 4 * 100);
+    }
+    Promise.all([
+      leer('brand-book.366-producto'), leer('brand-book.evergreen-producto'),
+      leer('brand-book.audiencias'), leer('brand-book.366-perfil-cliente'), leer('brand-book.evergreen-perfil-cliente'),
+      leer('brand-book.366-sistema'), leer('brand-book.evergreen-sistema'),
+      leer('brand-book.366-comunicacion'), leer('brand-book.evergreen-comunicacion')
+    ]).then(function (x) {
+      var prod = aLista366(x[0]).length ? x[0] : x[1];
+      var perf = aLista366(x[2]).length ? x[2] : (x[3] || x[4]);
+      var sis = x[5] || x[6];
+      var com = x[7] || x[8];
+      var productos = aLista366(prod).filter(function (p) { return norm366(p.nombre); });
+      if (!productos.length) {
+        pinta('tb366Estado', '<div class="vacio">Todavía no tienes productos en tu Jefe 366. <a href="' + esc(r('/jefe-366')) + '" style="text-decoration:underline">Empieza aquí</a>.</div>');
+        return;
+      }
+      var P = aLista366(perf), S = aLista366(sis), C = aLista366(com);
+      pinta('tb366Estado', '<div class="etiqueta" style="margin-bottom:8px">Qué tan lleno está cada producto</div>' + productos.map(function (p) {
+        var pct = porcentaje366(p, P, S, C);
+        return '<div class="p366"><div class="p366-top"><b>' + esc(p.nombre) + '</b><span>' + pct + '%</span></div>' +
+          '<div class="p366-barra" role="img" aria-label="' + pct + '% lleno"><i style="width:' + pct + '%"></i></div></div>';
+      }).join(''));
     });
 
     function post(body) {
