@@ -7,7 +7,7 @@
   var SCOPE = 'https://www.googleapis.com/auth/drive.file';
   var CARPETA = 'Hub de Jefes';
   // ID de cliente de Google (OAuth, tipo "Aplicación web"). Se pega aquí una sola vez para toda la plataforma.
-  var GOOGLE_CLIENT_ID_PUBLICO = '';
+  var GOOGLE_CLIENT_ID_PUBLICO = '67534127909-vvvqc9qq6df7l2lomd5102uau6cai2oj.apps.googleusercontent.com';
   var token = null, tokenVence = 0, carpetaId = null;
 
   function config() { return (window.JH_GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID_PUBLICO || '').trim(); }
