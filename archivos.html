@@ -5,18 +5,43 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Mis archivos · Hub de Jefes</title>
 <link rel="icon" type="image/png" href="/img/favicon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800;900&family=Bebas+Neue&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/jefes-piel-blanca.css">
 <style>
+  /* Encabezado igual al de los Jefes (mismo diseño que jefe-temporada.html) */
+  .topbar { position:fixed; top:0; left:0; right:0; height:70px; z-index:60; display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:10px; padding:0 18px; background:var(--surface); border-bottom:1px solid var(--line); }
+  .topbar h1 { justify-self:center; margin:0; font-family:"Bebas Neue", sans-serif; font-weight:400; letter-spacing:.03em; text-transform:uppercase; font-size:clamp(22px, 3vw, 30px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+  .topbar-izq { justify-self:start; display:flex; align-items:center; gap:10px; min-width:0; max-width:100%; }
+  .back-link { display:inline-flex; align-items:center; gap:8px; max-width:100%; overflow:hidden; white-space:nowrap; font:600 14px Barlow, sans-serif; color:var(--text-dim); text-decoration:none; padding:7px 16px; border:1px solid var(--line); border-radius:100px; background:var(--surface); }
+  .back-link:hover { border-color:var(--accent); color:var(--accent-text); }
+  @media (max-width:720px) {
+    .topbar { height:auto; padding:8px 10px; grid-template-columns:auto minmax(0,1fr); grid-template-areas:"back titulo"; }
+    .topbar-izq { display:contents; }
+    .topbar-izq .back-link { grid-area:back; }
+    .topbar h1 { grid-area:titulo; }
+    body { padding-top:96px; }
+  }
+
+  .wrap { max-width:1100px; margin:0 auto; padding:96px 20px 60px; }
+  /* Marca: títulos en Inter Tight 800 con la palabra clave en bloque lima (docs/ESTANDAR-MARCA.md) */
+  .pb-titulo { font-family:"Inter Tight", sans-serif; font-weight:800; letter-spacing:-.02em; font-size:clamp(28px, 4vw, 40px); }
+  .pb-resalta { background:#C9F507; color:#0F0E0C; padding:0 .14em; border-radius:6px; }
+  /* Carpetas: cada área se ve como una carpeta */
+  .nube-ex-tab { padding-left:10px; }
+  .nube-ex-tab::before { content:""; width:16px; height:12px; flex:0 0 16px; border:1.6px solid currentColor; border-radius:3px 3px 3px 3px; margin-right:6px; box-sizing:border-box; position:relative; }
   .nube-ex-top { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; margin:18px 0 14px; }
   .nube-ex-tabs { display:flex; flex-wrap:wrap; gap:8px; }
-  .nube-ex-zona { margin-bottom:14px; color:var(--dim, #666); }
-  .nube-ex-zona.arrastrando { border-color:#1A1A1A; background:#F7FFD9; }
-  .nube-ex-elegir { color:#1A1A1A; font-weight:700; text-decoration:underline; cursor:pointer; }
+  .nube-ex-zona { margin-bottom:14px; color:var(--text-dim); }
+  .nube-ex-zona.arrastrando { border-color:var(--accent); background:var(--accent-soft); }
+  .nube-ex-elegir { color:var(--accent-text); font-weight:700; text-decoration:underline; cursor:pointer; }
   .nube-ex-dest { display:block; margin-top:6px; }
-  .nube-ex-estado { min-height:1.4em; font-weight:600; }
-  .nube-ex-fila { display:flex; gap:12px; align-items:center; padding:10px 0; border-bottom:1px solid #E5E5E5; }
+  .nube-ex-estado { min-height:1.4em; font-weight:600; color:var(--text-dim); }
+  .nube-ex-fila { display:flex; gap:12px; align-items:center; padding:12px 4px; border-bottom:1px solid var(--line); }
   .nube-ex-nom { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .nube-ex-tam { color:#666; font-size:13px; }
+  .nube-ex-tam { color:var(--text-dim); font-size:13px; }
+  .nube-ex-resalta { animation:nubePulso 1.2s ease 3; }
+  @keyframes nubePulso { 0%,100% { box-shadow:0 0 0 0 var(--accent); } 50% { box-shadow:0 0 0 8px var(--accent-soft); } }
 </style>
 </head>
 <body class="piel-blanca">
@@ -27,17 +52,28 @@
   <h1>Mis archivos</h1>
   <span></span>
 </div>
-<div class="wrap" style="max-width:1100px;margin:0 auto;padding:84px 20px 60px;">
+<div class="wrap">
   <div class="pb-eyebrow">Tu Google Drive</div>
-  <h2 class="pb-titulo">Tus archivos de la marca</h2>
+  <h2 class="pb-titulo">Tus <span class="pb-resalta">archivos</span> de la marca</h2>
   <p class="pb-sub">Se guardan en tu propio Google Drive, dentro de la carpeta «Hub de Jefes». Aquí los ves, subes y descargas sin salir de la plataforma.</p>
   <div id="archivos-host"></div>
 </div>
+<script>(function(){var b=location.pathname.split('/').filter(Boolean);var hub=b.length>1?b[0]:null;if(hub&&hub!=='jefeshub')document.getElementById('back-hub').href='/'+hub;})();</script>
 <script src="/js/storage-client.js"></script>
 <script src="/js/nube-drive.js"></script>
 <script>
   (function () {
-    function arrancar() { if (window.JHNube) JHNube.montarExplorador(document.getElementById('archivos-host')); else setTimeout(arrancar, 50); }
+    // Si se llega desde el icono de carpeta de la barra sin Drive conectado (?conectar=1),
+    // se resalta el botón «Conectar mi Drive». Google pide que el clic lo haga la persona.
+    function arrancar() {
+      if (!window.JHNube) return setTimeout(arrancar, 50);
+      var host = document.getElementById('archivos-host');
+      JHNube.montarExplorador(host);
+      if (new URLSearchParams(location.search).get('conectar') === '1') {
+        var b = host.querySelector('.nube-ex-con');
+        if (b) { b.classList.add('nube-ex-resalta'); b.scrollIntoView({ block: 'center' }); b.focus(); }
+      }
+    }
     arrancar();
   })();
 </script>
