@@ -978,6 +978,7 @@
   <script src="/js/jefes-foco.js"></script>
   <script src="/js/nombres-drive.js"></script>
   <script src="/js/nube-drive.js"></script>
+  <script src="/js/mapa-campana.js"></script>
   <script>(async function(){
     var BRANDS=window.__hub.marcas({'rancho-seco':{fallback:'Rancho Seco',color:'#F2C230'},'rim':{fallback:'RIM',color:'#F472B6'},'optica-one':{fallback:'Óptica One',color:'#38BDF8'},'jefeshub':{fallback:'JefesHub',color:'#B8F725'}});
     var p=location.pathname;
@@ -2272,8 +2273,40 @@ function numeroCampana(c){
   const mismas = estructuras.filter(x=>(x.producto_id||'')===(c.producto_id||'') && (x.grupo_id||'')===(c.grupo_id||''));
   return mismas.length - mismas.indexOf(c);
 }
-function renderEstructura(container){
+// Estructura de Ads tiene dos vistas: la lista de campañas (como siempre) y el Mapa de campaña
+// (lienzo tipo N8N con contenido, anuncios, objetivo, destino y seguimiento; js/mapa-campana.js).
+let estVista = 'lista';
+function barraVistaEst(){
+  const d = document.createElement('div');
+  d.className = 'est-vista';
+  d.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;';
+  d.innerHTML = `<button type="button" class="btn btn-sm${estVista==='lista'?' btn-solid':''}" data-est-vista="lista">Lista de campañas</button>`
+    + `<button type="button" class="btn btn-sm${estVista==='mapa'?' btn-solid':''}" data-est-vista="mapa">Mapa de campaña</button>`;
+  d.querySelectorAll('[data-est-vista]').forEach(b=>b.addEventListener('click', ()=>{ estVista = b.dataset.estVista; render(); }));
+  return d;
+}
+function renderMapaEst(container){
   const wrap = document.createElement('div');
+  wrap.appendChild(barraVistaEst());
+  const host = document.createElement('div');
+  wrap.appendChild(host);
+  container.appendChild(wrap);
+  const prod = productos.find(p=>p&&p.id===productoId);
+  const grupo = grupos.find(g=>g&&g.id===grupoId);
+  const titulo = prod ? prod.nombre : (grupo ? grupo.nombre : 'Tu ecosistema completo');
+  if(!window.MapaCampana){ host.textContent = 'No se pudo cargar el mapa. Recarga la página.'; return; }
+  window.MapaCampana.montar(host, {
+    key: CLIENTE_ID + ':anuncios-mapa:' + (productoId || grupoId || 'todo'),
+    titulo,
+    storage: window.storage,
+    campanas: campanasVisibles().map(c=>({ id:c.id, label:'Campaña ' + numeroCampana(c) + ' · ' + (objetivoTextoCampana(c) || 'Sin objetivo') })),
+    objetivos: OBJETIVOS.map(o=>({ key:o.key, label:o.label.replace(/^\S+\s/, '') }))
+  });
+}
+function renderEstructura(container){
+  if(estVista==='mapa') return renderMapaEst(container);
+  const wrap = document.createElement('div');
+  wrap.appendChild(barraVistaEst());
 
   if(!estructuras.length){
     // Sin campañas todavía: el botón vive aquí.
