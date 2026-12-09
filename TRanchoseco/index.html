@@ -385,6 +385,17 @@ body.arbitro .field .dollar{visibility:hidden;pointer-events:none}
 .sb-deuda{flex:1;min-width:0;display:flex;justify-content:center}
 .sb-clock{display:flex;align-items:center;gap:6px;flex:0 0 auto}
 .sb-parte{color:#fff;font-size:14px}
+.crono{flex-wrap:wrap;max-width:100%}
+.ph-hora{display:flex;align-items:center;gap:10px;font-size:34px;font-weight:800;color:#ffe600;margin:16px 0 4px}
+.ph-hora small{font-size:14px;font-weight:600}
+.ph-reloj{width:34px;height:34px;flex:0 0 auto}
+.ph-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 4px;border-bottom:1px solid #2c3247;font-size:15px;color:#e5e7eb}
+.ph-row small{color:#9ca3af}
+.ph-row.mio{color:#ffe600}
+.ph-row.mio small{color:#ffe600}
+.ph-row.mio b{color:#ffe600}
+.sil-btn{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.sil-ico .silb{width:20px;height:20px;object-fit:contain;vertical-align:middle}
 .sb-clock{flex-direction:row}
 .sb-clock .reloj{background:#c8ff00;border-radius:8px;padding:8px 10px;box-shadow:0 0 8px rgba(200,255,0,.85),0 0 22px rgba(200,255,0,.5);display:inline-block}
 .seg{display:flex;align-items:center;gap:3px}
@@ -485,6 +496,7 @@ body.propio .campana,body.arbitro .campana{display:none!important}
   </div>
   <nav class="tabs">
     <button class="tab on" data-act="tab" data-tab="canchas">Canchas</button>
+    <button class="tab" data-act="tab" data-tab="proximos">Próximos</button>
     <button class="tab" data-act="tab" data-tab="resultados">Resultados</button>
     <button class="tab" data-act="tab" data-tab="equipos">Equipos</button>
     <button class="tab" data-act="tab" data-tab="pagos">Pagos</button>
@@ -494,6 +506,7 @@ body.propio .campana,body.arbitro .campana{display:none!important}
 </header>
 
 <main>
+  <section id="tab-proximos" class="view"><div id="proximos-list"></div></section>
   <section id="tab-resultados" class="view"><div id="resultados-filtro"></div><div id="resultados-list"></div></section>
   <section id="tab-canchas" class="view on"><div class="itbar" id="itbar"></div><div id="fields"></div><div class="ajfoot"><button class="ajbtn" data-act="tab" data-tab="ajustes" title="Ajustes" aria-label="Ajustes">⚙️</button></div></section>
   <section id="tab-equipos" class="view">
@@ -771,7 +784,7 @@ function closeModal(){$('#modal-bg').classList.remove('show');$('#modal').innerH
 
 /* ---------- Tabs ---------- */
 function showTab(name){
-  if(esArbitro()&&!['canchas','resultados','misjuegos'].includes(name)) name='canchas';
+  if(esArbitro()&&!['canchas','proximos','resultados','misjuegos'].includes(name)) name='canchas';
   else if(!veTodo()&&(name==='ajustes'||name==='actividad')) name='pagos';
   else if(!esArbitro()&&name==='misjuegos') name=veTodo()?'canchas':'pagos';
   const cb=document.querySelector('.campana'); if(cb) cb.classList.toggle('on',name==='actividad');
@@ -784,6 +797,7 @@ function showTab(name){
   if(buscadorTop){buscadorTop.style.display=name==='pagos'?'none':'';}
   if(name==='pagos'){const r=$('#results'); if(r) r.classList.remove('show');}
   if(name==='resultados') renderResultados();
+  if(name==='proximos') renderProximos();
   if(name==='misjuegos') renderMisJuegos();
   if(name==='actividad') renderActividad();
   // La altura de la barra de arriba cambia al ocultar su buscador: se recalcula para que el filtro quede pegado
@@ -819,6 +833,7 @@ function renderResultados(){
 }
 function renderAll(){
   renderFields();renderItBar();renderTeams();renderPagos();
+  if($('#tab-proximos').classList.contains('on')) renderProximos();
   if($('#tab-resultados').classList.contains('on')) renderResultados();
   if($('#tab-misjuegos').classList.contains('on')) renderMisJuegos();
   if($('#tab-actividad').classList.contains('on')) renderActividad();
@@ -1206,15 +1221,16 @@ function scoreboard(m){
   </div>`;
 }
 // Botón de cronómetro en el encabezado: iniciar, luego 2T
-// Orden: Iniciar partido → Terminar 1T → Iniciar 2T → silbato (Terminar partido)
+// Cuatro botones con silbato: Iniciar partido → 1er tiempo (fin) → 2do tiempo → Fin del partido
 function cronoHTML(m){
-  const sil=`<button type="button" class="whistle" data-act="terminar" data-match="${m.id}" title="Terminar partido" aria-label="Terminar partido">${SILBATO}</button>`;
-  const btn=(act,txt)=>`<button type="button" class="btn ghost sm" data-act="${act}" data-match="${m.id}">${txt}</button>`;
+  const ico=`<span class="sil-ico" aria-hidden="true">${SILBATO}</span>`;
+  const btn=(act,txt,extra='')=>`<button type="button" class="btn ghost sm sil-btn${extra}" data-act="${act}" data-match="${m.id}">${ico}${txt}</button>`;
   let b='';
-  if(!m.inicioParte) b=btn('iniciarpartido','▶ Iniciar partido');
-  else if((m.parte||1)===1&&!m.finParteAt) b=btn('terminar1t','Terminar 1T');
-  else if((m.parte||1)===1) b=btn('segundotiempo','Iniciar 2T');
-  return b+sil;
+  if(!m.inicioParte) b=btn('iniciarpartido','Iniciar partido');
+  else if((m.parte||1)===1&&!m.finParteAt) b=btn('terminar1t','1er tiempo');
+  else if((m.parte||1)===1) b=btn('segundotiempo','2do tiempo');
+  const fin=`<button type="button" class="btn ghost sm sil-btn sil-fin" data-act="terminar" data-match="${m.id}" title="Terminar partido" aria-label="Terminar partido">${ico}Fin partido</button>`;
+  return b+fin;
 }
 function tickReloj(){
   const now=Date.now();
@@ -1332,6 +1348,53 @@ document.addEventListener('change',e=>{
 });
 // Canchas con el desglose de juegos abierto (se toca el número de cancha)
 const desgloseCanchas=new Set();
+// Cada juego se ve como las canchas: bolita con la cancha y los equipos al lado
+function proxFila(p){
+  const miNom=esArbitro()?usuarioActual()?.nombre:null;
+  const lleva=!!miNom&&(p.arbitro===miNom||p.arbitro2===miNom), llenos=!!p.arbitro&&!!p.arbitro2;
+  let accion='';
+  if(esArbitro()){
+    if(lleva) accion=`<button type="button" class="btn ghost sm" data-act="prox-soltar" data-id="${p.id}">Ya no pito</button>`;
+    else if(!llenos) accion=`<button type="button" class="btn primary sm" data-act="prox-pitar" data-id="${p.id}">Quiero pitar</button>`;
+  }else{
+    accion=`<button type="button" class="btn ghost sm" data-act="prox-arb" data-id="${p.id}">${p.arbitro?'Cambiar árbitro':'Asignar árbitro'}</button> <button type="button" class="btn ghost sm" data-act="prox-del" data-id="${p.id}">Quitar</button>`;
+  }
+  return `<div class="res-row prox-row${lleva?' mio':''}"><div class="cnum-circ">${p.field||'—'}</div><div class="card res-card">
+    <div class="res-m"><b>${esc(teamName(p.a))}</b><span class="res-s">${esc(p.hora)}</span><b>${esc(teamName(p.b))}</b></div>
+    <div class="res-sal"><small>${p.arbitro?'Lo pita: '+arbitrosDe(p).map(x=>esc(arbNom(x))).join(' y '):'Sin árbitro'}${p.fecha!==jornadaHoy()?' · '+esc(fechaCorta(p.fecha)):''}</small>${accion}</div>
+  </div></div>`;
+}
+// Reloj analógico amarillo pequeño (marca la hora de cada renglón)
+function relojAnalogo(h,mi){
+  const ah=((h%12)+mi/60)*30, am=mi*6;
+  return `<svg class="ph-reloj" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="#ffe600" stroke-width="2.5"/><line x1="20" y1="20" x2="20" y2="10" stroke="#ffe600" stroke-width="3" stroke-linecap="round" transform="rotate(${ah} 20 20)"/><line x1="20" y1="20" x2="20" y2="6" stroke="#ffe600" stroke-width="2" stroke-linecap="round" transform="rotate(${am} 20 20)"/><circle cx="20" cy="20" r="2" fill="#ffe600"/></svg>`;
+}
+// Pestaña Próximos: juegos por hora, un renglón por cancha; amarillo los que me tocan
+function renderProximos(){
+  const hoyJ=jornadaHoy();
+  const lista=(db.programados||[]).filter(p=>p.fecha>=hoyJ).sort((x,y)=>(x.fecha+x.hora).localeCompare(y.fecha+y.hora));
+  const nuevo=esArbitro()?'':`<button type="button" class="btn primary sm" data-act="itinerario" style="margin:8px 0">+ Programar juego</button>`;
+  const miNom=esArbitro()?usuarioActual()?.nombre:null;
+  const grupos={};
+  lista.forEach(p=>{const k=p.fecha+' '+String(p.hora).split(':')[0].padStart(2,'0');(grupos[k]=grupos[k]||[]).push(p);});
+  const fila=p=>{
+    const mio=!!miNom&&(p.arbitro===miNom||p.arbitro2===miNom), llenos=!!p.arbitro&&!!p.arbitro2;
+    let btn='';
+    if(esArbitro()){
+      if(mio) btn=`<button type="button" class="btn ghost sm" data-act="prox-soltar" data-id="${p.id}">Ya no pito</button>`;
+      else if(!llenos) btn=`<button type="button" class="btn primary sm" data-act="prox-pitar" data-id="${p.id}">Pitar juego</button>`;
+    }else{
+      btn=`<button type="button" class="btn ghost sm" data-act="prox-arb" data-id="${p.id}">${p.arbitro?'Cambiar':'Asignar árbitro'}</button> <button type="button" class="btn ghost sm" data-act="prox-del" data-id="${p.id}">Quitar</button>`;
+    }
+    return `<div class="ph-row${mio?' mio':''}"><div><b>CANCHA #${p.field||'—'}</b> · ${esc(teamName(p.a))} vs ${esc(teamName(p.b))}<br><small>${p.arbitro?arbitrosDe(p).map(x=>esc(arbNom(x))).join(' y '):'Sin árbitro'}${p.arbitro2?'':''}</small></div><div>${btn}</div></div>`;
+  };
+  const html=Object.keys(grupos).sort().map(k=>{
+    const [fecha,h]=k.split(' ');
+    const juegos=grupos[k].sort((x,y)=>(Number(x.field)||9)-(Number(y.field)||9));
+    return `<div class="ph-hora">${relojAnalogo(Number(h),0)}<span>${Number(h)}:00</span>${fecha!==hoyJ?`<small class="muted">${esc(fechaCorta(fecha))}</small>`:''}</div>${juegos.map(fila).join('')}`;
+  }).join('');
+  $('#proximos-list').innerHTML=nuevo+(html||'<p class="muted">No hay juegos programados.</p>');
+}
 function renderFields(){
   // Próximos partidos programados (arriba de las canchas)
   const hoyJ=jornadaHoy();
@@ -1341,21 +1404,6 @@ function renderFields(){
   const esMio=p=>!!miNom&&(p.arbitro===miNom||p.arbitro2===miNom);
   const misProx=prox2.filter(esMio).length;
   const campana=misProx?` <span class="badge-mio">🔔 ${misProx} tuyo${misProx>1?'s':''}</span>`:'';
-  // Cada juego se ve como las canchas: bolita con la cancha y los equipos al lado
-  const proxFila=p=>{
-    const lleva=esMio(p), llenos=!!p.arbitro&&!!p.arbitro2;
-    let accion='';
-    if(esArbitro()){
-      if(lleva) accion=`<button type="button" class="btn ghost sm" data-act="prox-soltar" data-id="${p.id}">Ya no pito</button>`;
-      else if(!llenos) accion=`<button type="button" class="btn primary sm" data-act="prox-pitar" data-id="${p.id}">Quiero pitar</button>`;
-    }else{
-      accion=`<button type="button" class="btn ghost sm" data-act="prox-arb" data-id="${p.id}">${p.arbitro?'Cambiar árbitro':'Asignar árbitro'}</button> <button type="button" class="btn ghost sm" data-act="prox-del" data-id="${p.id}">Quitar</button>`;
-    }
-    return `<div class="res-row prox-row${lleva?' mio':''}"><div class="cnum-circ">${p.field||'—'}</div><div class="card res-card">
-      <div class="res-m"><b>${esc(teamName(p.a))}</b><span class="res-s">${esc(p.hora)}</span><b>${esc(teamName(p.b))}</b></div>
-      <div class="res-sal"><small>${p.arbitro?'Lo pita: '+arbitrosDe(p).map(x=>esc(arbNom(x))).join(' y '):'Sin árbitro'}${p.fecha!==hoyJ?' · '+esc(fechaCorta(p.fecha)):''}</small>${accion}</div>
-    </div></div>`;
-  };
   const nuevoBtn=esArbitro()?'':`<button type="button" class="btn primary sm" data-act="itinerario" style="margin:8px 0">+ Programar juego</button>`;
   let h=(prox2.length||!esArbitro())?`<details class="proximos"${misProx?' open':''}><summary>Próximos partidos${campana}</summary>${nuevoBtn}${prox2.slice(0,8).map(proxFila).join('')||'<p class="muted">No hay juegos programados.</p>'}</details>`:'';
   // Árbitro que está pitando: sus canchas se ven normales y las demás opacas y más chicas
