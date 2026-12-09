@@ -381,14 +381,23 @@ body.arbitro .field .dollar{visibility:hidden;pointer-events:none}
 .proximos{margin:0 0 12px;background:rgba(0,0,0,.25);border-radius:12px;padding:6px 12px}
 .row > .scoreboard{grid-column:1 / 5;display:flex;flex-direction:column;gap:6px;min-width:0}
 .sb-top,.sb-bottom{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0}
+.sb-top{background:#11131a;border-radius:16px;padding:10px 12px;box-shadow:0 6px 18px rgba(0,0,0,.35)}
 .sb-deuda{flex:1;min-width:0;display:flex;justify-content:center}
 .sb-clock{display:flex;align-items:center;gap:6px;flex:0 0 auto}
 .sb-parte{color:#fff;font-size:14px}
-.sb-clock .reloj{background:#c8ff00;color:#000;font-family:"Courier New",monospace;font-size:28px;font-weight:800;letter-spacing:2px;padding:2px 10px;border-radius:4px;display:inline-block}
-.sb-clock .reloj i{font-style:normal;margin:0}
+.sb-clock{flex-direction:row}
+.sb-clock .reloj{display:flex;flex-direction:column;align-items:center;gap:2px;color:#c8ff00}
+.sb-clock .clk{width:86px;height:86px;filter:drop-shadow(0 0 4px rgba(200,255,0,.9)) drop-shadow(0 0 12px rgba(200,255,0,.45))}
+.clk-face{fill:rgba(8,12,6,.9);stroke:#c8ff00;stroke-width:2.2}
+.clk-marcas line{stroke:#c8ff00;stroke-width:2.2;stroke-linecap:round}
+.clk-min{stroke:#f2ffc2;stroke-width:4.5;stroke-linecap:round}
+.clk-sec{stroke:#c8ff00;stroke-width:1.8;stroke-linecap:round}
+.clk-pin{fill:#c8ff00}
+.sb-clock .reloj i{font-style:normal;font-family:"Courier New",monospace;font-size:14px;font-weight:700;letter-spacing:1px;color:#c8ff00;text-shadow:0 0 6px rgba(200,255,0,.8)}
+.sb-deuda .deudaq{background:rgba(220,38,38,.28);border:1px solid rgba(239,68,68,.6);color:#ff5c5c;font-weight:800;cursor:pointer}
 .sb-side{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;color:#fff;font-weight:700;font-size:14px}
 .sb-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
-.sb-score{display:flex;align-items:center;gap:6px;background:#11131a;border-radius:12px;padding:6px 10px;flex:0 0 auto}
+.sb-score{display:flex;align-items:center;gap:6px;flex:0 0 auto}
 .sb-in{width:46px;height:46px;font-size:22px;font-weight:800;text-align:center;border:0;border-radius:10px;background:#fff;color:#111}
 .sb-dash{font-weight:800;color:#fff}
 .reloj{color:var(--yellow);font-weight:800;white-space:nowrap}
@@ -1182,7 +1191,11 @@ function scoreboard(m){
   const libre=partidoLibre(m);
   const nom=(tid,s)=>`<span class="sb-name"${libre?` data-drag="team" data-match="${m.id}" data-side="${s}" title="Arrastra para cambiarlo de lugar"`:''}>${teamById(tid)?.juegoActual?`<b>J${teamById(tid).juegoActual}</b> `:''}${teamLink(tid)}</span>`;
   const soltar=(s)=>libre?` data-drop="team" data-match="${m.id}" data-side="${s}"`:'';
-  const reloj=m.inicioParte?`<div class="sb-clock"><span class="reloj" data-desde="${new Date(m.inicioParte).getTime()}"><i>00:00</i></span><b class="sb-parte">${m.parte||1}T</b></div>`:'';
+  // Reloj analógico (con brillo): manecilla de segundos y de minutos, y el tiempo abajo
+  const marcas=Array.from({length:12},(_,k)=>{const a=k*Math.PI/6,r1=k%3===0?36:40;return `<line x1="${(50+Math.sin(a)*r1).toFixed(1)}" y1="${(50-Math.cos(a)*r1).toFixed(1)}" x2="${(50+Math.sin(a)*46).toFixed(1)}" y2="${(50-Math.cos(a)*46).toFixed(1)}"/>`;}).join('');
+  const reloj=m.inicioParte?`<div class="sb-clock"><div class="reloj" data-desde="${new Date(m.inicioParte).getTime()}"${m.finParteAt?` data-fin="${new Date(m.finParteAt).getTime()}"`:''}>
+      <svg viewBox="0 0 100 100" class="clk" aria-hidden="true"><circle class="clk-face" cx="50" cy="50" r="47"/><g class="clk-marcas">${marcas}</g><line class="clk-min" x1="50" y1="50" x2="50" y2="22"/><line class="clk-sec" x1="50" y1="60" x2="50" y2="12"/><circle class="clk-pin" cx="50" cy="50" r="3.5"/></svg>
+      <i>00:00</i></div><b class="sb-parte">${m.parte||1}T</b></div>`:'';
   return `<div class="scoreboard">
     <div class="sb-top">
       <div class="sb-side sb-l"${soltar('A')}>${nom(m.a,'A')}</div>
@@ -1197,13 +1210,25 @@ function scoreboard(m){
   </div>`;
 }
 // Botón de cronómetro en el encabezado: iniciar, luego 2T
+// Orden: Iniciar partido → Terminar 1T → Iniciar 2T → silbato (Terminar partido)
 function cronoHTML(m){
-  if(!m.inicioParte) return `<button type="button" class="btn ghost sm" data-act="iniciarpartido" data-match="${m.id}">▶ Iniciar partido</button>`;
-  return (m.parte||1)===1?`<button type="button" class="btn ghost sm" data-act="segundotiempo" data-match="${m.id}">Iniciar 2T</button>`:'';
+  const sil=`<button type="button" class="whistle" data-act="terminar" data-match="${m.id}" title="Terminar partido" aria-label="Terminar partido">${SILBATO}</button>`;
+  const btn=(act,txt)=>`<button type="button" class="btn ghost sm" data-act="${act}" data-match="${m.id}">${txt}</button>`;
+  let b='';
+  if(!m.inicioParte) b=btn('iniciarpartido','▶ Iniciar partido');
+  else if((m.parte||1)===1&&!m.finParteAt) b=btn('terminar1t','Terminar 1T');
+  else if((m.parte||1)===1) b=btn('segundotiempo','Iniciar 2T');
+  return b+sil;
 }
 function tickReloj(){
   const now=Date.now();
-  document.querySelectorAll('.reloj[data-desde]').forEach(el=>{const t=Math.max(0,Math.floor((now-Number(el.dataset.desde))/1000));const i=el.querySelector('i');if(i) i.textContent=`${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;});
+  document.querySelectorAll('.reloj[data-desde]').forEach(el=>{
+    const ref=el.dataset.fin?Number(el.dataset.fin):now; // al terminar 1T el reloj se queda parado
+    const t=Math.max(0,Math.floor((ref-Number(el.dataset.desde))/1000));
+    const i=el.querySelector('i'); if(i) i.textContent=`${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;
+    el.querySelector('.clk-sec')?.setAttribute('transform',`rotate(${(t%60)*6} 50 50)`);
+    el.querySelector('.clk-min')?.setAttribute('transform',`rotate(${((t/60)%60)*6} 50 50)`);
+  });
 }
 // Texto de adeudo para el tooltip del botón de pesos
 function textoDeuda(tid){
@@ -1338,7 +1363,7 @@ function renderFields(){
     const prox=yo?(db.programados||[]).filter(x=>x.field===f&&(x.arbitro===yo.nombre||x.arbitro2===yo.nombre)&&x.fecha&&x.hora).map(x=>({x,t:new Date(x.fecha+'T'+x.hora)})).filter(o=>o.t>ahora).sort((a,b)=>a.t-b.t)[0]:null;
     const cuentaHTML=prox?`<div class="cuenta" data-fin="${prox.t.getTime()}"><small>Próximo juego en:</small><b>${fmtCuenta(prox.t-ahora)}</b></div>`:'';
     h+=`<section class="fwrap${ajena?' ajena':''}">
-      <div class="fhead"><span>${esArbitro()?'':`<button class="cnumbtn" data-act="cancha-desglose" data-field="${f}" aria-expanded="${desgloseCanchas.has(f)}" title="Ver juegos programados de esta cancha" aria-label="Ver juegos programados de cancha ${f}">`}Cancha ${f}${m?' <img src="silbato.png" alt="" class="silb-mini">':''}${esArbitro()?'':'</button>'}</span>${m?`<div class="fcenter"><button class="arbchip${mioArb(m)?' mio':''}"${partidoLibre(m)?` data-drop="arb" data-match="${m.id}"${m.arbitro?' data-drag="arb"':''}`:''} data-act="${m.arbitro?'arbpartido':'assign'}" data-match="${m.id}" data-field="${f}" title="${m.arbitro?(m.arbitro2?'Árbitros de este juego':'Ver árbitro o agregar otro'):'Asignar árbitro'}">${m.arbitro?(m.arbitro2?`${arbChipNom(m.arbitro)} y ${arbChipNom(m.arbitro2)}`:`${arbNombreHTML(m.arbitro)}<span class="mas" aria-label="Agregar otro árbitro">+</span>`):'Sin árbitro'}</button><button class="whistle" data-act="terminar" data-match="${m.id}" title="Terminar partido" aria-label="Terminar partido">${SILBATO}</button></div><span class="crono">${cronoHTML(m)}</span>`:`<span></span><span></span>`}</div>
+      <div class="fhead"><span>${esArbitro()?'':`<button class="cnumbtn" data-act="cancha-desglose" data-field="${f}" aria-expanded="${desgloseCanchas.has(f)}" title="Ver juegos programados de esta cancha" aria-label="Ver juegos programados de cancha ${f}">`}Cancha ${f}${m?' <img src="silbato.png" alt="" class="silb-mini">':''}${esArbitro()?'':'</button>'}</span>${m?`<div class="fcenter"><button class="arbchip${mioArb(m)?' mio':''}"${partidoLibre(m)?` data-drop="arb" data-match="${m.id}"${m.arbitro?' data-drag="arb"':''}`:''} data-act="${m.arbitro?'arbpartido':'assign'}" data-match="${m.id}" data-field="${f}" title="${m.arbitro?(m.arbitro2?'Árbitros de este juego':'Ver árbitro o agregar otro'):'Asignar árbitro'}">${m.arbitro?(m.arbitro2?`${arbChipNom(m.arbitro)} y ${arbChipNom(m.arbitro2)}`:`${arbNombreHTML(m.arbitro)}<span class="mas" aria-label="Agregar otro árbitro">+</span>`):'Sin árbitro'}</button></div><span class="crono">${cronoHTML(m)}</span>`:`<span></span><span></span>`}</div>
       <div class="field"><span class="circle"></span><div class="velo"></div>${cuentaHTML}`;
     if(m){
       h+=`<div class="row">${scoreboard(m)}</div>`;
@@ -2969,6 +2994,12 @@ document.addEventListener('click',e=>{
     case 'ar-pick': $('#ar-val').value=d.n; $('#ar-q').value=d.n; $('#ar-list').innerHTML=''; break;
     case 'ar-nuevo': $('#ar-val').value=cap(d.n.trim()); $('#ar-q').value=cap(d.n.trim()); $('#ar-list').innerHTML=''; break;
     case 'terminar': openTerminar(d.match); break;
+    case 'terminar1t': {
+      const m=matchById(d.match); if(!m) break;
+      m.finParteAt=new Date().toISOString();
+      registrar(`Cancha ${m.field}: termina el 1T`,'partido');
+      save(); renderFields(); break;
+    }
     case 'cancha-desglose': { const f=Number(d.field); desgloseCanchas.has(f)?desgloseCanchas.delete(f):desgloseCanchas.add(f); renderFields(); break; }
     case 'prox-pitar': proxPitar(d.id); break;
     case 'prox-soltar': proxSoltar(d.id); break;
@@ -2979,6 +3010,7 @@ document.addEventListener('click',e=>{
       if(d.act==='iniciarpartido'){m.parte=1; registrar(`Cancha ${m.field}: inicia el partido (1T)`,'partido');}
       else {m.parte=2; registrar(`Cancha ${m.field}: inicia el segundo tiempo (2T)`,'partido');}
       m.inicioParte=new Date().toISOString();
+      delete m.finParteAt;
       m.parte=d.act==='iniciarpartido'?1:2;
       save(); renderFields(); break;
     }
