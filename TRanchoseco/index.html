@@ -379,13 +379,30 @@ body.arbitro .field .dollar{visibility:hidden;pointer-events:none}
 .prog .info{flex:1;min-width:0}
 .prog .arbs{font-size:13px;color:var(--muted)}
 .proximos{margin:0 0 12px;background:rgba(0,0,0,.25);border-radius:12px;padding:6px 12px}
-.row > .scoreboard{grid-column:2 / 4;display:flex;align-items:center;justify-content:center;gap:6px;min-width:0}
+.row > .scoreboard{grid-column:1 / 5;display:flex;flex-direction:column;gap:6px;min-width:0}
+.sb-top,.sb-bottom{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0}
+.sb-deuda{flex:1;min-width:0;display:flex;justify-content:center}
+.sb-clock{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.sb-parte{color:#fff;font-size:14px}
+.sb-clock .reloj{background:#c8ff00;color:#000;font-family:"Courier New",monospace;font-size:28px;font-weight:800;letter-spacing:2px;padding:2px 10px;border-radius:4px;display:inline-block}
+.sb-clock .reloj i{font-style:normal;margin:0}
 .sb-side{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;color:#fff;font-weight:700;font-size:14px}
 .sb-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .sb-score{display:flex;align-items:center;gap:6px;background:#11131a;border-radius:12px;padding:6px 10px;flex:0 0 auto}
 .sb-in{width:46px;height:46px;font-size:22px;font-weight:800;text-align:center;border:0;border-radius:10px;background:#fff;color:#111}
 .sb-dash{font-weight:800;color:#fff}
 .reloj{color:var(--yellow);font-weight:800;white-space:nowrap}
+.prox-row .res-card{flex:1}
+.prox-row .res-sal{align-items:center}
+.prox-row.mio .res-card{box-shadow:0 0 0 2px var(--yellow)}
+[data-drag]{touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
+.drag-ghost{position:fixed;z-index:999;pointer-events:none;margin:0;opacity:.9;background:#fff;color:#111;border-radius:10px;padding:6px 10px;box-shadow:0 8px 20px rgba(0,0,0,.4);font-weight:800;white-space:nowrap;transform:scale(1.05)}
+.drag-src{opacity:.35}
+.drop-on{outline:3px dashed var(--yellow);outline-offset:3px;border-radius:10px}
+.desglose{margin:8px 12px 4px;background:#11131a;border-radius:12px;padding:10px 12px}
+.desglose h4{margin:0 0 6px}
+.prox-row .res-m{font-size:14px;gap:6px}
+.prox-row .res-s{font-size:16px}
 .reloj i{font-style:normal;margin-left:4px}
 .crono{display:flex;align-items:center;justify-content:flex-end;gap:4px;white-space:nowrap}
 .proximos summary{cursor:pointer;color:var(--yellow);font-weight:800;font-size:18px;padding:6px 0;list-style:none}
@@ -735,7 +752,9 @@ function balance(tid){
   const insP=Math.max(sum(pays.filter(p=>p.tipo==='inscripcion')),t?.inscripcionPrevia?insDue:0);
   const arbP=sum(pays.filter(p=>p.tipo==='arbitraje'));
   const arbDue=(Number(db.config.arbitraje)||0)*ms;
-  return {ms,insDue,insP,insPend:Math.max(0,insDue-insP),arbDue,arbP,arbPend:Math.max(0,arbDue-arbP)};
+  // Becas (descuentos): bajan el arbitraje que se debe, no son dinero cobrado
+  const becaP=sum(pays.filter(p=>p.tipo==='beca'));
+  return {ms,insDue,insP,insPend:Math.max(0,insDue-insP),arbDue,arbP,becaP,arbPend:Math.max(0,arbDue-arbP-becaP)};
 }
 
 /* ---------- Modal ---------- */
@@ -890,6 +909,27 @@ function openProgArb(id){
     registrar(`Juego programado: ${teamName(p.a)} vs ${teamName(p.b)} (${p.hora}) lo pitará ${arb}`,'partido');
     save(); closeModal(); openItinerario(); renderItBar();
   };
+}
+// Árbitro: se apunta a un juego programado (primero como árbitro, si no hay, como segundo)
+function proxPitar(id){
+  const u=usuarioActual(); if(!u?.nombre||!esArbitro()) return;
+  const p=(db.programados||[]).find(x=>x.id===id); if(!p) return;
+  if(p.arbitro===u.nombre||p.arbitro2===u.nombre) return;
+  if(!p.arbitro) p.arbitro=u.nombre;
+  else if(!p.arbitro2) p.arbitro2=u.nombre;
+  else return alert('Ese juego ya tiene dos árbitros.');
+  registrar(`Juego programado: ${teamName(p.a)} vs ${teamName(p.b)} (${p.hora}) · ${u.nombre} se apuntó a pitar`,'partido');
+  save(); renderFields();
+}
+// Árbitro: se quita de un juego programado (si era el segundo, el primero queda igual)
+function proxSoltar(id){
+  const u=usuarioActual(); if(!u?.nombre) return;
+  const p=(db.programados||[]).find(x=>x.id===id); if(!p) return;
+  if(p.arbitro===u.nombre){p.arbitro=p.arbitro2||'';delete p.arbitro2;}
+  else if(p.arbitro2===u.nombre) delete p.arbitro2;
+  else return;
+  registrar(`Juego programado: ${teamName(p.a)} vs ${teamName(p.b)} (${p.hora}) · ${u.nombre} ya no pita`,'partido');
+  save(); renderFields();
 }
 function quitarProgramado(id){
   const p=(db.programados||[]).find(x=>x.id===id); if(!p) return;
@@ -1138,19 +1178,28 @@ function side(m,s){
 }
 // Marcador centrado: nombre · goles editables · nombre (se confirma con el silbato)
 function scoreboard(m){
-  const deuda=(tid)=>{const d=balance(tid).insPend+balance(tid).arbPend;return d?`<span class="deudaq debe">Debe ${money(d)}</span>`:'';};
-  const nom=(tid)=>`<span class="sb-name">${teamById(tid)?.juegoActual?`<b>J${teamById(tid).juegoActual}</b> `:''}${teamLink(tid)}</span>`;
+  const deuda=(tid)=>{const d=balance(tid).insPend+balance(tid).arbPend;return d?`<button type="button" class="deudaq debe" data-act="pay" data-team="${tid}" data-match="${m.id}">Debe ${money(d)}</button>`:'';};
+  const libre=partidoLibre(m);
+  const nom=(tid,s)=>`<span class="sb-name"${libre?` data-drag="team" data-match="${m.id}" data-side="${s}" title="Arrastra para cambiarlo de lugar"`:''}>${teamById(tid)?.juegoActual?`<b>J${teamById(tid).juegoActual}</b> `:''}${teamLink(tid)}</span>`;
+  const soltar=(s)=>libre?` data-drop="team" data-match="${m.id}" data-side="${s}"`:'';
+  const reloj=m.inicioParte?`<div class="sb-clock"><span class="reloj" data-desde="${new Date(m.inicioParte).getTime()}"><i>00:00</i></span><b class="sb-parte">${m.parte||1}T</b></div>`:'';
   return `<div class="scoreboard">
-    <div class="sb-side sb-l">${nom(m.a)}${deuda(m.a)}</div>
-    <div class="sb-score"><input class="sb-in" type="number" min="0" max="99" inputmode="numeric" value="${m.sa||0}" data-match="${m.id}" data-side="A" aria-label="Goles de ${esc(teamName(m.a))}"><span class="sb-dash">–</span><input class="sb-in" type="number" min="0" max="99" inputmode="numeric" value="${m.sb||0}" data-match="${m.id}" data-side="B" aria-label="Goles de ${esc(teamName(m.b))}"></div>
-    <div class="sb-side sb-r">${nom(m.b)}${deuda(m.b)}</div>
+    <div class="sb-top">
+      <div class="sb-side sb-l"${soltar('A')}>${nom(m.a,'A')}</div>
+      <div class="sb-score"><input class="sb-in" type="number" min="0" max="99" inputmode="numeric" value="${m.sa||0}" data-match="${m.id}" data-side="A" aria-label="Goles de ${esc(teamName(m.a))}"><span class="sb-dash">–</span><input class="sb-in" type="number" min="0" max="99" inputmode="numeric" value="${m.sb||0}" data-match="${m.id}" data-side="B" aria-label="Goles de ${esc(teamName(m.b))}"></div>
+      <div class="sb-side sb-r"${soltar('B')}>${nom(m.b,'B')}</div>
+    </div>
+    <div class="sb-bottom">
+      <div class="sb-deuda sb-l">${deuda(m.a)}</div>
+      ${reloj}
+      <div class="sb-deuda sb-r">${deuda(m.b)}</div>
+    </div>
   </div>`;
 }
-// Cronómetro: iniciar partido, luego 1T y 2T
+// Botón de cronómetro en el encabezado: iniciar, luego 2T
 function cronoHTML(m){
   if(!m.inicioParte) return `<button type="button" class="btn ghost sm" data-act="iniciarpartido" data-match="${m.id}">▶ Iniciar partido</button>`;
-  const parte=m.parte||1;
-  return `<span class="reloj" data-desde="${new Date(m.inicioParte).getTime()}"><b>${parte}T</b> <i>00:00</i></span>${parte===1?` <button type="button" class="btn ghost sm" data-act="segundotiempo" data-match="${m.id}">2T</button>`:''}`;
+  return (m.parte||1)===1?`<button type="button" class="btn ghost sm" data-act="segundotiempo" data-match="${m.id}">Iniciar 2T</button>`:'';
 }
 function tickReloj(){
   const now=Date.now();
@@ -1172,6 +1221,73 @@ function mioArb(m){const u=usuarioActual();return !!(m&&m.arbitro&&u&&u.acceso==
 function fmtCuenta(ms){const t=Math.max(0,Math.floor(ms/1000));const hh=String(Math.floor(t/3600)).padStart(2,'0'),mm=String(Math.floor(t%3600/60)).padStart(2,'0'),ss=String(t%60).padStart(2,'0');return `${hh}:${mm}:${ss}`;}
 function tickCuentas(){const now=Date.now();document.querySelectorAll('.cuenta[data-fin]').forEach(el=>{const b=el.querySelector('b');if(b) b.textContent=fmtCuenta(Number(el.dataset.fin)-now);});}
 setInterval(()=>{tickCuentas();tickReloj();},1000);
+// La rueda del mouse o el dedo que sube/baja la página no cambia el número de un campo enfocado
+document.addEventListener('wheel',e=>{
+  const el=document.activeElement;
+  if(el&&el.tagName==='INPUT'&&el.type==='number'&&el===e.target) el.blur();
+},{passive:true});
+
+/* ---------- Arrastrar equipos y árbitros entre partidos ----------
+   Solo mientras el partido no ha empezado (al tocar Iniciar partido queda fijo).
+   Arrastrar un equipo lo intercambia con el equipo de otro lugar (otra cancha o el otro lado).
+   Arrastrar un árbitro lo intercambia con el árbitro de otra cancha. */
+function partidoLibre(m){return !!m&&!m.terminado&&!m.inicioParte;}
+let arrastre=null, arrastreTras=false;
+function puntoSoltar(x,y){const el=document.elementFromPoint(x,y);return el?.closest?.('[data-drop]')||null;}
+function soltarValido(src,t){
+  const s=src.dataset, d=t.dataset;
+  if(s.drag==='team') return d.drop==='team'&&!(s.match===d.match&&s.side===d.side)&&partidoLibre(matchById(s.match))&&partidoLibre(matchById(d.match));
+  if(s.drag==='arb') return d.drop==='arb'&&s.match!==d.match&&partidoLibre(matchById(s.match))&&partidoLibre(matchById(d.match));
+  return false;
+}
+function hacerSoltar(s,d){
+  const S=matchById(s.drag==='team'?s.match:s.match), T=matchById(d.match);
+  if(!S||!T) return;
+  if(s.drag==='team'){
+    const kS=s.side==='A'?'a':'b', kT=d.side==='A'?'a':'b';
+    const tS=S[kS], tT=T[kT];
+    S[kS]=tT; T[kT]=tS;
+    registrar(`Cambio de equipos: ${teamName(tS)} y ${teamName(tT)} · Cancha ${S.field} y Cancha ${T.field}`,'partido');
+  }else{
+    const aS=S.arbitro||'', aT=T.arbitro||'';
+    S.arbitro=aT; T.arbitro=aS;
+    registrar(`Cambio de árbitros: Cancha ${S.field} ahora ${aT?arbNom(aT):'sin árbitro'} · Cancha ${T.field} ahora ${aS?arbNom(aS):'sin árbitro'}`,'partido');
+  }
+  save(); renderFields();
+}
+document.addEventListener('pointerdown',e=>{
+  const el=e.target.closest?.('[data-drag]'); if(!el||e.button!==0) return;
+  arrastre={el,x:e.clientX,y:e.clientY,on:false,ghost:null};
+});
+document.addEventListener('pointermove',e=>{
+  if(!arrastre) return;
+  if(!arrastre.on){
+    if(Math.hypot(e.clientX-arrastre.x,e.clientY-arrastre.y)<8) return;
+    arrastre.on=true;
+    const g=arrastre.el.cloneNode(true); g.classList.add('drag-ghost'); document.body.appendChild(g); arrastre.ghost=g;
+    arrastre.el.classList.add('drag-src');
+  }
+  e.preventDefault();
+  arrastre.ghost.style.left=(e.clientX+12)+'px'; arrastre.ghost.style.top=(e.clientY+12)+'px';
+  const t=puntoSoltar(e.clientX,e.clientY);
+  document.querySelectorAll('.drop-on').forEach(x=>{if(x!==t) x.classList.remove('drop-on');});
+  if(t&&soltarValido(arrastre.el,t)) t.classList.add('drop-on');
+},{passive:false});
+function limpiarArrastre(){
+  if(!arrastre) return;
+  arrastre.ghost?.remove(); arrastre.el.classList.remove('drag-src');
+  document.querySelectorAll('.drop-on').forEach(x=>x.classList.remove('drop-on'));
+  arrastre=null;
+}
+document.addEventListener('pointerup',e=>{
+  const a=arrastre; if(!a||!a.on){arrastre=null;return;}
+  const t=puntoSoltar(e.clientX,e.clientY);
+  limpiarArrastre();
+  arrastreTras=true; setTimeout(()=>arrastreTras=false,300); // que el clic de después no abra nada
+  if(t&&soltarValido(a.el,t)) hacerSoltar(a.el.dataset,t.dataset);
+});
+document.addEventListener('pointercancel',limpiarArrastre);
+document.addEventListener('click',e=>{if(arrastreTras){e.preventDefault();e.stopPropagation();}},true);
 // Marcador editable en la cancha: al cambiarlo se guarda y se registra
 document.addEventListener('change',e=>{
   const i=e.target.closest?.('.sb-in'); if(!i) return;
@@ -1183,6 +1299,8 @@ document.addEventListener('change',e=>{
   if(v!==antes) registrar(`Cancha ${m.field}: marcador ${teamName(m.a)} ${m.sa||0} – ${m.sb||0} ${teamName(m.b)}`,'partido');
   save(); renderFields();
 });
+// Canchas con el desglose de juegos abierto (se toca el número de cancha)
+const desgloseCanchas=new Set();
 function renderFields(){
   // Próximos partidos programados (arriba de las canchas)
   const hoyJ=jornadaHoy();
@@ -1192,11 +1310,23 @@ function renderFields(){
   const esMio=p=>!!miNom&&(p.arbitro===miNom||p.arbitro2===miNom);
   const misProx=prox2.filter(esMio).length;
   const campana=misProx?` <span class="badge-mio">🔔 ${misProx} tuyo${misProx>1?'s':''}</span>`:'';
-  let h=prox2.length?`<details class="proximos"${misProx?' open':''}><summary>Próximos partidos${campana}</summary>${prox2.slice(0,8).map(p=>`<div class="prog${esMio(p)?' mio':''}">
-      <span class="hora">${esc(p.hora)}</span>
-      <div class="info"><b>${esc(teamName(p.a))}</b> vs <b>${esc(teamName(p.b))}</b>
-        <div class="arbs">Cancha ${p.field||'—'} · ${p.arbitro?'Lo pita: '+arbitrosDe(p).map(x=>esc(arbNom(x))).join(' y '):'Sin árbitro'}${p.fecha!==hoyJ?' · '+esc(fechaCorta(p.fecha)):''}</div></div>
-    </div>`).join('')}</details>`:'';
+  // Cada juego se ve como las canchas: bolita con la cancha y los equipos al lado
+  const proxFila=p=>{
+    const lleva=esMio(p), llenos=!!p.arbitro&&!!p.arbitro2;
+    let accion='';
+    if(esArbitro()){
+      if(lleva) accion=`<button type="button" class="btn ghost sm" data-act="prox-soltar" data-id="${p.id}">Ya no pito</button>`;
+      else if(!llenos) accion=`<button type="button" class="btn primary sm" data-act="prox-pitar" data-id="${p.id}">Quiero pitar</button>`;
+    }else{
+      accion=`<button type="button" class="btn ghost sm" data-act="prox-arb" data-id="${p.id}">${p.arbitro?'Cambiar árbitro':'Asignar árbitro'}</button> <button type="button" class="btn ghost sm" data-act="prox-del" data-id="${p.id}">Quitar</button>`;
+    }
+    return `<div class="res-row prox-row${lleva?' mio':''}"><div class="cnum-circ">${p.field||'—'}</div><div class="card res-card">
+      <div class="res-m"><b>${esc(teamName(p.a))}</b><span class="res-s">${esc(p.hora)}</span><b>${esc(teamName(p.b))}</b></div>
+      <div class="res-sal"><small>${p.arbitro?'Lo pita: '+arbitrosDe(p).map(x=>esc(arbNom(x))).join(' y '):'Sin árbitro'}${p.fecha!==hoyJ?' · '+esc(fechaCorta(p.fecha)):''}</small>${accion}</div>
+    </div></div>`;
+  };
+  const nuevoBtn=esArbitro()?'':`<button type="button" class="btn primary sm" data-act="itinerario" style="margin:8px 0">+ Programar juego</button>`;
+  let h=(prox2.length||!esArbitro())?`<details class="proximos"${misProx?' open':''}><summary>Próximos partidos${campana}</summary>${nuevoBtn}${prox2.slice(0,8).map(proxFila).join('')||'<p class="muted">No hay juegos programados.</p>'}</details>`:'';
   // Árbitro que está pitando: sus canchas se ven normales y las demás opacas y más chicas
   const yo=esArbitro()?usuarioActual():null;
   const ahora=new Date();
@@ -1208,16 +1338,21 @@ function renderFields(){
     const prox=yo?(db.programados||[]).filter(x=>x.field===f&&(x.arbitro===yo.nombre||x.arbitro2===yo.nombre)&&x.fecha&&x.hora).map(x=>({x,t:new Date(x.fecha+'T'+x.hora)})).filter(o=>o.t>ahora).sort((a,b)=>a.t-b.t)[0]:null;
     const cuentaHTML=prox?`<div class="cuenta" data-fin="${prox.t.getTime()}"><small>Próximo juego en:</small><b>${fmtCuenta(prox.t-ahora)}</b></div>`:'';
     h+=`<section class="fwrap${ajena?' ajena':''}">
-      <div class="fhead"><span>${esArbitro()?'':`<button class="cnumbtn" data-act="itinerario" title="Ver itinerario" aria-label="Ver itinerario de cancha ${f}">`}Cancha ${f}${m?' <img src="silbato.png" alt="" class="silb-mini">':''}${esArbitro()?'':'</button>'}</span>${m?`<div class="fcenter"><button class="arbchip${mioArb(m)?' mio':''}" data-act="${m.arbitro?'arbpartido':'assign'}" data-match="${m.id}" data-field="${f}" title="${m.arbitro?(m.arbitro2?'Árbitros de este juego':'Ver árbitro o agregar otro'):'Asignar árbitro'}">${m.arbitro?(m.arbitro2?`${arbChipNom(m.arbitro)} y ${arbChipNom(m.arbitro2)}`:`${arbNombreHTML(m.arbitro)}<span class="mas" aria-label="Agregar otro árbitro">+</span>`):'Sin árbitro'}</button><button class="whistle" data-act="terminar" data-match="${m.id}" title="Terminar partido" aria-label="Terminar partido">${SILBATO}</button></div><span class="crono">${cronoHTML(m)}</span>`:`<span></span><span></span>`}</div>
+      <div class="fhead"><span>${esArbitro()?'':`<button class="cnumbtn" data-act="cancha-desglose" data-field="${f}" aria-expanded="${desgloseCanchas.has(f)}" title="Ver juegos programados de esta cancha" aria-label="Ver juegos programados de cancha ${f}">`}Cancha ${f}${m?' <img src="silbato.png" alt="" class="silb-mini">':''}${esArbitro()?'':'</button>'}</span>${m?`<div class="fcenter"><button class="arbchip${mioArb(m)?' mio':''}"${partidoLibre(m)?` data-drop="arb" data-match="${m.id}"${m.arbitro?' data-drag="arb"':''}`:''} data-act="${m.arbitro?'arbpartido':'assign'}" data-match="${m.id}" data-field="${f}" title="${m.arbitro?(m.arbitro2?'Árbitros de este juego':'Ver árbitro o agregar otro'):'Asignar árbitro'}">${m.arbitro?(m.arbitro2?`${arbChipNom(m.arbitro)} y ${arbChipNom(m.arbitro2)}`:`${arbNombreHTML(m.arbitro)}<span class="mas" aria-label="Agregar otro árbitro">+</span>`):'Sin árbitro'}</button><button class="whistle" data-act="terminar" data-match="${m.id}" title="Terminar partido" aria-label="Terminar partido">${SILBATO}</button></div><span class="crono">${cronoHTML(m)}</span>`:`<span></span><span></span>`}</div>
       <div class="field"><span class="circle"></span><div class="velo"></div>${cuentaHTML}`;
     if(m){
-      h+=`<div class="row">
-        <button class="dollar ${estadoPago(m.a)}" data-act="pay" data-team="${m.a}" data-match="${m.id}" title="${esc(teamName(m.a))}: ${textoDeuda(m.a)}">$</button>
-        ${scoreboard(m)}
-        <button class="dollar ${estadoPago(m.b)}" data-act="pay" data-team="${m.b}" data-match="${m.id}" title="${esc(teamName(m.b))}: ${textoDeuda(m.b)}">$</button>
-      </div>`;
+      h+=`<div class="row">${scoreboard(m)}</div>`;
     }else{
       h+=`<div class="nomatch"><button class="asignar" data-act="assign" data-field="${f}" title="Asignar partido" aria-label="Asignar partido"><img src="silbato.png" alt="Asignar partido" class="silb-big"></button></div>`;
+    }
+    // Al picar el número de cancha: desglose de sus juegos programados (hora, quién contra quién, árbitro)
+    if(desgloseCanchas.has(f)){
+      const lista=(db.programados||[]).filter(p=>p.field===f&&p.fecha>=hoyJ).sort((x,y)=>(x.fecha+x.hora).localeCompare(y.fecha+y.hora));
+      h+=`<div class="desglose"><h4 class="yel">Juegos programados · Cancha ${f}</h4>${lista.length?lista.map(p=>`<div class="prog">
+        <span class="hora">${esc(p.hora)}</span>
+        <div class="info"><b>${esc(teamName(p.a))}</b> vs <b>${esc(teamName(p.b))}</b>
+          <div class="arbs">${p.arbitro?'Lo pita: '+arbitrosDe(p).map(x=>esc(arbNom(x))).join(' y '):'Sin árbitro todavía'}${p.fecha!==hoyJ?' · '+esc(fechaCorta(p.fecha)):''}</div></div>
+      </div>`).join(''):'<p class="muted">No hay juegos programados para esta cancha.</p>'}</div>`;
     }
     h+=`</div></section>`;
   }
@@ -1496,7 +1631,7 @@ function openArbitrosPartido(mid){
     <ul class="plist">${fila(m.arbitro,false)}${m.arbitro2?fila(m.arbitro2,true):''}</ul>
     ${m.arbitro2
       ?`<p class="muted">Este juego lo pitan dos: a cada uno se le cuenta su pago de juego entre dos.</p>`
-      :`<p class="muted">Si este juego lo pitan dos, agrega al segundo. A cada uno se le cuenta su pago de juego entre dos (general: ${money(dividido)} en lugar de ${money(completo)}).</p>${buscadorArbitro('','Segundo árbitro')}`}
+      :`${buscadorArbitro('','Segundo árbitro')}`}
     <p id="a2-err" class="pend"></p>
     <div class="actions">
       <button type="button" class="btn ghost" data-act="close">Cerrar</button>
@@ -1670,6 +1805,8 @@ function openPay(teamId,matchId,editId=null){
       <button type="button" class="met" data-m="transferencia"><span class="ico">🏦</span>Transferencia</button>
     </div>
     <input type="hidden" name="metodo" id="p-metodo" value="efectivo">
+    <label>Descuento / beca (opcional)<input name="beca" type="number" min="0" step="1" placeholder="$0"></label>
+    <p class="muted" style="margin:0 0 8px"><small>La beca no es dinero: baja lo que debe el equipo y se muestra aparte.${b.becaP>0?` Becas dadas a este equipo: <b>${money(b.becaP)}</b>.`:''}</small></p>
     <label>Nota (opcional)<input name="nota" autocomplete="off"></label>
     <p id="p-err" class="pend" style="margin:6px 0 10px"></p>
     <div class="actions">
@@ -1678,9 +1815,9 @@ function openPay(teamId,matchId,editId=null){
     </div>
     <h4>Pagos de este equipo</h4>
     ${`<ul class="plist">${filaInscripcionHTML(t)}${pagosOrdenados.map(p=>`<li>
-      <span>${esc(p.fecha)} · ${p.tipo==='inscripcion'?'Inscripción':'Arbitraje'} · <b>${money(p.monto)}</b><br>
-      <small>${esc(p.recibio)} · ${p.metodo==='transferencia'?'Transferencia':'Efectivo'}${p.cuenta?' · '+esc(p.cuenta):''}${p.nota?' · '+esc(p.nota):''}</small></span>
-      ${p.fecha===jornadaHoy()
+      <span>${esc(p.fecha)} · ${p.tipo==='beca'?'Beca (descuento)':p.tipo==='inscripcion'?'Inscripción':'Arbitraje'} · <b>${money(p.monto)}</b><br>
+      <small>${p.tipo==='beca'?`dada por ${esc(p.dadaPor||'—')}`:`${esc(p.recibio)} · ${p.metodo==='transferencia'?'Transferencia':'Efectivo'}`}${p.cuenta?' · '+esc(p.cuenta):''}${p.nota?' · '+esc(p.nota):''}</small></span>
+      ${p.fecha===jornadaHoy()&&p.tipo!=='beca'
         ?`<button type="button" class="btn ghost sm" data-act="editpay" data-id="${p.id}" data-team="${teamId}" data-match="${matchId||''}">Editar</button>`
         :'<small class="muted">Solo lectura</small>'}
     </li>`).join('')}</ul>`}
@@ -1741,9 +1878,12 @@ function openPay(teamId,matchId,editId=null){
     e.preventDefault();
     const fd=new FormData(e.target);
     const mIns=fd.get('insPrevia')?0:Number(fd.get('monto_ins')||0), mArb=Number(fd.get('monto_arb')||0);
+    const mBeca=Number(fd.get('beca')||0);
     const pErr=(msg,el)=>{$('#p-err').textContent=msg;document.querySelectorAll('.faltante').forEach(x=>x.classList.remove('faltante'));if(el){el.classList.add('faltante');el.scrollIntoView({behavior:'smooth',block:'center'});}};
-    if(!(mIns>0||mArb>0)){pErr('⚠️ Escribe cuánto está pagando.',document.querySelector('.montoGrande'));return;}
-    if(!fd.get('recibio')){pErr('⚠️ Elige quién lo recibió.',$('#p-recibe'));return;}
+    if(!(mIns>0||mArb>0||mBeca>0)){pErr('⚠️ Escribe cuánto está pagando o la beca.',document.querySelector('.montoGrande'));return;}
+    if(editId&&mBeca>0){pErr('⚠️ La beca se registra como pago nuevo, no al editar.',null);return;}
+    if((mIns>0||mArb>0)&&!fd.get('recibio')){pErr('⚠️ Elige quién lo recibió.',$('#p-recibe'));return;}
+    if(mBeca>0&&b.arbPend<=0&&mIns<=0&&mArb<=0){pErr('⚠️ Ese equipo ya no tiene arbitraje pendiente para la beca.',null);return;}
     // Sin inscripción en este torneo: no se toca lo que el equipo tenga de inscripción
     if(!sinInscripcion()) t.inscripcionPrevia=!!fd.get('insPrevia');
     if(!sinInscripcion()&&t.inscripcionPrevia){
@@ -1780,6 +1920,11 @@ function openPay(teamId,matchId,editId=null){
     }else{
       if(mIns>0){db.payments.push({...base,id:uid(),tipo:'inscripcion',monto:mIns});registrar(`Pago de ${t.name}: ${money(mIns)} de inscripción · recibió ${base.recibio} (${metTxt})`,'pago');}
       if(mArb>0){db.payments.push({...base,id:uid(),tipo:'arbitraje',monto:mArb});registrar(`Pago de ${t.name}: ${money(mArb)} de arbitraje · recibió ${base.recibio} (${metTxt})`,'pago');}
+      if(mBeca>0){
+        const quien=usuarioActual()?.nombre||'';
+        db.payments.push({...base,id:uid(),tipo:'beca',monto:mBeca,recibio:'',metodo:'',cuenta:'',dadaPor:quien});
+        registrar(`Beca a ${t.name}: ${money(mBeca)} de descuento en arbitraje · dada por ${quien||'—'}`,'pago');
+      }
     }
     save(); closeModal(); renderAll();
   };
@@ -1808,7 +1953,7 @@ function abrirFicha(tid){
       <div class="adeu"><b>Estado</b>${d?`<span class="pend">Debe ${money(d)}</span>`:'<span class="ok">✔ Al corriente</span>'}</div>
       <div class="adeu"><b>Partido actual</b>${actual?`Cancha ${actual.field}`:'Sin partido'}</div>
     </div>
-    <p><b>Total abonado:</b> ${money(sum(pays))} en ${pays.length} pago${pays.length===1?'':'s'}</p>
+    <p><b>Total abonado:</b> ${money(sum(pays.filter(p=>p.tipo!=='beca')))} en ${pays.filter(p=>p.tipo!=='beca').length} pago${pays.filter(p=>p.tipo!=='beca').length===1?'':'s'}${b.becaP>0?` · <b>Becas:</b> ${money(b.becaP)}`:''}</p>
     <p><b>Representante:</b> ${rep?`${esc(rep[0])} · ${esc(rep[1])}`:'—'}${t.lider?` · <b>Líder:</b> ${esc(t.lider)}`:''}</p>
     <div class="resumen">
       <div style="background:var(--yellow);color:#111"><small>Partidos</small><b>${ms.filter(m=>m.terminado).length}</b></div>
@@ -1826,7 +1971,7 @@ function abrirFicha(tid){
       ${ms.map(m=>{const r=m.resultado||{a:0,b:0};const mio=m.a===tid?r.a:r.b, otro=m.a===tid?r.b:r.a;const rival=m.a===tid?m.b:m.a;const res=!m.terminado?(m.activo?'<span class="muted">En curso</span>':'<span class="muted">Sin terminar</span>'):mio>otro?'<span class="ok">👑 Ganó</span>':mio<otro?'<span class="pend">Perdió</span>':'Empate';return `<tr><td>${esc(fechaCorta(diaLocal(m.creado)))}</td><td>${m.numero?'Juego '+m.numero:'Cancha '+m.field}</td><td>${teamLink(rival)}</td><td>${m.terminado?`${mio} – ${otro} ${res}`:res}</td></tr>`;}).join('')}
     </table></div>`:'<p class="muted">Aún no ha jugado.</p>'}
     <h4>Pagos (${pays.length})</h4>
-    ${pays.length?`<ul class="plist">${pays.map(p=>`<li><span>${esc(p.fecha)} · ${p.tipo==='inscripcion'?'Inscripción':'Arbitraje'} · <b>${money(p.monto)}</b><br><small>${esc(p.recibio)} · ${p.metodo==='transferencia'?'Transferencia':'Efectivo'}${p.cuenta?' · '+esc(p.cuenta):''}${p.nota?' · '+esc(p.nota):''}</small></span></li>`).join('')}</ul>`:'<p class="muted">Aún no hay pagos.</p>'}
+    ${pays.length?`<ul class="plist">${pays.map(p=>`<li><span>${esc(p.fecha)} · ${p.tipo==='beca'?'Beca (descuento)':p.tipo==='inscripcion'?'Inscripción':'Arbitraje'} · <b>${money(p.monto)}</b><br><small>${p.tipo==='beca'?`dada por ${esc(p.dadaPor||'—')}`:`${esc(p.recibio)} · ${p.metodo==='transferencia'?'Transferencia':'Efectivo'}`}${p.cuenta?' · '+esc(p.cuenta):''}${p.nota?' · '+esc(p.nota):''}</small></span></li>`).join('')}</ul>`:'<p class="muted">Aún no hay pagos.</p>'}
     ${juegosTablaHTML(tid)}
     <div class="actions">${puedeBorrarEquipo()?`<button type="button" class="btn danger" data-act="delteam" data-id="${esc(tid)}">Borrar equipo</button>`:''}<button type="button" class="btn ghost" data-act="close">Cerrar</button></div>
   </div>`);
@@ -2214,7 +2359,7 @@ function diaCorte(){
 }
 function fechaBonita(d){const [y,m,dd]=String(d).split('-');return `${dd}/${m}/${y}`;}
 function datosCorte(dia){
-  const pagos=db.payments.filter(p=>String(p.fecha)===dia);
+  const pagos=db.payments.filter(p=>String(p.fecha)===dia&&p.tipo!=='beca'); // las becas no son dinero
   const efOf=ps=>sum(ps.filter(p=>p.metodo!=='transferencia'));
   const trOf=ps=>sum(ps.filter(p=>p.metodo==='transferencia'));
   const cob=cobradores().map(n=>{const ps=pagos.filter(p=>p.recibio===n);return {n,e:efOf(ps),t:trOf(ps)};});
@@ -2325,7 +2470,14 @@ function descargarExcel(){
 function renderPagos(){
   const foco=pqFoco();
   const rows=db.teams.filter(equipoVisible).filter(t=>!foco||foco.tipo!=='equipo'||t.id===foco.id).map(t=>({t,b:balance(t.id)}));
-  const pagosF=db.payments.filter(p=>enRango(p.fecha)&&enFoco(p,foco)&&pagoVisible(p));
+  const pagosF=db.payments.filter(p=>p.tipo!=='beca'&&enRango(p.fecha)&&enFoco(p,foco)&&pagoVisible(p));
+  // Becas (descuentos): aparte, por quien las dio y por equipo
+  const becasF=db.payments.filter(p=>p.tipo==='beca'&&enRango(p.fecha)&&enFoco(p,foco)&&pagoVisible(p));
+  const porDador={};
+  becasF.forEach(p=>{const k=p.dadaPor||'—';(porDador[k]=porDador[k]||{total:0,equipos:{}});porDador[k].total+=Number(p.monto||0);const en=teamName(p.teamId);porDador[k].equipos[en]=(porDador[k].equipos[en]||0)+Number(p.monto||0);});
+  const becasHTML=Object.keys(porDador).length?`<h3 class="yel">Becas (descuentos)</h3>
+    <p class="muted"><small>No son dinero cobrado: bajan lo que debe el equipo.</small></p>
+    <div class="scroll"><table class="jtabla">${Object.entries(porDador).sort((a,b)=>b[1].total-a[1].total).map(([n,o])=>`<tr><td><b>${esc(n)}</b><br><small>${Object.entries(o.equipos).map(([e,v])=>`${esc(e)}: ${money(v)}`).join(' · ')}</small></td><td style="text-align:right"><b>${money(o.total)}</b></td></tr>`).join('')}</table></div>`:'';
   const totIns=sum(pagosF.filter(p=>p.tipo==='inscripcion'));
   const totArb=sum(pagosF.filter(p=>p.tipo==='arbitraje'));
   const pend=rows.reduce((s,r)=>s+r.b.insPend+r.b.arbPend,0);
@@ -2343,6 +2495,7 @@ function renderPagos(){
     <div id="pqres">${resultadoBusqueda()}${pqSel?`<div class="pqban">Mostrando: <b>${esc(etiquetaSeleccion())}</b> <button type="button" class="link" data-act="pqclear">Quitar</button></div>`:''}</div>
     <div class="filrow">${filtroHTML()}${sesionReal()?.acceso==='todo'?`<button type="button" class="corte-btn" data-act="corte" title="Descargar corte" aria-label="Descargar corte">${ICO_CORTE}</button>`:''}</div>
     ${dashboardHTML(pagosF,totIns,totArb,pend)}
+    ${becasHTML}
     <h3 class="yel">Saldo por equipo</h3>
     <div class="scroll"><table class="jtabla">
       <tr><th>Equipo</th><th>Debe</th><th></th></tr>
@@ -2816,11 +2969,17 @@ document.addEventListener('click',e=>{
     case 'ar-pick': $('#ar-val').value=d.n; $('#ar-q').value=d.n; $('#ar-list').innerHTML=''; break;
     case 'ar-nuevo': $('#ar-val').value=cap(d.n.trim()); $('#ar-q').value=cap(d.n.trim()); $('#ar-list').innerHTML=''; break;
     case 'terminar': openTerminar(d.match); break;
+    case 'cancha-desglose': { const f=Number(d.field); desgloseCanchas.has(f)?desgloseCanchas.delete(f):desgloseCanchas.add(f); renderFields(); break; }
+    case 'prox-pitar': proxPitar(d.id); break;
+    case 'prox-soltar': proxSoltar(d.id); break;
+    case 'prox-arb': openProgArb(d.id); break;
+    case 'prox-del': quitarProgramado(d.id); break;
     case 'iniciarpartido': case 'segundotiempo': {
       const m=matchById(d.match); if(!m) break;
       if(d.act==='iniciarpartido'){m.parte=1; registrar(`Cancha ${m.field}: inicia el partido (1T)`,'partido');}
       else {m.parte=2; registrar(`Cancha ${m.field}: inicia el segundo tiempo (2T)`,'partido');}
       m.inicioParte=new Date().toISOString();
+      m.parte=d.act==='iniciarpartido'?1:2;
       save(); renderFields(); break;
     }
     case 'addplayer': addPlayerDraft(); break;
