@@ -679,7 +679,7 @@
   function carpetaHubHref() {
     var id = carpetaHubId();
     if (id) return 'https://drive.google.com/drive/folders/' + encodeURIComponent(id);
-    return (prefix || '') + '/archivos'; // aún no hay carpeta guardada: se abre «Mis archivos» para conectar el Drive
+    return (prefix || '') + '/archivos?conectar=1'; // aún no hay carpeta guardada: se abre «Mis archivos» con el botón de conectar resaltado
   }
   var LINKS = [
     { k: 'bm', key: HUB + ':anuncios-bm-link', titulo: 'Business Manager (Meta Ads)', ph: 'Pega el link de tu Business Manager',
