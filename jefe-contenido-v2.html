@@ -4715,7 +4715,20 @@ function enlazarPublicar(ov, draft){
       return;
     }
     if(mi){ decir((copiado?'Tu copy ya está copiado. ':'')+'Este material no se puede compartir desde aquí: <a href="'+mi.abrir+'" target="_blank" rel="noopener">ábrelo</a> o sube el video desde tu galería con <b>📎 Subir archivo</b> y dale Publicar.'); return; }
-    decir((copiado?'Tu copy ya está copiado. ':'')+'Este post todavía no tiene video. Súbelo desde tu galería con <b>📎 Subir archivo</b> (en Material) y dale Publicar otra vez.');
+    // Sin video guardado (lo que se ve es solo la miniatura, una foto): se abre la galería en este mismo toque para
+    // elegirlo; al elegirlo queda pegado al post (y a Drive) y el botón cambia a Compartir.
+    const elegir=document.createElement('input');
+    elegir.type='file'; elegir.accept='video/*,image/*'; elegir.style.display='none';
+    elegir.addEventListener('change',()=>{
+      const f=(elegir.files||[])[0]; elegir.remove();
+      if(!f) return;
+      ponerArchivoEnPost(f, false);
+      listo=f; btn.textContent='📤 Compartir';
+      decir('✅ Listo, ya tengo tu '+(/^video\//.test(f.type)?'video':'imagen')+' y tu copy está copiado. Toca <b>📤 Compartir</b> y elige Instagram, Facebook o TikTok.');
+    });
+    document.body.appendChild(elegir);
+    decir((copiado?'Tu copy ya está copiado. ':'')+'Lo que ves en el post es solo la miniatura (una foto): elige el video de tu galería para compartirlo.');
+    elegir.click();
   }
   menu.querySelectorAll('[data-pub]').forEach(b=>b.addEventListener('click',async()=>{
     const [red,formato]=b.dataset.pub.split(':');
