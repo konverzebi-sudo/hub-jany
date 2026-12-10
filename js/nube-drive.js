@@ -9,6 +9,8 @@
   // ID de cliente de Google (OAuth, tipo "Aplicación web"). Se pega aquí una sola vez para toda la plataforma.
   var GOOGLE_CLIENT_ID_PUBLICO = '67534127909-vvvqc9qq6df7l2lomd5102uau6cai2oj.apps.googleusercontent.com';
   var token = null, tokenVence = 0;
+  // Se anota en este navegador cuando la persona ya conectó su Drive alguna vez (así se puede reconectar sola al producir).
+  var MARCA_CONECTO = 'jh-nube-conecto';
 
   function config() { return (window.JH_GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID_PUBLICO || '').trim(); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -33,7 +35,11 @@
       return new Promise(function (res, rej) {
         var cli = google.accounts.oauth2.initTokenClient({
           client_id: config(), scope: SCOPE, callback: function (r) {
-            if (r && r.access_token) { token = r.access_token; tokenVence = Date.now() + (Number(r.expires_in) || 3000) * 1000 - 60000; res(token); }
+            if (r && r.access_token) {
+              token = r.access_token; tokenVence = Date.now() + (Number(r.expires_in) || 3000) * 1000 - 60000;
+              try { localStorage.setItem(MARCA_CONECTO, '1'); } catch (e) {}
+              res(token);
+            }
             else rej(new Error((r && r.error) || 'sin permiso'));
           }, error_callback: function (e) { rej(new Error((e && e.type) || 'cancelado')); }
         });
@@ -139,6 +145,48 @@
     }, Promise.resolve()).then(function () { if (alTerminar) alTerminar(); return true; });
   }
   function conectadoAhora() { return !!tokenOk(); }
+
+  // Imágenes de una carpeta, reducidas a JPG (lado máx. 768) para mandarlas a la IA: [{ mediaType, data }].
+  function reducir(blob) {
+    return new Promise(function (res) {
+      var u = URL.createObjectURL(blob), img = new Image();
+      img.onload = function () {
+        var k = Math.min(1, 768 / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        var ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(u);
+        res({ mediaType: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.8).split(',')[1] });
+      };
+      img.onerror = function () { URL.revokeObjectURL(u); res(null); };
+      img.src = u;
+    });
+  }
+  function imagenesDe(ruta, max) {
+    return listar(ruta).then(function (fs) {
+      var imgs = fs.filter(function (f) { return /^image\/(png|jpe?g|webp)$/.test(f.mimeType || ''); }).slice(0, max || 3);
+      return Promise.all(imgs.map(function (f) {
+        return api('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id) + '?alt=media')
+          .then(function (r) { return r.blob(); }).then(reducir).catch(function () { return null; });
+      }));
+    }).then(function (l) { return l.filter(Boolean); });
+  }
+
+  // Referencias para crear imágenes (carruseles, posts): «Referencias de estilo» (hasta 3) y «Mis referencias» (1).
+  // Si la persona ya conectó su Drive antes en este navegador y ahorita no hay sesión, reconecta sola: llámala al
+  // principio de un clic (antes de cualquier await). Si no hay Drive o algo falla, regresa listas vacías y no estorba.
+  function referenciasParaImagen(nEstilo, nMias) {
+    var vacio = { estilo: [], mias: [] };
+    var yaConecto = false;
+    try { yaConecto = localStorage.getItem(MARCA_CONECTO) === '1'; } catch (e) {}
+    if (!config() || (!tokenOk() && !yaConecto)) return Promise.resolve(vacio);
+    var listo = tokenOk() ? Promise.resolve() : conectar();
+    return listo.then(function () {
+      var ne = nEstilo == null ? 3 : nEstilo, nm = nMias == null ? 1 : nMias;
+      return Promise.all([ne ? imagenesDe(CARPETAS.estilo, ne) : [], nm ? imagenesDe(CARPETAS.misref, nm) : []]);
+    }).then(function (r) { return { estilo: r[0], mias: r[1] }; }).catch(function () { return vacio; });
+  }
 
   function descargar(f) {
     return api('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id) + '?alt=media').then(function (r) { return r.blob(); })
@@ -308,5 +356,5 @@
     refrescar();
   }
 
-  window.JHNube = { montar: montar, migrar: migrar, conectadoAhora: conectadoAhora, listar: listar, bajarBlob: bajarBlob, subir: subir, descargar: descargar, conectar: conectar, montarExplorador: montarExplorador, CARPETAS: CARPETAS };
+  window.JHNube = { montar: montar, migrar: migrar, conectadoAhora: conectadoAhora, listar: listar, bajarBlob: bajarBlob, subir: subir, descargar: descargar, conectar: conectar, montarExplorador: montarExplorador, CARPETAS: CARPETAS, imagenesDe: imagenesDe, referenciasParaImagen: referenciasParaImagen };
 })();
