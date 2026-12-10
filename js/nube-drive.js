@@ -169,6 +169,11 @@
     }, Promise.resolve()).then(function () { if (alTerminar) alTerminar(); return true; });
   }
   function conectadoAhora() { return !!tokenOk(); }
+  // ¿Ya conectó su Drive alguna vez en este navegador? (aunque el permiso de la hora ya haya vencido)
+  function yaConecto() { try { return localStorage.getItem(MARCA_CONECTO) === '1'; } catch (e) { return false; } }
+  // Si ya conectó antes y el permiso venció, lo renueva aprovechando un clic (la ventanita de Google se abre
+  // y se cierra sola). Así, al arrastrar un archivo después, se guarda sin pedir nada.
+  function renovarSiHaceFalta() { if (config() && yaConecto() && !tokenOk()) conectar().catch(function () {}); }
 
   // Imágenes de una carpeta, reducidas a JPG (lado máx. 768) para mandarlas a la IA: [{ mediaType, data }].
   function reducir(blob) {
@@ -380,5 +385,5 @@
     refrescar();
   }
 
-  window.JHNube = { montar: montar, migrar: migrar, conectadoAhora: conectadoAhora, listar: listar, bajarBlob: bajarBlob, subir: subir, descargar: descargar, conectar: conectar, montarExplorador: montarExplorador, CARPETAS: CARPETAS, imagenesDe: imagenesDe, referenciasParaImagen: referenciasParaImagen };
+  window.JHNube = { montar: montar, migrar: migrar, conectadoAhora: conectadoAhora, yaConecto: yaConecto, renovarSiHaceFalta: renovarSiHaceFalta, listar: listar, bajarBlob: bajarBlob, subir: subir, descargar: descargar, conectar: conectar, montarExplorador: montarExplorador, CARPETAS: CARPETAS, imagenesDe: imagenesDe, referenciasParaImagen: referenciasParaImagen };
 })();
