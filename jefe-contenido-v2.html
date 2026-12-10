@@ -763,6 +763,15 @@
   .ed-pub-btn{background:#C9F507;color:#1A1A1A;border:none;border-radius:999px;padding:12px 22px;font:700 15px 'Barlow',sans-serif;cursor:pointer;}
   @media (max-width:860px){ .ed-foot{gap:6px;} .ed-foot .btn,.ed-pub-btn{padding:11px 14px;} }
   .ed-pub-btn:hover{filter:brightness(1.05);}
+  /* Trayendo el video: el botón sigue diciendo Publicar y abajo se mecen tres puntitos, muy suave. */
+  .ed-pub-btn{position:relative;}
+  .ed-pub-btn.cargando{cursor:progress;}
+  .ed-pub-btn.cargando::after{content:'';position:absolute;left:50%;bottom:5px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:#1A1A1A;
+    box-shadow:-9px 0 0 #1A1A1A,9px 0 0 #1A1A1A;animation:edPubMece 1.4s ease-in-out infinite;opacity:.75;}
+  @keyframes edPubMece{0%,100%{transform:translateY(0) rotate(-6deg);}50%{transform:translateY(-2px) rotate(6deg);}}
+  .ed-pub-btn.late{animation:edPubLate .9s ease 2;}
+  @keyframes edPubLate{0%,100%{transform:scale(1);}50%{transform:scale(1.06);}}
+  @media (prefers-reduced-motion:reduce){.ed-pub-btn.cargando::after,.ed-pub-btn.late{animation:none;}}
   .ed-pub-menu{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;text-align:left;}
   .ed-pub-menu[hidden]{display:none;}
   .ed-pub-t{font:600 13px 'Barlow',sans-serif;color:#1A1A1A;}
@@ -4723,57 +4732,68 @@ function enlazarPublicar(ov, draft){
   });
   ov.addEventListener('click',e=>{ if(!menu.hidden && !e.target.closest('.ed-publicar')){ menu.hidden=true; btn.setAttribute('aria-expanded','false'); } });
   // Celular: se copia el copy y se abre el menú Compartir del teléfono con el video, para elegir ahí Instagram,
-  // TikTok, Facebook o WhatsApp. Si el video hay que traerlo de Drive, el primer toque lo prepara y el segundo comparte
-  // (el teléfono solo deja abrir Compartir justo después de un toque).
+  // TikTok, Facebook o WhatsApp. Un solo botón: si el video todavía se está trayendo de Drive, se espera con unos
+  // puntitos y luego se abre Compartir.
   async function publicarEnCelular(){
+    if(btn.classList.contains('cargando')) return;
     const copy=(draft.caption||'').trim();
+    // Abre Compartir. El teléfono solo lo deja abrir poco después de un toque: si el video tardó en estar listo y
+    // ya no deja, se avisa que toque Publicar otra vez (el botón sigue siendo el mismo).
     const compartir=async archivo=>{
       try{
         if(archivo && navigator.canShare && navigator.canShare({files:[archivo]})) await navigator.share({files:[archivo], text:copy});
         else await navigator.share({text:copy});
+        listo=null;
         decir('✅ Listo. Tu copy ya está copiado: si la red no lo pone sola, mantén presionado y dale <b>Pegar</b>.');
-      }catch(e){ if(e && e.name==='AbortError') decir(''); else decir('No se pudo abrir Compartir. Tu copy ya está copiado; sube el video desde tu galería.'); }
+      }catch(e){
+        if(e && e.name==='AbortError'){ listo=null; decir(''); return; }
+        if(e && e.name==='NotAllowedError' && archivo){
+          listo=archivo;
+          btn.classList.remove('late'); void btn.offsetWidth; btn.classList.add('late');
+          decir('✅ Tu video ya está listo. Toca <b>Publicar</b> otra vez para elegir la red.');
+          return;
+        }
+        decir('No se pudo abrir Compartir. Tu copy ya está copiado; sube el video desde tu galería.');
+      }
     };
-    if(listo){ const a=listo; listo=null; btn.textContent='Publicar'; await compartir(a); return; }
+    // Mientras se trae el video, el botón se queda como "Publicar" con unos puntitos que se mecen.
+    const esperando=async promesa=>{
+      btn.classList.add('cargando'); btn.setAttribute('aria-busy','true');
+      try{ return await promesa; } catch(e){ return null; }
+      finally{ btn.classList.remove('cargando'); btn.removeAttribute('aria-busy'); }
+    };
+    if(listo){ await compartir(listo); return; }
     const copiado=copy?await copiarTexto(copy):false;
     let archivo=(editorCtx && editorCtx.archivoLocal && editorCtx.archivoLocal.file) || (editorCtx && editorCtx.id && videosPorPost.get(editorCtx.id)) || null;
     if(archivo){ await compartir(archivo); return; }
-    // El video todavía se está trayendo de Drive: se espera y queda listo para el siguiente toque.
+    decir('');
     if(editorCtx && editorCtx.precarga){
-      decir('⏳ Preparando tu video…'+(copiado?' Tu copy ya está copiado.':''));
-      archivo=await editorCtx.precarga;
-      if(archivo){ listo=archivo; btn.textContent='📤 Compartir'; decir('✅ Tu video está listo y tu copy copiado. Toca <b>📤 Compartir</b> y elige dónde publicarlo.'); return; }
+      archivo=await esperando(editorCtx.precarga);
+      if(archivo){ await compartir(archivo); return; }
     }
     const f=fuentesMaterial(draft)[0], mi=f?f.mi:null;
     const enDrive=mi && mi.host==='drive.google.com' && /\/file\/d\/([\w-]+)/.exec(mi.abrir);
     if(enDrive && window.JHNube){
-      decir('⏳ Trayendo tu video de tu Google Drive…'+(copiado?' Tu copy ya está copiado.':''));
-      try{
+      archivo=await esperando((async()=>{
         if(!JHNube.conectadoAhora()) await JHNube.conectar();
-        archivo=await archivoVideoDelPost(editorCtx && editorCtx.id, mi);
-      }catch(e){ archivo=null; }
-      if(archivo){
-        listo=archivo; btn.textContent='📤 Compartir';
-        decir('✅ Tu video está listo y tu copy copiado. Toca <b>📤 Compartir</b> y elige dónde publicarlo.');
-        return;
-      }
-      decir('⚠️ No pude traer tu video de Drive. Revisa tu internet o súbelo desde tu galería con <b>📎 Subir archivo</b> y dale Publicar.');
+        return archivoVideoDelPost(editorCtx && editorCtx.id, mi);
+      })());
+      if(archivo){ await compartir(archivo); return; }
+      decir('⚠️ No pude traer tu video de Drive. Revisa tu internet o súbelo desde tu galería y dale Publicar.');
       return;
     }
-    if(mi){ decir((copiado?'Tu copy ya está copiado. ':'')+'Este material no se puede compartir desde aquí: <a href="'+mi.abrir+'" target="_blank" rel="noopener">ábrelo</a> o sube el video desde tu galería con <b>📎 Subir archivo</b> y dale Publicar.'); return; }
-    // Sin video guardado (lo que se ve es solo la miniatura, una foto): se abre la galería en este mismo toque para
-    // elegirlo; al elegirlo queda pegado al post (y a Drive) y el botón cambia a Compartir.
+    if(mi){ decir((copiado?'Tu copy ya está copiado. ':'')+'Este material no se puede compartir desde aquí: <a href="'+mi.abrir+'" target="_blank" rel="noopener">ábrelo</a> o sube el video desde tu galería y dale Publicar.'); return; }
+    // Sin video guardado (lo que se ve es solo la miniatura, una foto): se abre la galería en este mismo toque.
     const elegir=document.createElement('input');
     elegir.type='file'; elegir.accept=acceptSubida(draft.formato); elegir.style.display='none';
-    elegir.addEventListener('change',()=>{
+    elegir.addEventListener('change',async()=>{
       const f=(elegir.files||[])[0]; elegir.remove();
       if(!f) return;
       ponerArchivoEnPost(f, false);
-      listo=f; btn.textContent='📤 Compartir';
-      decir('✅ Listo, ya tengo tu '+(/^video\//.test(f.type)?'video':'imagen')+' y tu copy está copiado. Toca <b>📤 Compartir</b> y elige Instagram, Facebook o TikTok.');
+      await compartir(f);
     });
     document.body.appendChild(elegir);
-    decir((copiado?'Tu copy ya está copiado. ':'')+'Lo que ves en el post es solo la miniatura (una foto): elige el video de tu galería para compartirlo.');
+    decir((copiado?'Tu copy ya está copiado. ':'')+'Este post todavía no tiene el video: elígelo de tu galería.');
     elegir.click();
   }
   menu.querySelectorAll('[data-pub]').forEach(b=>b.addEventListener('click',async()=>{
