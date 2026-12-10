@@ -38,7 +38,7 @@
 const fs = require('fs');
 const path = require('path');
 const { sql } = require('@vercel/postgres');
-const { sumarAlMes } = require('./_lib/uso-mensual');
+const { sumarAlMes, sumarMedio } = require('./_lib/uso-mensual');
 const { revisar: revisarSaldo, cobrar: cobrarSaldo } = require('./_lib/saldo');
 const { systemConCache, historialConCache, camposUso } = require('./_lib/cache-claude');
 // Catálogo de estilos de imagen (27, tal cual; js/estilos-imagen.js).
@@ -170,6 +170,14 @@ async function escribirJSON(key, valor) {
     VALUES (${key}, ${json}::jsonb, now())
     ON CONFLICT (key) DO UPDATE SET value = ${json}::jsonb, updated_at = now()
   `;
+}
+
+// Créditos de imágenes / video / voz por herramienta (no bloquea la respuesta si falla).
+async function registrarUsoMedio(clienteId, item) {
+  try {
+    const key = `${clienteId}:uso-medios-mensual`;
+    await escribirJSON(key, sumarMedio(await leerJSON(key).catch(() => null), { date: new Date().toISOString(), ...item }));
+  } catch (err) { /* nada */ }
 }
 
 async function registrarUsoTokens(clienteId, endpoint, usage) {
@@ -765,6 +773,7 @@ async function handleDisenoImagen(req, res, body) {
   if (!b64) return res.status(502).json({ error: 'El generador no devolvió ninguna imagen.' });
 
   const nuevoConteo = usadasHoy + 1;
+  await registrarUsoMedio(clienteId, { proveedor: 'openai', imagenes: 1 });
   try {
     await escribirJSON(capKey, nuevoConteo);
   } catch (err) {
@@ -815,6 +824,7 @@ async function handleDisenoVideo(req, res, body) {
   });
   const d = await r.json().catch(() => ({}));
   if (!r.ok || !d.name) return res.status(502).json({ error: 'No se pudo empezar el video. Revisa la clave y la facturación de Gemini.' });
+  await registrarUsoMedio((body.cliente || DEFAULT_CLIENTE_IMGGEN).toString(), { proveedor: 'gemini', segundos });
   return res.status(200).json({ operacion: d.name });
 }
 

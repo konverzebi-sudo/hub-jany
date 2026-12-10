@@ -209,7 +209,7 @@
   }
 
   async function datosDe(h) {
-    var res = await Promise.all([leer(h.slug + ':brand-book.visual'), leer(h.slug + ':brand-book.identidad'), leer(h.slug + ':uso-tokens-log'), leer(h.slug + ':uso-tokens-mensual'),
+    var res = await Promise.all([leer(h.slug + ':brand-book.visual'), leer(h.slug + ':brand-book.identidad'), leer(h.slug + ':uso-tokens-log'), leer(h.slug + ':uso-tokens-mensual'), leer(h.slug + ':uso-medios-mensual'),
       fetch('/api/storage/saldo?cliente=' + encodeURIComponent(h.slug), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })]);
     var logo = res[0] && res[0].logo ? res[0].logo : '';
     var nombre = (res[1] && res[1].nombre) || h.nombre || h.slug;
@@ -238,7 +238,8 @@
     var primero = fechas.length ? new Date(Math.min.apply(null, fechas)) : null;
     if (resumen && resumen.desde && (!primero || new Date(resumen.desde) < primero)) primero = new Date(resumen.desde);
     var desglose = Object.keys(por).map(function (k) { return [k, por[k]]; }).sort(function (x, y) { return y[1] - x[1]; }).slice(0, 5);
-    return { saldo: res[4], logo: logo, nombre: nombre, tokens: tot.tokens, inT: tot.inT, outT: tot.outT, usd: tot.usd, sinCache: tot.sinCache, meses: lista, primero: primero, desglose: desglose, registros: items.length, creado: h.creado ? new Date(h.creado) : null };
+    var medios = res[5] && typeof res[5] === 'object' && res[5].meses ? res[5].meses : {};
+    return { medios: medios, saldo: res[4], logo: logo, nombre: nombre, tokens: tot.tokens, inT: tot.inT, outT: tot.outT, usd: tot.usd, sinCache: tot.sinCache, meses: lista, primero: primero, desglose: desglose, registros: items.length, creado: h.creado ? new Date(h.creado) : null };
   }
 
   // Solo el logo (o la inicial si no tiene). Clic: abre sus botones. Doble clic: abre su hub.
@@ -258,7 +259,7 @@
       '<button type="button" class="btn sec" data-acceso="' + esc(h.slug) + '" title="Copiar el link de acceso del cliente: con él guarda sin escribir ninguna clave">🔑 Acceso</button>' +
       '<button type="button" class="btn sec" data-respaldo="' + esc(h.slug) + '" title="Descargar un archivo con el ADN y los datos de este hub">💾 Respaldo</button></div>' +
       topeHtml(h, d) +
-      '<div class="tokdet">' + detalleTokens(d) + '</div>';
+      '<div class="tokdet">' + detalleTokens(d) + '</div>' + mediosHtml(d);
   }
 
   // Tope de tokens del hub: se guarda en hubs:registro → topes[slug] (número en USD o 'sin').
@@ -271,6 +272,24 @@
       '<label class="chk"><input type="checkbox" class="sinin"' + (sin ? ' checked' : '') + '> Sin tope</label>' +
       '<button type="button" class="btn sec" data-guardar="' + esc(h.slug) + '">Guardar tope</button></div>' +
       '<div class="nota">Al llegar al tope, los Jefes de este hub dejan de usar la IA hasta que se renueve el ciclo o compre un paquete. Con "Sin tope" nunca se bloquean.</div></div>';
+  }
+
+  // Créditos de imágenes, video y voz por herramienta (los anota el servidor en <hub>:uso-medios-mensual).
+  var MEDIOS = { openai: 'OpenAI', gemini: 'Gemini', higgsfield: 'Higgsfield', elevenlabs: 'ElevenLabs' };
+  function mediosHtml(d) {
+    var meses = (d && d.medios) || {}, claves = Object.keys(meses).sort().reverse();
+    var cab = '<div class="tope"><div class="tit">Imágenes, video y voz por herramienta</div>';
+    if (!claves.length) return cab + '<div class="nota">Todavía no se ha creado nada con estas herramientas.</div></div>';
+    var filas = claves.slice(0, 3).map(function (m) {
+      return Object.keys(MEDIOS).filter(function (p) { return meses[m][p]; }).map(function (p) {
+        var x = meses[m][p], partes = [];
+        if (x.imagenes) partes.push(x.imagenes + ' imagen' + (x.imagenes === 1 ? '' : 'es'));
+        if (x.segundos) partes.push(x.segundos + ' s de video');
+        if (x.caracteres) partes.push(x.caracteres.toLocaleString('es-MX') + ' caracteres de voz');
+        return '<tr><td>' + esc(m) + ' · ' + MEDIOS[p] + '</td><td>' + (partes.join(' · ') || x.usos + ' usos') + '</td></tr>';
+      }).join('');
+    }).join('');
+    return cab + '<table>' + filas + '</table><div class="nota">El costo de cada herramienta se revisa en su propia cuenta.</div></div>';
   }
 
   function detalleTokens(d) {

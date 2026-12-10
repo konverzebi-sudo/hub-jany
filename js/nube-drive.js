@@ -53,12 +53,15 @@
     });
   }
 
-  // Las 4 carpetas dentro de «Hub de Jefes».
+  // Las 6 carpetas dentro de «Hub de Jefes». Mis referencias: fotos propias que la IA usa tal cual
+  // (tú, tu producto, tu equipo). Referencias de estilo: trabajos de otros cuyo estilo se quiere imitar.
   var CARPETAS = {
     material: ['Material crudo'],
     campana: ['Anuncios (Campañas)'],
     contenido: ['Contenido'],
-    ia: ['Creaciones IA sin usar']
+    ia: ['Creaciones IA sin usar'],
+    misref: ['Mis referencias'],
+    estilo: ['Referencias de estilo']
   };
   var cacheCarpetas = {};
 
@@ -238,7 +241,9 @@
       { k: 'material', t: 'Material crudo', ruta: CARPETAS.material },
       { k: 'campana', t: 'Anuncios (Campañas)', ruta: CARPETAS.campana },
       { k: 'contenido', t: 'Contenido', ruta: CARPETAS.contenido },
-      { k: 'ia', t: 'Creaciones IA sin usar', ruta: CARPETAS.ia }
+      { k: 'ia', t: 'Creaciones IA sin usar', ruta: CARPETAS.ia },
+      { k: 'misref', t: 'Mis referencias', ruta: CARPETAS.misref },
+      { k: 'estilo', t: 'Referencias de estilo', ruta: CARPETAS.estilo }
     ];
     var actual = AREAS[0];
     host.innerHTML = '<div class="nube-ex">' +
