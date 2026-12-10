@@ -731,8 +731,9 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: 'Falta la pregunta.' });
       }
 
+      // Hasta 12: un video del chat llega como 4 fotos, así caben varias imágenes o videos en un mensaje.
       const imagenes = Array.isArray(body.imagenes)
-        ? body.imagenes.filter((img) => img && img.mediaType && img.data).slice(0, 4)
+        ? body.imagenes.filter((img) => img && img.mediaType && img.data).slice(0, 12)
         : [];
       if (imagenes.length) {
         const ultimo = historial[historial.length - 1];
