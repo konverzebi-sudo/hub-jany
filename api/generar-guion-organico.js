@@ -19,19 +19,24 @@ const ARRANQUE_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-promp
 const MEDIOS_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-prompt-medios.md');
 const ARMAR_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-post-ia-armar.md');
 const METODO_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-contenido-metodo.md');
+// Reglas de calidad compartidas (texto que suena a persona, carruseles virales, imágenes de nivel).
+const REGLAS_CALIDAD_PATH = path.join(__dirname, '..', 'prompts', 'reglas-calidad-contenido.md');
+function conReglasCalidad(texto) {
+  return `${texto}\n\n${fs.readFileSync(REGLAS_CALIDAD_PATH, 'utf-8')}`;
+}
 const CONTEXT_CHAR_LIMIT = 24000; // tope de seguridad: cada bloque ya trae el suyo
 
 let fixedPromptCache = null;
 function cargarPromptFijo() {
   if (fixedPromptCache) return fixedPromptCache;
-  fixedPromptCache = fs.readFileSync(PROMPT_PATH, 'utf-8');
+  fixedPromptCache = conReglasCalidad(fs.readFileSync(PROMPT_PATH, 'utf-8'));
   return fixedPromptCache;
 }
 
 let preguntasPromptCache = null;
 function cargarPromptPreguntas() {
   if (preguntasPromptCache) return preguntasPromptCache;
-  preguntasPromptCache = fs.readFileSync(PREGUNTAS_PROMPT_PATH, 'utf-8');
+  preguntasPromptCache = conReglasCalidad(fs.readFileSync(PREGUNTAS_PROMPT_PATH, 'utf-8'));
   return preguntasPromptCache;
 }
 
@@ -57,7 +62,7 @@ function cargarPromptArmar() {
 let mediosPromptCache = null;
 function cargarPromptMedios() {
   if (mediosPromptCache) return mediosPromptCache;
-  mediosPromptCache = fs.readFileSync(MEDIOS_PROMPT_PATH, 'utf-8');
+  mediosPromptCache = conReglasCalidad(fs.readFileSync(MEDIOS_PROMPT_PATH, 'utf-8'));
   return mediosPromptCache;
 }
 
