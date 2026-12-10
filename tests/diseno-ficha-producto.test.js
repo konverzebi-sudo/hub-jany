@@ -74,3 +74,22 @@ test('Diseño: @producto manda sobre la pastilla', async () => {
   assert.match(system, /FICHA-PRODUCTO-XYZ/);
   assert.doesNotMatch(system, /NAVIDAD-XYZ/);
 });
+
+test('Finanzas: con un producto en el foco recibe su ficha 366 y con @Jefe lo que ese Jefe guardó', async () => {
+  S.reiniciar({ datos: { ...DATOS, 'demo:radar-mis-numeros': { dato: 'NUMERO-FARO-XYZ' } }, respuesta: S.respuestaJSON('ok', USO) });
+  const r = await S.llamar('api/consultor-financiero.js', {
+    cliente: 'demo', messages: [{ role: 'user', content: 'hola' }],
+    datosCalculadora: { foco: { tipo: 'producto', id: 'p1', nombre: 'Taller IA' } },
+    menciones: [{ tipo: 'jefe', id: 'jefe-radar', nombre: 'Jefe del Faro' }],
+  });
+  assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
+  const system = JSON.stringify(S.enviados[0].system);
+  assert.match(system, /FICHA-PRODUCTO-XYZ/);
+  assert.match(system, /NUMERO-FARO-XYZ/);
+});
+
+test('Finanzas: sin foco ni @ no agrega ficha', async () => {
+  S.reiniciar({ datos: DATOS, respuesta: S.respuestaJSON('ok', USO) });
+  await S.llamar('api/consultor-financiero.js', { cliente: 'demo', messages: [{ role: 'user', content: 'hola' }], datosCalculadora: { foco: { tipo: 'producto', id: 'all' } } });
+  assert.doesNotMatch(JSON.stringify(S.enviados[0].system), /FICHA-PRODUCTO-XYZ/);
+});

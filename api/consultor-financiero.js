@@ -337,7 +337,8 @@ function formatearCatalogoDiseno(items) {
 // Temporada tienen guardado de ese producto (qué vendemos, comunicación, perfil del cliente) o de esa campaña. Es la
 // base para diseñar: a quién le hablamos, sus miedos y deseos, las frases maestras. Nunca rompe el chat: si algo
 // falla o no hay ficha, regresa null y el Jefe sigue solo con el ADN.
-async function construirFichaProductoDiseno(clienteId, sel) {
+async function construirFichaProductoDiseno(clienteId, sel, lim) {
+  const L = Object.assign({ producto: 2500, comunicacion: 3500, perfil: 2500, campana: 5000 }, lim || {});
   const { productoId, campanaId } = sel || {};
   if (!productoId && !campanaId) return null;
   const bloques = [];
@@ -347,21 +348,21 @@ async function construirFichaProductoDiseno(clienteId, sel) {
       const catalogo = await leerJSON(`${clienteId}:catalogo-productos`).catch(() => null);
       const producto = await memoria366.resolverProducto(clienteId, catalogo, productoId).catch(() => null);
       if (producto) {
-        const detalle = await memoria366.construirDetalle366(clienteId, producto.nombre, producto.uid, { producto: 2500, comunicacion: 3500, sistema: 0 }).catch(() => null);
+        const detalle = await memoria366.construirDetalle366(clienteId, producto.nombre, producto.uid, { producto: L.producto, comunicacion: L.comunicacion, sistema: 0 }).catch(() => null);
         const perfiles = await memoria366.leerLista366(clienteId, 'brand-book.366-perfil-cliente', 'brand-book.evergreen-perfil-cliente').catch(() => []);
         const nombreMin = String(producto.nombre || '').toLowerCase();
         const miPerfil = perfiles.find((p) => p && ((producto.uid && p.producto_uid === producto.uid)
           || (p.producto_relacionado && String(p.producto_relacionado).toLowerCase().includes(nombreMin))));
         bloques.push(`PRODUCTO O SERVICIO ELEGIDO: ${producto.nombre}`);
         if (detalle) bloques.push(detalle);
-        if (miPerfil) bloques.push('PERFIL DE CLIENTE DE ESTE PRODUCTO (quién compra, miedos, deseos, dolores, objeciones y cómo hablarle):\n' + formatearFicha366(miPerfil, 2500));
+        if (miPerfil) bloques.push('PERFIL DE CLIENTE DE ESTE PRODUCTO (quién compra, miedos, deseos, dolores, objeciones y cómo hablarle):\n' + formatearFicha366(miPerfil, L.perfil));
       }
     }
     if (campanaId) {
       const campanas = await leerJSON(`${clienteId}:temporada-campanas`).catch(() => null);
       const camp = Array.isArray(campanas) ? campanas.find((c) => c && c.id === campanaId) : null;
       const texto = formatearCampanaSeleccionada(camp);
-      if (texto) bloques.push('CAMPAÑA DE TEMPORADA ELEGIDA (úsala como base: urgencia real, mensaje elegido, frases y objeciones de esta campaña):\n' + truncar(texto, 5000));
+      if (texto) bloques.push('CAMPAÑA DE TEMPORADA ELEGIDA (úsala como base: urgencia real, mensaje elegido, frases y objeciones de esta campaña):\n' + truncar(texto, L.campana));
     }
   } catch (e) {
     return null;
@@ -461,6 +462,28 @@ function limpiarMessages(messages, max) {
 
 // ---------- rama Jefe Finanzas (comportamiento original, sin cambios) ----------
 
+// Lo que la persona eligió (pastilla de foco o @): ficha del producto/campaña (Jefe 366 y Temporada) y lo guardado de los Jefes
+// etiquetados. Lo etiquetado con @ manda sobre la pastilla. Se usa en Diseño y en Finanzas.
+async function contextoEnfoque(clienteId, body, opciones) {
+  const o = opciones || {};
+  const idCorto = (v) => (typeof v === 'string' ? v.trim().slice(0, 80) : '');
+  const { menciones } = leerEnfoque(body);
+  const selMencion = resolverSeleccion({ menciones });
+  const sel = selMencion.origen === 'mencion'
+    ? { productoId: selMencion.productoId, campanaId: selMencion.campanaId }
+    : { productoId: idCorto(o.productoId != null ? o.productoId : body.producto_id), campanaId: idCorto(o.campanaId != null ? o.campanaId : body.campana_id) };
+  const idsJefes = [...new Set(menciones.filter((m) => m.tipo === 'jefe' && m.id !== o.excluirJefe).map((m) => m.id))];
+  const [ficha, ...bloquesJefes] = await Promise.all([
+    construirFichaProductoDiseno(clienteId, sel, o.limites),
+    ...idsJefes.map(async (id) => {
+      const datos = {};
+      await Promise.all(JEFES_CONECTABLES[id].llaves.map(async (k) => { datos[k] = await leerJSON(`${clienteId}:${k}`).catch(() => null); }));
+      return formatearJefe(id, datos);
+    }),
+  ]);
+  return [ficha, ...bloquesJefes].filter(Boolean).join('\n\n');
+}
+
 async function handleFinanciero(req, res, body) {
   const clienteId = (body.cliente || DEFAULT_CLIENTE).toString();
 
@@ -470,7 +493,12 @@ async function handleFinanciero(req, res, body) {
   }
 
   const systemPrompt = cargarPromptFijo();
-  const contexto = await construirContextoNegocio(clienteId);
+  const adn = await construirContextoNegocio(clienteId);
+  // Producto elegido arriba (el foco que manda la calculadora) o @: su ficha del 366/Temporada, resumida porque aquí pesan los números.
+  const focoCalc = body.datosCalculadora && body.datosCalculadora.foco;
+  const idFoco = focoCalc && typeof focoCalc.id === 'string' && focoCalc.id !== 'all' ? focoCalc.id : '';
+  const enfoque = await contextoEnfoque(clienteId, body, { productoId: idFoco, campanaId: '', excluirJefe: 'jefe-financiero', limites: { producto: 1200, comunicacion: 1500, perfil: 1200, campana: 2500 } });
+  const contexto = [adn, enfoque].filter(Boolean).join('\n\n');
   const contextoCalculadora = formatearDatosCalculadora(body.datosCalculadora);
   const system = systemConCache(systemPrompt, contexto, contextoCalculadora);
 
@@ -491,22 +519,8 @@ async function handleDiseno(req, res, body) {
   }
 
   const systemPrompt = cargarPromptDiseno();
-  // El producto o la campaña elegidos (pastilla de foco o @) llegan como ids cortos; lo etiquetado con @ manda sobre la pastilla.
-  const idCorto = (v) => (typeof v === 'string' ? v.trim().slice(0, 80) : '');
-  const { menciones } = leerEnfoque(body);
-  const selMencion = resolverSeleccion({ menciones });
-  const sel = selMencion.origen === 'mencion'
-    ? { productoId: selMencion.productoId, campanaId: selMencion.campanaId }
-    : { productoId: idCorto(body.producto_id), campanaId: idCorto(body.campana_id) };
-  let contexto = await construirContextoDiseno(clienteId, sel);
-  // Jefes llamados con @: lo que cada uno tiene guardado, como contexto de este mensaje.
-  const idsJefes = [...new Set(menciones.filter((m) => m.tipo === 'jefe').map((m) => m.id))];
-  const bloquesJefes = await Promise.all(idsJefes.map(async (id) => {
-    const datos = {};
-    await Promise.all(JEFES_CONECTABLES[id].llaves.map(async (k) => { datos[k] = await leerJSON(`${clienteId}:${k}`).catch(() => null); }));
-    return formatearJefe(id, datos);
-  }));
-  contexto = [contexto, ...bloquesJefes].filter(Boolean).join('\n\n');
+  const [adn, enfoque] = await Promise.all([construirContextoDiseno(clienteId), contextoEnfoque(clienteId, body, { excluirJefe: 'jefe-diseno' })]);
+  const contexto = [adn, enfoque].filter(Boolean).join('\n\n');
   const system = systemConCache(systemPrompt, contexto);
 
   const r = await llamarClaudeChat({ system, messages: limpio, maxTokens: 900, cacheHistorial: { total, max: MAX_MESSAGES_DISENO } });
