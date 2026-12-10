@@ -67,7 +67,7 @@
     d.setAttribute('role', 'status');
     d.textContent = texto;
     d.style.cssText = 'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:99999;max-width:min(520px,calc(100vw - 24px));' +
-      'background:#1A1A1A;color:#fff;padding:11px 16px;border-radius:12px;font:500 13.5px/1.4 Inter,system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.3)';
+      'background:#1A1A1A;color:#fff;padding:11px 16px;border-radius:12px;font:500 13.5px/1.4 Barlow,system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.3)';
     document.body.appendChild(d);
     setTimeout(function () { d.remove(); }, 6500);
   }

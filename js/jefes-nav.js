@@ -152,6 +152,11 @@
     '.jn-rm-act .jn-dlg-del{background:#EF4444;border-color:#EF4444;color:#fff}',
     // Estándar de marca (docs/ESTANDAR-MARCA.md): 2 letras oficiales, títulos apretados y bloques lima.
     'h1,h2,.pb-titulo{font-family:"Inter Tight",sans-serif;letter-spacing:-.025em}',
+    // Escala única de letras en todos los Jefes (docs/ESTANDAR-MARCA.md): botones y campos sin letra propia
+    // usan Barlow (antes salían en Arial), títulos de sección y de tarjeta con el mismo tamaño en todos.
+    ':where(button,input,select,textarea){font-family:Barlow,system-ui,sans-serif}',
+    ':is(.wrap,main) h2:not(.marca-grande){font-family:"Inter Tight",sans-serif!important;font-weight:800!important;font-size:clamp(22px,2.2vw,28px)!important;line-height:1.15!important}',
+    ':is(.wrap,main) h3{font-family:"Inter Tight",sans-serif!important;font-weight:800!important;font-size:18px!important;line-height:1.25!important}',
     'h1,.pb-titulo{font-weight:800}',
     // Bebas Neue = la letra de la marca (logo JEFESHUB): nombre del Jefe en la barra de arriba y cifras grandes.
     '.topbar h1{font-family:"Bebas Neue",Impact,sans-serif!important;font-weight:400!important;letter-spacing:.03em!important;text-transform:uppercase;font-size:clamp(26px,2.6vw,34px)!important;line-height:1!important}',
@@ -966,6 +971,13 @@
     }
     document.addEventListener('focusin', function (e) { if (esCampo(e.target)) { campo = e.target; campoT = Date.now(); } }, true);
     document.addEventListener('input', function (e) { if (esCampo(e.target)) { campo = e.target; campoT = Date.now(); } }, true);
+    // El robot sale SOLO cuando la persona pidió algo (picó, tecleó o mandó un mensaje hace poco).
+    // Lo que la página pide sola al abrir un Jefe (sugerencias, ideas del día…) ya no lo hace salir.
+    var gestoT = 0;
+    function gesto(e) { if (!e || e.isTrusted !== false) gestoT = Date.now(); }
+    document.addEventListener('pointerdown', gesto, true);
+    document.addEventListener('keydown', gesto, true);
+    function lapidio() { return Date.now() - gestoT < 4000; }
     // Lo mete dentro de la caja del chat, justo antes del renglón donde se escribe (sube por los renglones
     // en fila, como "campo + botón Enviar", para no quedar al lado del campo).
     function renglon(el) {
@@ -1043,7 +1055,7 @@
     var nuevo = function (entrada, opciones) {
       var url = typeof entrada === 'string' ? entrada : (entrada && entrada.url) || '';
       var metodo = (opciones && opciones.method) || (entrada && entrada.method);
-      if (!esIA(url, metodo)) return orig.apply(this, arguments);
+      if (!esIA(url, metodo) || !lapidio()) return orig.apply(this, arguments);
       empieza();
       var p = orig.apply(this, arguments);
       p.then(termina, termina);
