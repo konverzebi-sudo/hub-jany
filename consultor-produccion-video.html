@@ -669,6 +669,7 @@
   <script>(function(){var b=window.__hub.slug!=='jefeshub'?'/'+window.__hub.slug:null;if(b)document.getElementById('back-hub').href=b;})();</script>
   <script src="/js/storage-client.js"></script>
   <script src="/js/formatos-imagen.js"></script>
+  <script src="/js/nombres-drive.js"></script>
   <script src="/js/nube-drive.js"></script>
   <script src="/js/estilos-imagen.js"></script>
   <script src="/js/herramientas-apps-base.js"></script>
@@ -816,6 +817,16 @@
 // ─── CLIENTE ID (detectado por pathname — Vercel no expone ?cliente= al browser) ───
 function detectClienteId(){ return window.__hub.slug; }
 const CLIENTE_ID = detectClienteId();
+// Número corrido de los archivos de contenido en Drive (Cc_…_NN). Mismo contador que el Jefe de Contenido: no se reinicia.
+async function siguienteNumeroCcPx() {
+  const k = CLIENTE_ID + ':contenido-cc-contador';
+  try {
+    const r = await window.storage.get(k);
+    const n = (r && r.value ? (JSON.parse(r.value).n || 0) : 0) + 1;
+    await window.storage.set(k, JSON.stringify({ n }));
+    return n;
+  } catch (e) { return 1; }
+}
 const CONVERSACION_KEY = CLIENTE_ID + ':jefe-diseno-conversacion';
 const API = '/api/consultor-financiero';
 
@@ -1773,6 +1784,7 @@ async function generarImagen(){
       <div class="imggen-acciones">
         <a class="imggen-download" href="${img}" download="imagen-${fmt || 'ia'}${total > 1 ? '-' + (i + 1) : ''}-${Date.now()}.png">Descargar</a>
         <button type="button" class="imggen-usar">Usar como referencia</button>
+        <button type="button" class="imggen-usar imggen-drive">Guardar en mi Drive</button>
         ${sel && i === 0 ? '<button type="button" class="imggen-usar imggen-guardar">📌 Guardar en el post</button>' : ''}
       </div>`;
     if (sel && i === 0) {
@@ -1794,6 +1806,30 @@ async function generarImagen(){
       adjuntarReferencia(img, 'Imagen generada');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       $('chat-input').focus();
+    });
+    // Guardar en Drive: va a «Contenido» si la imagen es de un post, o a «Creaciones IA sin usar» si es suelta.
+    // Nombre Cc_<CÓDIGO>_<p|h>_<NN>, con el mismo contador que usa el Jefe de Contenido (el número no se reinicia).
+    const bDrive = card.querySelector('.imggen-drive');
+    bDrive.addEventListener('click', async () => {
+      const nube = window.JHNube;
+      if (!nube) { bDrive.textContent = '⚠️ Drive no disponible'; return; }
+      bDrive.disabled = true;
+      try {
+        // El permiso de Google se pide primero, mientras el clic sigue vigente.
+        if (!nube.conectadoAhora()) { bDrive.textContent = 'Conectando con Drive…'; await nube.conectar(); }
+        bDrive.textContent = 'Guardando…';
+        const blob = await (await fetch(img)).blob();
+        const num = await siguienteNumeroCcPx();
+        const txtMarca = ((document.getElementById('brand-marca-label') || {}).textContent || '').trim();
+        const marca = txtMarca && txtMarca !== '—' ? txtMarca : CLIENTE_ID;
+        const base = window.NombresDrive ? NombresDrive.nombreContenido({ marca, formato: fmt === 'historia' ? 'historia' : 'post', numero: num }) : 'Cc_' + String(num).padStart(2, '0');
+        const ruta = sel ? nube.CARPETAS.contenido : nube.CARPETAS.ia;
+        await nube.subir(new File([blob], base + '.png', { type: blob.type || 'image/png' }), base + '.png', ruta);
+        bDrive.textContent = '✅ En tu Drive (' + ruta[0] + ')';
+      } catch (e) {
+        bDrive.disabled = false;
+        bDrive.textContent = /cancel|permiso|popup|access_denied/i.test(String(e && e.message)) ? '⚠️ Falta dar permiso en Google — reintentar' : '⚠️ No se pudo guardar — reintentar';
+      }
     });
     serie.querySelector(`[data-slot="${i}"]`)?.replaceWith(card);
   };
