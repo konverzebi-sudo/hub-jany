@@ -29,8 +29,17 @@ Estado: primera revisión hecha desde el código (botones, funciones principales
 | 12 | Herramientas | `/herramientas` (`jefe-herramientas.html`) | Tarjetas de apps y links; logo, íconos o tarjetas | Sin IA (`herramientas-apps`) | — | — |
 | 13 | Prospección | `/jefe-prospeccion` (`jefe-prospeccion.html`) | Importa leads (CSV o tabla), prioriza por potencial, genera mensajes de primer contacto | `sugerir-contenido.js` (modo `prospeccion`), `system-prompt-jefe-prospeccion.md` | Leads | WhatsApp |
 
+## Lo que ya está hecho (registro, diciembre 2026)
+Todo está en producción en `agentes.jefeshub.com` y aplica a todos los hubs; cada hub lee solo sus propios datos.
+- **Historial de chat a 16 mensajes** en Jefe 366, Temporada, Resultados, Finanzas, Diseño, Anuncios (chat) y Contenido (pregunta). Antes se reenviaban 40 en cada turno (PR #1102 y el siguiente).
+- **Diseño con IA:** habla en español sencillo y corto (`prompts/system-prompt-jefe-diseno.md`); botón «Guardar en mi Drive» con nombres `Cc_…` (PR #1106); recibe la ficha del producto o campaña elegidos (PR #1109).
+- **Ficha como base de todo:** Diseño, Finanzas y Optimización reciben la ficha del 366 (producto, comunicación, perfil de cliente) o de Temporada del producto elegido en la pastilla o con @ (`contextoEnfoque` en `api/consultor-financiero.js`; PR #1109, #1112, #1113). Sin ficha, siguen con el ADN.
+- **@ para llamar Jefes, productos y campañas** en Diseño (#1111), Finanzas (#1112), Temporada y Optimización (#1113), con el módulo compartido `js/arroba-jefes.js`. Contenido, Anuncios, Resultados y WhatsApp ya lo tenían. Faro, Agenda y Prospección no tienen chat libre, por eso no llevan @.
+- **Mapa real de conexiones** y corrección del inventario (PR #1104, #1105, #1108).
+- **Probado en vivo** con el hub de Jany: el menú @ sale en Finanzas y Diseño, y Diseño respondió con la ficha de Hubcito. De 13 productos, 6 tienen ficha del 366; el perfil de cliente 366 está vacío.
+
 ## Mejoras propuestas (por impacto)
-1. **Historial de chats.** Aplicar a Resultados, Finanzas, Anuncios y Contenido el recorte de 16 mensajes ya usado en 366 y Temporada. Hoy estos chats reenvían 40 mensajes y pagan caché invalidada al pasar de ~38.
+1. ~~**Historial de chats.**~~ Hecho: todos los chats de texto usan 16 mensajes.
 2. **Modelo por tarea.** Todo usa Sonnet 4.6. Tareas simples (clasificar leads, resumir) podrían usar un modelo más barato, tras probar calidad.
 3. **Carruseles.** Ya existen en Diseño con IA (formato Carrusel con receta: gancho → valor variado → cierre con una llamada a la acción). La mejora es afinar esa receta con el skill de carruseles de Jany.
 4. **Video: Gemini (Veo) y Higgsfield.** El código de Gemini ya está en `consultor-financiero.js` (agente `diseno-video`) pero apagado: falta `GEMINI_API_KEY` y confirmar el modelo vigente. Higgsfield no está programado. Ambos son de pago: bolsa de medios separada del tope de texto, con aprobación de Jany.
@@ -38,6 +47,12 @@ Estado: primera revisión hecha desde el código (botones, funciones principales
 6. **Sin IA, con recomendaciones por reglas.** ADN, Agenda y Herramientas pueden mostrar recomendaciones sin gasto de tokens.
 7. **Archivos grandes.** `consultor-366.html` supera las 4,800 líneas y `consultor-radar-mercado.html` las 2,400. Separar widgets en componentes.
 8. **Una sola base de contexto.** Unir `campana-temporada`, `enfoque` y `memoria-366` en el cerebro de cada hub (por hub, aislado).
+
+## Siguientes pendientes (uno por uno)
+1. Cerebro central por hub: un resumen de solo lectura de todo lo guardado, sin gasto de tokens.
+2. Bolsa de medios aparte para imágenes y video (Gemini/Higgsfield): requiere aprobación y tope de gasto.
+3. Modelo más barato para tareas simples, tras probar calidad.
+4. Nombres duplicados (Diseño con IA / Productor IA; Resultados / Optimización).
 
 ## Pendiente de confirmar
 - Detalle de cada widget y cómo se comporta al abrirlo.

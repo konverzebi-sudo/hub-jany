@@ -59,7 +59,7 @@ const DEFAULT_CLIENTE = 'jefeshub';
 
 const PROMPT_PATH_DISENO = path.join(__dirname, '..', 'prompts', 'system-prompt-jefe-diseno.md');
 const DEFAULT_CLIENTE_DISENO = 'rancho-seco'; // unica marca donde se activa por ahora
-const MAX_MESSAGES_DISENO = 40;
+const MAX_MESSAGES_DISENO = 16;
 
 const PROMPT_PATH_METAADS = path.join(__dirname, '..', 'prompts', 'system-prompt-analista-metaads.md');
 const DEFAULT_CLIENTE_METAADS = 'rancho-seco'; // unica marca donde se activa por ahora
@@ -103,7 +103,7 @@ const IMGGEN_LOGO_MAX_B64 = 700000; // el logo del ADN se guarda a ~400px; si pe
 
 const CONTEXT_CHAR_LIMIT = 6000;
 const CALC_CHAR_LIMIT = 14000; // foco + negocio + todos los productos + detalle del foco
-const MAX_MESSAGES = 40;
+const MAX_MESSAGES = 16; // antes 40: cada turno reenviaba todo el historial; 16 conserva el hilo y abarata
 
 let fixedPromptCache = null;
 function cargarPromptFijo() {

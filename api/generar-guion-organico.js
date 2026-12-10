@@ -613,7 +613,7 @@ async function llamarClaude({ system, mensaje, maxTokens, conBusqueda }) {
   return { parsed, usage: data.usage };
 }
 
-const PREGUNTA_MAX_MESSAGES = 40;
+const PREGUNTA_MAX_MESSAGES = 16;
 
 async function llamarClaudeTexto({ system, mensaje, messages, maxTokens, conBusqueda }) {
   const msgs = Array.isArray(messages) && messages.length ? messages : [{ role: 'user', content: mensaje }];
