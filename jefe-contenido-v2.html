@@ -784,6 +784,13 @@
   .ed-prev-mat .wnote{font-size:13px;}
 
   /* producto y fuentes de material */
+  .pr-formas{display:inline-flex;gap:6px;flex-wrap:wrap;}
+  .pr-formas[hidden]{display:none;}
+  .pr-forma{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--border,#E2E2E2);background:#fff;color:var(--text);border-radius:999px;padding:5px 12px 5px 8px;font:600 13px 'Barlow',sans-serif;cursor:pointer;}
+  .pr-forma .fi-fig{transform:scale(.55);margin:-8px -4px;}
+  .pr-forma small{color:var(--text-dim);font-weight:500;}
+  .pr-forma.on{background:#C9F507;border-color:#C9F507;color:#1A1A1A;}
+  .pr-forma.on small{color:#1A1A1A;}
   .ed-prodinfo{font-size:14px;line-height:1.5;color:var(--text);background:var(--accent-soft,#F1FBCB);border:1px solid #DDF59A;border-radius:12px;padding:10px 14px;}
   .ed-prodinfo .wnote{color:var(--text);}
   .ed-prodinfo ul{margin:6px 0 0;padding-left:18px;color:var(--text-dim);}
@@ -4196,6 +4203,8 @@ async function irAProductor(tipo){
 // Se elige el formato (cuadrada, portada de reel, historia o carrusel) y se usa la idea que ya tiene el post.
 // Ajuste y foto de referencia son opcionales. Tamaños y recorte exacto en js/formatos-imagen.js.
 const API_IMAGEN='/api/consultor-financiero';
+// Un carrusel puede ir en tres tamaños: cuadrado (1:1), el oficial del feed (4:5) o de historias (9:16).
+const FORMAS_CARRUSEL=[{id:'cuadrada',nombre:'Cuadrado',ratio:'1:1'},{id:'carrusel',nombre:'Oficial carrusel',ratio:'4:5'},{id:'historia',nombre:'Historias',ratio:'9:16'}];
 function producirHTML(draft){
   const FI=window.FormatosImagen; if(!FI) return '<div data-producir-box hidden></div>';
   const ini=FI.formatoDePost(draft.formato);
@@ -4204,6 +4213,7 @@ function producirHTML(draft){
       return `<button type="button" class="pr-f${k===ini?' on':''}" data-pr-f="${k}" role="radio" aria-checked="${k===ini}" title="${f.uso}">${FI.figura(k)}<span>${f.nombre}</span><small>${f.w}×${f.h}</small></button>`;}).join('')}</div>
     <div class="pr-fila">
       <span class="pr-lam" data-pr-lam ${ini==='carrusel'?'':'hidden'}><button type="button" data-pr-menos aria-label="Menos láminas">−</button><b data-pr-num>${FI.LAMINAS.inicial} láminas</b><button type="button" data-pr-mas aria-label="Más láminas">+</button></span>
+      <span class="pr-formas" data-pr-formas role="radiogroup" aria-label="Tamaño del carrusel" ${ini==='carrusel'?'':'hidden'}>${FORMAS_CARRUSEL.map((x,i)=>`<button type="button" class="pr-forma${i===1?' on':''}" data-pr-forma="${x.id}" role="radio" aria-checked="${i===1}">${FI.figura(x.id)}<span>${x.nombre}</span><small>${x.ratio}</small></button>`).join('')}</span>
       <input type="text" class="pr-ajuste" data-pr-ajuste placeholder="Toma en cuenta que… (opcional) · Ctrl+V para pegar una foto" aria-label="Toma en cuenta que (opcional)">
       <label class="pr-ref" data-pr-ref title="Foto de referencia (opcional)"><span data-pr-ref-in>📎 Foto</span><input type="file" accept="image/png,image/jpeg,image/webp" hidden data-pr-file></label>
       <button type="button" class="pr-go" data-pr-go>✨ Diseñar con IA</button>
@@ -4223,10 +4233,12 @@ function enlazarProducir(ov,refMini){
   const FI=window.FormatosImagen, box=ov.querySelector('[data-producir-box]'); if(!FI||!box) return;
   FI.estilos();
   const draft=editorCtx.draft;
-  const st={f:FI.formatoDePost(draft.formato), laminas:FI.LAMINAS.inicial, ref:null, creando:false, imgs:[], tipos:[], letras:null};
+  const st={f:FI.formatoDePost(draft.formato), forma:'carrusel', laminas:FI.LAMINAS.inicial, ref:null, creando:false, imgs:[], tipos:[], letras:null};
+  // Tamaño real de cada imagen: en carrusel manda la forma elegida (cuadrado, oficial o historias).
+  const fmt=()=>st.f==='carrusel'?st.forma:st.f;
   const $b=s=>box.querySelector(s), res=$b('[data-pr-res]'), err=$b('[data-pr-err]'), go=$b('[data-pr-go]');
   const avisar=t=>{ err.textContent=t?'⚠️ '+t:''; err.hidden=!t; };
-  const pintarLam=()=>{ $b('[data-pr-lam]').hidden=st.f!=='carrusel'; $b('[data-pr-num]').textContent=st.laminas+' láminas'; };
+  const pintarLam=()=>{ $b('[data-pr-lam]').hidden=st.f!=='carrusel'; $b('[data-pr-formas]').hidden=st.f!=='carrusel'; $b('[data-pr-num]').textContent=st.laminas+' láminas'; };
   const pintarRef=()=>{
     const el=$b('[data-pr-ref-in]');
     el.innerHTML=st.ref?`<img src="${st.ref.dataUrl}" alt=""> Referencia <button type="button" class="pr-ref-x" data-pr-ref-x aria-label="Quitar foto">✕</button>`:'📎 Foto';
@@ -4240,6 +4252,9 @@ function enlazarProducir(ov,refMini){
   box.addEventListener('click',e=>{
     const fb=e.target.closest('[data-pr-f]');
     if(fb){ st.f=fb.dataset.prF; box.querySelectorAll('[data-pr-f]').forEach(b=>{ const on=b===fb; b.classList.toggle('on',on); b.setAttribute('aria-checked',on); }); pintarLam(); return; }
+    const fo=e.target.closest('[data-pr-forma]');
+    if(fo){ st.forma=fo.dataset.prForma; box.querySelectorAll('[data-pr-forma]').forEach(b=>{ const on=b===fo; b.classList.toggle('on',on); b.setAttribute('aria-checked',on); });
+      const fz=FI.FORMATOS[st.forma], chico=box.querySelector('[data-pr-f="carrusel"] small'); if(chico) chico.textContent=fz.w+'×'+fz.h; return; }
     if(e.target.closest('[data-pr-menos]')){ st.laminas=Math.max(FI.LAMINAS.min,st.laminas-1); pintarLam(); return; }
     if(e.target.closest('[data-pr-mas]')){ st.laminas=Math.min(FI.LAMINAS.max,st.laminas+1); pintarLam(); return; }
     if(e.target.closest('[data-pr-ref-x]')){ e.preventDefault(); st.ref=null; pintarRef(); return; }
@@ -4256,7 +4271,7 @@ function enlazarProducir(ov,refMini){
   // Nombre de archivo: Cc_<CÓDIGO>_<h|p>_<NN> (NN corrido por marca, ver siguienteNumeroCc)
   const nombreArchivo=i=>{
     const marcaTxt=(document.getElementById('brand-marca-label')||{}).textContent||'';
-    const base=window.NombresDrive?NombresDrive.nombreContenido({marca:marcaTxt, formato:st.f, numero:st.num||1}):'imagen';
+    const base=window.NombresDrive?NombresDrive.nombreContenido({marca:marcaTxt, formato:fmt(), numero:st.num||1}):'imagen';
     return base+(st.imgs.length>1?'-'+(i+1):'')+'.png';
   };
   const contexto=()=>[draft.descripcion,draft.guion,draft.caption].map(x=>(x||'').trim()).filter(Boolean).join('\n\n').slice(0,2500);
@@ -4264,7 +4279,7 @@ function enlazarProducir(ov,refMini){
   const tituloPost=()=>(draft.gancho||'').trim()||((draft.caption||'').trim().split('\n')[0]||'').slice(0,80);
   const hayInfo=()=>!!(tituloPost()||contexto()||$b('[data-pr-ajuste]').value.trim()||st.ref);
   const pintarRes=(total,estado)=>{
-    const f=FI.FORMATOS[st.f];
+    const f=FI.FORMATOS[fmt()];
     res.innerHTML=Array.from({length:total},(_,i)=>{
       const u=st.imgs[i], fallo=estado[i]==='error';
       return `<div class="pr-it${f.w>f.h?' ancha':''}"><div class="pr-img" style="aspect-ratio:${f.w}/${f.h}">${u?`<img src="${u}" alt="Imagen ${i+1}">`:fallo?'':'<div class="pr-carga"></div>'}</div>
@@ -4275,7 +4290,7 @@ function enlazarProducir(ov,refMini){
   const REF_MIAS_TXT='Es una foto real de la marca (su carpeta «Mis referencias»): úsala tal cual si encaja con el tema de la publicación (su producto, su persona o su lugar); si no encaja, ignórala.';
   const pedir=async(extra)=>{
     const resp=await fetch(API_IMAGEN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({
-      agente:'diseno-imagen', cliente:CLIENTE_ID, tamano:FI.FORMATOS[st.f].tamano,
+      agente:'diseno-imagen', cliente:CLIENTE_ID, tamano:FI.FORMATOS[st.f].tamano, forma:st.f==='carrusel'?FI.FORMATOS[st.forma].tamano:undefined,
       prompt:[$b('[data-pr-ajuste]').value.trim(), draft.promptImagen?('Idea visual: '+draft.promptImagen):''].filter(Boolean).join('\n\n'),
       post:{titulo:tituloPost(), productoId:draft.productoId||'', formato:draft.formato||'', contexto:contexto()},
     }, st.ref?{imagen:{mediaType:st.ref.mediaType,data:st.ref.data}}:{}, st.letras?{letras:{mediaType:st.letras.mediaType,data:st.letras.data}}:{},
@@ -4290,7 +4305,7 @@ function enlazarProducir(ov,refMini){
     }
     if(typeof d.usadasHoy==='number') $b('[data-pr-cuenta]').textContent=`${d.usadasHoy} de ${d.limiteDiario||15} imágenes de hoy`;
     if(extra&&extra.lamina) st.tipos[extra.lamina.n-1]=d.laminaTipo||'';
-    return FI.ajustar(d.image,st.f);
+    return FI.ajustar(d.image,fmt());
   };
   const producir=async()=>{
     if(st.creando) return;
@@ -4323,7 +4338,7 @@ function enlazarProducir(ov,refMini){
   const hacerPrompt=async()=>{
     const btn=$b('[data-pr-prompt]'), caja=$b('[data-pr-prompt-box]'), txt=$b('[data-pr-prompt-txt]');
     if(!hayInfo()){ avisar('Escribe el copy o la idea del post (o un ajuste) para que sepa qué diseñar.'); return; }
-    const f=FI.FORMATOS[st.f];
+    const f=FI.FORMATOS[fmt()];
     const formato=st.f==='carrusel'?`Carrusel de ${st.laminas} láminas, ${f.w}×${f.h} px (${f.ratio}). Escribe el prompt de la portada y la idea visual de cada lámina para que combinen.`:`Imagen ${f.nombre.toLowerCase()}, ${f.w}×${f.h} px (${f.ratio}).`;
     btn.disabled=true; btn.textContent='Armando…'; avisar('');
     try{

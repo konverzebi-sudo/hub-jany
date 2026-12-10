@@ -612,7 +612,9 @@ function tipoDeLamina(n, total) {
 // Tamaños que se pueden pedir (los mismos de js/formatos-imagen.js; 'reel' y 'post' quedan por compatibilidad).
 const IMGGEN_TAMANOS = ['cuadrado', 'post', 'reel', 'historia', 'portada', 'carrusel'];
 
-async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina) {
+async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina, forma) {
+  // Un carrusel puede ser cuadrado (1:1), el oficial del feed (4:5, por defecto) o de historias (9:16).
+  const formaC = tamano === 'carrusel' ? (['cuadrado', 'historia'].includes(forma) ? forma : 'carrusel') : '';
   const [visual, identidad, tono, catalogo, estilo] = await Promise.all([
     leerJSON(`${clienteId}:brand-book.visual`).catch(() => null),
     leerJSON(`${clienteId}:brand-book.identidad`).catch(() => null),
@@ -623,7 +625,7 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina) {
   const formato = ((post && post.formato) || '').toString().toLowerCase();
   // El tamaño que la persona elige manda (todos salen verticales menos el cuadrado; el front recorta al tamaño exacto);
   // sin él, se decide por el formato de la publicación.
-  const vertical = tamano === 'cuadrado' ? false : tamano ? true : !IMGGEN_FORMATOS_CUADRADOS.includes(formato);
+  const vertical = (tamano === 'cuadrado' || formaC === 'cuadrado') ? false : tamano ? true : !IMGGEN_FORMATOS_CUADRADOS.includes(formato);
   const lineas = [];
   // Identidad de la marca (todo sale del ADN de este cliente): que no sea una imagen genérica.
   if (identidad && identidad.nombre) {
@@ -643,7 +645,9 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina) {
   if (tamano === 'cuadrado') lineas.push('Formato cuadrado (1:1) para el feed: composición centrada y equilibrada.');
   else if (tamano === 'post') lineas.push('Formato de post vertical para el feed (4:5): composición vertical con todo lo importante en el centro (los bordes pueden recortarse un poco).');
   else if (tamano === 'carrusel') {
-    lineas.push('Formato de carrusel para el feed (4:5, 1080×1350): todo lo importante en el centro; la franja de arriba y la de abajo se recortan.');
+    if (formaC === 'cuadrado') lineas.push('Formato de carrusel cuadrado para el feed (1:1, 1080×1080): composición centrada y equilibrada.');
+    else if (formaC === 'historia') lineas.push('Formato de carrusel de historias (9:16, 1080×1920): composición vertical. Deja libre la franja superior (~14%) y la inferior (~20%), que tapan la app; ahí no va texto ni nada importante.');
+    else lineas.push('Formato de carrusel para el feed (4:5, 1080×1350): todo lo importante en el centro; la franja de arriba y la de abajo se recortan.');
     if (lamina) lineas.push(`Es la lámina ${lamina.n} de ${lamina.total} del carrusel. ${lamina.tipo.texto} Misma paleta y letras que las demás láminas (que se vea de la misma serie), pero con una composición DISTINTA: no repitas el acomodo de otra lámina.`);
   } else if (tamano === 'portada') lineas.push('Portada de Reel (9:16, 1080×1920): titular muy grande y legible. Todo lo importante (titular, rostro, producto) va en el centro de la imagen, porque el perfil la recorta a 3:4 y el feed a 4:5; arriba y abajo solo fondo.');
   else if (tamano === 'historia') lineas.push('Formato de Historia (9:16, 1080×1920): composición vertical. Deja libre la franja superior (~14%) y la inferior (~20%), que tapan la app; ahí no va texto ni nada importante.');
@@ -662,7 +666,8 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina) {
     else lineas.push('Los textos van en español, bien legibles y sin errores de ortografía.');
   }
   const sizeFija = vertical ? IMGGEN_SIZE_VERTICAL : IMGGEN_SIZE;
-  return { size: IMGGEN_SIZE_EXACTA[tamano] || sizeFija, sizeFija, texto: lineas.join('\n'), conPost: !!titulo || !!lamina, logo, fuente };
+  const sizeCarrusel = formaC === 'cuadrado' ? IMGGEN_SIZE : formaC === 'historia' ? IMGGEN_SIZE_EXACTA.historia : '';
+  return { size: sizeCarrusel || IMGGEN_SIZE_EXACTA[tamano] || sizeFija, sizeFija, texto: lineas.join('\n'), conPost: !!titulo || !!lamina, logo, fuente };
 }
 
 async function handleDisenoImagen(req, res, body) {
@@ -724,7 +729,7 @@ async function handleDisenoImagen(req, res, body) {
     const tipoL = (body.letras.mediaType || '').toString(), b64l = (body.letras.data || '').toString();
     if (IMGGEN_REF_TIPOS[tipoL] && b64l && b64l.length <= IMGGEN_LOGO_MAX_B64) muestraLetras = { tipo: tipoL, ext: IMGGEN_REF_TIPOS[tipoL], buffer: Buffer.from(b64l, 'base64') };
   }
-  const ind = await indicacionesImagen(clienteId, body.post, body.usar_estilo, tamano, lamina);
+  const ind = await indicacionesImagen(clienteId, body.post, body.usar_estilo, tamano, lamina, (body.forma || '').toString());
   const base = 'Genera una imagen de alta calidad, lista para usar en redes sociales o anuncios.'
     + (ind.conPost ? '' : ' Sin texto en la imagen salvo que se pida explícitamente.')
     + (ind.texto ? `\n\n${ind.texto}` : '');
