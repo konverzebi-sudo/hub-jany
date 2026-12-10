@@ -529,6 +529,84 @@ async function handleDiseno(req, res, body) {
   return res.status(200).json({ text: r.text });
 }
 
+// ---------- rama Director de carrusel: planea el contenido de cada lámina antes de diseñarla ----------
+// Un paso de texto (barato) que decide estructura, gancho y qué dice cada lámina, con la ficha del producto y las reglas
+// de calidad. La persona lo revisa y lo edita; las láminas se diseñan después con ese texto exacto (agente 'diseno-imagen').
+
+const PROMPT_PATH_DIRECTOR = path.join(__dirname, '..', 'prompts', 'system-prompt-director-carrusel.md');
+const PROMPT_PATH_REGLAS_CALIDAD = path.join(__dirname, '..', 'prompts', 'reglas-calidad-contenido.md');
+const TIPOS_LAMINA_PLAN = ['portada', 'texto', 'dato', 'persona', 'objeto', 'cta'];
+let promptDirectorCache = null;
+function cargarPromptDirector() {
+  if (promptDirectorCache) return promptDirectorCache;
+  let reglas = '';
+  try { reglas = fs.readFileSync(PROMPT_PATH_REGLAS_CALIDAD, 'utf-8'); } catch (e) { reglas = ''; }
+  promptDirectorCache = fs.readFileSync(PROMPT_PATH_DIRECTOR, 'utf-8') + (reglas ? '\n\n' + reglas : '');
+  return promptDirectorCache;
+}
+
+function txtPlan(v, max) { return (typeof v === 'string' ? v : '').replace(/\s+/g, ' ').trim().slice(0, max); }
+
+// Saca el JSON del texto del modelo y lo deja en la forma que usa la pantalla; null si no sirve.
+function normalizarPlan(texto, total) {
+  let t = String(texto || '').trim();
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b <= a) return null;
+  let d;
+  try { d = JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; }
+  const laminas = (Array.isArray(d.laminas) ? d.laminas : []).slice(0, total).map((l, i) => ({
+    n: i + 1,
+    tipo: TIPOS_LAMINA_PLAN.includes(l && l.tipo) ? l.tipo : (i === 0 ? 'portada' : i === total - 1 ? 'cta' : 'texto'),
+    titular: txtPlan(l && l.titular, 90),
+    apoyo: txtPlan(l && l.apoyo, 160),
+    visual: txtPlan(l && l.visual, 280),
+    idea: txtPlan(l && l.idea, 90),
+  }));
+  if (laminas.length !== total || laminas.some((l) => !l.titular)) return null;
+  const ganchos = (Array.isArray(d.ganchos) ? d.ganchos : []).slice(0, 4).map((g) => ({ texto: txtPlan(g && g.texto, 120), formula: txtPlan(g && g.formula, 30), elegido: !!(g && g.elegido) })).filter((g) => g.texto);
+  const cambios = (Array.isArray(d.cambios) ? d.cambios : []).map((n) => parseInt(n, 10)).filter((n) => n >= 1 && n <= total);
+  return { estructura: txtPlan(d.estructura, 40), por_que: txtPlan(d.por_que, 220), ganchos, laminas, caption: txtPlan(d.caption, 400), cambios };
+}
+
+async function handlePlanCarrusel(req, res, body) {
+  const clienteId = (body.cliente || DEFAULT_CLIENTE_DISENO).toString();
+  if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: 'Falta configurar ANTHROPIC_API_KEY en el servidor.' });
+  const total = Math.min(10, Math.max(2, parseInt(body.laminas, 10) || 5));
+  const post = body.post && typeof body.post === 'object' ? body.post : {};
+  const titulo = txtPlan(post.titulo, 120);
+  const contextoPost = (typeof post.contexto === 'string' ? post.contexto : '').trim().slice(0, 2500);
+  const ajuste = txtPlan(body.ajuste, 600);
+  const retro = txtPlan(body.retro, 1200);
+  if (!titulo && !contextoPost && !ajuste) return res.status(400).json({ error: 'Falta la idea o el copy del post.' });
+
+  const [adn, enfoque] = await Promise.all([
+    construirContextoDiseno(clienteId),
+    contextoEnfoque(clienteId, body, { excluirJefe: 'jefe-diseno', limites: { producto: 2500, comunicacion: 3500, perfil: 3000, campana: 5000 } }),
+  ]);
+  const system = systemConCache(cargarPromptDirector(), [adn, enfoque].filter(Boolean).join('\n\n'));
+
+  const partes = [`Número EXACTO de láminas: ${total}.`, `Título del post: ${titulo || '(sin título)'}`];
+  if (contextoPost) partes.push(`Copy, idea o guion del post:\n${contextoPost}`);
+  if (ajuste) partes.push(`La persona pidió tomar en cuenta: ${ajuste}`);
+  const anterior = body.planAnterior && typeof body.planAnterior === 'object' ? body.planAnterior : null;
+  if (retro && anterior) {
+    partes.push(`RETRO sobre el plan anterior: ${retro}\nPlan anterior (JSON):\n${JSON.stringify(anterior).slice(0, 6000)}`);
+  }
+  const content = [];
+  (Array.isArray(body.imagenes) ? body.imagenes : []).slice(0, 3).forEach((im) => {
+    const t = ((im && im.mediaType) || '').toString(), d = ((im && im.data) || '').toString();
+    if (/^image\/(png|jpeg|webp)$/.test(t) && d && d.length <= 2500000) content.push({ type: 'image', source: { type: 'base64', media_type: t, data: d } });
+  });
+  content.push({ type: 'text', text: partes.join('\n\n') });
+
+  const r = await llamarClaudeChat({ system, messages: [{ role: 'user', content }], maxTokens: 3000, cacheHistorial: { total: 1, max: 16 } });
+  if (!r.ok) return res.status(r.status || 500).json({ error: r.error });
+  await registrarUsoTokens(clienteId, 'consultor-produccion-video', r.usage);
+  const plan = normalizarPlan(r.text, total);
+  if (!plan) return res.status(502).json({ error: 'No pude armar el plan del carrusel. Intenta de nuevo.' });
+  return res.status(200).json({ plan });
+}
+
 // ---------- rama Agente Analista de Meta Ads ----------
 
 // El prompt le pide a Claude que en Modo 1 su respuesta completa sea solo el HTML,
@@ -587,7 +665,7 @@ function logoDesdeDataUrl(d) {
 // Receta del carrusel: cada lámina es de un tipo distinto para que no se vean todas iguales (estructura que mejor
 // funciona en carruseles: gancho → valor variado, una idea por lámina → cierre con UNA llamada a la acción).
 const LAMINA_TIPOS = {
-  portada: { id: 'portada', nombre: 'Portada', texto: 'Tipo PORTADA: escena con persona o producto protagonista y titular enorme de máximo 8 palabras que abra la curiosidad (que solo se resuelva deslizando). Debe detener el scroll SOLA en el feed, como si fuera una publicación suelta: un solo protagonista, contraste fuerte y el titular legible aunque se vea en miniatura. Agrega una flecha o un «Desliza →» pequeño.' },
+  portada: { id: 'portada', nombre: 'Portada', texto: 'Tipo PORTADA: escena con persona o producto protagonista y titular grande (sin llenar la lámina) de máximo 8 palabras que abra la curiosidad (que solo se resuelva deslizando). Debe detener el scroll SOLA en el feed, como si fuera una publicación suelta: un solo protagonista, contraste fuerte y el titular legible aunque se vea en miniatura. Agrega una flecha o un «Desliza →» pequeño.' },
   texto: { id: 'texto', nombre: 'Solo texto', texto: 'Tipo SOLO TEXTO: sin personas ni fotos. Fondo liso en el color principal de la marca y una frase grande y contundente (máximo 14 palabras) con la palabra clave resaltada en el color de acento.' },
   dato: { id: 'dato', nombre: 'Dato o lista', texto: 'Tipo DATO O LISTA: un número o dato gigante como protagonista, o una lista corta de 3 puntos con íconos simples. Fondo claro o en un color secundario de la marca, sin personas.' },
   persona: { id: 'persona', nombre: 'Persona', texto: 'Tipo PERSONA: una persona en acción, natural y cercana (foto real, no de stock), con una frase corta tipo cita o «mito vs. realidad» en una barra o globo.' },
@@ -662,7 +740,14 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina, f
   const contexto = post && (post.contexto || '').toString().trim().slice(0, 2500);
   if (titulo) {
     lineas.push(`La imagen es para esta publicación y debe tener relación directa con su tema:\n${contexto || titulo}`);
-    if (!lamina || lamina.n === 1) lineas.push(`Incluye como titular, bien legible y sin errores de ortografía, exactamente este texto: «${titulo}».`);
+    if (lamina && lamina.plan) {
+      // Plan aprobado (agente 'diseno-plan'): el texto de la lámina ya está escrito; la IA de imágenes solo lo diseña.
+      const p = lamina.plan;
+      lineas.push(`TEXTO DE ESTA LÁMINA (escríbelo EXACTAMENTE igual, sin cambiar, quitar ni añadir palabras, en español y sin faltas): titular «${p.titular}»${p.apoyo ? `; línea de apoyo «${p.apoyo}»` : ''}. Ese es todo el texto de la lámina: no agregues otras frases, pies ni relleno.`);
+      lineas.push('Jerarquía del texto: el titular grande y contundente pero sin llenar la lámina (que no ocupe más de un tercio del alto) y la línea de apoyo bastante más chica. Mucho aire alrededor; una sola idea por lámina.');
+      if (p.visual) lineas.push(`Idea visual de esta lámina: ${p.visual}`);
+      if (p.otras) lineas.push(`Las otras láminas del carrusel dicen: ${p.otras}. Esta no repite su idea ni su acomodo.`);
+    } else if (!lamina || lamina.n === 1) lineas.push(`Incluye como titular, bien legible y sin errores de ortografía, exactamente este texto: «${titulo}».`);
     else lineas.push('Los textos van en español, bien legibles y sin errores de ortografía.');
   }
   const sizeFija = vertical ? IMGGEN_SIZE_VERTICAL : IMGGEN_SIZE;
@@ -715,6 +800,18 @@ async function handleDisenoImagen(req, res, body) {
   const lamina = tamano === 'carrusel' && total > 1
     ? { n: Math.min(total, Math.max(1, parseInt(body.lamina.n, 10) || 1)), total } : null;
   if (lamina) lamina.tipo = tipoDeLamina(lamina.n, lamina.total);
+  // Con un plan aprobado, el texto exacto y el tipo de cada lámina salen del plan (no de la receta fija).
+  const planIn = body.plan && Array.isArray(body.plan.laminas) ? body.plan.laminas : null;
+  if (lamina && planIn) {
+    const mia = planIn.find((l) => l && parseInt(l.n, 10) === lamina.n);
+    if (mia && txtPlan(mia.titular, 90)) {
+      lamina.plan = {
+        titular: txtPlan(mia.titular, 90), apoyo: txtPlan(mia.apoyo, 160), visual: txtPlan(mia.visual, 280),
+        otras: planIn.filter((l) => l && parseInt(l.n, 10) !== lamina.n).slice(0, 9).map((l) => `${parseInt(l.n, 10)}: «${txtPlan(l.titular, 90)}»`).join(' | '),
+      };
+      if (LAMINA_TIPOS[mia.tipo]) lamina.tipo = LAMINA_TIPOS[mia.tipo];
+    }
+  }
   // En láminas sin foto (texto, dato, cierre) la foto de referencia no se manda: así no se cuela la misma escena.
   if (lamina && ['texto', 'dato', 'cta'].includes(lamina.tipo.id)) referencia = null;
   let guiaLamina = null;
@@ -914,7 +1011,7 @@ module.exports = async function handler(req, res) {
 
   // Tope de uso de IA del hub (api/_lib/saldo.js): al llegar al tope los Jefes no usan la IA hasta
   // que se renueva el ciclo o se compra un paquete. La interfaz sigue funcionando.
-  const bloqueoSaldo = await revisarSaldo((((req.body || {}).cliente) || ({ diseno: DEFAULT_CLIENTE_DISENO, metaads: DEFAULT_CLIENTE_METAADS, 'diseno-imagen': DEFAULT_CLIENTE_IMGGEN }[(req.body || {}).agente] || DEFAULT_CLIENTE)).toString(), leerJSON);
+  const bloqueoSaldo = await revisarSaldo((((req.body || {}).cliente) || ({ diseno: DEFAULT_CLIENTE_DISENO, metaads: DEFAULT_CLIENTE_METAADS, 'diseno-imagen': DEFAULT_CLIENTE_IMGGEN, 'diseno-plan': DEFAULT_CLIENTE_DISENO }[(req.body || {}).agente] || DEFAULT_CLIENTE)).toString(), leerJSON);
   if (bloqueoSaldo) return res.status(bloqueoSaldo.status).json(bloqueoSaldo.cuerpo);
 
   const ip = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown')
@@ -931,6 +1028,7 @@ module.exports = async function handler(req, res) {
   try {
     if (agente === 'diseno-imagen') return await handleDisenoImagen(req, res, body);
     if (agente === 'diseno-video') return await handleDisenoVideo(req, res, body);
+    if (agente === 'diseno-plan') return await handlePlanCarrusel(req, res, body);
 
     if (!process.env.ANTHROPIC_API_KEY) {
       return res.status(500).json({ error: 'Falta configurar ANTHROPIC_API_KEY en el servidor.' });

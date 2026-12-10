@@ -57,3 +57,9 @@ Detalle de cada Jefe: `docs/INVENTARIO-JEFES.md`. Backend de imágenes y video: 
 1. Leer este archivo y `docs/INVENTARIO-JEFES.md`.
 2. `git fetch origin main` y crear un worktree nuevo desde `origin/main`.
 3. Revisar PR abiertos (`gh pr list --repo konverzebi-sudo/hub-jany`) para no chocar con los otros dos chats (carruseles y Jefe de Contenido).
+
+## Director de carrusel (PR feat/director-carrusel)
+- Nuevo agente `diseno-plan` en `api/consultor-financiero.js` (`handlePlanCarrusel`): texto (barato), usa la ficha 366/Temporada + `prompts/system-prompt-director-carrusel.md` + `reglas-calidad-contenido.md`. Devuelve estructura, 3 ganchos, plan por lámina (titular ≤8 palabras, apoyo, visual) y caption.
+- `diseno-imagen` acepta `plan` y diseña cada lámina con su texto EXACTO (sin repetir ideas).
+- UI en `jefe-contenido-v2.html`: en carrusel «Diseñar con IA» arma el plan editable (sin gastar imágenes) → «Diseñar las N láminas». Botón «Dar retro» (notas + imágenes/videos de referencia) mejora el plan y marca láminas cambiadas.
+- Pendiente: llevarlo también a la página del Jefe de Diseño; probar con una generación real (gasta imágenes, pedir OK).
