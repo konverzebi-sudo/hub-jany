@@ -7,6 +7,9 @@
 // body.modo === 'prospeccion' -> (Jefe de Prospección) genera mensajes de primer contacto de
 //                          WhatsApp para un lote de leads. Standalone, NO multi-tenant: no lee
 //                          ADN de ningún cliente, la oferta/tono los manda el propio front-end.
+// body.modo === 'copy'  -> (Jefe de Contenido, editor del post) arma el copy para redes o para
+//                          WhatsApp a partir de la idea/borrador que la persona escribió. La marca
+//                          (identidad, tono, redes) la manda el front-end leída en vivo del ADN.
 
 const fs = require('fs');
 const path = require('path');
@@ -123,6 +126,47 @@ async function manejarModoSugerirContenido(body, res) {
   return res.status(200).json({ gancho: parsed.gancho, caption: parsed.caption || '' });
 }
 
+// ---------- modo 'copy': copy para redes o WhatsApp desde la idea del post ----------
+
+const COPY_SISTEMA = `Escribes los posts de una marca como si los escribiera la persona dueña, de su puño y letra, para su gente.
+Voz natural y real: frases cortas, como se habla, con la personalidad y el tono que te pasen de la marca.
+Prohibido sonar a robot o a IA: nada de "descubre", "sumérgete", "en el mundo de", "no es solo X, es Y", "¿Sabías que…?" de arranque,
+listas perfectas de beneficios, signos de admiración en cada frase ni palabras rimbombantes. Nada de comillas ni explicaciones.
+Usa SOLO los datos que te den (no inventes precios, fechas, promociones ni direcciones).
+Entrega únicamente el texto final, listo para pegar.`;
+
+function armarPeticionCopy(body) {
+  const canal = body.canal === 'whatsapp' ? 'whatsapp' : 'redes';
+  const base = truncar((body.base || '').trim(), MAX_TEXTO_LARGO);
+  const titulo = truncar((body.titulo || '').trim(), 300);
+  const marca = truncar((body.marca || '').trim(), MAX_TEXTO_LARGO);
+  if (!base && !titulo) return { error: 'Escribe primero la idea del post.' };
+  const reglas = canal === 'whatsapp'
+    ? `Es para WhatsApp (estado o lista de difusión): como un mensaje a una sola persona. De 2 a 5 líneas cortas, máximo 2 emojis,
+SIN hashtags, y cierra con una sola invitación sencilla a responder o escribir.`
+    : `Es para redes (Instagram, Facebook, TikTok): un arranque que enganche en la primera línea, 2 a 5 líneas cortas con espacio entre
+ideas, máximo 3 emojis si van naturales, y un cierre con una invitación sencilla. Al final, en su propia línea, de 5 a 8 hashtags que
+propongas tú: mezcla los de la marca (si te los dan), los del tema y alguno local o de búsqueda si aplica. Sin hashtags dentro del texto.`;
+  const usuario = [
+    marca ? 'DATOS DE LA MARCA (del ADN):\n' + marca : '',
+    titulo ? 'TÍTULO DEL POST: ' + titulo : '',
+    'IDEA O BORRADOR (úsalo como base; si ya está escrito, mejóralo sin perder lo que quiso decir):\n' + (base || titulo),
+    'REGLAS DEL CANAL:\n' + reglas,
+  ].filter(Boolean).join('\n\n');
+  return { canal, sistema: COPY_SISTEMA, usuario };
+}
+
+async function manejarModoCopy(body, res) {
+  const pet = armarPeticionCopy(body);
+  if (pet.error) return res.status(400).json({ error: pet.error });
+  const { ok, status, data } = await llamarClaude(pet.sistema, pet.usuario, 700);
+  if (!ok) return res.status(status).json({ error: data?.error?.message || 'Error al llamar a la API.' });
+  const texto = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim()
+    .replace(/^["“”]+|["“”]+$/g, '');
+  if (!texto) return res.status(502).json({ error: 'No salió el copy. Intenta de nuevo.' });
+  return res.status(200).json({ texto });
+}
+
 // ---------- modo 'prospeccion': mensajes de primer contacto de WhatsApp (Jefe de Prospección) ----------
 
 async function manejarModoProspeccion(body, res) {
@@ -204,8 +248,10 @@ module.exports = async function handler(req, res) {
 
   try {
     if (body.modo === 'prospeccion') return await manejarModoProspeccion(body, res);
+    if (body.modo === 'copy') return await manejarModoCopy(body, res);
     return await manejarModoSugerirContenido(body, res);
   } catch (err) {
     return res.status(500).json({ error: 'Error de conexión con el Agente.' });
   }
 };
+module.exports.armarPeticionCopy = armarPeticionCopy;
