@@ -61,3 +61,20 @@ test('Mapa de campaña: las tarjetas nuevas no se enciman', () => {
     assert.ok(!encima, `${a.tipo} y ${b.tipo} se enciman`);
   }
 });
+
+test('Mapa: trae los anuncios por fase y el contenido sin repetir', () => {
+  const MC = require('../js/mapa-campana.js');
+  const mapa = MC.mapaVacio('Producto X');
+  const piezas = {
+    anuncios: [{ id: 'a1', fase: 'adquisicion' }, { id: 'a2', fase: 'conversion' }, { id: 'a3', fase: 'adquisicion' }],
+    contenido: [{ id: 'c-1' }, { id: 'c-2' }]
+  };
+  assert.strictEqual(MC.traerPiezas(mapa, piezas), 5);
+  const anuncios = mapa.nodos.filter(n => n.tipo === 'anuncios');
+  assert.strictEqual(anuncios.length, 2);
+  assert.deepStrictEqual(anuncios.find(n => n.fase === 'adquisicion').piezas, ['a1', 'a3']);
+  assert.deepStrictEqual(mapa.nodos.find(n => n.tipo === 'contenido').piezas, ['c-1', 'c-2']);
+  // la segunda vez no repite nada
+  assert.strictEqual(MC.traerPiezas(mapa, piezas), 0);
+  assert.strictEqual(mapa.nodos.length, 4);
+});

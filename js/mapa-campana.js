@@ -85,6 +85,34 @@
     return mapa;
   }
 
+  // Conecta al mapa los anuncios y el contenido que ya se hicieron para este producto.
+  // piezas: { anuncios:[{id,titulo,fase}], contenido:[{id,titulo}] }. Lo que ya está conectado en alguna
+  // tarjeta no se repite: los anuncios van a una "Campaña de anuncios" por fase (se reusa si ya existe)
+  // y el contenido a una "Campaña de contenido". Regresa cuántas piezas se conectaron.
+  function traerPiezas(mapa, piezas) {
+    piezas = piezas || {};
+    var usadas = {};
+    mapa.nodos.forEach(function (n) { (n.piezas || []).forEach(function (id) { usadas[id] = true; }); });
+    var total = 0;
+    function destino(tipo, fase) {
+      var ya = mapa.nodos.find(function (n) { return n.tipo === tipo && n.de === 'raiz' && (tipo !== 'anuncios' || n.fase === fase); });
+      if (ya) return ya;
+      var f = FASES.find(function (x) { return x.k === fase; });
+      return agregarHijo(mapa, 'raiz', tipo, tipo === 'anuncios' ? { fase: fase, titulo: 'Anuncios · ' + (f ? f.t.split(' · ')[0] : 'sin fase') } : { titulo: 'Contenido del producto' });
+    }
+    function conectar(nodo, id) { if (!nodo) return; nodo.piezas = (nodo.piezas || []).concat([id]); usadas[id] = true; total++; }
+    (piezas.anuncios || []).forEach(function (p) {
+      if (!p || !p.id || usadas[p.id]) return;
+      var fase = FASES.some(function (f) { return f.k === p.fase; }) ? p.fase : 'adquisicion';
+      conectar(destino('anuncios', fase), p.id);
+    });
+    (piezas.contenido || []).forEach(function (p) {
+      if (!p || !p.id || usadas[p.id]) return;
+      conectar(destino('contenido'), p.id);
+    });
+    return total;
+  }
+
   // Líneas entre padre e hijo (coordenadas de la esquina superior izquierda de cada tarjeta).
   function conexiones(mapa) {
     var pos = {};
@@ -121,7 +149,11 @@
     '.mc-panel-t{font:800 17px "Inter Tight",sans-serif}' +
     '.mc-panel label{font:700 11.5px Barlow,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#5D6055;display:grid;gap:4px}' +
     '.mc-panel input,.mc-panel select,.mc-panel textarea{font:500 14px Barlow,sans-serif;padding:8px 10px;border:1.5px solid #E4E6DB;border-radius:10px;color:#0F0E0C;text-transform:none;letter-spacing:0;background:#fff}' +
-    '.mc-ayuda{font-size:12.5px;color:#5D6055}';
+    '.mc-ayuda{font-size:12.5px;color:#5D6055}' +
+    '.mc-piezas{display:grid;gap:4px;max-height:240px;overflow:auto;border:1.5px solid #E4E6DB;border-radius:10px;padding:8px 10px}' +
+    '.mc-piezas label{display:flex;gap:8px;align-items:flex-start;font:500 13.5px Barlow,sans-serif;letter-spacing:0;text-transform:none;color:#0F0E0C;cursor:pointer}' +
+    '.mc-piezas small{color:#5D6055}' +
+    '.mc-cuenta{display:inline-block;margin-top:4px;font:700 11.5px Barlow,sans-serif;background:#0F0E0C;color:#C9F507;border-radius:99px;padding:2px 8px}';
   var cssPuesto = false;
   function ponerCss() { if (cssPuesto || typeof document === 'undefined') return; cssPuesto = true; var s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); }
   var PAGINAS = { landing: 1, pago: 1, gracias: 1, acceso: 1 };
@@ -138,7 +170,8 @@
     landing: MUNDO, pago: MUNDO, gracias: MUNDO, acceso: MUNDO
   };
 
-  // opts: { key, titulo, storage, campanas:[{id,label}], objetivos:[{key,label}] }
+  // opts: { key, titulo, storage, campanas:[{id,label}], objetivos:[{key,label}],
+  //   productos:[{id,label,grupo}], productoActual, onProducto(id), piezas:{anuncios:[{id,titulo,fase,extra}], contenido:[{id,titulo,extra}]} }
   function montar(host, opts) {
     ponerCss();
     opts = opts || {};
@@ -146,7 +179,8 @@
     var timer = null;
     host.innerHTML = '<div class="mc"><div class="mc-bar"><div class="mc-grupo">' +
       '<button type="button" class="mc-btn lima" data-mc="nueva-contenido">+ Campaña de contenido</button>' +
-      '<button type="button" class="mc-btn lima" data-mc="nueva-anuncios">+ Campaña de anuncios</button></div>' +
+      '<button type="button" class="mc-btn lima" data-mc="nueva-anuncios">+ Campaña de anuncios</button>' +
+      '<button type="button" class="mc-btn" data-mc="traer">Traer lo que ya hicimos</button></div>' +
       '<div class="mc-grupo"><button type="button" class="mc-btn" data-mc="menos" aria-label="Alejar">−</button>' +
       '<span class="mc-ayuda" data-mc="porc">100%</span><button type="button" class="mc-btn" data-mc="mas" aria-label="Acercar">+</button>' +
       '<button type="button" class="mc-btn" data-mc="ajustar">Ver todo</button></div></div>' +
@@ -156,6 +190,12 @@
     var $ = function (s) { return host.querySelector('[data-mc="' + s + '"]'); };
     var lienzo = $('lienzo'), mundo = $('mundo'), svg = $('svg'), tarj = $('tarjetas'), panel = $('panel');
     function nodo(id) { return st.mapa.nodos.find(function (x) { return x.id === id; }); }
+    var PZ = opts.piezas || {};
+    function listaDe(tipo) { return tipo === 'anuncios' ? (PZ.anuncios || []) : tipo === 'contenido' ? (PZ.contenido || []) : []; }
+    function cuentaPiezas(n) {
+      var ids = {}; listaDe(n.tipo).forEach(function (p) { ids[p.id] = true; });
+      return (n.piezas || []).filter(function (id) { return ids[id]; }).length;
+    }
 
     function guardar() {
       clearTimeout(timer);
@@ -190,6 +230,7 @@
         return '<div class="' + cls + '" data-id="' + n.id + '" style="left:' + n.x + 'px;top:' + n.y + 'px">' +
           '<div class="mc-cab"><span class="mc-ico">' + (ICONOS[n.tipo] || '') + '</span><div class="mc-tipo">' + esc(tipo.t) + '</div></div><div class="mc-tit">' + esc(n.titulo) + '</div>' +
           (sub ? '<div class="mc-sub">' + esc(sub) + '</div>' : '') +
+          ((n.tipo === 'anuncios' || n.tipo === 'contenido') && cuentaPiezas(n) ? '<span class="mc-cuenta">' + cuentaPiezas(n) + (n.tipo === 'anuncios' ? ' anuncio' : ' pieza') + (cuentaPiezas(n) === 1 ? '' : 's') + ' conectad' + (n.tipo === 'anuncios' ? 'o' : 'a') + (cuentaPiezas(n) === 1 ? '' : 's') + '</span>' : '') +
           (botones ? '<div class="mc-mas">' + botones + '</div>' : '') + '</div>';
       }).join('');
       aplicarVista();
@@ -203,8 +244,31 @@
     function dibujarPanel() {
       var n = nodo(st.sel);
       if (!n) { panel.innerHTML = ''; return; }
-      var campos = '<div class="mc-panel-t">' + esc((TIPOS[n.tipo] || { t: '' }).t) + '</div>' +
-        '<label>Nombre<input data-campo="titulo" value="' + esc(n.titulo) + '"></label>';
+      var campos = '<div class="mc-panel-t">' + esc((TIPOS[n.tipo] || { t: '' }).t) + '</div>';
+      if (n.tipo === 'producto' && (opts.productos || []).length && opts.onProducto) {
+        var grupos = {};
+        opts.productos.forEach(function (p) { (grupos[p.grupo || 'Otros'] = grupos[p.grupo || 'Otros'] || []).push(p); });
+        campos += '<label>¿De qué producto es este mapa?<select data-producto="1"><option value="">Tu ecosistema completo</option>' +
+          Object.keys(grupos).map(function (g) {
+            return '<optgroup label="' + esc(g) + '">' + grupos[g].map(function (p) {
+              return '<option value="' + esc(p.id) + '"' + (p.id === opts.productoActual ? ' selected' : '') + '>' + esc(p.label) + '</option>';
+            }).join('') + '</optgroup>';
+          }).join('') + '</select></label>' +
+          '<div class="mc-ayuda">Cada producto tiene su propio mapa. Al elegirlo se traen los anuncios y el contenido que ya hiciste para él.</div>';
+      } else {
+        campos += '<label>Nombre<input data-campo="titulo" value="' + esc(n.titulo) + '"></label>';
+      }
+      if (n.tipo === 'anuncios' || n.tipo === 'contenido') {
+        var todas = listaDe(n.tipo), mias = n.piezas || [];
+        var visibles = todas.filter(function (p) { return n.tipo !== 'anuncios' || !n.fase || p.fase === n.fase || mias.indexOf(p.id) >= 0; });
+        campos += '<div><div style="font:700 11.5px Barlow,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#5D6055;margin-bottom:4px">' +
+          (n.tipo === 'anuncios' ? 'Anuncios ya hechos de esta fase' : 'Contenido ya hecho de este producto') + '</div>' +
+          (visibles.length ? '<div class="mc-piezas">' + visibles.map(function (p) {
+            return '<label><input type="checkbox" data-pieza="' + esc(p.id) + '"' + (mias.indexOf(p.id) >= 0 ? ' checked' : '') + '><span>' + esc(p.titulo || '(sin título)') +
+              (p.extra ? ' <small>· ' + esc(p.extra) + '</small>' : '') + '</span></label>';
+          }).join('') + '</div>'
+          : '<div class="mc-ayuda">' + (n.tipo === 'anuncios' ? 'Todavía no hay anuncios guardados de esta fase para este producto. Hazlos en el Generador con IA.' : 'Todavía no hay contenido guardado para este producto. Hazlo en el Jefe de Contenido.') + '</div>') + '</div>';
+      }
       if (n.tipo === 'anuncios') {
         campos += '<label>Fase<select data-campo="fase">' + opciones(FASES, n.fase, 'Elige una fase', 'k', 't') + '</select></label>';
         campos += '<label>Campaña de Ads (de Estructura de Ads)<select data-campo="campana">' + opciones(opts.campanas || [], n.campana, 'Ninguna todavía', 'id', 'label') + '</select></label>';
@@ -284,6 +348,12 @@
       var a = b.dataset.mc, cambia = false;
       if (a === 'nueva-contenido') { var r1 = agregarHijo(st.mapa, 'raiz', 'contenido', {}); if (r1) { st.sel = r1.id; cambia = true; } }
       if (a === 'nueva-anuncios') { var r2 = agregarHijo(st.mapa, 'raiz', 'anuncios', { fase: 'adquisicion' }); if (r2) { st.sel = r2.id; cambia = true; } }
+      if (a === 'traer') {
+        var cuantas = traerPiezas(st.mapa, PZ);
+        cambia = cuantas > 0;
+        if (!cuantas) window.alert(listaDe('anuncios').length || listaDe('contenido').length ? 'Todo lo que ya hiciste para este producto ya está en el mapa.' : 'Todavía no hay anuncios ni contenido guardados para este producto.');
+        else setTimeout(verTodo, 30);
+      }
       if (a === 'mas') zoom(1.2);
       if (a === 'menos') zoom(1 / 1.2);
       if (a === 'ajustar') verTodo();
@@ -292,6 +362,13 @@
       if (cambia) guardar();
     });
     function cambiarCampo(e, redibujar) {
+      if (e.target.dataset && e.target.dataset.producto) { opts.onProducto(e.target.value); return; }
+      if (e.target.dataset && e.target.dataset.pieza) {
+        var np = nodo(st.sel); if (!np) return;
+        var id = e.target.dataset.pieza, lista = (np.piezas || []).filter(function (x) { return x !== id; });
+        if (e.target.checked) lista.push(id);
+        np.piezas = lista; dibujar(); guardar(); return;
+      }
       var campo = e.target.dataset && e.target.dataset.campo;
       if (!campo) return;
       var n = nodo(st.sel);
@@ -308,8 +385,8 @@
       }
       guardar();
     }
-    host.addEventListener('input', function (e) { if (e.target.tagName !== 'SELECT') cambiarCampo(e, false); });
-    host.addEventListener('change', function (e) { if (e.target.tagName === 'SELECT') cambiarCampo(e, true); });
+    host.addEventListener('input', function (e) { if (e.target.tagName !== 'SELECT' && e.target.type !== 'checkbox') cambiarCampo(e, false); });
+    host.addEventListener('change', function (e) { if (e.target.tagName === 'SELECT' || e.target.type === 'checkbox') cambiarCampo(e, true); });
 
     dibujar();
     if (opts.storage && opts.key && opts.storage.get) {
@@ -321,10 +398,10 @@
           var raiz = nodo('raiz');
           if (raiz && opts.titulo) raiz.titulo = opts.titulo;
           dibujar(); verTodo();
-        }
+        } else if (opts.productoActual && traerPiezas(st.mapa, PZ)) { dibujar(); verTodo(); guardar(); }
       }).catch(function () {});
     }
   }
 
-  return { TIPOS: TIPOS, FASES: FASES, ANCHO: ANCHO, ALTO: ALTO, mapaVacio: mapaVacio, agregarHijo: agregarHijo, quitarNodo: quitarNodo, conexiones: conexiones, montar: montar };
+  return { TIPOS: TIPOS, FASES: FASES, ANCHO: ANCHO, ALTO: ALTO, mapaVacio: mapaVacio, agregarHijo: agregarHijo, traerPiezas: traerPiezas, quitarNodo: quitarNodo, conexiones: conexiones, montar: montar };
 });

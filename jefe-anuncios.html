@@ -2305,13 +2305,47 @@ function renderMapaEst(container){
   const grupo = grupos.find(g=>g&&g.id===grupoId);
   const titulo = prod ? prod.nombre : (grupo ? grupo.nombre : 'Tu ecosistema completo');
   if(!window.MapaCampana){ host.textContent = 'No se pudo cargar el mapa. Recarga la página.'; return; }
+  host.innerHTML = '<p class="mc-ayuda" style="font-size:13px;color:#5D6055">Cargando el mapa…</p>';
+  piezasParaMapa().then(piezas=>{ if(host.isConnected) montarMapaEst(host, titulo, piezas); });
+}
+function montarMapaEst(host, titulo, piezasCargadas){
   window.MapaCampana.montar(host, {
     key: CLIENTE_ID + ':anuncios-mapa:' + (productoId || grupoId || 'todo'),
     titulo,
     storage: window.storage,
     campanas: campanasVisibles().map(c=>({ id:c.id, label:'Campaña ' + numeroCampana(c) + ' · ' + (objetivoTextoCampana(c) || 'Sin objetivo') })),
-    objetivos: OBJETIVOS.map(o=>({ key:o.key, label:o.label.replace(/^\S+\s/, '') }))
+    objetivos: OBJETIVOS.map(o=>({ key:o.key, label:o.label.replace(/^\S+\s/, '') })),
+    productos: productosParaMapa(),
+    productoActual: productoId || '',
+    onProducto: (id)=>{
+      if(window.__foco) window.__foco.set(id || 'all');
+      else { productoId = id || ''; grupoId = ''; render(); }
+    },
+    piezas: piezasCargadas
   });
+}
+// Productos del Jefe 366 y de Temporada primero (son los que tienen estrategia), luego el resto del Catálogo.
+function productosParaMapa(){
+  const deTemp = new Set(campsTemporada.map(c=>c&&c.producto_id).filter(Boolean));
+  return productos.filter(p=>p&&p.id&&p.nombre).map(p=>({
+    id: p.id, label: p.nombre,
+    grupo: deTemp.has(p.id) ? 'Jefe de Temporada' : ((p.origen366 || productos366.has(claveNombre(p.nombre))) ? 'Jefe 366' : 'Otros productos del catálogo')
+  })).sort((a,b)=>{ const o={'Jefe 366':0,'Jefe de Temporada':1}; return (o[a.grupo]??2)-(o[b.grupo]??2); });
+}
+// Anuncios guardados (Generador) y contenido guardado (Jefe de Contenido) de este producto.
+async function piezasParaMapa(){
+  const etiqueta = { 'reel':'Reel', 'imagen estática':'Imagen', 'carrusel':'Carrusel' };
+  const anuncios = (productoId ? cards.filter(c=>c && c.producto_id===productoId) : cards.filter(Boolean))
+    .map(c=>({ id:c.id, titulo:c.titulo||c.hook||'', fase:c.etapa||'', extra: etiqueta[c.formato]||c.formato||'' }));
+  let contenido = [];
+  try{
+    const r = await window.storage.get(CLIENTE_ID + ':agente-contenido');
+    const d = r && r.value ? JSON.parse(r.value) : {};
+    const filas = [].concat((d.contenido||[]).map(x=>({x, t:'Post'})), (d.historias||[]).map(x=>({x, t:'Historia'})));
+    contenido = filas.filter(o=>o.x && o.x.id && (!productoId || o.x.productoId===productoId))
+      .map(o=>({ id:'c-'+o.x.id, titulo: o.x.titulo || o.x.gancho || o.x.tema || o.x.idea || '', extra: o.t }));
+  }catch(e){ contenido = []; }
+  return { anuncios, contenido };
 }
 function renderEstructura(container){
   if(estVista==='mapa') return renderMapaEst(container);
