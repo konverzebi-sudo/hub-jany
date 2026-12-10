@@ -61,3 +61,16 @@ test('Diseño: la ficha de otro cliente nunca entra', async () => {
   const system = await chat({ producto_id: 'p1' });
   assert.doesNotMatch(system, /FICHA-DE-OTRO-CLIENTE-XYZ/);
 });
+
+test('Diseño: @Jefe de Finanzas pasa lo que ese Jefe tiene guardado', async () => {
+  S.reiniciar({ datos: { ...DATOS, 'demo:financiero-calculadora': { margen: 'MARGEN-XYZ' } }, respuesta: S.respuestaJSON('ok', USO) });
+  const r = await S.llamar('api/consultor-financiero.js', { agente: 'diseno', cliente: 'demo', messages: [{ role: 'user', content: 'hola' }], menciones: [{ tipo: 'jefe', id: 'jefe-financiero', nombre: 'Jefe de Finanzas' }] });
+  assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
+  assert.match(JSON.stringify(S.enviados[0].system), /MARGEN-XYZ/);
+});
+
+test('Diseño: @producto manda sobre la pastilla', async () => {
+  const system = await chat({ campana_id: 'c1', menciones: [{ tipo: 'producto', id: 'p1', nombre: 'Taller IA' }] });
+  assert.match(system, /FICHA-PRODUCTO-XYZ/);
+  assert.doesNotMatch(system, /NAVIDAD-XYZ/);
+});
