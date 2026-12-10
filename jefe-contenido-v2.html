@@ -784,7 +784,8 @@
   .ed-prev-mat .wnote{font-size:13px;}
 
   /* producto y fuentes de material */
-  .ed-prodinfo{font-size:14px;line-height:1.5;color:var(--text);background:var(--surface-2);border-radius:12px;padding:10px 14px;}
+  .ed-prodinfo{font-size:14px;line-height:1.5;color:var(--text);background:var(--accent-soft,#F1FBCB);border:1px solid #DDF59A;border-radius:12px;padding:10px 14px;}
+  .ed-prodinfo .wnote{color:var(--text);}
   .ed-prodinfo ul{margin:6px 0 0;padding-left:18px;color:var(--text-dim);}
   .ed-prodinfo li span{font:600 12.5px 'Barlow',sans-serif;margin-left:6px;}
   .ed-fuentes{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;}
@@ -2457,10 +2458,15 @@ function ofrecerVideoADrive(postId, files, desdeClic){
   box.querySelector('[data-vd-no]').addEventListener('click',()=>{ box.hidden=true; });
 }
 // Sube un archivo (video o imagen) a "Hub de Jefes / Contenido" con el nombre de la marca y regresa su link.
-async function subirArchivoADrive(f){
+async function subirArchivoADrive(f, folio){
   const nube = window.JHNube;
   if(!nube.conectadoAhora()) await nube.conectar();
   const marcaTxt = (document.getElementById('brand-marca-label')||{}).textContent||'';
+  if(folio){
+    const ext0 = (/\.[A-Za-z0-9]{1,6}$/.exec(f.name||'')||['.'+((f.type||'').split('/')[1]||'mp4').replace('jpeg','jpg').replace('quicktime','mov')])[0];
+    const r0 = await nube.subir(f, folio+ext0, nube.CARPETAS.contenido);
+    return 'https://drive.google.com/file/d/'+r0.id+'/view';
+  }
   const num = await siguienteNumeroCc();
   const ext = (/\.[A-Za-z0-9]{1,6}$/.exec(f.name||'')||['.'+((f.type||'').split('/')[1]||'mp4').replace('jpeg','jpg').replace('quicktime','mov')])[0];
   const base = window.NombresDrive ? NombresDrive.nombreContenido({marca:marcaTxt, formato:'post', numero:num}) : (f.name||'post').replace(/\.[^.]+$/,'');
@@ -2476,7 +2482,9 @@ async function subirVideosADrive(postId, files){
     for(let i=0;i<files.length;i++){
       const f = files[i];
       avisar('⏳ Subiendo '+nombreAdjuntos([f])+' a Drive'+(files.length>1?` (${i+1} de ${files.length})`:'')+'… no cierres la página.');
-      links.push(await subirArchivoADrive(f));
+      const itF = state.contenido.find(x=>x.id===postId);
+      if(itF && !itF.folio && i===0) itF.folio = nombreFolio(await siguienteNumeroCc(), 'contenido');
+      links.push(await subirArchivoADrive(f, i===0 && itF ? itF.folio : null));
     }
     const it = state.contenido.find(x=>x.id===postId);
     if(it && links.length){
@@ -3574,6 +3582,22 @@ function elegirHerramienta(key){
 // Trabaja sobre una copia (draft): "Guardar" aplica los cambios, "Cancelar" los descarta.
 let editorCtx = null; // {tab, id|null, draft, fechaNueva}
 
+// Folio del post: Cc_<CÓDIGO de la marca>_<p|h>_<NN>, con el número corrido de la marca (nunca se reinicia).
+// Se pone una sola vez: si después cambia el producto, el nombre se queda.
+function nombreFolio(numero, tab){
+  const marcaTxt=(document.getElementById('brand-marca-label')||{}).textContent||'';
+  return window.NombresDrive ? NombresDrive.nombreContenido({marca:marcaTxt, formato:tab==='historias'?'h':'p', numero}) : 'Cc_'+String(numero).padStart(2,'0');
+}
+async function asignarFolioPost(){
+  const ctx=editorCtx;
+  if(!ctx || ctx.draft.folio || ctx.asignandoFolio) return;
+  ctx.asignandoFolio=true;
+  const num=await siguienteNumeroCc();
+  ctx.asignandoFolio=false;
+  if(editorCtx!==ctx || ctx.draft.folio) return;
+  ctx.draft.folio=nombreFolio(num, ctx.tab);
+  actualizarPreviewEditor();
+}
 function draftDeItem(tab, r){
   const d=getDefaults(r);
   return {
@@ -3582,7 +3606,7 @@ function draftDeItem(tab, r){
     miniatura:r.miniatura||'', caption:r.caption||'', descripcion:r.descripcion||'', ganchoIdea:r.ganchoIdea||'',
     guion:r.guion||'', promptImagen:r.promptImagen||'', promptVideo:r.promptVideo||'', captionWa:r.captionWa||'',
     linkVirgen:r.linkVirgen||'', linkArchivo:r.linkArchivo||'', linkFinal:r.linkFinal||'', linkPub:r.linkPub||'', linkRef:r.linkRef||'',
-    productoId:r.productoId||'',
+    productoId:r.productoId||'', folio:r.folio||'',
     notas:(r.notas!=null && r.notas!=='') ? r.notas : [r.instrucciones,r.recomendacion].filter(Boolean).join('\n\n'),
     etapa:r.etapa||d.etapa, semana:semanaDeFase(r.fase),
   };
@@ -3979,7 +4003,9 @@ async function ponerArchivoEnPost(file, desdeClic){
   const subir = async ()=>{
     avisoSubidaEditor('⏳ Guardando '+nombre+' en tu Google Drive… no cierres la página.');
     try{
-      const link = await subirArchivoADrive(file);
+      if(!ctx.draft.folio) ctx.draft.folio = nombreFolio(await siguienteNumeroCc(), ctx.tab);
+      const link = await subirArchivoADrive(file, ctx.draft.folio);
+      actualizarPreviewEditor();
       if(editorCtx!==ctx) return;
       ctx.draft.linkFinal = link;
       ctx.archivoLocal.link = link;
@@ -4540,7 +4566,11 @@ function actualizarPreviewEditor(){
   }
   const pi=document.getElementById('ed-prodinfo');
   if(pi){
-    pi.innerHTML = draft.productoId ? '' : infoProductoHTML('', editorCtx.id);
+    // Al elegir el producto, el post recibe su nombre (folio) Cc_<CÓDIGO>_<p|h>_<NN>, el mismo que llevan sus archivos en Drive.
+    if(draft.productoId && !draft.folio) asignarFolioPost();
+    pi.innerHTML = draft.productoId
+      ? (draft.folio ? '🏷️ Nombre del post: <b>'+escHtml(draft.folio)+'</b> <span class="ed-hint">· así se llamarán sus archivos en tu Drive</span>' : '⏳ Poniéndole nombre al post…')
+      : infoProductoHTML('', editorCtx.id);
     const linea=document.getElementById('ed-prodline'); if(linea) linea.hidden = !pi.innerHTML;
   }
   const pe=document.getElementById('ed-pill-etapa'); if(pe) pe.className='ed-pill ed-pill-etapa '+draft.etapa;
@@ -4727,6 +4757,7 @@ function guardarEditor(){
   row.caption=draft.caption; row.descripcion=draft.descripcion; row.ganchoIdea=draft.ganchoIdea;
   row.guion=draft.guion; row.promptImagen=draft.promptImagen; row.promptVideo=draft.promptVideo; row.captionWa=draft.captionWa;
   row.linkVirgen=draft.linkVirgen; row.linkArchivo=draft.linkArchivo; row.linkFinal=draft.linkFinal; row.linkPub=draft.linkPub; row.linkRef=draft.linkRef; row.notas=draft.notas;
+  if(draft.folio) row.folio=draft.folio;
   if(draft.productoId){ row.productoId=draft.productoId; row.productoNombre=nombreProducto(draft.productoId)||row.productoNombre||''; }
   else { delete row.productoId; delete row.productoNombre; }
   if(draft.etapa!==(row.etapa||getDefaults(row).etapa)) row.etapa=draft.etapa;
