@@ -20,3 +20,11 @@ test('Jefe de Contenido y Jefe de Anuncios cargan las reglas de calidad', () => 
   assert.match(leer('api/generar-guion-organico.js'), /reglas-calidad-contenido\.md/);
   assert.match(leer('api/generar-anuncios.js'), /reglas-calidad-contenido\.md/);
 });
+
+test('Contenido, Productor y Anuncios toman las carpetas de referencias de Drive', () => {
+  assert.match(leer('js/nube-drive.js'), /referenciasParaImagen: referenciasParaImagen/);
+  assert.match(leer('jefe-contenido-v2.html'), /\/js\/nube-drive\.js/);
+  assert.match(leer('jefe-contenido-v2.html'), /JHNube\.referenciasParaImagen\(\)/);
+  assert.match(leer('consultor-produccion-video.html'), /\/js\/nube-drive\.js/);
+  assert.match(leer('jefe-anuncios.html'), /referenciasParaImagen\(10, 0\)/);
+});

@@ -669,6 +669,7 @@
   <script>(function(){var b=window.__hub.slug!=='jefeshub'?'/'+window.__hub.slug:null;if(b)document.getElementById('back-hub').href=b;})();</script>
   <script src="/js/storage-client.js"></script>
   <script src="/js/formatos-imagen.js"></script>
+  <script src="/js/nube-drive.js"></script>
   <script src="/js/estilos-imagen.js"></script>
   <script src="/js/herramientas-apps-base.js"></script>
   <script>window.__focoConfig = { grupos: true, productos366: true, soloCompletos366: true, campanaLocal: true, pagina: 'productor' }; // la pastilla también deja elegir un grupo completo</script>
@@ -1385,7 +1386,11 @@ async function pintarBanco(){
 }
 // Lo que se manda en cada imagen: las primeras BANCO_ENVIO referencias.
 async function bancoParaEnviar(){
-  if (!BANCO_ACTIVO) return [];
+  // Sin el cuadro del banco, las referencias de estilo salen de la carpeta «Referencias de estilo» de su Drive.
+  if (!BANCO_ACTIVO) {
+    const r = window.JHNube ? await window.JHNube.referenciasParaImagen() : null;
+    return r ? r.estilo : [];
+  }
   const lista = (await leerBanco()).slice(0, BANCO_ENVIO);
   const out = [];
   for (const it of lista) {
@@ -2431,12 +2436,15 @@ function enlazarImagenPx(m){
     const r = itemPx(); if (!r) return;
     err.hidden = true; st.creando = true; st.ultima = null; st.extras = []; st.pendientes = 0; st.paso = 3; pintar(); animar();
     const total = esSerie() ? st.laminas : 1;
+    const bancoP = bancoParaEnviar(); // dentro del clic: si hay que reconectar Drive, Google lo permite solo así
     const cuerpo = Object.assign({
       agente: 'diseno-imagen', prompt: [st.idea || r.promptImagen || ''].filter(Boolean).join('\n\n'), cliente: CLIENTE_ID, tamano: FI.FORMATOS[st.tam].tamano, rescatar: st.ref ? st.rescatar : '',
       post: { titulo: r.gancho || '', productoId: r.productoId || (r.raw || {}).producto_id || '', formato: tab === 'campanas' ? ((r.raw || {}).formato || '') : (r.formato || (tab === 'historias' ? 'historia' : '')), contexto: contextoPostPx(r, tab) },
     }, st.ref ? { imagen: { mediaType: st.ref.mediaType, data: st.ref.data } } : {});
     const letras = await FI.muestraLetras(CLIENTE_ID); // letras del ADN
     if (letras) cuerpo.letras = { mediaType: letras.mediaType, data: letras.data };
+    const banco = await bancoP; // «Referencias de estilo» de su Drive
+    if (banco.length) cuerpo.banco = banco;
     st.tipos = [];
     const pedir = async (extra) => {
       let resp;
