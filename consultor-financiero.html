@@ -248,6 +248,7 @@
 <header>
   <script src="/js/storage-client.js"></script>
   <script src="/js/jefes-foco.js"></script>
+  <script src="/js/arroba-jefes.js"></script>
   <script>
     // Multi-tenant: detectado por pathname — Vercel no expone ?cliente= al browser (mismo
     // patron que consultor-366.html / consultor-radar-mercado.html).
@@ -1369,6 +1370,14 @@ function nuevoMensajeUsuario(texto) {
   return { role: 'user', content: texto, focoNombre: esTodo() ? '' : focoActual.nombre };
 }
 
+// @ en el buscador: llamar a otro Jefe, o a un producto o campaña. El servidor trae su ficha o lo que tiene guardado.
+let arrobaFin = null;
+function mencionesFin() {
+  const ult = agentMessages.filter((m) => m.role === 'user').pop();
+  return arrobaFin && ult ? arrobaFin.menciones(ult.content) : [];
+}
+window.addEventListener('load', () => { if (window.JHArroba) arrobaFin = window.JHArroba.montar({ input: document.getElementById('agentInput'), excluir: 'jefe-financiero' }); });
+
 async function llamarAgente(revertirA) {
   agentBusy = true;
   const focoAlEnviar = focoActual.id;
@@ -1382,7 +1391,7 @@ async function llamarAgente(revertirA) {
     const response = await fetch('/api/consultor-financiero', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: mensajesParaAPI(), cliente: CLIENTE_ID, datosCalculadora: datosParaIA() }),
+      body: JSON.stringify({ messages: mensajesParaAPI(), cliente: CLIENTE_ID, datosCalculadora: datosParaIA(), menciones: mencionesFin() }),
     });
     const data = await response.json();
     if (!response.ok) {
