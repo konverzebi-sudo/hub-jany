@@ -359,6 +359,7 @@
   @keyframes cxFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
   .hero-search{display:flex;align-items:center;gap:12px;width:100%;max-width:820px;margin:0 auto 10px;padding:8px 10px 8px 18px;min-height:62px;background:var(--surface);border:1px solid var(--line);border-radius:32px;box-shadow:0 8px 30px rgba(0,0,0,.10);transition:border-color .18s,box-shadow .18s;text-align:left;}
   .hero-search:focus-within{border-color:var(--accent);box-shadow:0 8px 30px rgba(0,0,0,.10),0 0 0 4px rgba(192,248,0,.28);}
+  .hero-search.soltando{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft),0 8px 30px rgba(0,0,0,.10);background:var(--accent-soft);}
   .hero-attach{flex:0 0 auto;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;color:var(--text-dim);cursor:pointer;border-radius:50%;transition:.15s;}
   .hero-attach:hover{color:var(--accent-text);background:var(--accent-soft);}
   .hero-attach svg{width:22px;height:22px;}
@@ -2354,6 +2355,17 @@ async function agregarImagenesAdjuntasPostIA(e){
   pintarGuionOrgImgPreview();
 }
 
+// Soltar imágenes arrastradas sobre la barra del chat (igual que adjuntarlas con el clip).
+async function agregarImagenesSoltadasPostIA(e){
+  const files = Array.from(e.dataTransfer?.files||[]).filter(f=>f.type.startsWith('image/'));
+  if(!files.length) return;
+  for(const file of files){
+    const {dataUrl,mediaType} = await comprimirImagenParaChat(file);
+    guionOrgImagenesAdjuntas.push({ mediaType, data:dataUrl.split(',')[1], previewUrl:dataUrl });
+  }
+  pintarGuionOrgImgPreview();
+}
+
 async function agregarImagenesPegadasPostIA(e){
   const items = Array.from(e.clipboardData?.items||[]).filter(i=>i.type.startsWith('image/'));
   if(!items.length) return;
@@ -3384,6 +3396,19 @@ function initHeroChat(){
   ta.addEventListener('focus',()=>{ if(chatPlegado) setChatPlegado(false); pintarSugerencias(); });
   ta.addEventListener('blur',()=>setTimeout(ocultarSugerencias,120));
   ta.addEventListener('paste', agregarImagenesPegadasPostIA);
+  const heroBar=document.getElementById('hero-bar');
+  const traeArchivos=e=>Array.from(e.dataTransfer?.types||[]).includes('Files');
+  ['dragenter','dragover'].forEach(ev=>heroBar.addEventListener(ev,e=>{
+    if(!traeArchivos(e)) return;
+    e.preventDefault(); e.dataTransfer.dropEffect='copy'; heroBar.classList.add('soltando');
+  }));
+  heroBar.addEventListener('dragleave',e=>{ if(!heroBar.contains(e.relatedTarget)) heroBar.classList.remove('soltando'); });
+  heroBar.addEventListener('drop',e=>{
+    heroBar.classList.remove('soltando');
+    if(!traeArchivos(e)) return;
+    e.preventDefault();
+    agregarImagenesSoltadasPostIA(e);
+  });
   document.getElementById('go-chat-toggle').addEventListener('click',()=>setChatPlegado(!chatPlegado));
   document.getElementById('go-pregunta-img').addEventListener('change', agregarImagenesAdjuntasPostIA);
   document.getElementById('go-pregunta-btn').addEventListener('click', preguntarAgentePostIA);
