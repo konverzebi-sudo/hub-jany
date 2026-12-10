@@ -105,11 +105,22 @@
     document.body.appendChild(d);
     d.querySelector('[data-sc-cerrar]').addEventListener('click', quitarAvisoFijo);
     var rb = d.querySelector('[data-sc-reconectar]');
-    if (rb) rb.addEventListener('click', function () {
+    if (rb) rb.addEventListener('click', async function () {
       var t = (window.prompt('Pega tu clave para guardar en la nube (la misma que usas en la página de hubs):') || '').trim();
       if (!t) return;
+      // Se revisa la clave antes de guardarla, para decir claro si está mal (antes se guardaba, el servidor
+      // la rechazaba, se borraba sola y el aviso volvía a salir sin explicar nada).
+      var ok = false;
+      try {
+        var r = await fetch('/api/storage/acceso-hub?cliente=jefeshub', { headers: { 'X-Storage-Token': t }, cache: 'no-store' });
+        ok = r.ok;
+        if (r.status !== 401 && !r.ok) { window.alert('No pude revisar la clave ahorita (problema de conexión). Intenta de nuevo en un momento.'); return; }
+      } catch (e) { window.alert('No pude revisar la clave ahorita (sin conexión). Intenta de nuevo en un momento.'); return; }
+      if (!ok) { window.alert('Esa clave no es la correcta. Es la misma que usas en la página de hubs (en Vercel se llama STORAGE_WRITE_TOKEN). Revisa que no lleve espacios de más.'); return; }
       ls('set', TOKEN_KEY, t);
       quitarAvisoFijo();
+      ultimoAviso = 0;
+      avisar('Listo: ya se guarda en la nube. Subiendo lo que quedó en esta computadora…');
       reintentarPendientes().then(function () { if (hayPendientes() && !tieneAcceso()) avisoFijo(); });
     });
   }
@@ -213,10 +224,9 @@
         // 401 (sin permiso) o error del servidor: se respalda para no perder lo escrito.
         if (res.status === 401 || res.status >= 500) {
           guardarPendiente(key, value);
+          // Sin permiso: solo el aviso fijo (con su botón Reconectar); antes salía otro aviso encima que lo tapaba.
           if (res.status === 401) avisoFijo();
-          avisar(res.status === 401
-            ? 'No se pudo guardar en la nube (falta tu acceso). Quedó guardado en este dispositivo; abre tu link de acceso para subirlo.'
-            : 'No se pudo guardar en la nube. Quedó guardado en este dispositivo y se vuelve a intentar solo.');
+          else avisar('No se pudo guardar en la nube. Quedó guardado en este dispositivo y se vuelve a intentar solo.');
         }
         const err = new Error('storage set failed: ' + res.status);
         err.status = res.status;
