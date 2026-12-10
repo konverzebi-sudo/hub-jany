@@ -1,0 +1,202 @@
+# JEFES.md — estado de cada Jefe
+
+Resumen hecho el **30 nov 2026** a partir de las conversaciones guardadas (`~/.claude/projects/D--A--CLAUDE-CONTROL-hub-jany*/*.jsonl`)
+y del código en `origin/main`. Sirve para que una conversación nueva sepa dónde quedó cada Jefe **sin releer
+conversaciones viejas**. Al terminar un trabajo en un Jefe, actualiza su sección (máximo unas líneas).
+
+**Estado general de ramas:** todo el trabajo de los Jefes está **mergeado en `main`**. No quedan ramas de Jefes
+sin mergear (las ramas de los worktrees `hub-jany-*` ya entraron por squash). Los PRs abiertos que quedan son del
+taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: #812 (robot del Hub, fondo claro) sigue abierto.
+
+"Conversación" = primeros 8 caracteres del archivo `.jsonl` donde se trabajó más ese Jefe (carpeta `-agentes` o `hub-jany`).
+
+---
+
+## Pendientes que tocan a varios Jefes
+
+- **Aviso viejo "Token incorrecto"**: sigue en ADN, 366, Agenda, Faro, Contenido, WhatsApp (y hubs.html). Temporada ya
+  tiene el aviso nuevo con enlace a Hubs → 🔑 Acceso. Se ofreció cambiarlos todos al mismo texto (27 nov); no se hizo.
+- **Clave aparte para los links de acceso** (30 nov, conv. `9c210ce8`): hoy los links `?k=` dependen del token maestro de
+  Vercel; si cambia, se rompen todos. Propuesta: clave fija aparte en `api/storage/[key].js` + variable nueva en Vercel.
+  Conviene hacerlo **antes** de dar accesos a alumnos/clientes. Esperando que Jany diga si lo preparamos.
+- **Sugerencias al picar el chat** (`window.__jnSugerir` de `js/jefes-nav.js`): hechas en Faro, 366 y Temporada.
+  Faltan Resultados y Agenda; Productor, Finanzas, Anuncios y Contenido tienen algo parecido, sin revisar uno por uno.
+- **Respaldo de datos de clientes**: hay respaldo manual por hub desde `/hubs` (#859). El respaldo automático semanal
+  no está hecho (falta decidir dónde guardar).
+- **Widget "sección 2 (cuadro blanco)"** del buscador: falta que Jany diga qué página es.
+- **Buscador `/buscar`** (`buscador-jefes.html`): `@` etiqueta Jefe + producto/campaña (#846, #877 en línea 30 nov).
+- Vercel Hobby tiene límite de publicaciones por día. Si se pasa, lo mergeado no sale hasta ~24 h después (pasó el 25 nov).
+
+---
+
+## ADN del negocio — `/adn`
+
+- **Qué hace:** cuestionario de 9 pasos que llena el brand book del hub (`<hub>:brand-book.*`). Todos los Jefes leen de aquí.
+- **Funciones:** 1 Identidad · 2 Logo y Colores · 3 Voz y Tono · 4 Redes y Contenido · 5 Audiencia · 6 Catálogo (con columna
+  **Código** para nombrar anuncios, #369; grupos de productos) · 7 Métricas · 8 Customer Journey · 9 Optimización. 9 combinaciones
+  de letras con muestra de la marca; "Ver sección completa" en cada paso; "Copiar prompt"; guía de bienvenida.
+  Prellenado para clientes: `/pre-hub`, `/adn-previo`, `/adn-previo-admin`.
+- **Archivos:** `ADN.html`, `adn-previo*.html`. Sin API propia (usa `api/storage`).
+- **Rama/PR:** en `main`. Últimos: estándar de marca (11 nov), código de anuncios #369. Se quitó de la lista de la barra (#874):
+  ahora el icono del ADN va abajo junto a "Ocultar barra" y "?".
+- **Pendiente:** cambiar el aviso "Token incorrecto" (5 lugares).
+
+## Jefe 366 (antes "Evergreen") — `/jefe-366`
+
+- **Qué hace:** estrategia de venta todo el año por producto: oferta, perfil de cliente, sistema y comunicación 366, con chat guiado.
+- **Funciones:** cuadros por producto (Producto 366, Cliente ideal, Sistema, Comunicación) con "Confirmar y guardar (CONFIRMO JEFE)";
+  chat con adjuntos (.txt de WhatsApp, capturas, varios .txt); "Generar Documento Maestro"; descargar estrategia en Word;
+  "Copiar prompt para otra IA"; "Pedir revisión general"; vista dividida; metas de campaña; "Hablemos de…" con tarjetas de
+  productos y campañas de temporada que mandan el tema al chat (#829, #871). **Memoria compartida** `api/_lib/memoria-366.js`
+  (#301): ideas y guiones de Contenido leen el 366 por producto y no repiten ideas (guarda las últimas 60).
+- **Archivos:** `consultor-366.html`; API `api/consultor-366.js`, `api/generar-ideas-366.js`, `api/_lib/memoria-366.js`.
+- **Rama/PR:** en `main` (último #871, 27 nov). Conversaciones: `e8184c4e` (agentes, la más larga), `27acbb30`.
+- **Pendiente:** Finanzas y Sugerir contenido todavía no leen la memoria 366 (el Faro sí, vía `ficha-audiencia`). La memoria del
+  chat sigue siendo "últimos 4,000 caracteres"; se propuso un resumen fijo para gastar menos tokens (no hecho).
+
+## Jefe de Anuncios — `/jefe-anuncios`
+
+- **Qué hace:** arma campañas de Meta Ads: ideas por ángulo, piezas (guiones, copies, prompts de imagen/video) y estructura de Ads.
+- **Funciones:** campañas guardadas; "Generar ideas" y detalle de seleccionadas; piezas en acordeón; "Completar campos de Meta";
+  **Estructura de Ads** (campaña → conjunto con Presupuesto y Mercado → anuncios, #350); nombres de anuncio
+  `C1JT_001_ A_ Idea` (código del ADN + T/3 + consecutivo + etapa, #369, se renombran solos al abrir); "Mi estilo" para prompts;
+  tarjetas "Todas las publicaciones" con previa del video aunque no haya miniatura (#530); pieza elegida del Productor IA en negro;
+  tutorial de 3 fases y chat flotante (globito); links de trabajo (Business Manager) que no se borran.
+- **Archivos:** `jefe-anuncios.html`; API `api/generar-anuncios.js`.
+- **Rama/PR:** en `main` (#530 del 18 nov; marca de IA #826 del 25 nov). Conversación: `c2c134e7` (agentes).
+- **Reglas de calidad** (PR #1094, en línea 9 dic): detalle, piezas y chat cargan `prompts/reglas-calidad-contenido.md` (texto que suena a persona, carruseles, imágenes).
+- **Pendiente:** ninguno abierto en la conversación. Revisar si tiene sugerencias al picar el chat.
+
+## Jefe de Contenido — `/jefe-contenido`
+
+- **Qué hace:** planea y escribe contenido orgánico (posts e historias) con banco de ideas y guiones.
+- **Funciones:** banco de ideas con tabla de ángulos; "Ideas para hoy" (3 al día, "Otras 3"); generar ángulos e ideas; posts e historias
+  con estados (en proceso, programado, atrasado) y calendario; guion etiquetado (gancho, guion, caption, notas); "Copy para publicar"
+  sin la pregunta final del chat (#382); `@` para etiquetar producto/campaña/Jefe; recibe posts del Faro; botón a Jefe Productor IA;
+  material final/para editar; links de trabajo (carpeta de Drive); barra con `<<` y filtro de producto. **✨ Producir** (#879): en el
+  editor del post se elige Cuadrada / Portada reel / Historia / Carrusel (2–6 láminas) y la imagen se crea ahí con la idea del post
+  (ajuste y foto de referencia opcionales); "Usar como miniatura". Mismo generador que el Productor (`api/consultor-financiero.js`).
+  #880 y #881 (en línea, 30 nov): la medida exacta va con `IMGGEN_MODEL_MEDIDA` (gpt-image-2; chatgpt-image-latest solo da
+  medidas fijas) y si llega otra proporción la imagen entra completa con orilla difuminada (no se corta el texto). Medida exacta 1088×1360 / 1088×1920 para no cortar el texto, muestra de las letras del ADN como imagen
+  «letras» y carrusel con receta de láminas (portada, solo texto, dato, persona, producto recortado, cierre).
+- **Archivos:** `jefe-contenido-v2.html`, `selector-historias-contenido.html`, `js/formatos-imagen.js` (tamaños, compartido con Productor); API `api/generar-guion-organico.js`, `api/sugerir-contenido.js`.
+- **Rama/PR:** en `main` (#382 del 11 nov; marca de IA #826). Producir: PR #879 (`feat/producir-imagenes`, worktree `hub-jany-producir`), sin mergear. Conversación: `6b850b4d` (agentes).
+- **Publicar** (PR #960, 3 dic, sin mergear): botón lima en la vista previa del post → Facebook / Instagram (Post, Reel, Historia →
+  Meta Business Suite) o TikTok (TikTok Studio); copia el copy y abre la red. Google Fotos con portada (`api/check-link.js?gfotos=`).
+  Logo grande quieto; solo se mueve mientras la IA piensa (`body.jn-pensando`). Aviso fijo + "Reconectar" si se pierde el permiso de guardar.
+- **Reglas de calidad** (PR #1094, en línea 9 dic): guion, chat y prompts de imagen cargan `prompts/reglas-calidad-contenido.md`
+  (A texto humano, B carruseles con 5 estructuras y guion lámina por lámina, C imágenes). Láminas del generador más fuertes en `api/consultor-financiero.js`.
+- **Pendiente:** posts viejos con la pregunta pegada en el copy hay que limpiarlos a mano. `sugerir-contenido.js` no lee la memoria 366.
+  Que el Jefe escuche el audio de los videos (paso 2: Gemini, falta `GEMINI_API_KEY` en Vercel).
+- **Imágenes y videos en el chat** (#1099 en línea 10 dic; videos PR `feat/contenido-video-chat`): se arrastran, pegan o se usa el clip.
+  Un video se vuelve 4 fotos (`fotogramasDeVideo`) que ve Claude; el archivo no se guarda. Al usar la respuesta en un post se ofrece
+  subirlo al Drive del cliente (`js/nube-drive.js`, carpeta Hub de Jefes / Contenido). PR `feat/contenido-video-al-post`: con
+  "Usar en Contenido" se sube solo y queda en `linkFinal` (listo para publicar); Publicar lo comparte en el celular o lo baja en la compu
+  (archivo en memoria o `JHNube.bajarBlob` desde Drive).
+
+## Jefe Productor IA — `/jefe-produccion-video`
+
+- **Qué hace:** convierte la idea de un post en guion de grabación, checklist de edición e imágenes con IA.
+- **Funciones:** pestañas Guion / Grabación / Edición; "Próximos posts" (toma los de Contenido); tipos de grabación que funcionan;
+  checklist antes de grabar y de edición con apps de IA (logos oficiales); **crear imagen** con colores y logo de la marca, en 4 formatos
+  (#879: Cuadrada 1080×1080, Portada reel 1080×1920, Historia 1080×1920, Carrusel 1080×1350 por láminas); modo **"Dejar mi foto tal cual"** y
+  modo "que la IA la reimagine" (#349); "Usar en el post" / "Guardar en el post"; marca "Hecho con IA" (#826); chat oculto hasta picarle.
+- **Paso 2 (PR #882):** al tocar la barrita en Crear imagen, la pantalla baja sola al paso 2.
+- **Diseño nuevo (PRs #884, #886 y el de esta rama):** al abrir solo se ve la caja; al tocarla se despliegan dos columnas: (1) ¿Qué quieres crear? Imagen/Video, Formato (Post, Carrusel, Historia, Portada), **Estilo creativo** (27 estilos de `js/estilos-imagen.js`, tal cual), Cantidad 1/2/4, **Referencias** (hasta 3, arrastrar o clic); (2) Ejemplos de formatos con fotos de producto que sube la persona (por hub) y Tips del Jefe Creativo.
+- **Banco de referencias (PR #883):** cada hub sube una vez hasta 6 imágenes de tipo y estilo (storage `<hub>:productor-banco`); se mandan las primeras 3. **Material extra de la publicación:** una imagen + texto con qué hacer con ella (solo imagen).
+- **Video con Gemini:** listo en el servidor (agente `diseno-video`), desactivado hasta poner `GEMINI_API_KEY` y `GEMINI_VIDEO_MODEL`. Ver `docs/PRODUCTOR-VIDEO-Y-TOKENS.md`.
+- **Investigación de videos y ahorro de tokens (1 dic 2026):** `docs/PRODUCTOR-VIDEO-Y-TOKENS.md`.
+- **Archivos:** `consultor-produccion-video.html`, `js/estilos-imagen.js`; las imágenes van por `api/consultor-financiero.js` (OpenAI; video: Gemini).
+- **Pendiente:** filtros y control de tokens (después); probar en línea con la IA real; claves en Vercel cuando se enciende el video; confirmar el modelo de video activo; el catálogo de estilos excluye el `00-superprompt` (es un guion de preguntas para chat).
+
+## Jefe de WhatsApp y Ventas — `/jefe-whatsapp`
+
+- **Qué hace:** manual de respuestas de WhatsApp por etapa del cliente y consejero de qué contestar.
+- **Funciones:** "Generar Estrategia de WhatsApp" y "Actualizar Estrategia con IA"; etapas (Primer contacto–Frío, Presentación–Interés,
+  Calificación–Tibio, Objeciones, Cierre–Ardiendo, Seguimiento, Reactivación); Banco de Conversaciones; Preguntas sin respuesta;
+  pegar lo que dijo el cliente (o captura) y el Jefe aconseja; auditoría de objeciones; contexto de 366 y Temporada; `@` para etiquetar
+  producto, campaña o Jefe (#801); widget del buscador con `@` de producto (#877, 30 nov). Versión Rancho Seco aparte.
+- **Archivos:** `jefe-conversion-ventas.html`, `jefe-conversion-ventas-rancho-seco.html`; API `api/jefe-conversion.js`,
+  `api/jefe-estrategia-whatsapp.js`.
+- **Rama/PR:** en `main` (#801 del 25 nov, #877 del 30 nov). Conversaciones: `34017261`, `611f43b1` (agentes).
+- **Pendiente:** cambiar "Token incorrecto". Probar el `@` con la IA real.
+
+## Jefe del Faro (antes Radar) — `/jefe-radar`
+
+- **Qué hace:** investiga mercado, competencia y referentes, y propone ideas de contenido.
+- **Funciones:** tus referentes y cuentas por plataforma; subir capturas / pegar texto / lectura automática; "Investigar en la web";
+  diagnóstico y análisis general; tendencias; "Dame 10 ideas accionables"; **Idea del día** con robot dentro de la tarjeta, post armado
+  en formato Contenido, revisar/corregir/confirmar y botón "Trabajar con el Jefe de Contenido" (#499); **Ficha de audiencia**
+  (ADN + Temporada + 366 resumidos, `api/_lib/ficha-audiencia.js`); brief de estilo para Contenido y Anuncios; "Mis números"; historial.
+  Reglas en `docs/reglas-consultor-radar.md`.
+- **Archivos:** `consultor-radar-mercado.html`, `js/idea-dia-hub.js`; API `api/consultor-radar.js`.
+- **Rama/PR:** en `main` (#499 del 18 nov, Faro en blanco #820). Conversación: `1fcee2d0` (agentes).
+- **Pendiente:** análisis de perfiles con herramienta externa (ScrapeCreators) se platicó, con costo; no se activó. Probar el salto real a
+  Contenido con la IA. Cambiar "Token incorrecto".
+
+## Jefe de Finanzas — `/jefe-financiero`
+
+- **Qué hace:** consejero financiero de marketing: costos, márgenes, lectura de resultados y simulador.
+- **Funciones:** chat tipo Google (solo la caja; se abre al picar/escribir, "Ocultar ▴", #261/#340) con memoria y seguimiento;
+  módulos 1 Situación actual · 2 Costos y margen · 3 366 Día 2 · 4 Lectura de resultados · 5 Simulador 366; por producto (filtro con ✓
+  verde si el producto tiene 366 completo o campaña, #275); buscador con sugerencias.
+- **Archivos:** `consultor-financiero.html`; API `api/consultor-financiero.js` (también genera imágenes del Productor).
+- **Rama/PR:** en `main` (#340 del 1 nov). Conversaciones: `aa82fee0`, `6b850b4d` (agentes).
+- **Pendiente:** no lee la memoria 366 compartida. Revisar sugerencias al picar el chat.
+- Ojo: "Finanzas → Casa Jany" es otra página personal (`x/casa.html`), no es este Jefe.
+
+## Jefe de Resultados — `/jefe-cierre` (+ Meta Ads en `/jefe-optimizacion`)
+
+- **Qué hace:** diagnostica por qué no se cierran ventas, según el canal, y analiza reportes de Meta Ads.
+- **Funciones (cierre):** "¿Por qué canal cierras?" (WhatsApp/Mensajes, Tienda Online/Landing, Cita/Llamada/Evento, Meta Ads);
+  diagnóstico numérico; auditar mi evento / analizar evento de referencia; filtro de producto/campaña arriba y `@` para etiquetar
+  producto, campaña o 7 Jefes (lee lo guardado en ese Jefe, #368); hacer landing con contexto.
+- **Funciones (Meta Ads):** subir CSV y "Analizar con IA" (dashboard en HTML); instrucciones de columnas y prompt para Claude/extensión con
+  el link del Administrador de Anuncios; tutorial imprimible; historial de reportes; resumen exprés, radiografía en 6 pasos, plan de escalamiento.
+- **Archivos:** `consultor-cierre.html`, `consultor-optimizacion.html`, `js/meta-tablero.js`; API `api/consultor-cierre.js`.
+- **Rama/PR:** en `main` (#368 del 24 nov). Conversaciones: `34017261`, `9c210ce8`, `c847c545`, `f03da7c7` (agentes).
+- **Pendiente:** no tiene sugerencias al picar el chat. Afinar cómo resume lo de Contenido, Anuncios y Faro al etiquetarlos.
+
+## Jefe de Temporada — `/jefe-temporada`
+
+- **Qué hace:** arma campañas de temporada (Buen Fin, Navidad…) de principio a fin.
+- **Funciones:** crear/duplicar/eliminar campaña; módulos Definición, Producto, Perfil de cliente de campaña, Metas/fechas/leads
+  necesarios, Estrategia de comunicación, Estrategia de base de datos, Esqueleto de ads, Precampaña, Postcampaña, Calendario final;
+  "Guardar (CONFIRMO JEFE)"; Documento Maestro; "Revisar qué falta"; "Recuperar lo ya confirmado"; vista dividida (esquina derecha);
+  "Lo que viene" con días que faltan; aviso de guardado sin permiso con enlace a Hubs → 🔑 Acceso (29 nov). Otros Jefes leen las
+  campañas vía `api/_lib/campana-temporada.js`.
+- **Archivos:** `jefe-temporada.html`; sin API propia (usa `api/storage` y el `_lib`).
+- **Rama/PR:** en `main` (29 nov, directo desde conversación `9c210ce8`).
+- **Pendiente:** botones "Copiar" por campo en el Documento Maestro y unificar las fechas de la campaña (dicho el 24 nov, sin confirmar
+  que se hizo). En el dispositivo de Jany falta abrir su link de acceso para poder guardar.
+
+## Jefe de Agenda — `/jefe-agenda`
+
+- **Qué hace:** calendario de producción: qué toca hoy y la secuencia de cada campaña.
+- **Funciones:** temporadas del mes (nueva/borrar); "Qué toca hoy" como checklist y "Pendientes de hoy" con atrasados; hoy en color;
+  secuencia de etapas (Define, Estrategia, Graba, Edita, WhatsApp, Arma campaña, Arranque, Revisa, Optimiza) donde si se atrasa una se
+  recorren las siguientes; **línea de tiempo con círculos**: los días se editan solo al tocar una etapa (#365); alargar/acortar un día;
+  "Tu contenido esta semana" (en el buscador).
+- **Archivos:** `consultor-agenda.html`, `js/agenda-proceso.js`.
+- **Rama/PR:** en `main` (#359 y #365, 2 nov). Conversación: `3d46c475` (agentes).
+- **Pendiente:** no tiene sugerencias al picar el chat. Cambiar "Token incorrecto".
+
+## Jefe de Herramientas — `/herramientas`
+
+- **Qué hace:** catálogo de apps de diseño/IA recomendadas, editable.
+- **Funciones:** vista en tarjetas o íconos; secciones; "+" para agregar app; clic derecho (o mantener presionado) para editar; subir o
+  pegar logo propio (se recorta a 128 px y se guarda con la app); restaurar lista original.
+- **Archivos:** `jefe-herramientas.html`.
+- **Rama/PR:** en `main` (1 nov). Conversación: `880caeb5` (hub-jany).
+- **Pendiente:** ninguno abierto.
+
+## Jefe de Prospección — `/jefe-prospeccion` (solo hub de Jany)
+
+- **Qué hace:** genera mensajes de primer contacto por WhatsApp para negocios locales levantados en campo.
+- **Funciones:** listas de leads; agregar a mano o cargar `.csv` arrastrando (con vista previa de columnas: nombre, teléfono, giro,
+  potencial, motivo); potencial Alto/Medio/Bajo; "Generar mensajes pendientes"; checklist por etapa con palomita y fecha (#829).
+- **Archivos:** `jefe-prospeccion.html`.
+- **Rama/PR:** en `main` (#829 del 25 nov). Conversación: `3a7b22d0` (agentes).
+- **Pendiente:** decidir cómo dar seguimiento a quien contesta por WhatsApp (manual, exportar chat, CRM o API). Probar con la lista real.
+  Evaluar **Treg** (treg.to) para conseguir prospectos: se propuso prueba chica con el $1 gratis, sin tocar el hub; falta saber si da
+  celulares/WhatsApp en México. Esperando decisión de Jany.
