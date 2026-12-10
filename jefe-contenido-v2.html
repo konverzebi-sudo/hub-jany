@@ -851,8 +851,14 @@
   .ed-copy-btn{background:#C9F507;color:#1A1A1A;border:none;border-radius:999px;padding:11px 18px;font:700 14.5px 'Barlow',sans-serif;cursor:pointer;}
   .ed-copy-btn:hover{filter:brightness(1.05);}
   .ed-copy-btn:disabled{opacity:.6;cursor:progress;}
-  .ed-tool.ed-tool-producir{background:var(--accent);border:2px solid #1A1A1A;box-shadow:none;}
-  .pr-formatos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;}
+  /* Verde solo cuando ya se hizo una pieza con esa opción; si no, queda en blanco para poder elegirla. */
+  .ed-tool.hecho{background:var(--accent);border:2px solid #1A1A1A;box-shadow:none;}
+  .pr-prompt{border:1.5px solid #1A1A1A;background:#fff;color:#1A1A1A;border-radius:100px;padding:11px 20px;font:800 15px 'Inter Tight',sans-serif;cursor:pointer;}
+  .pr-prompt:disabled{opacity:.55;cursor:wait;}
+  .pr-prompt-box{margin-top:12px;display:flex;flex-direction:column;gap:8px;}
+  .pr-prompt-box textarea{width:100%;min-height:130px;border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;font:500 14.5px 'Barlow',sans-serif;resize:vertical;}
+  .pr-prompt-nota{font:600 13px 'Barlow',sans-serif;color:#5F5F5F;}
+  .pr-formatos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
   .pr-f{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:7px;min-height:96px;padding:12px 6px 10px;border:1.5px solid var(--line);border-radius:16px;background:#fff;color:#1A1A1A;cursor:pointer;transition:.15s;font:800 14px 'Inter Tight',sans-serif;}
   .pr-f small{font:600 12px 'Barlow',sans-serif;color:var(--text-dim);}
   .pr-f:hover{border-color:#1A1A1A;}
@@ -4062,7 +4068,23 @@ function pintarPanel(){
   });
   ov.querySelector('[data-guion-box]').hidden=activo!=='guion';
   ov.querySelector('[data-wa-box]').hidden=activo!=='wa';
-  ov.querySelector('[data-producir-box]').hidden=!(activo==='producir' || activo==='carrusel');
+  const pbox=ov.querySelector('[data-producir-box]');
+  pbox.hidden=!(activo==='producir' || activo==='carrusel');
+  // «Imágenes» ofrece los 3 formatos de una sola imagen; «Carrusel» solo el carrusel (con su número de láminas): no se repiten.
+  const fmts=pbox.querySelector('.pr-formatos');
+  if(fmts) fmts.hidden=activo==='carrusel';
+  const fc=pbox.querySelector('[data-pr-f="carrusel"]'); if(fc) fc.hidden=true;
+  if(activo==='producir'){
+    const sel=pbox.querySelector('[data-pr-f].on');
+    if(!sel || sel.dataset.prF==='carrusel'){ const ini=(window.FormatosImagen&&FormatosImagen.formatoDePost(d.formato))||'cuadrada'; const b=pbox.querySelector('[data-pr-f="'+(ini==='carrusel'?'cuadrada':ini)+'"]'); if(b) b.click(); }
+  }
+  ['producir','carrusel'].forEach(k=>{ const t=ov.querySelector('[data-tool="'+k+'"]'); if(t) t.classList.toggle('hecho',!!(ctx.hecho&&ctx.hecho[k])); });
+}
+// Se llama cuando ya se creó una pieza con esa opción: el mosaico queda en verde.
+function marcarHecho(k){
+  if(!editorCtx) return;
+  editorCtx.hecho=editorCtx.hecho||{}; editorCtx.hecho[k]=true;
+  const t=document.querySelector('#ed-overlay [data-tool="'+k+'"]'); if(t) t.classList.add('hecho');
 }
 function enlazarMedios(ov){
   const ctx=editorCtx;
@@ -4156,9 +4178,15 @@ function producirHTML(draft){
       return `<button type="button" class="pr-f${k===ini?' on':''}" data-pr-f="${k}" role="radio" aria-checked="${k===ini}" title="${f.uso}">${FI.figura(k)}<span>${f.nombre}</span><small>${f.w}×${f.h}</small></button>`;}).join('')}</div>
     <div class="pr-fila">
       <span class="pr-lam" data-pr-lam ${ini==='carrusel'?'':'hidden'}><button type="button" data-pr-menos aria-label="Menos láminas">−</button><b data-pr-num>${FI.LAMINAS.inicial} láminas</b><button type="button" data-pr-mas aria-label="Más láminas">+</button></span>
-      <input type="text" class="pr-ajuste" data-pr-ajuste placeholder="¿Algún ajuste? (opcional) · Ctrl+V para pegar una foto" aria-label="Ajuste opcional">
+      <input type="text" class="pr-ajuste" data-pr-ajuste placeholder="Toma en cuenta que… (opcional) · Ctrl+V para pegar una foto" aria-label="Toma en cuenta que (opcional)">
       <label class="pr-ref" data-pr-ref title="Foto de referencia (opcional)"><span data-pr-ref-in>📎 Foto</span><input type="file" accept="image/png,image/jpeg,image/webp" hidden data-pr-file></label>
-      <button type="button" class="pr-go" data-pr-go>✨ Producir</button>
+      <button type="button" class="pr-go" data-pr-go>✨ Diseñar con IA</button>
+      <button type="button" class="pr-prompt" data-pr-prompt title="Te armo el texto para pegarlo en la app de imágenes que tú uses">📋 Hacer prompt</button>
+    </div>
+    <div class="pr-prompt-box" data-pr-prompt-box hidden>
+      <div class="pr-prompt-nota">Copia este prompt y úsalo en la app que prefieras (ChatGPT, Gemini, Canva, Midjourney…).</div>
+      <textarea data-pr-prompt-txt aria-label="Prompt para tu app de imágenes"></textarea>
+      <div><button type="button" class="btn-guion" data-pr-prompt-copiar>📋 Copiar prompt</button></div>
     </div>
     <div class="pr-err" data-pr-err hidden></div>
     <div class="pr-res" data-pr-res></div>
@@ -4206,6 +4234,9 @@ function enlazarProducir(ov,refMini){
     return base+(st.imgs.length>1?'-'+(i+1):'')+'.png';
   };
   const contexto=()=>[draft.descripcion,draft.guion,draft.caption].map(x=>(x||'').trim()).filter(Boolean).join('\n\n').slice(0,2500);
+  // Lo que ya tiene el post (título, idea, copy, guion) basta: no se exige el título si arriba ya hay copy.
+  const tituloPost=()=>(draft.gancho||'').trim()||((draft.caption||'').trim().split('\n')[0]||'').slice(0,80);
+  const hayInfo=()=>!!(tituloPost()||contexto()||$b('[data-pr-ajuste]').value.trim()||st.ref);
   const pintarRes=(total,estado)=>{
     const f=FI.FORMATOS[st.f];
     res.innerHTML=Array.from({length:total},(_,i)=>{
@@ -4220,7 +4251,7 @@ function enlazarProducir(ov,refMini){
     const resp=await fetch(API_IMAGEN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({
       agente:'diseno-imagen', cliente:CLIENTE_ID, tamano:FI.FORMATOS[st.f].tamano,
       prompt:[$b('[data-pr-ajuste]').value.trim(), draft.promptImagen?('Idea visual: '+draft.promptImagen):''].filter(Boolean).join('\n\n'),
-      post:{titulo:draft.gancho||'', productoId:draft.productoId||'', formato:draft.formato||'', contexto:contexto()},
+      post:{titulo:tituloPost(), productoId:draft.productoId||'', formato:draft.formato||'', contexto:contexto()},
     }, st.ref?{imagen:{mediaType:st.ref.mediaType,data:st.ref.data}}:{}, st.letras?{letras:{mediaType:st.letras.mediaType,data:st.letras.data}}:{},
     // Carpetas de Drive: «Referencias de estilo» guían el estilo; «Mis referencias» es material real que se usa si encaja.
     (st.drive&&st.drive.estilo.length)?{banco:st.drive.estilo}:{},
@@ -4237,10 +4268,10 @@ function enlazarProducir(ov,refMini){
   };
   const producir=async()=>{
     if(st.creando) return;
-    if(!draft.gancho.trim() && !$b('[data-pr-ajuste]').value.trim() && !st.ref){ avisar('Escribe primero el título del post o un ajuste.'); return; }
+    if(!hayInfo()){ avisar('Escribe el copy o la idea del post (o un ajuste) para que sepa qué diseñar.'); return; }
     // Referencias de Drive: se piden aquí, todavía dentro del clic (si hay que reconectar, Google lo permite solo con clic).
     const driveP=window.JHNube?JHNube.referenciasParaImagen():Promise.resolve(null);
-    st.creando=true; go.disabled=true; go.textContent='Produciendo…'; avisar('');
+    st.creando=true; go.disabled=true; go.textContent='Diseñando…'; avisar('');
     const total=st.f==='carrusel'?st.laminas:1, estado=[];
     st.imgs=[]; st.tipos=[]; pintarRes(total,estado);
     st.num=await siguienteNumeroCc();
@@ -4260,8 +4291,33 @@ function enlazarProducir(ov,refMini){
       }
     }catch(e){ estado[0]='error'; avisar(e.message); res.innerHTML=''; }
     $b('[data-pr-todas]').hidden=st.imgs.filter(Boolean).length<2;
-    st.creando=false; go.disabled=false; go.textContent='↻ Producir otra';
+    st.creando=false; go.disabled=false; go.textContent='↻ Diseñar otra'; marcarHecho(st.f==='carrusel'?'carrusel':'producir');
   };
+  // Hacer prompt: el mismo Jefe arma el texto (sin crear imagen, sin gastar imágenes) para pegarlo en cualquier app.
+  const hacerPrompt=async()=>{
+    const btn=$b('[data-pr-prompt]'), caja=$b('[data-pr-prompt-box]'), txt=$b('[data-pr-prompt-txt]');
+    if(!hayInfo()){ avisar('Escribe el copy o la idea del post (o un ajuste) para que sepa qué diseñar.'); return; }
+    const f=FI.FORMATOS[st.f];
+    const formato=st.f==='carrusel'?`Carrusel de ${st.laminas} láminas, ${f.w}×${f.h} px (${f.ratio}). Escribe el prompt de la portada y la idea visual de cada lámina para que combinen.`:`Imagen ${f.nombre.toLowerCase()}, ${f.w}×${f.h} px (${f.ratio}).`;
+    btn.disabled=true; btn.textContent='Armando…'; avisar('');
+    try{
+      const resp=await fetch('/api/generar-guion-organico',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        cliente:CLIENTE_ID, modo:'prompt-medio', tipo:'imagen',
+        post:{gancho:draft.gancho, formato:(FORMATOS_META[draft.formato]||{}).label||draft.formato, caption:draft.caption, guion:draft.guion, notas:draft.notas},
+        texto:[formato,$b('[data-pr-ajuste]').value.trim()].filter(Boolean).join('\n'),
+        imagenes:st.ref?[{mediaType:st.ref.mediaType,data:st.ref.data}]:[],
+      })});
+      const d=await resp.json().catch(()=>null);
+      if(!resp.ok||!d||!d.text) throw new Error((d&&d.error)||'No se pudo armar el prompt.');
+      txt.value=d.text; caja.hidden=false;
+    }catch(e){ avisar(e.message); }
+    btn.disabled=false; btn.textContent='📋 Hacer prompt';
+  };
+  $b('[data-pr-prompt]').addEventListener('click',hacerPrompt);
+  $b('[data-pr-prompt-copiar]').addEventListener('click',e=>{
+    const b=e.currentTarget, antes=b.textContent, t=$b('[data-pr-prompt-txt]').value; if(!t) return;
+    navigator.clipboard.writeText(t).then(()=>{ b.textContent='✅ Copiado'; setTimeout(()=>{ b.textContent=antes; },1500); });
+  });
   const usarComoMiniatura=async(i,btn)=>{
     const u=st.imgs[i]; if(!u) return;
     const mini=await reducirDataURL(u);
@@ -4352,7 +4408,7 @@ function pintarEditor(){
               <div><div class="ed-prod-t">Te conecto con el Jefe de Diseño con <em class="ia">IA</em></div><div class="ed-hint">para generar:</div></div>
             </div>
             <div class="ed-tools">
-              <button type="button" class="ed-tool ed-tool-producir" data-tool="producir"><span class="ed-tool-ico">🖼️</span><span>Imágenes</span><small>con IA</small></button>
+              <button type="button" class="ed-tool" data-tool="producir"><span class="ed-tool-ico">🖼️</span><span>Imágenes</span><small>con IA</small></button>
               <button type="button" class="ed-tool" data-tool="video"><span class="ed-tool-ico">🎬</span><span>Video</span><small>con IA</small></button>
               <button type="button" class="ed-tool" data-tool="carrusel"><span class="ed-tool-ico">🗂️</span><span>Carrusel</span><small>con IA</small></button>
               <button type="button" class="ed-tool" data-tool="guion"><span class="ed-tool-ico">📝</span><span>Guion de video</span><small data-listo="guion"></small></button>
