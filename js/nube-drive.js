@@ -66,6 +66,9 @@
         });
         var pista = cuentaGuardada();
         cli.requestAccessToken(pista ? { prompt: '', login_hint: pista } : { prompt: '' });
+        // Si el navegador bloqueó la ventanita de Google (no vino de un clic) o se cerró sin contestar, no se queda
+        // esperando para siempre: se avisa para pedir el clic.
+        setTimeout(function () { rej(new Error('popup sin respuesta')); }, 45000);
       });
     });
     conectar.p.then(function () { conectar.p = null; }, function () { conectar.p = null; });
