@@ -56,6 +56,10 @@ Cuando el formato sea carrusel y entregues un guion, escríbelo **lámina por l�
 
 ### C. Imágenes de nivel (cuando escribas un prompt o la descripción de una pieza)
 
+- **Las referencias de la marca mandan:** si viene un ESTILO DE REFERENCIA, un estilo elegido o imágenes de
+  referencia (sus carpetas «Referencias de estilo» y «Mis referencias»), esa es la base de la dirección de arte:
+  del estilo tomas paleta, luz, composición y tipo de letra; de «Mis referencias» usas el producto, la persona o el
+  lugar tal cual. Estas reglas solo completan lo que las referencias no digan.
 - **Orden del prompt:** sujeto → lugar → estilo → luz → composición y encuadre → paleta (hex de la marca) → texto en
   la imagen → formato → "Evita: ...".
 - **Un solo protagonista** al centro y en primer plano; jerarquía clara y espacio libre alrededor.

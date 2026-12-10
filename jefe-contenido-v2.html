@@ -4069,12 +4069,17 @@ function enlazarProducir(ov,refMini){
         ${u?`<div class="pr-acc"><button type="button" data-pr-usar="${i}">${i===0?'Usar como miniatura':'Usar de miniatura'}</button><a href="${u}" download="${nombreArchivo(i)}">⬇ Descargar</a></div>`:fallo?'<div class="pr-err">No salió, intenta de nuevo.</div>':''}</div>`;
     }).join('');
   };
+  const REF_MIAS_TXT='Es una foto real de la marca (su carpeta «Mis referencias»): úsala tal cual si encaja con el tema de la publicación (su producto, su persona o su lugar); si no encaja, ignórala.';
   const pedir=async(extra)=>{
     const resp=await fetch(API_IMAGEN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({
       agente:'diseno-imagen', cliente:CLIENTE_ID, tamano:FI.FORMATOS[st.f].tamano,
       prompt:[$b('[data-pr-ajuste]').value.trim(), draft.promptImagen?('Idea visual: '+draft.promptImagen):''].filter(Boolean).join('\n\n'),
       post:{titulo:draft.gancho||'', productoId:draft.productoId||'', formato:draft.formato||'', contexto:contexto()},
-    }, st.ref?{imagen:{mediaType:st.ref.mediaType,data:st.ref.data}}:{}, st.letras?{letras:{mediaType:st.letras.mediaType,data:st.letras.data}}:{}, extra||{}))});
+    }, st.ref?{imagen:{mediaType:st.ref.mediaType,data:st.ref.data}}:{}, st.letras?{letras:{mediaType:st.letras.mediaType,data:st.letras.data}}:{},
+    // Carpetas de Drive: «Referencias de estilo» guían el estilo; «Mis referencias» es material real que se usa si encaja.
+    (st.drive&&st.drive.estilo.length)?{banco:st.drive.estilo}:{},
+    (st.drive&&st.drive.mias.length)?{extra:Object.assign({instruccion:REF_MIAS_TXT},st.drive.mias[0])}:{},
+    extra||{}))});
     const d=await resp.json().catch(()=>null);
     if(!resp.ok||!d||!d.image){
       const m=(d&&d.error)||'No se pudo crear la imagen.';
@@ -4087,12 +4092,15 @@ function enlazarProducir(ov,refMini){
   const producir=async()=>{
     if(st.creando) return;
     if(!draft.gancho.trim() && !$b('[data-pr-ajuste]').value.trim() && !st.ref){ avisar('Escribe primero el título del post o un ajuste.'); return; }
+    // Referencias de Drive: se piden aquí, todavía dentro del clic (si hay que reconectar, Google lo permite solo con clic).
+    const driveP=window.JHNube?JHNube.referenciasParaImagen():Promise.resolve(null);
     st.creando=true; go.disabled=true; go.textContent='Produciendo…'; avisar('');
     const total=st.f==='carrusel'?st.laminas:1, estado=[];
     st.imgs=[]; st.tipos=[]; pintarRes(total,estado);
     st.num=await siguienteNumeroCc();
     $b('[data-pr-pie]').hidden=false; $b('[data-pr-todas]').hidden=true;
     st.letras=await FI.muestraLetras(CLIENTE_ID); // las letras del ADN, para que el texto salga con ellas
+    st.drive=await driveP;
     try{
       st.imgs[0]=await pedir(total>1?{lamina:{n:1,total}}:null);
       pintarRes(total,estado);
