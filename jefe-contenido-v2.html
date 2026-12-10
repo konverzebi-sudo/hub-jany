@@ -2272,7 +2272,7 @@ function pintarGuionOrgChat(){
     });
   });
   box.querySelectorAll('[data-usar-idx]').forEach(btn=>{
-    btn.addEventListener('click', ()=> usarRespuestaChatEnContenido(+btn.dataset.usarIdx));
+    btn.addEventListener('click', ()=> usarRespuestaChatEnContenido(+btn.dataset.usarIdx, {desdeClic:true}));
   });
 }
 
@@ -2355,6 +2355,7 @@ async function comprimirMiniatura(file){ return reducirDataURL(await leerImagenC
 // si la respuesta se usa en un post, se ofrece subirlo al Google Drive del cliente.
 const CHAT_CUADROS_VIDEO = 4;
 const videosChat = new WeakMap(); // mensaje del chat → videos (File) que se adjuntaron en él
+const videosPorPost = new Map(); // id del post → video (File) que vino del chat, mientras la página siga abierta
 async function agregarArchivosAlChat(files){
   const st = document.getElementById('go-pregunta-status');
   for(const file of files){
@@ -2394,11 +2395,12 @@ async function agregarImagenesPegadasPostIA(e){
   await agregarArchivosAlChat(items.map(i=>i.getAsFile()).filter(Boolean));
 }
 
-// Al usar en un post una respuesta del chat que vino con video: se sube a Drive (si ya hay permiso) o se ofrece.
-function ofrecerVideoADrive(postId, files){
+// Al usar en un post una respuesta del chat que vino con video: se sube a Drive y queda como material listo
+// para publicar. Si fue con el botón "Usar en Contenido" (un clic) se sube de una vez; si el post se armó solo, se ofrece.
+function ofrecerVideoADrive(postId, files, desdeClic){
   const nube = window.JHNube;
   if(!nube || !files || !files.length) return;
-  if(nube.conectadoAhora()){ subirVideosADrive(postId, files); return; }
+  if(desdeClic || nube.conectadoAhora()){ subirVideosADrive(postId, files); return; }
   let box = document.getElementById('go-video-drive');
   if(!box){
     box = document.createElement('div');
@@ -2407,7 +2409,7 @@ function ofrecerVideoADrive(postId, files){
     ref.parentNode.insertBefore(box, ref.nextSibling);
   }
   box.hidden = false;
-  box.innerHTML = `<span>🎞️ ¿Guardamos ${files.length>1?'tus videos':'tu video'} en tu Google Drive? ${files.length>1?'Quedan':'Queda'} en la carpeta <b>Hub de Jefes / Contenido</b> y ligado a este post.</span>
+  box.innerHTML = `<span>🎞️ ¿Guardamos ${files.length>1?'tus videos':'tu video'} en tu Google Drive? ${files.length>1?'Quedan':'Queda'} en la carpeta <b>Hub de Jefes / Contenido</b> y pegado a este post, listo para publicar.</span>
     <button type="button" class="btn btn-solid" data-vd-si>Guardar en mi Drive</button>
     <button type="button" class="btn-outline" data-vd-no>Ahora no</button>`;
   box.querySelector('[data-vd-si]').addEventListener('click',()=>{ box.hidden=true; subirVideosADrive(postId, files); });
@@ -2431,12 +2433,12 @@ async function subirVideosADrive(postId, files){
     }
     const it = state.contenido.find(x=>x.id===postId);
     if(it && links.length){
-      if(!it.linkVirgen) it.linkVirgen = links[0]; else links.unshift('');
+      if(!it.linkFinal) it.linkFinal = links[0]; else links.unshift('');
       const extra = links.slice(1).filter(Boolean);
       if(extra.length) it.notas = ((it.notas||'')+'\n\nVideos en Drive: '+extra.join(' ')).trim();
       scheduleSave(); renderWidget();
     }
-    avisar('✅ '+(files.length>1?'Tus videos quedaron':'Tu video quedó')+' en tu Google Drive (Hub de Jefes / Contenido) y ligado al post como material virgen.');
+    avisar('✅ Listo: '+(files.length>1?'tus videos quedaron':'tu video quedó')+' en tu Google Drive (Hub de Jefes / Contenido) y pegado al post. Ábrelo en Próximos posts y dale Publicar.');
   }catch(err){
     const m = String(err && err.message || '');
     avisar('⚠️ No se pudo subir el video a Drive'+(/cancel|permiso|popup|access_denied/i.test(m)?': falta dar permiso en la ventana de Google.':'. Revisa tu internet e inténtalo otra vez.'));
@@ -2574,7 +2576,7 @@ function quitarLineasIntroChat(texto){
   }
   return lineas.join('\n').trim() || texto.trim();
 }
-function usarRespuestaChatEnContenido(idx){
+function usarRespuestaChatEnContenido(idx, opts){
   const msg = guionOrgChat[idx];
   if(!msg || msg.role!=='assistant' || msg.usada) return;
   const preguntaPrevia = (guionOrgChat[idx-1] && guionOrgChat[idx-1].role==='user') ? guionOrgChat[idx-1].content : '';
@@ -2624,7 +2626,12 @@ function usarRespuestaChatEnContenido(idx){
   // El video que se mandó en esta plática (el más reciente) se puede guardar en Drive ligado al post.
   for(let j=idx-1;j>=0;j--){
     const m = guionOrgChat[j];
-    if(m.role==='user' && videosChat.has(m)){ ofrecerVideoADrive(newId, videosChat.get(m)); break; }
+    if(m.role==='user' && videosChat.has(m)){
+      const vids = videosChat.get(m);
+      videosPorPost.set(newId, vids[0]); // para Publicar: compartir o bajar el video sin ir a Drive
+      ofrecerVideoADrive(newId, vids, !!(opts && opts.desdeClic));
+      break;
+    }
     if(m.role==='assistant' && m.usada) break;
   }
 }
@@ -4535,9 +4542,35 @@ async function copiarTexto(t){
   try{ await navigator.clipboard.writeText(t); return true; }
   catch(e){ try{ const i=document.createElement('textarea'); i.value=t; document.body.appendChild(i); i.select(); const ok=document.execCommand('copy'); i.remove(); return ok; }catch(_){ return false; } }
 }
+// El video del post como archivo: el que vino del chat (si la página sigue abierta) o, si está en el Drive del
+// cliente y ya dio permiso, se trae de ahí. Sirve para compartirlo en el celular o bajarlo en la compu.
+async function archivoVideoDelPost(postId, mi){
+  if(postId && videosPorPost.has(postId)) return videosPorPost.get(postId);
+  const m = mi && mi.host==='drive.google.com' && /\/file\/d\/([\w-]+)/.exec(mi.abrir);
+  if(m && window.JHNube && JHNube.conectadoAhora() && JHNube.bajarBlob){
+    try{
+      const blob = await JHNube.bajarBlob(m[1]);
+      if(blob && blob.size && /^(video|image)\//.test(blob.type)){
+        const ext = (blob.type.split('/')[1]||'mp4').replace('quicktime','mov');
+        return new File([blob], 'post.'+ext, {type:blob.type});
+      }
+    }catch(e){}
+  }
+  return null;
+}
+function bajarArchivo(file){
+  const u=URL.createObjectURL(file), a=document.createElement('a');
+  a.href=u; a.download=file.name||'post.mp4'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),60000);
+}
 // En el celular: intenta compartir el archivo del material (solo si es un archivo directo que se deja leer).
-async function compartirArchivo(mi, texto){
-  if(!mi || !(mi.tipo==='img'||mi.tipo==='video') || mi.gfotos || !navigator.canShare || !/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent)) return false;
+async function compartirArchivo(mi, texto, archivo){
+  if(!navigator.canShare || !/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent)) return false;
+  if(archivo){
+    try{ if(!navigator.canShare({files:[archivo]})) return false; await navigator.share({files:[archivo], text:texto}); return true; }
+    catch(e){ return false; }
+  }
+  if(!mi || !(mi.tipo==='img'||mi.tipo==='video') || mi.gfotos) return false;
   try{
     const r=await fetch(mi.src.replace(/#.*$/,''));
     if(!r.ok) return false;
@@ -4564,11 +4597,13 @@ function enlazarPublicar(ov, draft){
     let ventana=null;
     if(!movil){ ventana=window.open(PUBLICAR_URL[formato],'_blank'); if(ventana) try{ ventana.opener=null; }catch(e){} }
     const copiado=copy?await copiarTexto(copy):false;
-    if(movil && await compartirArchivo(mi, copy)){ nota.textContent='Listo: elige '+nombreRed+' en el menú de Compartir y pega el copy.'; return; }
+    const archivo=await archivoVideoDelPost(editorCtx && editorCtx.id, mi);
+    if(movil && await compartirArchivo(mi, copy, archivo)){ nota.textContent='Listo: elige '+nombreRed+' en el menú de Compartir y pega el copy.'; return; }
     if(!ventana) window.open(PUBLICAR_URL[formato],'_blank','noopener');
     const pasos=[];
     pasos.push(copiado?'Ya copié tu copy: pégalo en '+nombreRed+'.':(copy?'No pude copiar el copy: cópialo con el botón 📋 Copiar.':'Este post todavía no tiene copy.'));
-    if(mi) pasos.push(`Sube tu material desde <a href="${mi.abrir}" target="_blank" rel="noopener">tu link</a>.`);
+    if(archivo && !movil){ bajarArchivo(archivo); pasos.push('Ya bajé tu video a <b>Descargas</b>: arrástralo a '+nombreRed+'.'); }
+    else if(mi) pasos.push(`Sube tu material desde <a href="${mi.abrir}" target="_blank" rel="noopener">tu link</a>.`);
     else pasos.push('Agrega el link de tu material para tenerlo a la mano.');
     if(red!=='tt') pasos.push('En Meta Business Suite elige si va a Facebook, Instagram o a los dos.');
     pasos.push(`(Si no se abrió: <a href="${PUBLICAR_URL[formato]}" target="_blank" rel="noopener">abrir ${red==='tt'?'TikTok':'Meta Business Suite'}</a>.)`);
