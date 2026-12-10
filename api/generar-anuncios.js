@@ -27,7 +27,7 @@ const PROMPT_PATH_CAMPOS_META = path.join(__dirname, '..', 'prompts', 'system-pr
 const PROMPT_PATH_CHAT = path.join(__dirname, '..', 'prompts', 'system-prompt-chat-anuncios.md');
 const PROMPT_PATH_PIEZA = path.join(__dirname, '..', 'prompts', 'system-prompt-pieza-anuncio.md');
 const PROMPT_PATH_ESTILO = path.join(__dirname, '..', 'prompts', 'system-prompt-estilo-referencia.md');
-const CHAT_MAX_MESSAGES = 40;
+const CHAT_MAX_MESSAGES = 16;
 // 10000 se quedaba corto para negocios con ADN/audiencias/catálogo detallados (ej. Rancho Seco,
 // donde solo el bloque de Audiencias ya mide ~55000 caracteres y las 4 Notas 366 ~85000): el
 // corte caía a mitad de "CONTEXTO DEL NEGOCIO", tumbando por completo Redes/Contacto, Identidad
