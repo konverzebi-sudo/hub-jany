@@ -425,7 +425,7 @@
     function pintaMas() {
       var c = [
         ['jefe-anuncios-logo-negro', 'JEFE DE ANUNCIOS', 'Crea anuncios listos para Meta.', mas.anuncios, '/jefe-anuncios'],
-        ['jefe-produccion-video-logo-negro', 'JEFE PRODUCTOR IA', 'Imágenes y videos con IA.', '', '/jefe-produccion-video'],
+        ['jefe-produccion-video-logo-negro', 'JEFE DE DISEÑO CON IA', 'Imágenes y videos con IA.', '', '/jefe-produccion-video'],
         ['jefe-faro-logo-negro', 'JEFE DEL FARO', 'Vigila tu mercado y competencia.', faroIdeaHoy ? 'Tu idea de hoy está lista' : '', '/jefe-radar'],
         ['jefe-resultados-logo-negro', 'JEFE DE RESULTADOS', 'Mide y mejora tus ventas.', '', '/jefe-cierre'],
         ['jefe-agenda-logo-negro', 'JEFE DE AGENDA', 'Organiza tu semana.', mas.agenda, '/jefe-agenda'],

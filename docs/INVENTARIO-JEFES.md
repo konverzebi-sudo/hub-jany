@@ -52,7 +52,7 @@ Todo está en producción en `agentes.jefeshub.com` y aplica a todos los hubs; c
 1. Cerebro central por hub: un resumen de solo lectura de todo lo guardado, sin gasto de tokens.
 2. Bolsa de medios aparte para imágenes y video (Gemini/Higgsfield): requiere aprobación y tope de gasto.
 3. Modelo más barato para tareas simples, tras probar calidad.
-4. Nombres duplicados (Diseño con IA / Productor IA; Resultados / Optimización).
+4. ~~Nombres duplicados.~~ Hecho: la tarjeta del tablero decía «Jefe Productor IA»; ahora dice «Jefe de Diseño con IA», como la barra y la página. «Optimización» es un módulo interno dentro del Jefe de Resultados (ya se muestra como «Resultados en Campañas»), no un Jefe aparte.
 
 ## Pendiente de confirmar
 - Detalle de cada widget y cómo se comporta al abrirlo.
