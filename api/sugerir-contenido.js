@@ -21,6 +21,9 @@ Responde ÚNICAMENTE con un objeto JSON válido, sin texto adicional antes ni de
 {"gancho": "...", "caption": "..."}`;
 
 const PROMPT_PATH_PROSPECCION = path.join(__dirname, '..', 'prompts', 'system-prompt-jefe-prospeccion.md');
+// Tareas simples y cortas (gancho + caption, primer mensaje a un lead): se pueden pasar a un modelo más barato con la variable
+// MODELO_SIMPLE en Vercel, tras probar la calidad. Sin la variable sigue igual que siempre (Sonnet 4.6).
+const MODELO_SIMPLE = process.env.MODELO_SIMPLE || 'claude-sonnet-4-6';
 const MAX_LEADS_POR_LOTE = 15;
 const MAX_TEXTO_LARGO = 4000;
 
@@ -88,7 +91,7 @@ async function llamarClaude(system, userMessage, maxTokens) {
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify({
-      model: 'claude-sonnet-4-6',
+      model: MODELO_SIMPLE,
       max_tokens: maxTokens,
       system,
       messages: [{ role: 'user', content: userMessage }],
