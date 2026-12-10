@@ -584,6 +584,10 @@
   .ed-mat-q{margin-bottom:8px;color:var(--text);}
   .ed-chip.lleno::after{content:' ✓';color:var(--accent-text);font-weight:800;}
   .ed-mat-lista{display:flex;flex-direction:column;gap:6px;margin-top:8px;}
+  .ed-mat-subida{margin-top:8px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2);font-size:14px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;}
+  .ed-mat-subida[hidden]{display:none;}
+  #ed-overlay.soltando .ed-phone{outline:3px dashed var(--accent,#C6F04E);outline-offset:4px;}
+  #ed-overlay.soltando .ed-mat-add{outline:2px dashed var(--accent,#C6F04E);outline-offset:4px;border-radius:12px;}
   .ed-mat-fila{display:flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:14px;}
   .ed-mat-et{flex:0 0 auto;font:700 12px 'Inter Tight',sans-serif;background:var(--accent-soft);color:var(--accent-text);border-radius:100px;padding:3px 10px;}
   .ed-mat-fila a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);}
@@ -2354,8 +2358,14 @@ async function comprimirMiniatura(file){ return reducirDataURL(await leerImagenC
 // distintos momentos para que el Jefe lo "vea". El archivo se queda solo en la memoria de la página (no se guarda);
 // si la respuesta se usa en un post, se ofrece subirlo al Google Drive del cliente.
 const CHAT_CUADROS_VIDEO = 4;
-const videosChat = new WeakMap(); // mensaje del chat → videos (File) que se adjuntaron en él
-const videosPorPost = new Map(); // id del post → video (File) que vino del chat, mientras la página siga abierta
+const videosChat = new WeakMap(); // mensaje del chat → archivos originales (videos e imágenes, File) que se adjuntaron en él
+const videosPorPost = new Map(); // id del post → video o imagen (File) que vino del chat, mientras la página siga abierta
+// Texto según lo que se mandó: «tu video», «tu imagen», «tus videos», «tus archivos»…
+function nombreAdjuntos(files){
+  const v = files.filter(f=>/^video\//.test(f.type)).length, n = files.length;
+  if(n===1) return v ? 'tu video' : 'tu imagen';
+  return v===n ? 'tus videos' : (v===0 ? 'tus imágenes' : 'tus archivos');
+}
 async function agregarArchivosAlChat(files){
   const st = document.getElementById('go-pregunta-status');
   for(const file of files){
@@ -2370,7 +2380,7 @@ async function agregarArchivosAlChat(files){
       }
     } else if(file.type.startsWith('image/')){
       const {dataUrl,mediaType} = await comprimirImagenParaChat(file);
-      guionOrgImagenesAdjuntas.push({ mediaType, data:dataUrl.split(',')[1], previewUrl:dataUrl });
+      guionOrgImagenesAdjuntas.push({ file, mediaType, data:dataUrl.split(',')[1], previewUrl:dataUrl });
     }
   }
   pintarGuionOrgImgPreview();
@@ -2409,39 +2419,45 @@ function ofrecerVideoADrive(postId, files, desdeClic){
     ref.parentNode.insertBefore(box, ref.nextSibling);
   }
   box.hidden = false;
-  box.innerHTML = `<span>🎞️ ¿Guardamos ${files.length>1?'tus videos':'tu video'} en tu Google Drive? ${files.length>1?'Quedan':'Queda'} en la carpeta <b>Hub de Jefes / Contenido</b> y pegado a este post, listo para publicar.</span>
+  box.innerHTML = `<span>🎞️ ¿Guardamos ${nombreAdjuntos(files)} en tu Google Drive? ${files.length>1?'Quedan':'Queda'} en la carpeta <b>Hub de Jefes / Contenido</b> y pegado a este post, listo para publicar.</span>
     <button type="button" class="btn btn-solid" data-vd-si>Guardar en mi Drive</button>
     <button type="button" class="btn-outline" data-vd-no>Ahora no</button>`;
   box.querySelector('[data-vd-si]').addEventListener('click',()=>{ box.hidden=true; subirVideosADrive(postId, files); });
   box.querySelector('[data-vd-no]').addEventListener('click',()=>{ box.hidden=true; });
+}
+// Sube un archivo (video o imagen) a "Hub de Jefes / Contenido" con el nombre de la marca y regresa su link.
+async function subirArchivoADrive(f){
+  const nube = window.JHNube;
+  if(!nube.conectadoAhora()) await nube.conectar();
+  const marcaTxt = (document.getElementById('brand-marca-label')||{}).textContent||'';
+  const num = await siguienteNumeroCc();
+  const ext = (/\.[A-Za-z0-9]{1,6}$/.exec(f.name||'')||['.'+((f.type||'').split('/')[1]||'mp4').replace('jpeg','jpg').replace('quicktime','mov')])[0];
+  const base = window.NombresDrive ? NombresDrive.nombreContenido({marca:marcaTxt, formato:'post', numero:num}) : (f.name||'post').replace(/\.[^.]+$/,'');
+  const r = await nube.subir(f, base+ext, nube.CARPETAS.contenido);
+  return 'https://drive.google.com/file/d/'+r.id+'/view';
 }
 async function subirVideosADrive(postId, files){
   const nube = window.JHNube;
   const avisar = t=>{ guionOrgPreguntaStatus=t; const st=document.getElementById('go-pregunta-status'); if(st) st.textContent=t; };
   try{
     if(!nube.conectadoAhora()) await nube.conectar();
-    const marcaTxt = (document.getElementById('brand-marca-label')||{}).textContent||'';
     const links = [];
     for(let i=0;i<files.length;i++){
       const f = files[i];
-      avisar('⏳ Subiendo tu video a Drive'+(files.length>1?` (${i+1} de ${files.length})`:'')+'… no cierres la página.');
-      const num = await siguienteNumeroCc();
-      const ext = (/\.[A-Za-z0-9]{1,6}$/.exec(f.name)||['.mp4'])[0];
-      const base = window.NombresDrive ? NombresDrive.nombreContenido({marca:marcaTxt, formato:'post', numero:num}) : f.name.replace(/\.[^.]+$/,'');
-      const r = await nube.subir(f, base+ext, nube.CARPETAS.contenido);
-      links.push('https://drive.google.com/file/d/'+r.id+'/view');
+      avisar('⏳ Subiendo '+nombreAdjuntos([f])+' a Drive'+(files.length>1?` (${i+1} de ${files.length})`:'')+'… no cierres la página.');
+      links.push(await subirArchivoADrive(f));
     }
     const it = state.contenido.find(x=>x.id===postId);
     if(it && links.length){
       if(!it.linkFinal) it.linkFinal = links[0]; else links.unshift('');
       const extra = links.slice(1).filter(Boolean);
-      if(extra.length) it.notas = ((it.notas||'')+'\n\nVideos en Drive: '+extra.join(' ')).trim();
+      if(extra.length) it.notas = ((it.notas||'')+'\n\nMás material en Drive: '+extra.join(' ')).trim();
       scheduleSave(); renderWidget();
     }
-    avisar('✅ Listo: '+(files.length>1?'tus videos quedaron':'tu video quedó')+' en tu Google Drive (Hub de Jefes / Contenido) y pegado al post. Ábrelo en Próximos posts y dale Publicar.');
+    avisar('✅ Listo: '+nombreAdjuntos(files)+(files.length>1?' quedaron':' quedó')+' en tu Google Drive (Hub de Jefes / Contenido) y pegado al post. Ábrelo en Próximos posts y dale Publicar.');
   }catch(err){
     const m = String(err && err.message || '');
-    avisar('⚠️ No se pudo subir el video a Drive'+(/cancel|permiso|popup|access_denied/i.test(m)?': falta dar permiso en la ventana de Google.':'. Revisa tu internet e inténtalo otra vez.'));
+    avisar('⚠️ No se pudo subir '+nombreAdjuntos(files)+' a Drive'+(/cancel|permiso|popup|access_denied/i.test(m)?': falta dar permiso en la ventana de Google.':'. Revisa tu internet e inténtalo otra vez.'));
   }
 }
 
@@ -2472,7 +2488,8 @@ async function preguntarAgentePostIA(opts){
   const faseArmar = !faseArranque && (!!opts.armar || enArmar());
   if(faseArranque && !guionOrgChat.length) guionOrgChat.push({role:'assistant', content:BIENVENIDA_ARRANQUE, local:true});
   guionOrgChat.push({role:'user', content: pregunta || (videosEnviados.length ? '(revisa el video adjunto)' : '(revisa la imagen adjunta)'), imagenes: previewsParaMostrar, ...(notaVideo ? {notaVideo} : {}), ...(opts.armar ? {armar:true} : {})});
-  if(videosEnviados.length) videosChat.set(guionOrgChat[guionOrgChat.length-1], videosEnviados.map(v=>v.file));
+  const archivosEnviados = adjuntosEnviados.map(a=>a.file).filter(Boolean);
+  if(archivosEnviados.length) videosChat.set(guionOrgChat[guionOrgChat.length-1], archivosEnviados);
   guionOrgPreguntaDraft = '';
   guionOrgImagenesAdjuntas = [];
   scheduleGuionOrgChatSave();
@@ -2612,8 +2629,16 @@ function usarRespuestaChatEnContenido(idx, opts){
   scheduleGuionOrgChatSave();
   actualizarContadores();
   scheduleSave();
-  // La imagen adjunta en el chat se vuelve la miniatura del post en "Próximos posts".
-  const imgPrevia = (guionOrgChat[idx-1] && guionOrgChat[idx-1].imagenes && guionOrgChat[idx-1].imagenes[0]) || null;
+  // La imagen (o el video) de la que se habló en esta plática se vuelve la miniatura del post en "Próximos posts".
+  // Se busca hacia atrás hasta el post anterior que salió del chat: casi nunca está en el mensaje justo antes
+  // (primero se manda la imagen, se platica y al final se pide el post).
+  let msgAdjunto = null;
+  for(let j=idx-1;j>=0;j--){
+    const m = guionOrgChat[j];
+    if(m.role==='assistant' && m.usada) break;
+    if(m.role==='user' && ((m.imagenes && m.imagenes.length) || videosChat.has(m))){ msgAdjunto = m; break; }
+  }
+  const imgPrevia = (msgAdjunto && msgAdjunto.imagenes && msgAdjunto.imagenes[0]) || null;
   if(imgPrevia){
     reducirDataURL(imgPrevia).then(mini=>{
       const it=state.contenido.find(r=>r.id===newId);
@@ -2623,16 +2648,11 @@ function usarRespuestaChatEnContenido(idx, opts){
   guionOrgPreguntaStatus = '✅ Se agregó a Contenido (en proceso) y ya es el primero de Próximos posts: ábrelo para editarlo y ponerle fecha.';
   renderWidget();
   actualizarHeroBar();
-  // El video que se mandó en esta plática (el más reciente) se puede guardar en Drive ligado al post.
-  for(let j=idx-1;j>=0;j--){
-    const m = guionOrgChat[j];
-    if(m.role==='user' && videosChat.has(m)){
-      const vids = videosChat.get(m);
-      videosPorPost.set(newId, vids[0]); // para Publicar: compartir o bajar el video sin ir a Drive
-      ofrecerVideoADrive(newId, vids, !!(opts && opts.desdeClic));
-      break;
-    }
-    if(m.role==='assistant' && m.usada) break;
+  // El archivo original (video o imagen) de esa plática se guarda en Drive ligado al post, como su material.
+  if(msgAdjunto && videosChat.has(msgAdjunto)){
+    const archivos = videosChat.get(msgAdjunto);
+    videosPorPost.set(newId, archivos[0]); // para Publicar: compartir o bajar el archivo sin ir a Drive
+    ofrecerVideoADrive(newId, archivos, !!(opts && opts.desdeClic));
   }
 }
 
@@ -3603,6 +3623,7 @@ function cerrarEditor(){
   if(ov) ov.remove();
   document.body.classList.remove('ed-abierto');
   document.removeEventListener('keydown',editorTecla);
+  if(editorCtx && editorCtx.archivoLocal) URL.revokeObjectURL(editorCtx.archivoLocal.url); // el archivo sigue en videosPorPost para Publicar
   editorCtx=null;
 }
 function editorTecla(e){ if(e.key==='Escape') cerrarEditor(); }
@@ -3852,6 +3873,69 @@ function enlazarMaterial(ov){
     editorCtx.fuente=null; pintar(); actualizarPreviewEditor();
   }));
   pintar();
+  editorCtx.pintarMaterial = pintar;
+  // Video o imagen desde la compu: arrastrado a cualquier parte del editor o con "Subir archivo".
+  ov.querySelector('#ed-mat-file').addEventListener('change',e=>{ const f=(e.target.files||[])[0]; e.target.value=''; if(f) ponerArchivoEnPost(f, true); });
+  const conArchivos = e=> Array.from(e.dataTransfer?.types||[]).includes('Files');
+  let capas = 0;
+  ov.addEventListener('dragenter',e=>{ if(!conArchivos(e)) return; e.preventDefault(); capas++; ov.classList.add('soltando'); });
+  ov.addEventListener('dragover',e=>{ if(!conArchivos(e)) return; e.preventDefault(); e.dataTransfer.dropEffect='copy'; });
+  ov.addEventListener('dragleave',e=>{ if(!conArchivos(e)) return; capas=Math.max(0,capas-1); if(!capas) ov.classList.remove('soltando'); });
+  ov.addEventListener('drop',e=>{
+    if(!conArchivos(e)) return;
+    e.preventDefault(); capas=0; ov.classList.remove('soltando');
+    const f = Array.from(e.dataTransfer.files||[]).find(x=>/^(video|image)\//.test(x.type));
+    if(f) ponerArchivoEnPost(f, false);
+    else avisoSubidaEditor('⚠️ Ese archivo no es video ni imagen.');
+  });
+}
+
+function avisoSubidaEditor(html, conBoton){
+  const el = document.getElementById('ed-mat-subida');
+  if(!el) return null;
+  el.hidden = false; el.innerHTML = html;
+  return el;
+}
+// El archivo se ve de inmediato en "Así se verá tu post", se vuelve la miniatura (si no hay) y queda listo para
+// Publicar. Además se guarda en el Google Drive del cliente como material "Editado, listo para publicar".
+async function ponerArchivoEnPost(file, desdeClic){
+  const ctx = editorCtx; if(!ctx) return;
+  if(ctx.archivoLocal) URL.revokeObjectURL(ctx.archivoLocal.url);
+  ctx.archivoLocal = { file, url: URL.createObjectURL(file), esVideo: /^video\//.test(file.type) };
+  ctx.fuente = null;
+  if(ctx.id) videosPorPost.set(ctx.id, file);
+  actualizarPreviewEditor();
+  if(!ctx.draft.miniatura){
+    try{
+      const mini = ctx.archivoLocal.esVideo
+        ? await reducirDataURL('data:image/jpeg;base64,'+(await fotogramasDeVideo(file,1))[0].data)
+        : await comprimirMiniatura(file);
+      if(mini && editorCtx===ctx){ ctx.draft.miniatura = mini; const img=document.getElementById('ed-mini-img'); if(img){ img.src=mini; img.hidden=false; } actualizarPreviewEditor(); }
+    }catch(e){}
+  }
+  const nube = window.JHNube;
+  const nombre = nombreAdjuntos([file]);
+  if(!nube){ avisoSubidaEditor('✅ Listo: '+nombre+' ya está en el post. Dale Publicar para mandarlo a tus redes.'); return; }
+  const subir = async ()=>{
+    avisoSubidaEditor('⏳ Guardando '+nombre+' en tu Google Drive… no cierres la página.');
+    try{
+      const link = await subirArchivoADrive(file);
+      if(editorCtx!==ctx) return;
+      ctx.draft.linkFinal = link;
+      ctx.archivoLocal.link = link;
+      if(ctx.pintarMaterial) ctx.pintarMaterial();
+      actualizarPreviewEditor();
+      avisoSubidaEditor('✅ Listo: '+nombre+' quedó en tu Google Drive (Hub de Jefes / Contenido) y pegado al post. Dale <b>Guardar</b> y luego Publicar.');
+    }catch(err){
+      const m = String(err && err.message || '');
+      const el = avisoSubidaEditor('⚠️ No se pudo guardar en Drive'+(/cancel|permiso|popup|access_denied/i.test(m)?': falta dar permiso en la ventana de Google.':'.')+' <button type="button" class="btn-guion" data-mat-reintentar>Intentar otra vez</button>');
+      const b = el && el.querySelector('[data-mat-reintentar]'); if(b) b.addEventListener('click',subir);
+    }
+  };
+  // Google pide permiso en una ventanita que solo abre con un clic: si aún no hay permiso y el archivo se soltó, se pide el clic.
+  if(desdeClic || nube.conectadoAhora()) { subir(); return; }
+  const el = avisoSubidaEditor('✅ '+nombre.charAt(0).toUpperCase()+nombre.slice(1)+' ya está en el post. ¿Lo guardamos también en tu Google Drive? <button type="button" class="btn btn-solid" data-mat-drive>Guardar en mi Drive</button>');
+  const b = el && el.querySelector('[data-mat-drive]'); if(b) b.addEventListener('click',subir);
 }
 
 // ─── PROMPTS DE IMAGEN Y VIDEO con IA (dentro del editor del post) ─────────────────────────────
@@ -4184,16 +4268,18 @@ function pintarEditor(){
               <label class="btn-guion" style="cursor:pointer;"><span id="ed-mini-txt">📷 ${draft.miniatura?'Cambiar imagen':'Subir imagen'}</span><input type="file" accept="image/*" id="ed-mini-file" style="display:none;"></label>
               <button type="button" class="btn-guion" id="ed-mini-quitar" ${draft.miniatura?'':'hidden'}>Quitar</button>
             </div>
-            <div class="ed-label ed-label-sub">Material <span class="ed-hint">(links de lo que tengas, según la etapa)</span></div>
+            <div class="ed-label ed-label-sub">Material <span class="ed-hint">(pega un link o arrastra aquí tu video o imagen)</span></div>
             <div class="ed-mat-add">
               <input type="text" id="ed-mat-url" placeholder="Pega aquí el link de tu material…">
               <button type="button" class="btn-guion" id="ed-mat-agregar">+ Agregar</button>
+              <label class="btn-guion" style="cursor:pointer;">📎 Subir archivo<input type="file" accept="video/*,image/*" id="ed-mat-file" style="display:none;"></label>
             </div>
             <div class="ed-mat-pregunta" id="ed-mat-pregunta" hidden>
               <div class="ed-hint ed-mat-q"><b>¿Qué material es?</b> Toca una opción para guardar el link.<span id="ed-mat-aviso"></span></div>
               <div class="ed-chips">${ETAPAS_MATERIAL.map(([k,c,l])=>`<button type="button" class="ed-chip" data-etapa-mat="${k}">${l}</button>`).join('')}<button type="button" class="link-btn" id="ed-mat-cancelar">Cancelar</button></div>
             </div>
             <div class="ed-mat-lista" id="ed-mat-lista"></div>
+            <div class="ed-mat-subida" id="ed-mat-subida" role="status" aria-live="polite" hidden></div>
           </div>
           <div class="ed-block">
             <div class="ed-label-row"><div class="ed-label">✍️ Copy para publicar <span class="ed-hint">(puedes editarlo aquí)</span></div>
@@ -4291,15 +4377,18 @@ function actualizarPreviewEditor(){
     base.innerHTML=draft.miniatura?'':`<span class="ed-screen-ico">${fm.ico}</span>`;
     // El material solo se vuelve a montar si cambió el link (para no reiniciar videos/iframes al escribir).
     const box=document.getElementById('ed-media-box');
-    const llave=mi?mi.abrir:'';
+    const loc=editorCtx.archivoLocal;
+    const usarLocal=!!loc && (!mi || mi.abrir===loc.link || !editorCtx.fuente);
+    const llave=usarLocal?loc.url:(mi?mi.abrir:'');
     if(box.dataset.mat!==llave){
       box.dataset.mat=llave;
-      if(!mi || mi.tipo==='link') box.innerHTML='';
+      if(usarLocal) box.innerHTML=loc.esVideo?`<video class="ed-media" src="${loc.url}" controls playsinline preload="metadata"></video>`:`<img class="ed-media" src="${loc.url}" alt="">`;
+      else if(!mi || mi.tipo==='link') box.innerHTML='';
       else if(mi.tipo==='img') box.innerHTML=`<img class="ed-media" src="${mi.src}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`;
       else if(mi.tipo==='video') box.innerHTML=`<video class="ed-media" src="${mi.src}" controls playsinline preload="metadata"></video>`;
       else box.innerHTML=`<iframe class="ed-media" src="${mi.src}" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
     }
-    const interactivo=!!mi && (mi.tipo==='video'||mi.tipo==='embed');
+    const interactivo=usarLocal ? loc.esVideo : (!!mi && (mi.tipo==='video'||mi.tipo==='embed'));
     scr.classList.toggle('interactivo',interactivo);
     const cap=(draft.caption||draft.gancho||'').trim();
     document.getElementById('ed-ui').innerHTML=`<span class="wchip">${fm.label}</span>${fm.play&&!interactivo?'<span class="wplay"></span>':''}
@@ -4311,7 +4400,8 @@ function actualizarPreviewEditor(){
   if(pc) pc.textContent=`${fm.label} · ${alto==='tall'?'9:16':'4:5'}${draft.hora?' · '+draft.hora:''}`;
   const pm=document.getElementById('ed-prev-mat');
   if(pm){
-    if(!mi) pm.innerHTML='<span class="wnote">Agrega un link de material y aquí lo verás (se muestra el más avanzado que tengas).</span>';
+    if(!mi && editorCtx.archivoLocal) pm.innerHTML='';
+    else if(!mi) pm.innerHTML='<span class="wnote">Arrastra aquí tu video o imagen, o agrega un link de material (se muestra el más avanzado que tengas).</span>';
     else pm.innerHTML=`<a class="wcal-link" href="${mi.abrir}" target="_blank" rel="noopener">🔗 Abrir ${fu.label.toLowerCase()}</a>${mi.tipo==='link'?`<span class="wnote">${escHtml(mi.host||'')} no deja mostrarse dentro de otra página. Ábrelo con el botón o sube una portada.</span><label class="wcal-link" for="ed-mini-file" style="cursor:pointer;">📷 Subir portada</label>`:''}`;
   }
   const fl=document.getElementById('ed-fuentes');
@@ -4489,6 +4579,7 @@ function guardarEditor(){
     row.fase=suffix ? `Semana ${draft.semana} · ${suffix}` : `Semana ${draft.semana}`;
   }
   const idGuardado=row.id;
+  if(editorCtx.archivoLocal) videosPorPost.set(idGuardado, editorCtx.archivoLocal.file);
   actualizarContadores(); scheduleSave(); cerrarEditor(); refrescarVistas();
   return idGuardado;
 }
@@ -4545,6 +4636,7 @@ async function copiarTexto(t){
 // El video del post como archivo: el que vino del chat (si la página sigue abierta) o, si está en el Drive del
 // cliente y ya dio permiso, se trae de ahí. Sirve para compartirlo en el celular o bajarlo en la compu.
 async function archivoVideoDelPost(postId, mi){
+  if(editorCtx && editorCtx.archivoLocal) return editorCtx.archivoLocal.file;
   if(postId && videosPorPost.has(postId)) return videosPorPost.get(postId);
   const m = mi && mi.host==='drive.google.com' && /\/file\/d\/([\w-]+)/.exec(mi.abrir);
   if(m && window.JHNube && JHNube.conectadoAhora() && JHNube.bajarBlob){
