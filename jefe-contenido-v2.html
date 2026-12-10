@@ -847,6 +847,10 @@
   .ed-medio-box{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px;margin-top:10px;display:flex;flex-direction:column;gap:10px;}
   .ed-medio-box[hidden]{display:none;}
   /* Producir: elige formato y la imagen se crea aquí mismo con la idea del post */
+  .ed-copy-gen{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px;}
+  .ed-copy-btn{background:#C9F507;color:#1A1A1A;border:none;border-radius:999px;padding:11px 18px;font:700 14.5px 'Barlow',sans-serif;cursor:pointer;}
+  .ed-copy-btn:hover{filter:brightness(1.05);}
+  .ed-copy-btn:disabled{opacity:.6;cursor:progress;}
   .ed-tool.ed-tool-producir{background:var(--accent);border:2px solid #1A1A1A;box-shadow:none;}
   .pr-formatos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;}
   .pr-f{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:7px;min-height:96px;padding:12px 6px 10px;border:1.5px solid var(--line);border-radius:16px;background:#fff;color:#1A1A1A;cursor:pointer;transition:.15s;font:800 14px 'Inter Tight',sans-serif;}
@@ -4058,7 +4062,7 @@ function pintarPanel(){
   });
   ov.querySelector('[data-guion-box]').hidden=activo!=='guion';
   ov.querySelector('[data-wa-box]').hidden=activo!=='wa';
-  ov.querySelector('[data-producir-box]').hidden=activo!=='producir';
+  ov.querySelector('[data-producir-box]').hidden=!(activo==='producir' || activo==='carrusel');
 }
 function enlazarMedios(ov){
   const ctx=editorCtx;
@@ -4333,22 +4337,25 @@ function pintarEditor(){
             <div class="ed-mat-subida" id="ed-mat-subida" role="status" aria-live="polite" hidden></div>
           </div>
           <div class="ed-block">
-            <div class="ed-label-row"><div class="ed-label">✍️ Copy para publicar <span class="ed-hint">(puedes editarlo aquí)</span></div>
+            <div class="ed-label-row"><div class="ed-label">✍️ Copy para Publicar: <span class="ed-hint">(escribe aquí la idea y te armo el copy)</span></div>
               <span class="ed-actions"><button type="button" class="btn-guion" id="ed-copiar">📋 Copiar</button></span></div>
-            <textarea data-ed="caption" rows="8" class="ed-grande" placeholder="Texto para redes: dinámico, con personalidad, emojis, CTA claro y breve — cierra con 5 hashtags.">${escHtml(draft.caption)}</textarea>
+            <textarea data-ed="caption" rows="8" class="ed-grande" placeholder="Escribe aquí la idea del post (o tu borrador) y dale a Generar copy.">${escHtml(draft.caption)}</textarea>
+            <div class="ed-copy-gen">
+              <button type="button" class="ed-copy-btn" data-copy-canal="redes">✨ Generar copy para redes</button>
+              <button type="button" class="ed-copy-btn" data-copy-canal="whatsapp">💬 Generar copy para WhatsApp</button>
+              <span class="mode-status" id="ed-copy-status" role="status" aria-live="polite"></span>
+            </div>
           </div>
-          <div class="ed-block"><div class="ed-label">Notas <span class="ed-hint">(apuntes rápidos)</span></div><textarea data-ed="notas" rows="3">${escHtml(draft.notas)}</textarea></div>
           <div class="ed-block ed-medios ed-prod">
             <div class="ed-prod-head">
               <span class="ed-prod-ic"><img src="/img/jefe-produccion-video-logo-lima.webp" alt="" aria-hidden="true"></span>
-              <div><div class="ed-prod-t">Conectado directo con el Jefe Productor de <em class="ia">IA</em></div><div class="ed-hint">Pídele que te ayude con:</div></div>
+              <div><div class="ed-prod-t">Te conecto con el Jefe de Diseño con <em class="ia">IA</em></div><div class="ed-hint">para generar:</div></div>
             </div>
             <div class="ed-tools">
-              <button type="button" class="ed-tool ed-tool-producir" data-tool="producir"><span class="ed-tool-ico">✨</span><span>Producir</span><small>imagen aquí</small></button>
-              <button type="button" class="ed-tool" data-tool="video"><span class="ed-tool-ico">🎬</span><span>Prompt video</span><small data-listo="promptVideo"></small></button>
-              <button type="button" class="ed-tool" data-tool="imagen"><span class="ed-tool-ico">🖼️</span><span>Prompt imagen</span><small data-listo="promptImagen"></small></button>
-              <button type="button" class="ed-tool" data-tool="guion"><span class="ed-tool-ico">📝</span><span>Guion video</span><small data-listo="guion"></small></button>
-              <button type="button" class="ed-tool" data-tool="wa"><span class="ed-tool-ico">💬</span><span>Caption WhatsApp</span><small data-listo="captionWa"></small></button>
+              <button type="button" class="ed-tool ed-tool-producir" data-tool="producir"><span class="ed-tool-ico">🖼️</span><span>Imágenes</span><small>con IA</small></button>
+              <button type="button" class="ed-tool" data-tool="video"><span class="ed-tool-ico">🎬</span><span>Video</span><small>con IA</small></button>
+              <button type="button" class="ed-tool" data-tool="carrusel"><span class="ed-tool-ico">🗂️</span><span>Carrusel</span><small>con IA</small></button>
+              <button type="button" class="ed-tool" data-tool="guion"><span class="ed-tool-ico">📝</span><span>Guion de video</span><small data-listo="guion"></small></button>
             </div>
             <div class="ed-medio-box ed-guion-box" data-guion-box hidden>
               <div class="ed-label">Guion del video</div>
@@ -4365,7 +4372,8 @@ function pintarEditor(){
             ${medioEditorHTML('video',draft)}
           </div>
           <details class="ed-mas">
-            <summary>Más opciones <span class="ed-hint">(idea, gancho idea, link de referencia)</span></summary>
+            <summary>Más opciones <span class="ed-hint">(notas, idea, gancho idea, link de referencia)</span></summary>
+            <div class="ed-block"><div class="ed-label">Notas <span class="ed-hint">(apuntes rápidos)</span></div><textarea data-ed="notas" rows="3">${escHtml(draft.notas)}</textarea></div>
             <div class="ed-block"><div class="ed-label">Idea</div><textarea data-ed="descripcion" rows="2">${escHtml(draft.descripcion)}</textarea></div>
             <div class="ed-block"><div class="ed-label">Gancho idea</div><textarea data-ed="ganchoIdea" rows="2">${escHtml(draft.ganchoIdea)}</textarea></div>
             <div class="ed-block"><div class="ed-label">Link de referencia</div><input type="text" data-ed="linkRef" value="${escHtml(draft.linkRef)}" placeholder="https://..."></div>
@@ -4546,6 +4554,33 @@ function enlazarEditor(ov){
     const b=e.currentTarget, prev=b.textContent;
     navigator.clipboard.writeText(draft.caption).then(()=>{ b.textContent='✅ Copiado'; setTimeout(()=>{b.textContent=prev;},1500); });
   });
+  // Copy para redes o WhatsApp: toma de base lo que esté escrito en el cuadro (la idea o un borrador) y lo
+  // reescribe con la voz de la marca, leída en vivo del ADN (identidad, tono y redes). Nada de la marca va en el código.
+  const marcaParaCopy=async()=>{
+    const partes=[];
+    for(const k of ['identidad','tono','redes']){
+      try{ const r=await window.storage.get(CLIENTE_ID+':brand-book.'+k); if(r && r.value) partes.push(k.toUpperCase()+': '+r.value.slice(0,1500)); }catch(e){}
+    }
+    return partes.join('\n');
+  };
+  ov.querySelectorAll('[data-copy-canal]').forEach(b=>b.addEventListener('click',async()=>{
+    const canal=b.dataset.copyCanal, ta=ov.querySelector('[data-ed="caption"]'), st=ov.querySelector('#ed-copy-status');
+    const base=(ta.value||'').trim();
+    if(!base && !draft.gancho.trim()){ st.textContent='⚠️ Escribe primero la idea del post en el cuadro.'; ta.focus(); return; }
+    const botones=ov.querySelectorAll('[data-copy-canal]');
+    botones.forEach(x=>x.disabled=true);
+    st.textContent=canal==='whatsapp'?'⏳ Armando tu copy para WhatsApp…':'⏳ Armando tu copy para redes…';
+    try{
+      const res=await fetch('/api/sugerir-contenido',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({modo:'copy', canal, base, titulo:draft.gancho, marca:await marcaParaCopy()})});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok || !data.texto) throw new Error(data.error||'No salió el copy. Intenta de nuevo.');
+      ta.value=data.texto; ta.dispatchEvent(new Event('input',{bubbles:true}));
+      if(canal==='whatsapp') draft.captionWa=data.texto;
+      st.textContent='✅ Listo. Puedes editarlo aquí mismo.';
+    }catch(err){ st.textContent='⚠️ '+(err.message||'Error de conexión. Intenta de nuevo.'); }
+    botones.forEach(x=>x.disabled=false);
+  }));
   const crearGuion=()=>{
     generateGuion(null,ov.querySelector('[data-ed="guion"]'),{gancho:draft.gancho,descripcion:draft.descripcion,etapa:draft.etapa});
   };
@@ -4587,6 +4622,7 @@ Reglas: tono cercano y personal, como un mensaje a una sola persona; de 2 a 5 l�
     editorCtx.askAbierto={imagen:false,video:false};
     pintarPanel();
     if(editorCtx.panel==='guion' && !draft.guion.trim()) crearGuion();
+    if(editorCtx.panel==='carrusel'){ const fc=ov.querySelector('[data-pr-f="carrusel"]'); if(fc) fc.click(); }
     if(editorCtx.panel==='wa' && !draft.captionWa.trim()) crearCaptionWa();
   }));
   ov.querySelector('#ed-copiar-guion').addEventListener('click',e=>{
