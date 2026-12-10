@@ -11,6 +11,23 @@
   var token = null, tokenVence = 0;
   // Se anota en este navegador cuando la persona ya conectó su Drive alguna vez (así se puede reconectar sola al producir).
   var MARCA_CONECTO = 'jh-nube-conecto';
+  // El permiso de Google dura ~1 hora. Se guarda en este navegador para no volver a pedirlo en cada subida ni al
+  // recargar la página o cambiar de Jefe. También se recuerda la cuenta, para que Google no pregunte cuál usar.
+  var LLAVE_SESION = 'jh-nube-sesion', LLAVE_CUENTA = 'jh-nube-cuenta';
+  try {
+    var guardada = JSON.parse(localStorage.getItem(LLAVE_SESION) || 'null');
+    if (guardada && guardada.t && Date.now() < guardada.v) { token = guardada.t; tokenVence = guardada.v; }
+  } catch (e) {}
+  function guardarSesion() { try { localStorage.setItem(LLAVE_SESION, JSON.stringify({ t: token, v: tokenVence })); } catch (e) {} }
+  function olvidarSesion() { token = null; try { localStorage.removeItem(LLAVE_SESION); } catch (e) {} }
+  function cuentaGuardada() { try { return localStorage.getItem(LLAVE_CUENTA) || ''; } catch (e) { return ''; } }
+  // Anota el correo de la cuenta de Drive (solo en este navegador) para usarlo como pista la próxima vez.
+  function recordarCuenta() {
+    fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', { headers: { Authorization: 'Bearer ' + token } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { var c = j && j.user && j.user.emailAddress; if (c) try { localStorage.setItem(LLAVE_CUENTA, c); } catch (e) {} })
+      .catch(function () {});
+  }
 
   function config() { return (window.JH_GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID_PUBLICO || '').trim(); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -31,21 +48,28 @@
 
   // Pide permiso para subir/ver archivos en la cuenta de Google del cliente (debe venir de un clic).
   function conectar() {
-    return cargarGis().then(function () {
+    if (tokenOk()) return Promise.resolve(token);
+    if (conectar.p) return conectar.p;
+    conectar.p = cargarGis().then(function () {
       return new Promise(function (res, rej) {
         var cli = google.accounts.oauth2.initTokenClient({
           client_id: config(), scope: SCOPE, callback: function (r) {
             if (r && r.access_token) {
               token = r.access_token; tokenVence = Date.now() + (Number(r.expires_in) || 3000) * 1000 - 60000;
               try { localStorage.setItem(MARCA_CONECTO, '1'); } catch (e) {}
+              guardarSesion();
+              if (!cuentaGuardada()) recordarCuenta();
               res(token);
             }
             else rej(new Error((r && r.error) || 'sin permiso'));
           }, error_callback: function (e) { rej(new Error((e && e.type) || 'cancelado')); }
         });
-        cli.requestAccessToken({ prompt: '' });
+        var pista = cuentaGuardada();
+        cli.requestAccessToken(pista ? { prompt: '', login_hint: pista } : { prompt: '' });
       });
     });
+    conectar.p.then(function () { conectar.p = null; }, function () { conectar.p = null; });
+    return conectar.p;
   }
   function tokenOk() { return token && Date.now() < tokenVence; }
 
@@ -53,7 +77,7 @@
     opts = opts || {};
     opts.headers = Object.assign({ Authorization: 'Bearer ' + token }, opts.headers || {});
     return fetch(url, opts).then(function (r) {
-      if (r.status === 401) { token = null; throw new Error('sesion'); }
+      if (r.status === 401) { olvidarSesion(); throw new Error('sesion'); }
       if (!r.ok) throw new Error('drive ' + r.status);
       return r;
     });
