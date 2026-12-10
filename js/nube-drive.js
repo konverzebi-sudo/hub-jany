@@ -149,6 +149,11 @@
       });
   }
 
+  // Trae un archivo del Drive del cliente como blob (para compartirlo o bajarlo sin abrir Drive).
+  function bajarBlob(id) {
+    return api('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?alt=media').then(function (r) { return r.blob(); });
+  }
+
   function montar(host, opts) {
     if (!host || host.__nube) return;
     host.__nube = true;
@@ -303,5 +308,5 @@
     refrescar();
   }
 
-  window.JHNube = { montar: montar, migrar: migrar, conectadoAhora: conectadoAhora, listar: listar, subir: subir, descargar: descargar, conectar: conectar, montarExplorador: montarExplorador, CARPETAS: CARPETAS };
+  window.JHNube = { montar: montar, migrar: migrar, conectadoAhora: conectadoAhora, listar: listar, bajarBlob: bajarBlob, subir: subir, descargar: descargar, conectar: conectar, montarExplorador: montarExplorador, CARPETAS: CARPETAS };
 })();
