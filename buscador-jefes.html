@@ -285,13 +285,15 @@
   .w-cuerpo .apps .mas-app .ap{ border:2.5px solid var(--lima); box-shadow:none; font-size:32px; color:var(--negro); }
   .w-cuerpo .apps .arrastrando{ opacity:.35; }
   /* 366: Hablemos de… */
-  .w-cuerpo .hablemos{ display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px; margin-bottom:10px; }
-  .w-cuerpo .hablemos button{ display:flex; flex-direction:column; align-items:flex-start; gap:6px; background:#fff; border:1.5px solid var(--borde); border-radius:16px; padding:14px; cursor:pointer; text-align:left; font:inherit; color:inherit; transition:border-color .12s, transform .12s; }
+  .w-cuerpo .hablemos{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+  .w-cuerpo .hablemos button{ display:inline-flex; align-items:center; gap:8px; background:#fff; border:1.5px solid var(--borde); border-radius:99px; padding:5px 12px 5px 5px; cursor:pointer; text-align:left; font:inherit; color:inherit; transition:border-color .12s, transform .12s; }
   .w-cuerpo .hablemos button:hover{ border-color:var(--lima); transform:translateY(-2px); }
-  .w-cuerpo .hablemos .ini{ width:34px; height:34px; border-radius:50%; background:var(--lima); display:grid; place-items:center; font:800 15px 'Inter Tight'; }
-  .w-cuerpo .hablemos b{ font-size:15px; line-height:1.25; }
-  .w-cuerpo .hablemos small{ color:var(--gris); font-size:13px; }
-  .w-cuerpo .hablemos .nuevo{ border-style:dashed; border-color:var(--oliva); justify-content:center; align-items:center; text-align:center; color:#6E7A0E; font-weight:700; }
+  .w-cuerpo .hablemos .ini{ width:28px; height:28px; flex:0 0 28px; border-radius:50%; background:var(--lima); display:grid; place-items:center; font:800 13px 'Inter Tight'; }
+  .w-cuerpo .hablemos b{ font-size:14px; line-height:1.2; }
+  .w-cuerpo .hablemos small{ color:var(--gris); font-size:12.5px; }
+  .w-cuerpo .hablemos .pct{ font:700 12px Barlow, sans-serif; padding:2px 8px; border-radius:99px; background:#F6F7F1; color:#0F0E0C; border:1px solid var(--borde); }
+  .w-cuerpo .hablemos .pct.lleno{ background:var(--lima); border-color:var(--lima); }
+  .w-cuerpo .hablemos .nuevo{ border-style:dashed; border-color:var(--oliva); justify-content:center; align-items:center; text-align:center; color:#6E7A0E; font-weight:700; padding:7px 14px; }
   /* Prospección: etapas con palomita y fecha */
   .w-cuerpo .pros{ list-style:none; margin:0 0 12px; padding:0; display:grid; gap:10px; }
   .w-cuerpo .pros li{ background:var(--fondo); border-radius:14px; padding:12px 14px; }
@@ -408,6 +410,7 @@
 
 <script src="/js/storage-client.js"></script>
 <script src="/js/tablero-hub.js"></script>
+<script src="/js/avance-marca.js"></script>
 <script>
 (function(){
   // Hub desde la ruta (/rancho-seco/buscar → rancho-seco). Sin datos de marca en el código.
@@ -420,7 +423,7 @@
 
   // ── Los Jefes, con palabras que los identifican (sin acentos, en minúsculas) ──
   const JEFES = [
-    { id:'366', nombre:'Jefe 366', alias:['366','estrategia'], logo:'jefe-366-logo-negro', ruta:'/jefe-366', que:'Tu estrategia base para vender todo el año',
+    { id:'366', nombre:'Jefe 366', alias:['366','estrategia'], logo:'jefe-366-logo-negro', ruta:'/jefe-366', que:'El experto en estrategias para vender los 366 días del año.',
       claves:['estrategia','plan','366','todo el ano','objetivo','documento maestro','posicionamiento','oferta','mi negocio','crecer','hacia donde'] },
     { id:'contenido', nombre:'Jefe de Contenido', alias:['contenido'], logo:'jefe-contenido-logo-negro', ruta:'/jefe-contenido', que:'Posts, reels e historias con tu voz',
       claves:['post','posts','reel','reels','publicacion','publicar','contenido','historia','historias','caption','copy','guion','instagram','tiktok','carrusel','ideas de contenido','que publico','que subo','hashtag','calendario de contenido','atrasados'] },
@@ -489,8 +492,9 @@
     Promise.all(ADN_SECC.map(s => leer('brand-book.' + s))),
     leer('366-documento-maestro-conversacion'), leer('agente-contenido'), leer('whatsapp-estrategia-tarjetas'),
     leer('financiero-calculadora'), leer('agenda-eventos'), leer('agente-anuncios'), leer('temporada-campanas'), leer('herramientas-apps'), leer('brand-book.366-producto'),
+    leer('brand-book.366-perfil-cliente'), leer('brand-book.366-sistema'), leer('brand-book.366-comunicacion'),
     HUB === 'jefeshub' ? leerLlave('jefe-prospeccion:leads') : Promise.resolve(null),
-  ]).then(([adnVals, conv, contenido, whats, calc, agenda, anuncios, campanas, apps, prod366, leads]) => {
+  ]).then(([adnVals, conv, contenido, whats, calc, agenda, anuncios, campanas, apps, prod366, perf366, sis366, com366, leads]) => {
     const secc = {}; ADN_SECC.forEach((s, i) => { secc[s] = adnVals[i]; });
     return {
       identidad: adnVals[0] || {},
@@ -498,6 +502,15 @@
       doc366: Array.isArray(conv) && conv.some(m => m && m.role === 'assistant' && String(m.content || '').length > 200),
       contenido, whats, calc, agenda, anuncios, campanas: Array.isArray(campanas) ? campanas : [], apps: Array.isArray(apps) ? apps : null,
       productos366: prod366 && Array.isArray(prod366.lista) ? prod366.lista.filter(x => x && String(x.nombre || '').trim()) : [],
+      // % del brief de cada producto del 366 (ficha, cliente ideal, sistema, comunicación).
+      pct366: (function () {
+        const AM = window.AvanceMarca, out = {};
+        if (!AM || !prod366) return out;
+        const aud = AM.aLista(adnVals[4]);
+        const perf = aud.length ? aud : AM.aLista(perf366), sis = AM.aLista(sis366), com = AM.aLista(com366);
+        AM.aLista(prod366).forEach(p => { if (p && String(p.nombre || '').trim()) out[String(p.nombre).trim()] = AM.porcentaje366(p, perf, sis, com); });
+        return out;
+      })(),
       leads: Array.isArray(leads) ? leads : [],
     };
   });
@@ -1171,10 +1184,11 @@
     '366'(d, pinta){
       // "Hablemos de…" con cada producto o servicio activo del 366: al picarlo se abre el chat del Jefe 366 con ese tema.
       const prods = d.productos366;
+      const pctDe = x => { const v = (d.pct366 || {})[String(x.nombre).trim()]; return v == null ? '' : '<span class="pct' + (v >= 100 ? ' lleno' : '') + '" title="Qué tan lleno está su brief">' + v + '%</span>'; };
       const precio = x => (x.precio != null && String(x.precio).trim() !== '') ? '$' + String(x.precio).replace(/^\$/, '') : (x.que_vendemos ? corta(x.que_vendemos, 50) : '');
       pinta((d.doc366 ? '<span class="chip">Documento Maestro listo</span>' : '<p class="vacio">Todavía no armas tu Documento Maestro: es la base que usan todos tus Jefes.</p>') +
         '<div class="eti" style="margin-top:6px">Hablemos de…</div><div class="hablemos">' +
-        prods.slice(0, 8).map(x => '<button type="button" data-hablemos="' + esc(String(x.nombre).trim()) + '"><span class="ini">' + esc(String(x.nombre).trim().charAt(0).toUpperCase()) + '</span><b>' + esc(String(x.nombre).trim()) + '</b>' + (precio(x) ? '<small>' + esc(precio(x)) + '</small>' : '') + '</button>').join('') +
+        prods.slice(0, 8).map(x => '<button type="button" data-hablemos="' + esc(String(x.nombre).trim()) + '"><span class="ini">' + esc(String(x.nombre).trim().charAt(0).toUpperCase()) + '</span><b>' + esc(String(x.nombre).trim()) + '</b>' + pctDe(x) + '</button>').join('') +
         '<button type="button" class="nuevo" data-pide="@Jefe 366 quiero agregar un producto o servicio nuevo a mi estrategia" data-jefe="366">＋ Agregar uno nuevo</button></div>' +
         (prods.length ? '' : pide(['¿Cuál es tu producto que puedes vender los 366 días del año?'], '366')));
     },
