@@ -170,3 +170,18 @@ test('Formatos: las letras del ADN coinciden con las del generador', () => {
     assert.ok(api.includes(`'${id}': ['${t[0]}', '${x[0]}']`), id);
   }
 });
+
+test('Carrusel en tres tamaños: cuadrado 1:1, oficial 4:5 (por defecto) e historias 9:16', async () => {
+  process.env.OPENAI_API_KEY = 'prueba-sin-uso';
+  S.reiniciar({ datos: {} });
+  const o = conOpenAI();
+  try {
+    const pedir = (forma) => S.llamar('api/consultor-financiero.js', { agente: 'diseno-imagen', cliente: 'demo', prompt: 'Café', tamano: 'carrusel', forma, lamina: { n: 1, total: 3 } });
+    await pedir('cuadrado'); await pedir(undefined); await pedir('historia');
+    const [c, of, h] = o.pedidos;
+    assert.equal(c.cuerpo.size, '1024x1024'); assert.match(c.cuerpo.prompt, /carrusel cuadrado/);
+    assert.equal(of.cuerpo.size, '1088x1360'); assert.match(of.cuerpo.prompt, /4:5/);
+    assert.equal(h.cuerpo.size, '1088x1920'); assert.match(h.cuerpo.prompt, /carrusel de historias/);
+    assert.match(h.cuerpo.prompt, /lámina 1 de 3/);
+  } finally { o.fin(); }
+});
