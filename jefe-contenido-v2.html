@@ -360,6 +360,10 @@
   .hero-search{display:flex;align-items:center;gap:12px;width:100%;max-width:820px;margin:0 auto 10px;padding:8px 10px 8px 18px;min-height:62px;background:var(--surface);border:1px solid var(--line);border-radius:32px;box-shadow:0 8px 30px rgba(0,0,0,.10);transition:border-color .18s,box-shadow .18s;text-align:left;}
   .hero-search:focus-within{border-color:var(--accent);box-shadow:0 8px 30px rgba(0,0,0,.10),0 0 0 4px rgba(192,248,0,.28);}
   .hero-search.soltando{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft),0 8px 30px rgba(0,0,0,.10);background:var(--accent-soft);}
+  .hero-prev-video{position:absolute;left:2px;bottom:2px;font-size:11px;line-height:1;background:rgba(0,0,0,.6);color:#fff;border-radius:4px;padding:1px 3px;}
+  .go-video-drive{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:820px;margin:8px auto 0;padding:12px 16px;background:var(--accent-soft);border:1px solid var(--accent);border-radius:14px;font-family:'Barlow',sans-serif;font-size:14px;color:var(--text);text-align:left;}
+  .go-video-drive span{flex:1 1 260px;}
+  .go-video-drive .btn{padding:8px 14px;font-size:13px;}
   .hero-attach{flex:0 0 auto;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;color:var(--text-dim);cursor:pointer;border-radius:50%;transition:.15s;}
   .hero-attach:hover{color:var(--accent-text);background:var(--accent-soft);}
   .hero-attach svg{width:22px;height:22px;}
@@ -907,6 +911,7 @@
   <script src="/js/banco-ganchos.js"></script>
   <script src="/js/formatos-imagen.js"></script>
   <script src="/js/nombres-drive.js"></script>
+  <script src="/js/nube-drive.js"></script>
   <script src="/js/guia-jefe.js"></script>
   <script>(async function(){
     var BRANDS=window.__hub.marcas({'rancho-seco':{fallback:'Rancho Seco',color:'#F2C230'},'rim':{fallback:'RIM',color:'#F472B6'},'optica-one':{fallback:'Óptica One',color:'#38BDF8'},'jefeshub':{fallback:'JefesHub',color:'#B8F725'}});
@@ -933,10 +938,10 @@
     <section class="cx-hero">
       <span class="hero-logo"><img src="/img/jefe-contenido-logo-verde.webp" alt="Jefe de Contenido" width="130" height="130"></span>
       <div class="hero-search" id="hero-bar">
-        <label class="hero-attach" for="go-pregunta-img" data-tip="Adjuntar imagen de referencia" aria-label="Adjuntar imagen de referencia">
+        <label class="hero-attach" for="go-pregunta-img" data-tip="Adjuntar imagen o video" aria-label="Adjuntar imagen o video">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.9-8.9a3.7 3.7 0 0 1 5.2 5.2l-8.9 8.9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2"/></svg>
         </label>
-        <input type="file" id="go-pregunta-img" accept="image/*" multiple style="display:none;">
+        <input type="file" id="go-pregunta-img" accept="image/*,video/*" multiple style="display:none;">
         <span class="hero-search-sep"></span>
         <textarea id="go-pregunta" rows="1" placeholder="Hagamos contenido mamalón y estratégico para tu marca… comienza preguntando"></textarea>
         <button type="button" class="hero-search-send" id="go-pregunta-btn" aria-label="Preguntar al Agente"><svg class="hero-search-bot" aria-hidden="true"><use href="#robot366"/></svg></button>
@@ -2276,7 +2281,8 @@ function pintarGuionOrgImgPreview(){
   if(!box) return;
   box.innerHTML = guionOrgImagenesAdjuntas.map((img,i)=>`
     <span style="position:relative;display:inline-block;">
-      <img src="${img.previewUrl}" style="width:40px;height:40px;object-fit:cover;border-radius:6px;border:1px solid var(--line);">
+      <img src="${img.previewUrl}" style="width:40px;height:40px;object-fit:cover;border-radius:6px;border:1px solid var(--line);"${img.esVideo?` title="${escHtml(img.nombre||'Video')}"`:''}>
+      ${img.esVideo?'<span class="hero-prev-video" aria-label="Video">▶</span>':''}
       <button type="button" data-rm-img="${i}" title="Quitar" style="position:absolute;top:-6px;right:-6px;width:16px;height:16px;border-radius:50%;background:#EF4444;color:#fff;border:none;font-size:10px;line-height:1;cursor:pointer;padding:0;">✕</button>
     </span>
   `).join('');
@@ -2344,39 +2350,97 @@ function reducirDataURL(dataUrl, maxDim, calidad){
 }
 async function comprimirMiniatura(file){ return reducirDataURL(await leerImagenComoDataURL(file)); }
 
-async function agregarImagenesAdjuntasPostIA(e){
-  const files = Array.from(e.target.files||[]);
-  if(!files.length) return;
+// Imágenes y videos del chat. Un video no se manda entero (la IA no recibe videos): se toman unas fotos de
+// distintos momentos para que el Jefe lo "vea". El archivo se queda solo en la memoria de la página (no se guarda);
+// si la respuesta se usa en un post, se ofrece subirlo al Google Drive del cliente.
+const CHAT_CUADROS_VIDEO = 4;
+const videosChat = new WeakMap(); // mensaje del chat → videos (File) que se adjuntaron en él
+async function agregarArchivosAlChat(files){
+  const st = document.getElementById('go-pregunta-status');
   for(const file of files){
-    const {dataUrl,mediaType} = await comprimirImagenParaChat(file);
-    guionOrgImagenesAdjuntas.push({ mediaType, data:dataUrl.split(',')[1], previewUrl:dataUrl });
+    if(file.type.startsWith('video/')){
+      if(st) st.textContent = '⏳ Tomando fotos del video para que el Jefe lo vea…';
+      try{
+        const cuadros = await fotogramasDeVideo(file, CHAT_CUADROS_VIDEO);
+        guionOrgImagenesAdjuntas.push({ esVideo:true, file, nombre:file.name, cuadros, mediaType:'image/jpeg', data:cuadros[0].data, previewUrl:'data:image/jpeg;base64,'+cuadros[0].data });
+        if(st) st.textContent = '';
+      }catch(err){
+        if(st) st.textContent = '⚠️ No pude leer el video «'+file.name+'». Prueba con un MP4 o toma una captura de pantalla.';
+      }
+    } else if(file.type.startsWith('image/')){
+      const {dataUrl,mediaType} = await comprimirImagenParaChat(file);
+      guionOrgImagenesAdjuntas.push({ mediaType, data:dataUrl.split(',')[1], previewUrl:dataUrl });
+    }
   }
-  e.target.value='';
   pintarGuionOrgImgPreview();
 }
 
-// Soltar imágenes arrastradas sobre la barra del chat (igual que adjuntarlas con el clip).
+async function agregarImagenesAdjuntasPostIA(e){
+  const files = Array.from(e.target.files||[]);
+  e.target.value='';
+  if(files.length) await agregarArchivosAlChat(files);
+}
+
+// Soltar imágenes o videos arrastrados sobre la barra del chat (igual que adjuntarlos con el clip).
 async function agregarImagenesSoltadasPostIA(e){
-  const files = Array.from(e.dataTransfer?.files||[]).filter(f=>f.type.startsWith('image/'));
-  if(!files.length) return;
-  for(const file of files){
-    const {dataUrl,mediaType} = await comprimirImagenParaChat(file);
-    guionOrgImagenesAdjuntas.push({ mediaType, data:dataUrl.split(',')[1], previewUrl:dataUrl });
-  }
-  pintarGuionOrgImgPreview();
+  const files = Array.from(e.dataTransfer?.files||[]).filter(f=>/^(image|video)\//.test(f.type));
+  if(files.length) await agregarArchivosAlChat(files);
 }
 
 async function agregarImagenesPegadasPostIA(e){
-  const items = Array.from(e.clipboardData?.items||[]).filter(i=>i.type.startsWith('image/'));
+  const items = Array.from(e.clipboardData?.items||[]).filter(i=>/^(image|video)\//.test(i.type));
   if(!items.length) return;
   e.preventDefault();
-  for(const item of items){
-    const file = item.getAsFile();
-    if(!file) continue;
-    const {dataUrl,mediaType} = await comprimirImagenParaChat(file);
-    guionOrgImagenesAdjuntas.push({ mediaType, data:dataUrl.split(',')[1], previewUrl:dataUrl });
+  await agregarArchivosAlChat(items.map(i=>i.getAsFile()).filter(Boolean));
+}
+
+// Al usar en un post una respuesta del chat que vino con video: se sube a Drive (si ya hay permiso) o se ofrece.
+function ofrecerVideoADrive(postId, files){
+  const nube = window.JHNube;
+  if(!nube || !files || !files.length) return;
+  if(nube.conectadoAhora()){ subirVideosADrive(postId, files); return; }
+  let box = document.getElementById('go-video-drive');
+  if(!box){
+    box = document.createElement('div');
+    box.id = 'go-video-drive'; box.className = 'go-video-drive';
+    const ref = document.getElementById('go-pregunta-img-preview');
+    ref.parentNode.insertBefore(box, ref.nextSibling);
   }
-  pintarGuionOrgImgPreview();
+  box.hidden = false;
+  box.innerHTML = `<span>🎞️ ¿Guardamos ${files.length>1?'tus videos':'tu video'} en tu Google Drive? ${files.length>1?'Quedan':'Queda'} en la carpeta <b>Hub de Jefes / Contenido</b> y ligado a este post.</span>
+    <button type="button" class="btn btn-solid" data-vd-si>Guardar en mi Drive</button>
+    <button type="button" class="btn-outline" data-vd-no>Ahora no</button>`;
+  box.querySelector('[data-vd-si]').addEventListener('click',()=>{ box.hidden=true; subirVideosADrive(postId, files); });
+  box.querySelector('[data-vd-no]').addEventListener('click',()=>{ box.hidden=true; });
+}
+async function subirVideosADrive(postId, files){
+  const nube = window.JHNube;
+  const avisar = t=>{ guionOrgPreguntaStatus=t; const st=document.getElementById('go-pregunta-status'); if(st) st.textContent=t; };
+  try{
+    if(!nube.conectadoAhora()) await nube.conectar();
+    const marcaTxt = (document.getElementById('brand-marca-label')||{}).textContent||'';
+    const links = [];
+    for(let i=0;i<files.length;i++){
+      const f = files[i];
+      avisar('⏳ Subiendo tu video a Drive'+(files.length>1?` (${i+1} de ${files.length})`:'')+'… no cierres la página.');
+      const num = await siguienteNumeroCc();
+      const ext = (/\.[A-Za-z0-9]{1,6}$/.exec(f.name)||['.mp4'])[0];
+      const base = window.NombresDrive ? NombresDrive.nombreContenido({marca:marcaTxt, formato:'post', numero:num}) : f.name.replace(/\.[^.]+$/,'');
+      const r = await nube.subir(f, base+ext, nube.CARPETAS.contenido);
+      links.push('https://drive.google.com/file/d/'+r.id+'/view');
+    }
+    const it = state.contenido.find(x=>x.id===postId);
+    if(it && links.length){
+      if(!it.linkVirgen) it.linkVirgen = links[0]; else links.unshift('');
+      const extra = links.slice(1).filter(Boolean);
+      if(extra.length) it.notas = ((it.notas||'')+'\n\nVideos en Drive: '+extra.join(' ')).trim();
+      scheduleSave(); renderWidget();
+    }
+    avisar('✅ '+(files.length>1?'Tus videos quedaron':'Tu video quedó')+' en tu Google Drive (Hub de Jefes / Contenido) y ligado al post como material virgen.');
+  }catch(err){
+    const m = String(err && err.message || '');
+    avisar('⚠️ No se pudo subir el video a Drive'+(/cancel|permiso|popup|access_denied/i.test(m)?': falta dar permiso en la ventana de Google.':'. Revisa tu internet e inténtalo otra vez.'));
+  }
 }
 
 // ¿Hay un post que se está armando por preguntas? Se sabe por el último mensaje marcado como "armar" que todavía
@@ -2392,17 +2456,21 @@ async function preguntarAgentePostIA(opts){
   const pregunta = (guionOrgPreguntaDraft||'').trim();
   chatPlegado=false;
   const statusEl = document.getElementById('go-pregunta-status');
-  if(!pregunta && !guionOrgImagenesAdjuntas.length){ if(statusEl) statusEl.textContent='⚠️ Escribe tu mensaje o adjunta una imagen.'; return; }
+  if(!pregunta && !guionOrgImagenesAdjuntas.length){ if(statusEl) statusEl.textContent='⚠️ Escribe tu mensaje o adjunta una imagen o video.'; return; }
   const btn = document.getElementById('go-pregunta-btn');
   if(btn) btn.disabled = true;
   if(statusEl) statusEl.textContent = '⏳ Consultando ADN + 366 + Radar para responderte...';
-  const imagenesParaEnviar = guionOrgImagenesAdjuntas.map(img=>({mediaType:img.mediaType, data:img.data}));
-  const previewsParaMostrar = guionOrgImagenesAdjuntas.map(img=>img.previewUrl);
+  const adjuntosEnviados = guionOrgImagenesAdjuntas.slice();
+  const imagenesParaEnviar = adjuntosEnviados.flatMap(img=> img.esVideo ? img.cuadros : [{mediaType:img.mediaType, data:img.data}]);
+  const previewsParaMostrar = adjuntosEnviados.map(img=>img.previewUrl);
+  const videosEnviados = adjuntosEnviados.filter(img=>img.esVideo);
+  const notaVideo = videosEnviados.length ? '(Adjunté '+(videosEnviados.length>1?videosEnviados.length+' videos':'un video')+'. Como no puedes ver video, te mando '+CHAT_CUADROS_VIDEO+' fotos de cada uno, tomadas en orden de principio a fin: analízalo como video, no como fotos sueltas. No escuchas el audio; si hace falta, pregúntame qué se dice.)' : '';
   ocultarSugerencias();
   const faseArranque = enArranque();
   const faseArmar = !faseArranque && (!!opts.armar || enArmar());
   if(faseArranque && !guionOrgChat.length) guionOrgChat.push({role:'assistant', content:BIENVENIDA_ARRANQUE, local:true});
-  guionOrgChat.push({role:'user', content: pregunta || '(revisa la imagen adjunta)', imagenes: previewsParaMostrar, ...(opts.armar ? {armar:true} : {})});
+  guionOrgChat.push({role:'user', content: pregunta || (videosEnviados.length ? '(revisa el video adjunto)' : '(revisa la imagen adjunta)'), imagenes: previewsParaMostrar, ...(notaVideo ? {notaVideo} : {}), ...(opts.armar ? {armar:true} : {})});
+  if(videosEnviados.length) videosChat.set(guionOrgChat[guionOrgChat.length-1], videosEnviados.map(v=>v.file));
   guionOrgPreguntaDraft = '';
   guionOrgImagenesAdjuntas = [];
   scheduleGuionOrgChatSave();
@@ -2424,7 +2492,7 @@ async function preguntarAgentePostIA(opts){
         producto_id: (window.__foco ? window.__foco.get().productoId : '') || '',
         grupo_id: (window.__foco ? window.__foco.get().grupoId : '') || '',
         menciones: mencionesActivasChat(pregunta),
-        messages: guionOrgChat.filter(m=>!m.local).map(m=>({role:m.role, content:m.content})),
+        messages: guionOrgChat.filter(m=>!m.local).map(m=>({role:m.role, content: m.notaVideo ? m.content+'\n\n'+m.notaVideo : m.content})),
         imagenes: imagenesParaEnviar,
       }),
     });
@@ -2432,7 +2500,7 @@ async function preguntarAgentePostIA(opts){
     let data = null;
     try{ data = JSON.parse(rawText); }catch(e){ /* respuesta no-JSON, ver abajo */ }
     if(!resp.ok || !data){
-      if(resp.status===413) throw new Error('La imagen es muy pesada para enviarla. Intenta con una más ligera o con una captura de pantalla en vez de la foto original.');
+      if(resp.status===413) throw new Error('Lo que adjuntaste pesa demasiado para enviarlo. Intenta con menos imágenes o videos, o con una captura de pantalla.');
       throw new Error((data && data.error) || `Error al consultar al Agente (código ${resp.status}).`);
     }
     guionOrgChat.push({role:'assistant', content:data.text||''});
@@ -2447,7 +2515,7 @@ async function preguntarAgentePostIA(opts){
     guionOrgChat.pop();
     scheduleGuionOrgChatSave();
     guionOrgPreguntaDraft = pregunta;
-    guionOrgImagenesAdjuntas = imagenesParaEnviar.map((img,i)=>({...img, previewUrl:previewsParaMostrar[i]}));
+    guionOrgImagenesAdjuntas = adjuntosEnviados;
     guionOrgPreguntaStatus = '❌ ' + (err.message || 'Error al consultar al Agente.');
   }
   guionOrgPensando = false;
@@ -2553,6 +2621,12 @@ function usarRespuestaChatEnContenido(idx){
   guionOrgPreguntaStatus = '✅ Se agregó a Contenido (en proceso) y ya es el primero de Próximos posts: ábrelo para editarlo y ponerle fecha.';
   renderWidget();
   actualizarHeroBar();
+  // El video que se mandó en esta plática (el más reciente) se puede guardar en Drive ligado al post.
+  for(let j=idx-1;j>=0;j--){
+    const m = guionOrgChat[j];
+    if(m.role==='user' && videosChat.has(m)){ ofrecerVideoADrive(newId, videosChat.get(m)); break; }
+    if(m.role==='assistant' && m.usada) break;
+  }
 }
 
 // ─── IDEAS DE CONTENIDO 366 ──────────────────────────────────────────────
