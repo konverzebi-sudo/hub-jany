@@ -508,12 +508,12 @@ function logoDesdeDataUrl(d) {
 // Receta del carrusel: cada lámina es de un tipo distinto para que no se vean todas iguales (estructura que mejor
 // funciona en carruseles: gancho → valor variado, una idea por lámina → cierre con UNA llamada a la acción).
 const LAMINA_TIPOS = {
-  portada: { id: 'portada', nombre: 'Portada', texto: 'Tipo PORTADA: escena con persona o producto protagonista y titular enorme de máximo 8 palabras que abra la curiosidad (que solo se resuelva deslizando). Agrega una flecha o un «Desliza →» pequeño.' },
+  portada: { id: 'portada', nombre: 'Portada', texto: 'Tipo PORTADA: escena con persona o producto protagonista y titular enorme de máximo 8 palabras que abra la curiosidad (que solo se resuelva deslizando). Debe detener el scroll SOLA en el feed, como si fuera una publicación suelta: un solo protagonista, contraste fuerte y el titular legible aunque se vea en miniatura. Agrega una flecha o un «Desliza →» pequeño.' },
   texto: { id: 'texto', nombre: 'Solo texto', texto: 'Tipo SOLO TEXTO: sin personas ni fotos. Fondo liso en el color principal de la marca y una frase grande y contundente (máximo 14 palabras) con la palabra clave resaltada en el color de acento.' },
   dato: { id: 'dato', nombre: 'Dato o lista', texto: 'Tipo DATO O LISTA: un número o dato gigante como protagonista, o una lista corta de 3 puntos con íconos simples. Fondo claro o en un color secundario de la marca, sin personas.' },
   persona: { id: 'persona', nombre: 'Persona', texto: 'Tipo PERSONA: una persona en acción, natural y cercana (foto real, no de stock), con una frase corta tipo cita o «mito vs. realidad» en una barra o globo.' },
   objeto: { id: 'objeto', nombre: 'Producto recortado', texto: 'Tipo PRODUCTO RECORTADO: el producto o un objeto del tema recortado como PNG (sin fondo propio), grande, sobre fondo de color sólido de la marca con sombra suave y una etiqueta breve.' },
-  cta: { id: 'cta', nombre: 'Cierre', texto: 'Tipo CIERRE: fondo en el color de la marca, el logo grande y centrado y UNA sola llamada a la acción breve (guárdalo, compártelo, coméntame o escríbeme) con una flecha o ícono. Sin personas.' },
+  cta: { id: 'cta', nombre: 'Cierre', texto: 'Tipo CIERRE: fondo en el color de la marca, el logo grande y centrado y UNA sola llamada a la acción breve (guárdalo, compártelo, coméntame o escríbeme) con una flecha o ícono. Nada más de texto: una sola acción, no tres. Sin personas.' },
 };
 const LAMINA_RECETA = {
   2: ['portada', 'cta'],
@@ -555,6 +555,8 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina) {
   if (prod && prod.nombre) lineas.push(`Producto de la publicación: ${prod.nombre}${prod.tipo ? ` (${prod.tipo})` : ''}${prod.notas ? ` — ${prod.notas.toString().slice(0, 200)}` : ''}. Muéstralo o haz que sea el protagonista.`);
   if (tono && Array.isArray(tono.tonos) && tono.tonos.length) lineas.push(`El estilo y la personalidad visual van con el tono de la marca: ${tono.tonos.slice(0, 5).join(', ')}.`);
   lineas.push('Dirección de arte: moderna y actual, composición editorial limpia con mucho espacio negativo, luz natural suave, colores bien contrastados y aspecto auténtico de contenido real de redes sociales (no foto de stock, ni ilustración genérica, ni 3D plástico). Si hay texto, grande, legible y con buen contraste.');
+  lineas.push('Texto dentro de la imagen: corto (titular de 8 palabras o menos y bloques de 15 palabras o menos), en letras grandes que se lean en el celular a tamaño miniatura, con alto contraste y escrito exactamente como se pide, sin letras inventadas ni texto de relleno ilegible. Un solo protagonista con jerarquía clara.');
+  lineas.push('Evita lo que delata a la IA: degradados morados genéricos, orbes brillantes, 3D plástico, piel de porcelana, manos o dedos deformes, marcas de agua y look de banco de imágenes.');
   const guiaEstilo = estilo && typeof estilo.guia === 'string' ? estilo.guia.trim().slice(0, 1500) : '';
   if (guiaEstilo) lineas.push(`Estilo de referencia de la marca (destilado de los diseños que a esta persona le gustan; síguelo):\n${guiaEstilo}`);
   lineas.push('No inventes precios ni promociones que no se pidieron. Los textos sí se escriben cuando la instrucción los pide.');
