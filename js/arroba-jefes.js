@@ -16,8 +16,8 @@
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
 
   function montar(cfg) {
-    var input = cfg.input; if (!input || input.__arroba) return null;
-    input.__arroba = true;
+    var input = cfg.input; if (!input) return null;
+    if (input.__arroba) return input.__arroba;
     var jefes = (cfg.jefes || JEFES).filter(function (j) { return j.id !== cfg.excluir; });
     var menciones = [], sug = [], activa = -1;
     var caja = document.createElement('div');
@@ -83,12 +83,14 @@
       else if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); cerrar(); }
     }, true);
 
-    return {
+    var api = {
       // Solo las etiquetas que siguen escritas en el texto que se manda.
       menciones: function (texto) {
         return menciones.filter(function (m) { return (texto || '').indexOf('@' + m.nombre) !== -1; }).map(function (m) { return { tipo: m.tipo, id: m.id, nombre: m.nombre }; });
       },
     };
+    input.__arroba = api;
+    return api;
   }
   window.JHArroba = { montar: montar, JEFES: JEFES };
 })();
