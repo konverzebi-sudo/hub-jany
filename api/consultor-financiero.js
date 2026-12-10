@@ -43,6 +43,7 @@ const { revisar: revisarSaldo, cobrar: cobrarSaldo } = require('./_lib/saldo');
 const { systemConCache, historialConCache, camposUso } = require('./_lib/cache-claude');
 const { conLector: lectorMemoria366, formatearFicha366 } = require('./_lib/memoria-366');
 const { formatearCampanaSeleccionada } = require('./_lib/campana-temporada');
+const { JEFES_CONECTABLES, formatearJefe, leerEnfoque, resolverSeleccion } = require('./_lib/enfoque');
 // Catálogo de estilos de imagen (27, tal cual; js/estilos-imagen.js).
 const ESTILOS_IMAGEN = require('../js/estilos-imagen.js');
 // Los marcadores del catálogo los completa el servidor: colores y letra vienen del ADN de la marca; la frase, de la descripción.
@@ -490,9 +491,22 @@ async function handleDiseno(req, res, body) {
   }
 
   const systemPrompt = cargarPromptDiseno();
-  // El producto o la campaña elegidos arriba (pastilla de foco o @) llegan como ids cortos; se limpian antes de usarlos.
+  // El producto o la campaña elegidos (pastilla de foco o @) llegan como ids cortos; lo etiquetado con @ manda sobre la pastilla.
   const idCorto = (v) => (typeof v === 'string' ? v.trim().slice(0, 80) : '');
-  const contexto = await construirContextoDiseno(clienteId, { productoId: idCorto(body.producto_id), campanaId: idCorto(body.campana_id) });
+  const { menciones } = leerEnfoque(body);
+  const selMencion = resolverSeleccion({ menciones });
+  const sel = selMencion.origen === 'mencion'
+    ? { productoId: selMencion.productoId, campanaId: selMencion.campanaId }
+    : { productoId: idCorto(body.producto_id), campanaId: idCorto(body.campana_id) };
+  let contexto = await construirContextoDiseno(clienteId, sel);
+  // Jefes llamados con @: lo que cada uno tiene guardado, como contexto de este mensaje.
+  const idsJefes = [...new Set(menciones.filter((m) => m.tipo === 'jefe').map((m) => m.id))];
+  const bloquesJefes = await Promise.all(idsJefes.map(async (id) => {
+    const datos = {};
+    await Promise.all(JEFES_CONECTABLES[id].llaves.map(async (k) => { datos[k] = await leerJSON(`${clienteId}:${k}`).catch(() => null); }));
+    return formatearJefe(id, datos);
+  }));
+  contexto = [contexto, ...bloquesJefes].filter(Boolean).join('\n\n');
   const system = systemConCache(systemPrompt, contexto);
 
   const r = await llamarClaudeChat({ system, messages: limpio, maxTokens: 900, cacheHistorial: { total, max: MAX_MESSAGES_DISENO } });

@@ -833,8 +833,11 @@ const API = '/api/consultor-financiero';
 // Con «Tu ecosistema completo» no se manda nada y el Jefe sigue solo con el ADN.
 function focoParaApiPx() {
   const f = window.__foco ? window.__foco.get() : null;
-  if (!f || f.esTodo) return {};
+  const ult = (typeof chatMessages !== 'undefined' && chatMessages.length) ? chatMessages[chatMessages.length - 1] : null;
+  const men = ult && ult.role === 'user' ? mencionesDelTextoPx(ult.content) : [];
   const o = {};
+  if (men.length) o.menciones = men;
+  if (!f || f.esTodo) return o;
   if (f.productoId) o.producto_id = String(f.productoId);
   if (f.esCampana && f.campanaId) o.campana_id = String(f.campanaId);
   return o;
@@ -1887,6 +1890,20 @@ $('chat-input').addEventListener('focus', pintarSugerencias);
 $('chat-input').addEventListener('click', irAPaso2);
 $('chat-input').addEventListener('blur', ocultarSugerencias);
 // ── @ en la caja: menú con productos del 366 y campañas de temporada (igual que en el Jefe de WhatsApp) ──
+// Jefes que se pueden llamar con @ en este chat: al etiquetarlos, el servidor le pasa a Diseño lo que ese Jefe tiene guardado.
+const JEFES_AT_PX = [
+  { id: 'jefe-366', nombre: 'Jefe 366', sub: 'Jefe · su oferta, cliente y comunicación completos' },
+  { id: 'jefe-temporada', nombre: 'Jefe de Temporada', sub: 'Jefe · todas tus campañas' },
+  { id: 'jefe-contenido', nombre: 'Jefe de Contenido', sub: 'Jefe · tu contenido guardado' },
+  { id: 'jefe-anuncios', nombre: 'Jefe de Anuncios', sub: 'Jefe · tus anuncios y estructura' },
+  { id: 'jefe-financiero', nombre: 'Jefe de Finanzas', sub: 'Jefe · tus números y calculadora' },
+  { id: 'jefe-radar', nombre: 'Jefe del Faro', sub: 'Jefe · tus referentes y lecturas del mercado' },
+  { id: 'jefe-whatsapp', nombre: 'WhatsApp y Ventas', sub: 'Jefe · guiones y conversaciones guardadas' },
+];
+let mencionesArroba = [];
+function mencionesDelTextoPx(texto){
+  return mencionesArroba.filter((m) => (texto || '').indexOf('@' + m.nombre) !== -1).map((m) => ({ tipo: m.tipo, id: m.id, nombre: m.nombre }));
+}
 let sugArroba = [];
 let sugArrobaActiva = -1;
 const sinAcentos = (t) => (t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -1902,7 +1919,8 @@ function opcionesArroba(q){
   const productos = [], campanas = [];
   foco.lista().forEach((p) => { if (p && p.nombre && coincide(p.nombre)) productos.push({ tipo: 'producto', id: p.id, nombre: String(p.nombre).trim(), sub: 'Producto o servicio del 366' }); });
   (foco.campanasTodas ? foco.campanasTodas() : []).forEach((c) => { if (c && c.nombre && coincide(c.nombre)) campanas.push({ tipo: 'campana', id: c.id, nombre: String(c.nombre).trim(), sub: 'Campaña de temporada' }); });
-  return [...productos.slice(0, 4), ...campanas.slice(0, 3)];
+  const jefes = JEFES_AT_PX.filter((j) => coincide(j.nombre)).map((j) => ({ tipo: 'jefe', id: j.id, nombre: j.nombre, sub: j.sub }));
+  return [...productos.slice(0, 3), ...campanas.slice(0, 2), ...jefes.slice(0, 4)];
 }
 function cerrarMenuArroba(){
   const box = $('menuMencion'); if (box) { box.hidden = true; box.innerHTML = ''; }
@@ -1914,7 +1932,7 @@ function pintarMenuArroba(){
   if (q == null) { cerrarMenuArroba(); return; }
   sugArroba = opcionesArroba(q); sugArrobaActiva = -1;
   if (!sugArroba.length) { cerrarMenuArroba(); return; }
-  box.innerHTML = sugArroba.map((o) => `<button type="button" role="option"><span>${o.tipo === 'campana' ? '🗓️ ' : '📦 '}${escHtml(o.nombre)}</span><small>${escHtml(o.sub)}</small></button>`).join('');
+  box.innerHTML = sugArroba.map((o) => `<button type="button" role="option"><span>${o.tipo === 'campana' ? '🗓️ ' : o.tipo === 'jefe' ? '🧑‍💼 ' : '📦 '}${escHtml(o.nombre)}</span><small>${escHtml(o.sub)}</small></button>`).join('');
   box.querySelectorAll('button').forEach((b, i) => b.addEventListener('mousedown', (e) => { e.preventDefault(); elegirArroba(sugArroba[i]); }));
   box.hidden = false;
 }
@@ -1931,6 +1949,7 @@ function elegirArroba(o){
   ta.value = ta.value.slice(0, inicio) + '@' + o.nombre + ' ' + ta.value.slice(pos);
   const nueva = inicio + o.nombre.length + 2;
   try { ta.setSelectionRange(nueva, nueva); } catch (e) {}
+  if (!mencionesArroba.some((x) => x.id === o.id && x.tipo === o.tipo)) mencionesArroba.push({ tipo: o.tipo, id: o.id, nombre: o.nombre });
   cerrarMenuArroba();
   autoAlto();
   ta.focus();
