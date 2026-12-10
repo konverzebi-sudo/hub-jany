@@ -4287,7 +4287,7 @@ function pintarEditor(){
             <div class="ed-mat-add">
               <input type="text" id="ed-mat-url" placeholder="Pega aquí el link de tu material…">
               <button type="button" class="btn-guion" id="ed-mat-agregar">+ Agregar</button>
-              <label class="btn-guion" style="cursor:pointer;">📎 Subir archivo<input type="file" accept="video/*,image/*" id="ed-mat-file" style="display:none;"></label>
+              <label class="btn-guion" style="cursor:pointer;"><span id="ed-mat-file-txt">📎 Subir archivo</span><input type="file" accept="video/*,image/*" id="ed-mat-file" style="display:none;"></label>
             </div>
             <div class="ed-mat-pregunta" id="ed-mat-pregunta" hidden>
               <div class="ed-hint ed-mat-q"><b>¿Qué material es?</b> Toca una opción para guardar el link.<span id="ed-mat-aviso"></span></div>
@@ -4373,9 +4373,22 @@ function pintarEditor(){
   if(t && !id) t.focus();
 }
 
+// Qué deja elegir el botón de subir. En el celular (Android) pedir "video o imagen" abre una galería que solo
+// enseña fotos, así que ahí se pide uno solo según el formato del post: video para Reel/Video/Historia, foto para el resto.
+function acceptSubida(formato){
+  if(!/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent)) return 'video/*,image/*';
+  return ['reel','video','historia'].includes(formato||'reel') ? 'video/*' : 'image/*';
+}
 function actualizarPreviewEditor(){
   if(!editorCtx) return;
   const {draft}=editorCtx;
+  const inpSubir=document.getElementById('ed-mat-file');
+  if(inpSubir){
+    const acc=acceptSubida(draft.formato);
+    if(inpSubir.accept!==acc) inpSubir.accept=acc;
+    const t=document.getElementById('ed-mat-file-txt');
+    if(t) t.textContent= acc==='video/*' ? '📎 Subir video' : acc==='image/*' ? '📎 Subir imagen' : '📎 Subir archivo';
+  }
   const fm=FORMATOS_META[draft.formato]||FORMATOS_META.reel;
   const alto=(draft.formato==='carrusel'||draft.formato==='imagen')?'sq':'tall';
   const phone=document.getElementById('ed-phone');
@@ -4718,7 +4731,7 @@ function enlazarPublicar(ov, draft){
     // Sin video guardado (lo que se ve es solo la miniatura, una foto): se abre la galería en este mismo toque para
     // elegirlo; al elegirlo queda pegado al post (y a Drive) y el botón cambia a Compartir.
     const elegir=document.createElement('input');
-    elegir.type='file'; elegir.accept='video/*,image/*'; elegir.style.display='none';
+    elegir.type='file'; elegir.accept=acceptSubida(draft.formato); elegir.style.display='none';
     elegir.addEventListener('change',()=>{
       const f=(elegir.files||[])[0]; elegir.remove();
       if(!f) return;
