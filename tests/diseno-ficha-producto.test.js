@@ -1,0 +1,63 @@
+// Jefe de Diseño con IA: con un producto o campaña elegidos (pastilla de foco o @), el chat recibe su ficha del
+// Jefe 366 y del Jefe de Temporada. Sin elección, el contexto es el de siempre (solo ADN). Sin red ni costos.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const S = require('./helpers/simulador');
+
+const USO = { input_tokens: 100, output_tokens: 40, cache_creation_input_tokens: 200, cache_read_input_tokens: 5000 };
+const DATOS = {
+  'demo:brand-book.identidad': { nombre: 'Negocio Demo', giro: 'Cafetería' },
+  'demo:catalogo-productos': [{ id: 'p1', uid: 'u1', nombre: 'Taller IA', tipo: 'servicio' }],
+  'demo:brand-book.366-producto': { lista: [{ uid: 'u1', nombre: 'Taller IA', que_vendemos: 'FICHA-PRODUCTO-XYZ' }] },
+  'demo:brand-book.366-comunicacion': { lista: [{ producto_uid: 'u1', nombre: 'Taller IA', posicionamiento: 'POSICIONAMIENTO-XYZ' }] },
+  'demo:brand-book.366-perfil-cliente': { lista: [
+    { nombre: 'Dueña de negocio', producto_relacionado: 'Taller IA', miedo_deseo: 'MIEDO-XYZ' },
+    { nombre: 'Otro perfil', producto_relacionado: 'Otro producto', miedo_deseo: 'PERFIL-AJENO-XYZ' },
+  ] },
+  'demo:temporada-campanas': [{ id: 'c1', nombre: 'Campaña NAVIDAD-XYZ', temporada: 'Navidad', producto_nombre: 'Taller IA', producto_origen: 'catalogo' }],
+  'otro:brand-book.366-producto': { lista: [{ nombre: 'Taller IA', que_vendemos: 'FICHA-DE-OTRO-CLIENTE-XYZ' }] },
+};
+
+async function chat(extra) {
+  S.reiniciar({ datos: DATOS, respuesta: S.respuestaJSON('ok', USO) });
+  const r = await S.llamar('api/consultor-financiero.js', Object.assign({ agente: 'diseno', cliente: 'demo', messages: [{ role: 'user', content: 'hola' }] }, extra || {}));
+  assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
+  return JSON.stringify(S.enviados[0].system);
+}
+
+test('Diseño: con un producto elegido recibe su ficha 366 (producto, comunicación y perfil del cliente)', async () => {
+  const system = await chat({ producto_id: 'p1' });
+  assert.match(system, /es la base de todo lo que diseñes/);
+  assert.match(system, /FICHA-PRODUCTO-XYZ/);
+  assert.match(system, /POSICIONAMIENTO-XYZ/);
+  assert.match(system, /MIEDO-XYZ/);
+});
+
+test('Diseño: del perfil de cliente solo entra el que es de ese producto', async () => {
+  const system = await chat({ producto_id: 'p1' });
+  assert.doesNotMatch(system, /PERFIL-AJENO-XYZ/);
+});
+
+test('Diseño: con una campaña elegida recibe la ficha de la campaña', async () => {
+  const system = await chat({ campana_id: 'c1' });
+  assert.match(system, /CAMPAÑA DE TEMPORADA ELEGIDA/);
+  assert.match(system, /NAVIDAD-XYZ/);
+});
+
+test('Diseño: sin producto ni campaña el contexto es el de siempre (solo ADN)', async () => {
+  const system = await chat();
+  assert.match(system, /Negocio Demo/);
+  assert.doesNotMatch(system, /es la base de todo lo que diseñes/);
+  assert.doesNotMatch(system, /FICHA-PRODUCTO-XYZ/);
+});
+
+test('Diseño: un producto que no existe no rompe el chat y sigue con el ADN', async () => {
+  const system = await chat({ producto_id: 'no-existe', campana_id: 'tampoco' });
+  assert.match(system, /Negocio Demo/);
+  assert.doesNotMatch(system, /es la base de todo lo que diseñes/);
+});
+
+test('Diseño: la ficha de otro cliente nunca entra', async () => {
+  const system = await chat({ producto_id: 'p1' });
+  assert.doesNotMatch(system, /FICHA-DE-OTRO-CLIENTE-XYZ/);
+});

@@ -829,6 +829,16 @@ async function siguienteNumeroCcPx() {
 }
 const CONVERSACION_KEY = CLIENTE_ID + ':jefe-diseno-conversacion';
 const API = '/api/consultor-financiero';
+// Producto o campaña elegidos arriba (pastilla de foco o @): el servidor trae su ficha del Jefe 366 y del Jefe de Temporada.
+// Con «Tu ecosistema completo» no se manda nada y el Jefe sigue solo con el ADN.
+function focoParaApiPx() {
+  const f = window.__foco ? window.__foco.get() : null;
+  if (!f || f.esTodo) return {};
+  const o = {};
+  if (f.productoId) o.producto_id = String(f.productoId);
+  if (f.esCampana && f.campanaId) o.campana_id = String(f.campanaId);
+  return o;
+}
 
 function escHtml(s){
   const d = document.createElement('div');
@@ -1256,7 +1266,7 @@ async function llamarAgente(){
     const response = await fetch(API, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ agente: 'diseno', messages: mensajesParaApi(), cliente: CLIENTE_ID }),
+      body: JSON.stringify(Object.assign({ agente: 'diseno', messages: mensajesParaApi(), cliente: CLIENTE_ID }, focoParaApiPx())),
     });
     const data = await response.json();
     // Si el servidor responde 402 (tope de tokens) o cualquier error, se muestra data.error tal cual.
@@ -2624,7 +2634,7 @@ async function pedirPiezaPx(r, tab, t){
       : 'Escribe SOLO el caption de este post para redes: con el tono de mi marca, emojis, llamado a la acción claro y cierra con 5 hashtags. Sin introducción ni explicaciones.';
     const res = await fetch(API, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ agente: 'diseno', messages: [{ role: 'user', content: contextoPostPx(r, tab) + '\n\nMi indicación: ' + instr }], cliente: CLIENTE_ID }),
+      body: JSON.stringify(Object.assign({ agente: 'diseno', messages: [{ role: 'user', content: contextoPostPx(r, tab) + '\n\nMi indicación: ' + instr }], cliente: CLIENTE_ID }, focoParaApiPx())),
     });
     const d = await res.json().catch(() => null);
     if (!res.ok || !d) throw new Error((d && d.error) || 'No se pudo crear. Intenta de nuevo.');

@@ -41,6 +41,8 @@ const { sql } = require('@vercel/postgres');
 const { sumarAlMes, sumarMedio } = require('./_lib/uso-mensual');
 const { revisar: revisarSaldo, cobrar: cobrarSaldo } = require('./_lib/saldo');
 const { systemConCache, historialConCache, camposUso } = require('./_lib/cache-claude');
+const { conLector: lectorMemoria366, formatearFicha366 } = require('./_lib/memoria-366');
+const { formatearCampanaSeleccionada } = require('./_lib/campana-temporada');
 // Catálogo de estilos de imagen (27, tal cual; js/estilos-imagen.js).
 const ESTILOS_IMAGEN = require('../js/estilos-imagen.js');
 // Los marcadores del catálogo los completa el servidor: colores y letra vienen del ADN de la marca; la frase, de la descripción.
@@ -330,12 +332,49 @@ function formatearCatalogoDiseno(items) {
   return 'CATÁLOGO DE PRODUCTOS:\n' + lineas.join('\n');
 }
 
-async function construirContextoDiseno(clienteId) {
-  const [identidad, tono, audiencia, catalogo] = await Promise.all([
+// Ficha del producto o campaña que la persona eligió arriba (pastilla de foco o @): lo que el Jefe 366 y el Jefe de
+// Temporada tienen guardado de ese producto (qué vendemos, comunicación, perfil del cliente) o de esa campaña. Es la
+// base para diseñar: a quién le hablamos, sus miedos y deseos, las frases maestras. Nunca rompe el chat: si algo
+// falla o no hay ficha, regresa null y el Jefe sigue solo con el ADN.
+async function construirFichaProductoDiseno(clienteId, sel) {
+  const { productoId, campanaId } = sel || {};
+  if (!productoId && !campanaId) return null;
+  const bloques = [];
+  try {
+    const memoria366 = lectorMemoria366(leerJSON);
+    if (productoId) {
+      const catalogo = await leerJSON(`${clienteId}:catalogo-productos`).catch(() => null);
+      const producto = await memoria366.resolverProducto(clienteId, catalogo, productoId).catch(() => null);
+      if (producto) {
+        const detalle = await memoria366.construirDetalle366(clienteId, producto.nombre, producto.uid, { producto: 2500, comunicacion: 3500, sistema: 0 }).catch(() => null);
+        const perfiles = await memoria366.leerLista366(clienteId, 'brand-book.366-perfil-cliente', 'brand-book.evergreen-perfil-cliente').catch(() => []);
+        const nombreMin = String(producto.nombre || '').toLowerCase();
+        const miPerfil = perfiles.find((p) => p && ((producto.uid && p.producto_uid === producto.uid)
+          || (p.producto_relacionado && String(p.producto_relacionado).toLowerCase().includes(nombreMin))));
+        bloques.push(`PRODUCTO O SERVICIO ELEGIDO: ${producto.nombre}`);
+        if (detalle) bloques.push(detalle);
+        if (miPerfil) bloques.push('PERFIL DE CLIENTE DE ESTE PRODUCTO (quién compra, miedos, deseos, dolores, objeciones y cómo hablarle):\n' + formatearFicha366(miPerfil, 2500));
+      }
+    }
+    if (campanaId) {
+      const campanas = await leerJSON(`${clienteId}:temporada-campanas`).catch(() => null);
+      const camp = Array.isArray(campanas) ? campanas.find((c) => c && c.id === campanaId) : null;
+      const texto = formatearCampanaSeleccionada(camp);
+      if (texto) bloques.push('CAMPAÑA DE TEMPORADA ELEGIDA (úsala como base: urgencia real, mensaje elegido, frases y objeciones de esta campaña):\n' + truncar(texto, 5000));
+    }
+  } catch (e) {
+    return null;
+  }
+  return bloques.length ? 'FICHA DEL PRODUCTO O CAMPAÑA ELEGIDOS (del Jefe 366 y el Jefe de Temporada; es la base de todo lo que diseñes):\n\n' + bloques.join('\n\n') : null;
+}
+
+async function construirContextoDiseno(clienteId, sel) {
+  const [identidad, tono, audiencia, catalogo, ficha] = await Promise.all([
     leerJSON(`${clienteId}:brand-book.identidad`).catch(() => null),
     leerJSON(`${clienteId}:brand-book.tono`).catch(() => null),
     leerJSON(`${clienteId}:brand-book.audiencia`).catch(() => null),
     leerJSON(`${clienteId}:catalogo-productos`).catch(() => null),
+    construirFichaProductoDiseno(clienteId, sel),
   ]);
 
   const bloques = [
@@ -345,10 +384,11 @@ async function construirContextoDiseno(clienteId) {
     formatearCatalogoDiseno(catalogo),
   ].filter(Boolean);
 
-  if (bloques.length === 0) {
+  if (bloques.length === 0 && !ficha) {
     return 'CONTEXTO DEL NEGOCIO: el ADN de esta marca todavía no tiene datos guardados.';
   }
-  return 'CONTEXTO DEL NEGOCIO (ya cargado del ADN):\n\n' + truncar(bloques.join('\n\n'), CONTEXT_CHAR_LIMIT);
+  const adn = bloques.length ? 'CONTEXTO DEL NEGOCIO (ya cargado del ADN):\n\n' + truncar(bloques.join('\n\n'), CONTEXT_CHAR_LIMIT) : '';
+  return [adn, ficha].filter(Boolean).join('\n\n');
 }
 
 // ---------- formateo del CONTEXTO DEL NEGOCIO para el Agente Analista de Meta Ads ----------
@@ -450,7 +490,9 @@ async function handleDiseno(req, res, body) {
   }
 
   const systemPrompt = cargarPromptDiseno();
-  const contexto = await construirContextoDiseno(clienteId);
+  // El producto o la campaña elegidos arriba (pastilla de foco o @) llegan como ids cortos; se limpian antes de usarlos.
+  const idCorto = (v) => (typeof v === 'string' ? v.trim().slice(0, 80) : '');
+  const contexto = await construirContextoDiseno(clienteId, { productoId: idCorto(body.producto_id), campanaId: idCorto(body.campana_id) });
   const system = systemConCache(systemPrompt, contexto);
 
   const r = await llamarClaudeChat({ system, messages: limpio, maxTokens: 900, cacheHistorial: { total, max: MAX_MESSAGES_DISENO } });
