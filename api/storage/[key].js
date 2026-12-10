@@ -819,7 +819,7 @@ async function manejarRegistrosEvento(req, res) {
 // - Las llaves <hub>:saldo y los registros de uso solo los escribe el servidor (ver más abajo).
 const SLUG_HUB = /^[a-z0-9][a-z0-9-]{1,39}$/;
 const HUBS_FIJOS = ['jefeshub', 'rancho-seco', 'rim', 'optica-one'];
-const LLAVES_SOLO_SERVIDOR = /:(saldo|uso-tokens-log|uso-tokens-mensual)$/;
+const LLAVES_SOLO_SERVIDOR = /:(saldo|uso-tokens-log|uso-tokens-mensual|uso-medios-mensual)$/;
 
 async function hubExiste(slug) {
   if (HUBS_FIJOS.includes(slug)) return true;
