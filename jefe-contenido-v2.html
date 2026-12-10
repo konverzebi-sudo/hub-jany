@@ -3630,6 +3630,28 @@ function abrirEditor(tab, id, opts){
   }
   editorCtx={tab,id:id||null,draft,fuente:null};
   pintarEditor();
+  precargarVideoParaPublicar();
+}
+
+// En el celular, al abrir un post cuyo video está en Drive, el video se va trayendo en segundo plano. Así, al tocar
+// Publicar se abre de una vez el menú Compartir del teléfono (solo deja abrirlo justo después de un toque, y si
+// hubiera que esperar a que baje el video ya no se abriría).
+function precargarVideoParaPublicar(){
+  const ctx=editorCtx;
+  if(!ctx || !ctx.id || !/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent)) return;
+  if(ctx.archivoLocal || videosPorPost.has(ctx.id)) return;
+  const f=fuentesMaterial(ctx.draft)[0], mi=f?f.mi:null;
+  const nube=window.JHNube;
+  if(!mi || mi.host!=='drive.google.com' || !nube) return;
+  if(!nube.conectadoAhora() && !(nube.yaConecto && nube.yaConecto())) return;
+  ctx.precarga=(async()=>{
+    try{
+      if(!nube.conectadoAhora()) await nube.conectar(); // se une a la renovación que ya arrancó al abrir el post
+      const archivo=await archivoVideoDelPost(ctx.id, mi);
+      if(archivo) videosPorPost.set(ctx.id, archivo);
+      return archivo;
+    }catch(e){ return null; }
+  })();
 }
 
 function cerrarEditor(){
@@ -3858,7 +3880,11 @@ function enlazarMaterial(ov){
       const mi=infoMaterial(d[c]);
       const corto=(d[c]||'').replace(/^https?:[/][/](www[.])?/,'').slice(0,46);
       return `<div class="ed-mat-fila"><span class="ed-mat-et">${l}</span><a href="${mi?mi.abrir:'#'}" target="_blank" rel="noopener">${escHtml(corto)}</a><button type="button" data-mat-quitar="${c}" aria-label="Quitar" title="Quitar">✕</button></div>`;
-    }).join('') : '<div class="ed-hint">Todavía no hay material.</div>';
+    }).join('') : '';
+    const loc=editorCtx && editorCtx.archivoLocal;
+    const filaLocal=(loc && !loc.link) ? `<div class="ed-mat-fila"><span class="ed-mat-et">${loc.esVideo?'🎞️ Video':'🖼️ Imagen'}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(loc.file.name||'archivo')} · falta guardarlo en Drive</span></div>` : '';
+    lista.innerHTML = filaLocal + lista.innerHTML;
+    if(!lista.innerHTML) lista.innerHTML='<div class="ed-hint">Todavía no hay material.</div>';
     lista.querySelectorAll('[data-mat-quitar]').forEach(b=>b.addEventListener('click',()=>{ d[b.dataset.matQuitar]=''; editorCtx.fuente=null; pintar(); actualizarPreviewEditor(); }));
   };
   const agregar=()=>{
@@ -3919,7 +3945,8 @@ async function ponerArchivoEnPost(file, desdeClic){
   ctx.fuente = null;
   if(ctx.id) videosPorPost.set(ctx.id, file);
   actualizarPreviewEditor();
-  if(!ctx.draft.miniatura){
+  if(ctx.pintarMaterial) ctx.pintarMaterial();
+  { // La miniatura pasa a ser una foto del video (o la imagen) que se acaba de poner.
     try{
       const mini = ctx.archivoLocal.esVideo
         ? await reducirDataURL('data:image/jpeg;base64,'+(await fotogramasDeVideo(file,1))[0].data)
@@ -3946,10 +3973,10 @@ async function ponerArchivoEnPost(file, desdeClic){
       const b = el && el.querySelector('[data-mat-reintentar]'); if(b) b.addEventListener('click',subir);
     }
   };
-  // Google pide permiso en una ventanita que solo abre con un clic: si aún no hay permiso y el archivo se soltó, se pide el clic.
-  // Si ya lo conectó antes, se guarda solo (el permiso se renovó al abrir el post).
-  if(desdeClic || nube.conectadoAhora() || (nube.yaConecto && nube.yaConecto())) { subir(); return; }
-  const el = avisoSubidaEditor('✅ '+nombre.charAt(0).toUpperCase()+nombre.slice(1)+' ya está en el post. ¿Lo guardamos también en tu Google Drive? <button type="button" class="btn btn-solid" data-mat-drive>Guardar en mi Drive</button>');
+  // Con el permiso de Google vigente se guarda solo. Si no, la ventanita de Google solo abre con un clic (al soltar
+  // un archivo el navegador la bloquea), así que se pide el clic con el botón.
+  if(nube.conectadoAhora() || desdeClic) { subir(); return; }
+  const el = avisoSubidaEditor('✅ '+nombre.charAt(0).toUpperCase()+nombre.slice(1)+' ya está en el post. Para que se quede guardado (y lo veas en tu celular), guárdalo en tu Google Drive: <button type="button" class="btn btn-solid" data-mat-drive>Guardar en mi Drive</button>');
   const b = el && el.querySelector('[data-mat-drive]'); if(b) b.addEventListener('click',subir);
 }
 
@@ -4711,6 +4738,12 @@ function enlazarPublicar(ov, draft){
     const copiado=copy?await copiarTexto(copy):false;
     let archivo=(editorCtx && editorCtx.archivoLocal && editorCtx.archivoLocal.file) || (editorCtx && editorCtx.id && videosPorPost.get(editorCtx.id)) || null;
     if(archivo){ await compartir(archivo); return; }
+    // El video todavía se está trayendo de Drive: se espera y queda listo para el siguiente toque.
+    if(editorCtx && editorCtx.precarga){
+      decir('⏳ Preparando tu video…'+(copiado?' Tu copy ya está copiado.':''));
+      archivo=await editorCtx.precarga;
+      if(archivo){ listo=archivo; btn.textContent='📤 Compartir'; decir('✅ Tu video está listo y tu copy copiado. Toca <b>📤 Compartir</b> y elige dónde publicarlo.'); return; }
+    }
     const f=fuentesMaterial(draft)[0], mi=f?f.mi:null;
     const enDrive=mi && mi.host==='drive.google.com' && /\/file\/d\/([\w-]+)/.exec(mi.abrir);
     if(enDrive && window.JHNube){
