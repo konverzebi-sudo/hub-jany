@@ -560,7 +560,8 @@ async function handleMetaAds(req, res, body) {
   const systemPrompt = cargarPromptMetaAds();
   const contextoNegocio = await construirContextoMetaAds(clienteId);
   const contextoReporte = formatearReporteCsv(body.reporteCsv);
-  const system = systemConCache(systemPrompt, [contextoNegocio, contextoReporte].filter(Boolean).join('\n\n'));
+  const enfoque = await contextoEnfoque(clienteId, body, { limites: { producto: 1200, comunicacion: 1500, perfil: 1200, campana: 2500 } });
+  const system = systemConCache(systemPrompt, [contextoNegocio, contextoReporte, enfoque].filter(Boolean).join('\n\n'));
 
   const r = await llamarClaudeChat({ system, messages: limpio, maxTokens: 12000, cacheHistorial: { total, max: MAX_MESSAGES_METAADS } });
   if (!r.ok) return res.status(r.status || 500).json({ error: r.error });

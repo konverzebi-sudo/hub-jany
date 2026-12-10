@@ -93,3 +93,13 @@ test('Finanzas: sin foco ni @ no agrega ficha', async () => {
   await S.llamar('api/consultor-financiero.js', { cliente: 'demo', messages: [{ role: 'user', content: 'hola' }], datosCalculadora: { foco: { tipo: 'producto', id: 'all' } } });
   assert.doesNotMatch(JSON.stringify(S.enviados[0].system), /FICHA-PRODUCTO-XYZ/);
 });
+
+test('Optimización (Meta Ads): @Jefe de Anuncios pasa lo que ese Jefe guardó', async () => {
+  S.reiniciar({ datos: { ...DATOS, 'demo:agente-anuncios': { nota: 'ANUNCIO-XYZ' } }, respuesta: S.respuestaJSON('<html></html>', USO) });
+  const r = await S.llamar('api/consultor-financiero.js', {
+    agente: 'metaads', cliente: 'demo', reporteCsv: 'a,b\n1,2', messages: [{ role: 'user', content: 'analiza' }],
+    menciones: [{ tipo: 'jefe', id: 'jefe-anuncios', nombre: 'Jefe de Anuncios' }],
+  });
+  assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
+  assert.match(JSON.stringify(S.enviados[0].system), /ANUNCIO-XYZ/);
+});
