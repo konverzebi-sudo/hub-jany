@@ -124,6 +124,19 @@
   .etapa-chips{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 18px;}
   .etapa-chip{background:var(--eb-chip);color:var(--text);border-radius:100px;padding:7px 15px;font:700 12.5px 'Barlow',sans-serif;}
   .etapa-chip:first-child{background:var(--eb-acento);color:var(--eb-on);}
+  /* explicación al pasar el mouse sobre el nombre de la etapa (como el popover de arriba) */
+  .etapa-tip-wrap{position:relative;display:inline-block;cursor:help;}
+  .etapa-tip{display:none;position:absolute;left:0;top:calc(100% + 8px);z-index:60;width:min(340px,80vw);background:#fff;border:1px solid #E2E2E2;border-radius:16px;box-shadow:0 14px 36px rgba(0,0,0,.18);padding:12px 14px;font:400 14px/1.45 'Barlow',sans-serif;color:var(--text-dim);}
+  .etapa-tip b{display:block;font:800 15px/1.2 'Inter Tight',sans-serif;color:var(--text);margin-bottom:3px;}
+  .etapa-box.conversion .etapa-tip{left:auto;right:0;}
+  .etapa-tip-wrap:hover .etapa-tip,.etapa-tip-wrap:focus .etapa-tip{display:block;}
+  /* etiquetas y botones de cada idea (los botones salen al elegir la idea) */
+  .idea-tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;}
+  .idea-tag{background:var(--eb-chip);color:var(--eb-texto);border-radius:100px;padding:5px 12px;font:700 12.5px 'Barlow',sans-serif;}
+  .idea-acc{display:none;flex-wrap:wrap;gap:10px;margin-top:12px;}
+  .idea-card.on .idea-acc{display:flex;}
+  .idea-desarrollar{background:var(--eb-acento);color:var(--eb-on);border:none;border-radius:100px;padding:10px 18px;font:800 15px 'Barlow',sans-serif;cursor:pointer;}
+  .idea-desarrollar:hover{filter:brightness(.97);}
   .idea-lista{display:flex;flex-direction:column;gap:12px;margin-bottom:12px;}
   .idea-card{display:flex;align-items:flex-start;gap:14px;background:#fff;border:1.5px solid var(--eb-borde);border-radius:18px;padding:18px 22px;transition:box-shadow .15s,border-color .15s;}
   .idea-num{flex:0 0 auto;font:800 19px/34px 'Inter Tight',sans-serif;color:var(--text-dim);min-width:26px;}
@@ -221,10 +234,10 @@
   .alc-cards.fila{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:4px 2px 12px;scrollbar-width:thin;align-items:flex-start;}
   .alc-cards.fila .alc-card{flex:0 0 min(250px,78%);scroll-snap-align:start;}
   /* ángulos en cuadrícula: todos a la vista, sin deslizar */
-  .alc-cards.cuadricula{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:4px 2px 6px;}
+  .alc-cards.cuadricula{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:4px 2px 6px;}
   .alc-cards.cuadricula .alc-card{min-width:0;}
-  @media (max-width:900px){.alc-cards.cuadricula{grid-template-columns:repeat(3,minmax(0,1fr));}}
   @media (max-width:640px){.alc-cards.cuadricula{grid-template-columns:repeat(2,minmax(0,1fr));}}
+  @media (max-width:420px){.alc-cards.cuadricula{grid-template-columns:1fr;}}
   .alc-flecha{position:absolute;top:96px;z-index:3;width:42px;height:42px;border-radius:50%;border:1.5px solid #1A1A1A;background:#fff;color:#1A1A1A;font:800 20px/1 'Barlow',sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;}
   .alc-flecha:hover{background:var(--accent);}
   .alc-flecha[hidden]{display:none;}
@@ -1632,9 +1645,8 @@ function renderGenerador(container){
     box.className='etapa-box '+etapa.key;
     const vista = ETAPA_VISTA[etapa.key];
     box.innerHTML = `
-      <h2 class="etapa-title">${ETAPA_CORTA[etapa.key]}</h2>
-      <p class="etapa-desc">${vista.desc}</p>
-      <div class="etapa-chips">${vista.chips.map(c=>`<span class="etapa-chip">${c}</span>`).join('')}<button type="button" class="anuncios-row-add" data-etapa="${etapa.key}" title="Agregar una idea" aria-label="Agregar una idea">+</button></div>
+      <h2 class="etapa-title"><span class="etapa-tip-wrap" tabindex="0">${ETAPA_CORTA[etapa.key]}<span class="etapa-tip" role="tooltip"><b>${ETAPA_TIP[etapa.key].titulo}</b>${ETAPA_TIP[etapa.key].texto}</span></span></h2>
+      <div class="etapa-chips"><button type="button" class="anuncios-row-add" data-etapa="${etapa.key}" title="Agregar una idea" aria-label="Agregar una idea">+</button></div>
       ${filas.length ? `<div class="idea-lista">${filas.map((fila,i)=>`
         <div class="idea-card${fila.selected?' on':''}" data-etapa="${etapa.key}" data-fid="${fila.id}">
           <input type="checkbox" class="idea-check anuncios-row-check" data-etapa="${etapa.key}" data-fid="${fila.id}"${fila.selected?' checked':''} aria-label="Elegir esta idea">
@@ -1643,6 +1655,8 @@ function renderGenerador(container){
             <textarea rows="1" class="idea-f t" data-etapa="${etapa.key}" data-fid="${fila.id}" data-key="titulo" placeholder="Título de la idea">${escHtml(fila.titulo)}</textarea>
             <textarea rows="1" class="idea-f h" data-etapa="${etapa.key}" data-fid="${fila.id}" data-key="hook" placeholder="Hook: la frase que detiene el scroll">${escHtml(fila.hook)}</textarea>
             <textarea rows="1" class="idea-f p" data-etapa="${etapa.key}" data-fid="${fila.id}" data-key="porque" placeholder="Por qué funciona">${escHtml(fila.porque)}</textarea>
+            <div class="idea-tags"><span class="idea-tag">${ETAPA_CORTA[etapa.key]}</span></div>
+            <div class="idea-acc"><button type="button" class="idea-desarrollar" aria-label="Desarrollar esta idea">✨ Desarrollar</button></div>
           </div>
           <button type="button" class="anuncios-row-del" data-etapa="${etapa.key}" data-fid="${fila.id}" title="Quitar esta idea" aria-label="Quitar esta idea">✕</button>
         </div>`).join('')}</div>` : ''}
@@ -1662,7 +1676,7 @@ function renderGenerador(container){
   });
   document.getElementById('anuncios-angulo-sel').addEventListener('click',(e)=>abrirPopAlc(e.currentTarget, htmlPopAngulo(), (el)=>{
     montarTarjetasAlc(el, (card)=>{ anguloIdx=card.dataset.ang; anguloElegido=true; actualizarEtiquetasAlc(); cerrarPopAlc(); });
-  }, 980));
+  }));
   document.getElementById('anuncios-cantidad-sel').addEventListener('click',(e)=>abrirPopAlc(e.currentTarget, htmlPopCantidad(), (el)=>{
     montarTarjetasAlc(el, (card)=>{ cantidadPorEtapa=parseInt(card.dataset.cant,10)||1; cantidadElegida=true; actualizarEtiquetasAlc(); cerrarPopAlc(); });
   }));
@@ -2439,6 +2453,18 @@ const ETAPA_VISTA = {
   conversion: { desc:'Aquí van los anuncios para darle ese último empujón a quienes ya saben lo que quieren pero todavía no han dado el paso.', chips:['Cliente caliente','Oferta directa','Urgencia y botón fuerte'] },
 };
 const ETAPA_CORTA = { adquisicion:'Adquisición', consideracion:'Consideración', conversion:'Conversión' };
+const ETAPA_TIP = {
+  adquisicion: { titulo:'Te conocen · cliente frío', texto:'Gente que aún no te conoce. Busca que te vean y se detengan, sin vender directo.' },
+  consideracion: { titulo:'Te consideran · cliente tibio', texto:'Ya te conoce y está pensando comprar. Resuelve sus dudas y muestra cómo trabajas.' },
+  conversion: { titulo:'Te compran · cliente caliente', texto:'Ya quiere, pero no da el paso. Oferta clara, urgencia y botón fuerte.' },
+};
+// "Desarrollar" marca la idea y corre el mismo desarrollo de «Generar detalle de seleccionadas»
+document.addEventListener('click', (e)=>{
+  const b = e.target.closest('.idea-desarrollar'); if(!b) return;
+  const cb = b.closest('.idea-card').querySelector('.anuncios-row-check');
+  if(cb && !cb.checked){ cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles:true })); }
+  document.getElementById('anuncios-detalle-btn')?.click();
+});
 function htmlAnunciosVinculados(campana, resaltarId){
   const ids = [...new Set((campana.conjuntos||[]).flatMap(c=>c.anuncios_ids||[]))];
   const anuncios = ids.map(id=>cards.find(c=>c.id===id)).filter(Boolean);
