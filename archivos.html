@@ -41,6 +41,14 @@
   .nube-ex-nom { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .nube-ex-tam { color:var(--text-dim); font-size:13px; }
   .nube-ex-resalta { animation:nubePulso 1.2s ease 3; }
+  .arch-galeria { margin-top:34px; }
+  .arch-gal-tit { font-family:"Inter Tight", sans-serif; font-weight:800; font-size:20px; margin:0 0 4px; }
+  .arch-gal-sub { margin:0 0 14px; color:var(--text-dim); font-size:14px; }
+  .arch-gal-lista { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:14px; }
+  .arch-gal-item { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:8px; display:flex; flex-direction:column; gap:8px; }
+  .arch-gal-item img { width:100%; aspect-ratio:9/16; object-fit:cover; border-radius:10px; background:#EEE; }
+  .arch-gal-item a { align-self:flex-start; font:700 13px Barlow, sans-serif; background:var(--accent); color:#0F0E0C; border-radius:100px; padding:6px 14px; text-decoration:none; }
+  .arch-gal-vacia { color:var(--text-dim); }
   @keyframes nubePulso { 0%,100% { box-shadow:0 0 0 0 var(--accent); } 50% { box-shadow:0 0 0 8px var(--accent-soft); } }
 </style>
 </head>
@@ -57,6 +65,11 @@
   <h2 class="pb-titulo">Tus <span class="pb-resalta">archivos</span> de la marca</h2>
   <p class="pb-sub">Se guardan en tu propio Google Drive, dentro de la carpeta «Hub de Jefes». Aquí los ves, subes y descargas sin salir de la plataforma.</p>
   <div id="archivos-host"></div>
+  <section id="arch-galeria" class="arch-galeria" hidden>
+    <h3 class="arch-gal-tit">🖼️ Galería de imágenes generadas con IA</h3>
+    <p class="arch-gal-sub">Las que creaste en el Jefe de Diseño. Se guardan en este Hub; descárgalas para tenerlas siempre.</p>
+    <div id="arch-gal-lista" class="arch-gal-lista"></div>
+  </section>
 </div>
 <script>(function(){var b=location.pathname.split('/').filter(Boolean);var hub=b.length>1?b[0]:null;if(hub&&hub!=='jefeshub')document.getElementById('back-hub').href='/'+hub;})();</script>
 <script src="/js/storage-client.js"></script>
@@ -73,6 +86,33 @@
         var b = host.querySelector('.nube-ex-con');
         if (b) { b.classList.add('nube-ex-resalta'); b.scrollIntoView({ block: 'center' }); b.focus(); }
       }
+    }
+    arrancar();
+  })();
+</script>
+<script>
+  // Galería de imágenes generadas con IA (la guarda el Jefe de Diseño en el almacenamiento del Hub).
+  (function () {
+    var partes = location.pathname.split('/').filter(Boolean);
+    var slug = partes.length > 1 ? partes[0] : (new URLSearchParams(location.search).get('cliente') || 'jefeshub');
+    var IDX = slug + ':productor-galeria-idx', PREF = slug + ':productor-galeria:';
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function arrancar() {
+      if (!window.storage) return setTimeout(arrancar, 50);
+      window.storage.get(IDX).then(function (r) {
+        var lista = r && r.value ? JSON.parse(r.value) : [];
+        if (!lista.length) return;
+        document.getElementById('arch-galeria').hidden = false;
+        return Promise.all(lista.map(function (it) {
+          return window.storage.get(PREF + it.id).then(function (x) { return (x && x.value) || null; }).catch(function () { return null; });
+        })).then(function (imgs) {
+          document.getElementById('arch-gal-lista').innerHTML = lista.map(function (it, i) {
+            if (!imgs[i]) return '';
+            return '<figure class="arch-gal-item"><img src="' + esc(imgs[i]) + '" alt="">' +
+              '<a href="' + esc(imgs[i]) + '" download="imagen-ia-' + esc(it.id) + '.jpg">⬇ Descargar</a></figure>';
+          }).join('');
+        });
+      }).catch(function () {});
     }
     arrancar();
   })();
