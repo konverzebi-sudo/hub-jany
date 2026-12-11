@@ -344,7 +344,7 @@
       '<div class="nube-ex-top"><div class="nube-ex-tabs" role="tablist">' + AREAS.map(function (a) {
         return '<button type="button" role="tab" class="pb-chip nube-ex-tab" data-k="' + a.k + '">' + esc(a.t) + '</button>';
       }).join('') + '</div>' +
-      '<button type="button" class="pb-btn nube-ex-con">Conectar mi Drive</button></div>' +
+      '</div>' +
       '<div class="pb-card nube-ex-zona" tabindex="0">Arrastra archivos aquí o <label class="nube-ex-elegir">elige archivos<input type="file" multiple hidden></label>' +
       '<small class="nube-ex-dest"></small></div>' +
       '<p class="nube-ex-estado" aria-live="polite"></p><div class="nube-ex-lista"></div></div>';
@@ -356,7 +356,7 @@
       $('.nube-ex-dest').textContent = 'Se guardan en: Hub de Jefes / ' + actual.ruta.join(' / ');
     }
     function refrescar() {
-      aviso('Cargando…'); lista.innerHTML = '';
+      aviso('Cargando…'); lista.innerHTML = ''; estado.classList.remove('nube-ex-falta');
       return listar(actual.ruta).then(function (fs) {
         aviso(fs.length ? '' : 'Esta carpeta está vacía.');
         lista.innerHTML = fs.map(function (f) {
@@ -364,7 +364,10 @@
             '<button type="button" class="pb-btn-borde nube-ex-bajar" data-id="' + esc(f.id) + '" data-nom="' + esc(f.name) + '">Descargar</button></div>';
         }).join('');
       }).catch(function (e) {
-        aviso(e.message === 'sesion' ? 'Conecta tu Drive para ver tus archivos.' : 'No pude cargar la carpeta. Intenta de nuevo.');
+        // Sin permiso: el aviso se resalta y, si se toca, abre el permiso de Google.
+        var sesion = e.message === 'sesion';
+        estado.classList.toggle('nube-ex-falta', sesion);
+        aviso(sesion ? 'Conecta tu Drive para ver tus archivos.' : 'No pude cargar la carpeta. Intenta de nuevo.');
       });
     }
     function subirVarios(files) {
@@ -382,7 +385,7 @@
         actual = AREAS.filter(function (a) { return a.k === t.dataset.k; })[0];
         marcarTab(); refrescar(); return;
       }
-      if (e.target.closest('.nube-ex-con')) {
+      if (e.target.closest('.nube-ex-falta')) {
         conectar().then(function () { refrescar(); }).catch(function (e) { aviso(motivo(e)); });
         return;
       }
@@ -393,6 +396,8 @@
     zona.addEventListener('dragover', function (e) { e.preventDefault(); zona.classList.add('arrastrando'); });
     zona.addEventListener('dragleave', function () { zona.classList.remove('arrastrando'); });
     zona.addEventListener('drop', function (e) { e.preventDefault(); zona.classList.remove('arrastrando'); subirVarios(e.dataTransfer.files); });
+    // Si se conecta el Drive desde el botón de la barra lateral, la lista se actualiza sola.
+    document.addEventListener('jh-drive-conectado', function () { refrescar(); });
     marcarTab();
     refrescar();
   }
