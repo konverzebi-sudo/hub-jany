@@ -682,6 +682,10 @@
   .ideas-tools .group-tabs{justify-content:flex-start;margin:0 0 10px;}
   .iaid-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;}
   .iaid-de{font:600 14px 'Barlow',sans-serif;color:var(--text-dim);}
+  .iaid-barra{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;width:100%;}
+  .iaid-campo{display:flex;flex-direction:column;gap:6px;flex:1 1 260px;max-width:420px;}
+  .iaid-campo label{font:700 12px 'Barlow',sans-serif;color:#7A7A7A;text-transform:uppercase;letter-spacing:.05em;padding-left:6px;}
+  .iaid-pill{width:100%;height:54px;box-sizing:border-box;border:1.5px solid #D9D9D9;border-radius:100px;background:#fff;padding:0 22px;font:800 16px 'Inter Tight',sans-serif;color:#1A1A1A;cursor:pointer;}
   .iaid-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;counter-reset:iaid;}
   .iaid-it{border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden;}
   .iaid-it.on{border-color:#C9F507;box-shadow:0 0 0 2px #EEFBB8;}
@@ -3869,10 +3873,23 @@ function pintarIdeasHoy(){
 }
 // Lista de 5 ganchos: al tocar uno se abre con "Desarrollar" (el chat arma el post) o "Retroalimentar" (le das contexto o fotos).
 let ideaIaAbierta=-1;
+// «Para ___»: todo el ecosistema, un grupo, un producto o una campaña de temporada (es el mismo foco de arriba de la página).
+function opcionesFocoIdeas(){
+  const F=window.__foco; if(!F) return '<option>todo mi ecosistema</option>';
+  const act=(F.get()||{}).id||'all';
+  const op=(v,t)=>'<option value="'+escHtml(v)+'"'+(v===act?' selected':'')+'>'+escHtml(t)+'</option>';
+  let h=op('all','Todo mi ecosistema');
+  const gs=(F.grupos?F.grupos():[]); if(gs.length) h+='<optgroup label="Grupos">'+gs.map(g=>op('g:'+g.id,g.nombre)).join('')+'</optgroup>';
+  const ps=(F.lista?F.lista():[]).filter(x=>x&&x.id&&x.nombre); if(ps.length) h+='<optgroup label="Productos">'+ps.map(x=>op(x.id,x.nombre)).join('')+'</optgroup>';
+  const vivas=new Set((F.campanas?F.campanas():[]).map(c=>c.id)), todas=(F.campanasTodas?F.campanasTodas():[]).filter(c=>vivas.has(c.id));
+  if(todas.length) h+='<optgroup label="Campañas de temporada">'+todas.map(c=>op('c:'+c.id,c.nombre)).join('')+'</optgroup>';
+  return h;
+}
 function pintarIdeasIA(host){
   const { clave } = focoIdeasHoy();
   const lista = ideasHoyStore.porFoco[clave] || [];
-  let h='<div class="iaid-head"><span class="iaid-de">Ideas para hoy '+escHtml(textoFocoBanco())+'</span>'
+  let h='<div class="iaid-head"><div class="iaid-barra"><div class="mode-field iaid-campo"><select class="iaid-pill" data-iaid-foco aria-label="Ideas para">'+opcionesFocoIdeas()+'</select><label>Ideas para</label></div>'
+    + (!lista.length && !ideasHoyCargando ? '<div class="mode-field iaid-campo"><button type="button" class="alc-gen" data-iaid-gen>✨ DAME 5 IDEAS</button><label aria-hidden="true">&nbsp;</label></div>' : '') + '</div>'
     + (lista.length && !ideasHoyCargando ? '<button type="button" class="link-btn" data-iaid-otras>🔄 Otras 5</button>' : '') + '</div>';
   if(ideasHoyCargando) h+='<p class="hoy-msg">⏳ Buscando lo que te conviene publicar hoy con tu ADN, tu 366 y tu temporada…</p>';
   else if(lista.length){
@@ -3883,8 +3900,10 @@ function pintarIdeasIA(host){
         +(ab?'<div class="iaid-mas"><p class="hoy-idea">'+escHtml(it.idea)+'</p><div class="iaid-acc"><button type="button" class="btn btn-solid" data-iaid-des="'+i+'">✨ Desarrollar</button><button type="button" class="btn" data-iaid-ret="'+i+'">💬 Retroalimentar</button></div><p class="iaid-nota">Retroalimentar: le cuentas más (contexto, foros, fotos con 📎) y luego arma el post.</p></div>':'')
         +'</li>';
     }).join('')+'</ol>';
-  } else h+='<p class="hoy-msg">'+(ideasHoyError?escHtml(ideasHoyError)+' ':'')+'<button type="button" class="btn btn-solid" data-iaid-gen>'+(ideasHoyError?'Reintentar':'✨ Buscar 5 ideas para hoy')+'</button></p>';
+  } else if(ideasHoyError) h+='<p class="hoy-msg">'+escHtml(ideasHoyError)+' <button type="button" class="btn btn-solid" data-iaid-gen>Reintentar</button></p>';
   host.innerHTML=h;
+  const selF=host.querySelector('[data-iaid-foco]');
+  if(selF) selF.addEventListener('change',()=>{ ideaIaAbierta=-1; if(window.__foco) window.__foco.set(selF.value); pintarIdeasHoy(); });
   host.querySelectorAll('[data-iaid-gen],[data-iaid-otras]').forEach(b=>b.addEventListener('click',()=>{ ideaIaAbierta=-1; generarIdeasHoy(); }));
   host.querySelectorAll('[data-iaid-abrir]').forEach(b=>b.addEventListener('click',()=>{ const i=+b.dataset.iaidAbrir; ideaIaAbierta = ideaIaAbierta===i ? -1 : i; pintarIdeasIA(host); }));
   host.querySelectorAll('[data-iaid-des]').forEach(b=>b.addEventListener('click',()=>hacerPostDeIdeaHoy(+b.dataset.iaidDes)));
