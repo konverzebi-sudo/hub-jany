@@ -748,7 +748,9 @@
       var FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       var conectado = !!carpetaHubId();
       var tituloCarpeta = conectado ? 'Carpeta Hub de Jefes en tu Drive' : 'Conecta tu Drive para crear la carpeta Hub de Jefes';
-      var carpetaFija = '<a class="jn-red" href="' + esc(carpetaHubHref()) + '" title="' + tituloCarpeta + '" aria-label="' + tituloCarpeta + '">' + FOLDER + '</a>';
+      // Con el Drive conectado, la carpeta abre en una pestaña nueva (no saca de la plataforma).
+      var abreNueva = conectado ? ' target="_blank" rel="noopener"' : '';
+      var carpetaFija = '<a class="jn-red" href="' + esc(carpetaHubHref()) + '"' + abreNueva + ' title="' + tituloCarpeta + '" aria-label="' + tituloCarpeta + '">' + FOLDER + '</a>';
       var misArchivos = '<a class="jn-red" href="' + prefix + '/archivos" title="Mis archivos" aria-label="Mis archivos">' + FOLDER + '</a>';
       cont.innerHTML = '<div class="jn-sec">Links de trabajo</div><div class="jn-redes">' + misArchivos + carpetaFija + LINKS.map(function (l) {
         var v = (valores[l.k] || '').trim();
