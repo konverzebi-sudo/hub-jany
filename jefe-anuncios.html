@@ -778,23 +778,22 @@
   .anu-conj{display:flex;flex-direction:column;gap:8px;}
   .anu-conj-t{font:800 15px 'Inter Tight',sans-serif;}
   /* Estructura de Ads: lista fija de campañas a la izquierda, la abierta a la derecha */
-  .est-layout{display:grid;grid-template-columns:290px minmax(0,1fr);gap:20px;align-items:start;}
-  .est-lista{position:sticky;top:150px;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 170px);overflow-y:auto;padding:2px;}
-  .est-nueva{width:100%;}
-  .est-item{display:flex;flex-direction:column;gap:3px;text-align:left;background:#fff;border:1.5px solid var(--line);border-left:6px solid #D5D5D5;border-radius:16px;padding:12px 14px;cursor:pointer;font-family:'Barlow',sans-serif;color:var(--text);transition:border-color .15s,background .15s,box-shadow .15s;}
-  .est-item.guardada{border-left-color:var(--accent);}
-  .est-item:hover{border-color:#1A1A1A;}
-  .est-item.on{border-color:#1A1A1A;background:var(--accent-soft);box-shadow:0 0 0 3px rgba(192,248,0,.35);}
+  .est-vista{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;}
+  .est-mapa{margin-bottom:22px;}
+  .est-sec-t{font:800 16px 'Inter Tight',sans-serif;margin:0 0 10px;color:var(--text);}
+  .est-layout{display:flex;flex-direction:column;gap:18px;}
+  .est-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;align-items:start;}
+  .est-lista > .est-sec-t,.est-lista > .est-vacia{grid-column:1/-1;}
+  .est-item{display:flex;flex-direction:column;gap:3px;text-align:left;background:#EEEFEA;border:none;border-radius:16px;padding:14px 16px;cursor:pointer;font-family:'Barlow',sans-serif;color:var(--text);transition:background .15s,box-shadow .15s;}
+  .est-item:hover{background:#E2E3DC;}
+  .est-item.on{background:#E2E3DC;box-shadow:inset 0 0 0 2px #1A1A1A;}
   .est-item-t{font:800 15px 'Inter Tight',sans-serif;}
   .est-item-p{font-size:12px;font-weight:700;color:var(--accent-text);}
   .est-item-s{font-size:13px;color:var(--text-dim);line-height:1.35;}
   .est-vacia{margin:4px 2px;font-size:13.5px;color:var(--text-dim);}
   .est-detalle{min-width:0;}
   @media (max-width:900px){
-    .est-layout{grid-template-columns:1fr;}
-    .est-lista{position:static;flex-direction:row;overflow-x:auto;overflow-y:visible;max-height:none;padding-bottom:6px;}
-    .est-item{flex:0 0 220px;}
-    .est-nueva{width:auto;flex:0 0 auto;}
+    .est-lista{grid-template-columns:1fr;}
   }
   .res-colapsar{border:none;cursor:pointer;text-align:left;}
   .res-colapsar:hover{opacity:.78;}
@@ -2289,21 +2288,19 @@ function numeroCampana(c){
   const mismas = estructuras.filter(x=>(x.producto_id||'')===(c.producto_id||'') && (x.grupo_id||'')===(c.grupo_id||''));
   return mismas.length - mismas.indexOf(c);
 }
-// Estructura de Ads tiene dos vistas: la lista de campañas (como siempre) y el Mapa de campaña
-// (lienzo tipo N8N con contenido, anuncios, objetivo, destino y seguimiento; js/mapa-campana.js).
-let estVista = 'lista';
-function barraVistaEst(){
+// Estructura de Ads: arriba el Mapa de campaña (lienzo tipo N8N con contenido, anuncios, objetivo,
+// destino y seguimiento; js/mapa-campana.js) y abajo las campañas ya creadas, en cajas grises.
+// La lista de campañas ya no tiene pestaña propia: sus cajas abren la campaña debajo.
+function barraNuevaCampanaEst(){
   const d = document.createElement('div');
   d.className = 'est-vista';
-  d.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;';
-  d.innerHTML = `<button type="button" class="btn btn-sm${estVista==='lista'?' btn-solid':''}" data-est-vista="lista">Lista de campañas</button>`
-    + `<button type="button" class="btn btn-sm${estVista==='mapa'?' btn-solid':''}" data-est-vista="mapa">Mapa de campaña</button>`;
-  d.querySelectorAll('[data-est-vista]').forEach(b=>b.addEventListener('click', ()=>{ estVista = b.dataset.estVista; render(); }));
+  d.innerHTML = '<button type="button" class="btn btn-solid btn-sm" data-nueva-campana>+ Nueva campaña</button>';
   return d;
 }
 function renderMapaEst(container){
   const wrap = document.createElement('div');
-  wrap.appendChild(barraVistaEst());
+  wrap.className = 'est-mapa';
+  wrap.innerHTML = '<h3 class="est-sec-t">Mapa de campaña</h3>';
   const host = document.createElement('div');
   wrap.appendChild(host);
   container.appendChild(wrap);
@@ -2327,8 +2324,30 @@ function montarMapaEst(host, titulo, piezasCargadas){
       if(window.__foco) window.__foco.set(id || 'all');
       else { productoId = id || ''; grupoId = ''; render(); }
     },
+    onEditarPieza: editarPiezaFuente,
     piezas: piezasCargadas
   });
+}
+// Editar una pieza desde la campaña = editarla en su original (Anuncios o Contenido), para que quede igual en todos lados.
+const CAMPOS_TITULO = { anuncios:['titulo','hook'], contenido:['titulo','gancho','tema','idea'] };
+async function editarPiezaFuente(tipo, id, valor){
+  const orden = CAMPOS_TITULO[tipo] || CAMPOS_TITULO.contenido;
+  if(tipo==='anuncios'){
+    const c = cards.find(x=>x&&x.id===id); if(!c) return;
+    c[orden.find(k=>c[k]) || orden[0]] = valor;
+    scheduleCardsSave();
+    return;
+  }
+  // Contenido: se lee lo último guardado, se cambia solo esa pieza y se vuelve a guardar.
+  const key = CLIENTE_ID + ':agente-contenido';
+  const r = await window.storage.get(key);
+  const d = r && r.value ? JSON.parse(r.value) : {};
+  const pid = String(id).replace(/^c-/, '');
+  let hecho = false;
+  [].concat(d.contenido||[], d.historias||[]).forEach(x=>{
+    if(!hecho && x && x.id===pid){ x[orden.find(k=>x[k]) || orden[0]] = valor; hecho = true; }
+  });
+  if(hecho) await window.storage.set(key, JSON.stringify(d));
 }
 // Productos del Jefe 366 y de Temporada primero (son los que tienen estrategia), luego el resto del Catálogo.
 function productosParaMapa(){
@@ -2354,15 +2373,14 @@ async function piezasParaMapa(){
   return { anuncios, contenido };
 }
 function renderEstructura(container){
-  if(estVista==='mapa') return renderMapaEst(container);
   const wrap = document.createElement('div');
-  wrap.appendChild(barraVistaEst());
+  wrap.appendChild(barraNuevaCampanaEst());
+  renderMapaEst(wrap);
 
   if(!estructuras.length){
-    // Sin campañas todavía: el botón vive aquí.
     const empty = document.createElement('div');
     empty.className = 'empty-row';
-    empty.innerHTML = 'Todavía no hay campañas de estructura.<br><br><button class="btn btn-solid" type="button" data-nueva-campana>+ Nueva campaña</button>';
+    empty.textContent = 'Todavía no hay campañas de estructura. Usa "+ Nueva campaña" para empezar.';
     wrap.appendChild(empty);
   } else {
     const visibles = campanasVisibles();
@@ -2373,7 +2391,7 @@ function renderEstructura(container){
     const lista = document.createElement('aside');
     lista.className = 'est-lista';
     lista.setAttribute('aria-label', 'Campañas creadas');
-    lista.innerHTML = '<button class="btn btn-solid btn-sm est-nueva" type="button" data-nueva-campana>+ Nueva campaña</button>'
+    lista.innerHTML = '<h3 class="est-sec-t">Campañas creadas</h3>'
       + (visibles.length ? visibles.map(c=>{
           const nConj = (c.conjuntos||[]).length, nAn = new Set((c.conjuntos||[]).flatMap(cj=>cj.anuncios_ids||[])).size;
           return `<button type="button" class="est-item${c.id===estSelId?' on':''}${c.guardada?' guardada':''}" data-est-sel="${c.id}">
