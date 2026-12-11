@@ -573,6 +573,11 @@
   .genera-btn:disabled{opacity:.6;cursor:wait;}
   /* Modo Video: sin formato, cantidad, estilo ni material extra; las imágenes de referencia sí. */
   .paso-2.es-video .fmt-row,.paso-2.es-video .fila-estilo,.paso-2.es-video .extra-box{display:none !important;}
+  .pv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;align-items:start;}
+  .pv-grid > .pv-fila{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px;}
+  .fmt-vid{flex-direction:column;}
+  .fmt-vid small{font-size:11px;color:var(--text-dim);font-weight:500;}
+  .fmt-vid-ico{font-size:18px;}
   .caja-ref{border:1.5px solid var(--line);border-radius:16px;padding:14px 16px;background:var(--surface);margin:0 0 14px;}
   .caja-tit{margin:0 0 4px;font-family:'Inter Tight',sans-serif;font-weight:800;font-size:15px;}
   .caja-tit span{font-family:'Barlow',sans-serif;font-weight:400;font-size:13px;color:var(--text-dim);}
@@ -790,13 +795,11 @@
           <div class="caja-ref caja-ideas" id="caja-ideas" style="display:none;">
             <p class="caja-tit">Imágenes y videos de referencia <span>(solo como idea)</span></p>
             <p class="caja-txt">Tómalos como guía de formatos, colores, fondos, estilo, tomas, dinamismo y música. <b>No salen en el video.</b></p>
-            <div class="rv-sub">Imágenes de idea</div>
-            <label class="rv-subir" for="ri-file">🖼️ Subir imagen de idea</label>
-            <input type="file" id="ri-file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+            <div class="ref-zona" id="ri-zona" role="button" tabindex="0" aria-label="Subir imágenes o videos de idea">
+              <span class="ref-hint"><b>☁️ Arrastra y suelta tus imágenes o videos aquí</b><br>o haz clic para seleccionar archivos · JPG, PNG, WEBP o MP4 · hasta 4 imágenes y 3 videos en total</span>
+            </div>
+            <input type="file" id="ri-file" accept="image/jpeg,image/png,image/webp,video/mp4" multiple hidden>
             <div class="rv-lista" id="ri-lista"></div>
-            <div class="rv-sub">Videos de idea</div>
-            <label class="rv-subir" for="rv-file">🎞️ Subir video de idea</label>
-            <input type="file" id="rv-file" accept="video/mp4" multiple hidden>
             <div class="rv-lista" id="rv-lista"></div>
           </div>
           <div class="caja-ref caja-salen" id="caja-salen">
@@ -1415,11 +1418,14 @@ function pintarFmt(){
     if (!fmtTocado && sel) fmtSuelto = FI.formatoDePost(trabajoPx.tab === 'campanas' ? ((sel.raw || {}).formato || '') : (sel.formato || (trabajoPx.tab === 'historias' ? 'historia' : 'reel')));
   } catch (e) { /* la lista de posts todavía no carga */ }
   row.innerHTML = ORDEN_FMT_UI.map((k) => `<button type="button" class="fmt-b${k === fmtSuelto ? ' on' : ''}" data-fmt="${k}" role="radio" aria-checked="${k === fmtSuelto}" title="${FI.FORMATOS[k].w}×${FI.FORMATOS[k].h} · ${FI.FORMATOS[k].uso}">${FI.figura(k)}${ETIQ_FMT_UI[k]}</button>`).join('')
+    + `<button type="button" class="fmt-b fmt-vid" data-vid="9:16" title="Video vertical 9:16 · Reels, TikTok, Historias"><span class="fmt-vid-ico">🎬</span>Reel<small>video 9:16</small></button>`
+    + `<button type="button" class="fmt-b fmt-vid" data-vid="16:9" title="Video horizontal 16:9 · YouTube"><span class="fmt-vid-ico">▶️</span>YouTube<small>video 16:9</small></button>`
     + (fmtSuelto === 'carrusel' ? `<span class="fmt-lam"><button type="button" data-lam="-1" aria-label="Menos láminas">−</button><b>${lamSuelto} láminas</b><button type="button" data-lam="1" aria-label="Más láminas">+</button></span>` : '');
 }
 if (FI) {
   FI.estilos();
   $('fmt-row').addEventListener('click', (e) => {
+    const vid = e.target.closest('[data-vid]'); if (vid) { irAVideo(vid.dataset.vid); return; }
     const b = e.target.closest('[data-fmt]'), l = e.target.closest('[data-lam]');
     if (b) { fmtSuelto = b.dataset.fmt; fmtTocado = true; }
     else if (l) lamSuelto = Math.min(FI.LAMINAS.max, Math.max(FI.LAMINAS.min, lamSuelto + (+l.dataset.lam)));
@@ -1966,6 +1972,18 @@ function enviarDelBuscador(){ return modo === 'guia' ? enviarMensajeChat() : und
 // No genera el video ni usa Higgsfield (de pago): solo prepara el pedido. Las imágenes que falten se crean aquí
 // mismo con el generador de imágenes del Hub (cuenta contra su tope diario) y se agregan a las referencias.
 var tipoCrear = 'imagen';
+// Formato de video elegido desde la fila de formatos (Reel / YouTube); se aplica al bloque «Hacer el video».
+var formatoVid = '9:16';
+function irAVideo(f){
+  formatoVid = f;
+  cambiarTipo('video');
+  sincronizarFormatoVid();
+}
+function sincronizarFormatoVid(){
+  const sel = document.getElementById('pv-formato'); if (!sel) return;
+  sel.value = formatoVid;
+  document.querySelectorAll('[data-pv-grupo="formato"] .pv-tile').forEach((x) => x.classList.toggle('on', x.dataset.val === formatoVid));
+}
 function maxRefs(){ return tipoCrear === 'video' ? 6 : 3; }
 var pvBusy = false;
 
@@ -2029,13 +2047,6 @@ function pintarPromptVideo(r, imgs){
       <div class="pv-fila"><button type="button" class="pv-btn fuerte" id="pv-copiar">Copiar prompt</button></div></div>
     <div class="pv-bloque" id="pv-higgs"><h4>🎞️ Hacer el video</h4>
       <p class="pv-corto">Elige tamaño y duración, y pulsa Generar video.</p>
-      <div class="pv-lbl">Tamaño</div>
-      <div class="pv-tiles pv-tiles-4" data-pv-grupo="formato">
-        <button type="button" class="pv-tile on" data-val="9:16"><i class="pv-forma v"></i><b>Vertical 9:16</b><small>Reels · Historias · TikTok</small></button>
-        <button type="button" class="pv-tile" data-val="16:9"><i class="pv-forma h"></i><b>Horizontal 16:9</b><small>YouTube</small></button>
-        <button type="button" class="pv-tile" data-val="1:1"><i class="pv-forma c"></i><b>Cuadrado 1:1</b><small>Post</small></button>
-        <button type="button" class="pv-tile" data-val="3:4"><i class="pv-forma t"></i><b>Vertical 3:4</b><small>Feed</small></button>
-      </div>
       <div class="pv-lbl">Duración</div>
       <div class="pv-tiles pv-tiles-4" data-pv-grupo="seg">
         <button type="button" class="pv-tile" data-val="4"><b>4 s</b></button>
@@ -2053,12 +2064,13 @@ function pintarPromptVideo(r, imgs){
       <div class="pv-fila"><button type="button" class="pv-btn fuerte" data-higgs="estimar">🎬 Generar video</button><button type="button" class="pv-btn" data-higgs="probar">Probar conexión</button></div>
       <p class="pv-nota">Primero te digo cuánto cuesta; el video solo se genera si confirmas.</p>
       <div id="pv-higgs-res"></div></div>
-    <div class="pv-bloque"><h4>🖼️ Imágenes que usaría</h4>${usar || '<p>Sin imágenes: el video se armaría solo con texto.</p>'}${descartadas}</div>
-    <div class="pv-bloque"><h4>➕ Imágenes que faltan</h4>${faltan || '<p>Con las imágenes que tienes alcanza.</p>'}
+    <div class="pv-bloque"><h4>🖼️ Imágenes que usaría</h4>${usar ? '' : '<p>Sin imágenes: el video se armaría solo con texto.</p>'}<div class="pv-grid">${usar}${descartadas}</div></div>
+    <div class="pv-bloque"><h4>➕ Imágenes que faltan</h4><div class="pv-grid">${faltan || '<p>Con las imágenes que tienes alcanza.</p>'}</div>
       ${faltan ? '<p class="pv-nota">Al crear una imagen se agrega a tus referencias. Después pulsa «Armar prompt de video» otra vez para que la tome en cuenta.</p>' : ''}</div>
     ${r.nota ? `<p class="pv-nota">💡 ${escHtml(r.nota)}</p>` : ''}`;
   caja.hidden = false;
   caja._faltantes = r.imagenes_faltantes;
+  sincronizarFormatoVid();
   // Para Higgsfield van las imágenes que la IA dijo que usaría (o todas, si no marcó ninguna).
   const marcadas = r.imagenes_usar.map((x) => imgs[x.n - 1]).filter(Boolean);
   caja._imgsVideo = marcadas.length ? marcadas : imgs.slice();
@@ -2091,6 +2103,7 @@ document.addEventListener('click', (e) => {
   grupo.querySelectorAll('.pv-tile').forEach((x) => x.classList.toggle('on', x === t));
   const sel = document.getElementById(grupo.dataset.pvGrupo === 'formato' ? 'pv-formato' : 'pv-seg');
   if (sel) sel.value = t.dataset.val;
+  if (grupo.dataset.pvGrupo === 'formato') formatoVid = t.dataset.val;
 });
 // ── Referencias de la caja «ideas» (imágenes: solo al chat) y de la caja «salen» (imágenes: a Higgsfield tal cual) ──
 var refIdeas = []; // { mediaType, data, dataUrl, nombre }
@@ -2156,15 +2169,24 @@ function leerImagenIdea(file){
 function pintarIdeas(){
   $('ri-lista').innerHTML = refIdeas.map((r, i) => `<div class="rv-item"><img src="${r.dataUrl}" alt=""><span>${escHtml(r.nombre)} · solo idea</span><button type="button" data-ri-quitar="${i}" aria-label="Quitar imagen">✕</button></div>`).join('');
 }
-$('ri-file').addEventListener('change', async (e) => {
-  for (const f of [...(e.target.files || [])]) {
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(f.type)) { setStatus('⚠️ Usa una imagen JPG, PNG o WEBP.', true); continue; }
+// Caja «de idea»: una sola zona para arrastrar imágenes o videos (cada uno va a su lista).
+async function soltarIdeas(files){
+  for (const f of [...files]) {
+    if (f.type === 'video/mp4') { await adjuntarVideoRef(f, 'ideas'); continue; }
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(f.type)) { setStatus('⚠️ Usa imágenes JPG, PNG o WEBP, o videos MP4.', true); continue; }
     if (refIdeas.length >= RI_MAX) { setStatus('⚠️ Máximo ' + RI_MAX + ' imágenes de idea.', true); break; }
     if (f.size > 20 * 1024 * 1024) { setStatus('⚠️ La imagen pesa demasiado (máximo 20 MB).', true); continue; }
     try { refIdeas.push(await leerImagenIdea(f)); } catch (err) { setStatus('⚠️ No se pudo leer «' + f.name + '».', true); }
   }
-  pintarIdeas(); e.target.value = '';
-});
+  pintarIdeas();
+}
+$('ri-file').addEventListener('change', (e) => { soltarIdeas(e.target.files || []); e.target.value = ''; });
+const riZona = $('ri-zona');
+riZona.addEventListener('click', () => $('ri-file').click());
+riZona.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('ri-file').click(); } });
+riZona.addEventListener('dragover', (e) => { e.preventDefault(); riZona.classList.add('arrastrando'); });
+riZona.addEventListener('dragleave', () => riZona.classList.remove('arrastrando'));
+riZona.addEventListener('drop', (e) => { e.preventDefault(); riZona.classList.remove('arrastrando'); soltarIdeas(e.dataTransfer.files || []); });
 $('ri-lista').addEventListener('click', (e) => {
   const b = e.target.closest('[data-ri-quitar]'); if (!b) return;
   refIdeas.splice(+b.dataset.riQuitar, 1); pintarIdeas();
