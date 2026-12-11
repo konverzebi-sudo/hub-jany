@@ -4413,7 +4413,7 @@ function producirHTML(draft){
     <div class="pr-err" data-pr-err hidden></div>
     <div class="pr-plan" data-pr-plan hidden></div>
     <div class="pr-res" data-pr-res></div>
-    <div class="pr-pie" data-pr-pie hidden><span data-pr-cuenta></span><button type="button" class="btn-guion" data-pr-todas hidden>⬇ Descargar todas</button></div>
+    <div class="pr-pie" data-pr-pie hidden><span data-pr-cuenta></span><span class="pr-drive" data-pr-drive></span><button type="button" class="btn-guion" data-pr-todas hidden>⬇ Descargar todas</button></div>
     <div class="pr-retro" data-pr-retro hidden>
       <div class="pr-retro-t">💬 Dar retro</div>
       <textarea data-pr-retro-txt rows="2" placeholder="¿Qué mejoramos? Ej.: gancho más fuerte, menos texto en la lámina 3, hazlo más concreto… (puedes subir imágenes o videos de referencia)" aria-label="Retro para mejorar"></textarea>
@@ -4575,6 +4575,42 @@ function enlazarProducir(ov,refMini){
     if(!err.hidden) return;
     $b('[data-pr-retro-txt]').value=''; st.retroImgs=[]; $b('[data-pr-retro-adj]').textContent='📎 Imágenes o videos';
   });
+  // Lo que se diseña queda guardado: con el post (miniatura y láminas) y en tu Google Drive (Hub de Jefes / Contenido).
+  const guardarProduccion=async()=>{
+    const ctx=editorCtx, ok=st.imgs.filter(Boolean); if(!ctx||!ok.length) return;
+    const fz=FI.FORMATOS[fmt()];
+    ctx.produccion={imgs:ok, ratio:+(fz.w/fz.h).toFixed(4)};
+    const aviso=$b('[data-pr-drive]');
+    try{
+      if(!ctx.draft.miniatura){ const m=await reducirDataURL(ok[0]); if(m&&editorCtx===ctx){ ctx.draft.miniatura=m; const im=document.getElementById('ed-mini-img'); if(im){ im.src=m; im.hidden=false; } actualizarPreviewEditor(); } }
+    }catch(e){}
+    const nube=window.JHNube; if(!nube){ aviso.textContent='Dale Guardar para dejarlo en el post.'; return; }
+    const subir=async()=>{
+      aviso.textContent='⏳ Guardando en tu Drive…';
+      try{
+        if(!ctx.draft.folio) ctx.draft.folio=nombreFolio(await siguienteNumeroCc(), ctx.tab);
+        const links=[];
+        for(let i=0;i<ok.length;i++){
+          const blob=await (await fetch(ok[i])).blob();
+          const ext=(blob.type.split('/')[1]||'png').replace('jpeg','jpg');
+          const nom=ctx.draft.folio+(ok.length>1?'-'+(i+1):'')+'.'+ext;
+          const r=await nube.subir(new File([blob],nom,{type:blob.type||'image/png'}), nom, nube.CARPETAS.contenido);
+          links.push('https://drive.google.com/file/d/'+r.id+'/view');
+        }
+        if(editorCtx===ctx){
+          if(!ctx.draft.linkFinal) ctx.draft.linkFinal=links[0];
+          if(links.length>1) ctx.draft.notas=((ctx.draft.notas||'')+'\n\nLáminas en Drive: '+links.join(' ')).trim();
+          if(ctx.pintarMaterial) ctx.pintarMaterial();
+        }
+        aviso.textContent='✅ Guardado en tu Drive (Hub de Jefes / Contenido). Dale Guardar al post.';
+      }catch(e){
+        aviso.innerHTML='⚠️ No se pudo guardar en Drive. <button type="button" class="btn-guion" data-pr-drive-otra>Intentar otra vez</button>';
+        const b=aviso.querySelector('[data-pr-drive-otra]'); if(b) b.addEventListener('click',subir);
+      }
+    };
+    if(nube.conectadoAhora()) subir();
+    else{ aviso.innerHTML='☁️ <button type="button" class="btn-guion" data-pr-drive-otra>Guardar en mi Drive</button>'; aviso.querySelector('[data-pr-drive-otra]').addEventListener('click',subir); }
+  };
   const planParaImagen=()=>st.plan&&st.f==='carrusel'?{laminas:st.plan.laminas.map(l=>({n:l.n,tipo:l.tipo,titular:l.titular,apoyo:l.apoyo,visual:l.visual}))}:undefined;
   const disenar=async()=>{
     if(st.creando) return;
@@ -4602,7 +4638,7 @@ function enlazarProducir(ov,refMini){
     }catch(e){ estado[0]='error'; avisar(e.message); res.innerHTML=''; }
     $b('[data-pr-todas]').hidden=st.imgs.filter(Boolean).length<2;
     if(st.f==='carrusel' && st.imgs.filter(Boolean).length>1){ const fz=FI.FORMATOS[fmt()]; editorCtx.laminas={imgs:st.imgs.filter(Boolean), ratio:+(fz.w/fz.h).toFixed(4)}; actualizarPreviewEditor(); }
-    st.creando=false; go.disabled=false; go.textContent=st.f==='carrusel'?'↻ Nuevo plan':'↻ Diseñar otra'; marcarHecho(st.f==='carrusel'?'carrusel':'producir');
+    st.creando=false; go.disabled=false; go.textContent=st.f==='carrusel'?'↻ Nuevo plan':'↻ Diseñar otra'; guardarProduccion(); marcarHecho(st.f==='carrusel'?'carrusel':'producir');
   };
   // Hacer prompt: el mismo Jefe arma el texto (sin crear imagen, sin gastar imágenes) para pegarlo en cualquier app.
   const hacerPrompt=async()=>{
@@ -5117,7 +5153,7 @@ function guardarEditor(){
   if(row.estado==='idea' && (row.miniatura||row.linkArchivo||row.linkVirgen||row.linkFinal||editorCtx.archivoLocal)) row.estado='proceso';
   const idGuardado=row.id;
   if(editorCtx.archivoLocal) videosPorPost.set(idGuardado, editorCtx.archivoLocal.file);
-  const lamsPost=editorCtx.laminas&&editorCtx.laminas.imgs&&editorCtx.laminas.imgs.length>1?editorCtx.laminas:null;
+  const lamsPost=editorCtx.produccion&&editorCtx.produccion.imgs&&editorCtx.produccion.imgs.length>1?editorCtx.produccion:(editorCtx.laminas&&editorCtx.laminas.imgs&&editorCtx.laminas.imgs.length>1?editorCtx.laminas:null);
   if(lamsPost){ row.tieneLaminas=true; guardarLaminasPost(idGuardado,lamsPost,row); }
   actualizarContadores(); scheduleSave(); cerrarEditor(); refrescarVistas();
   return idGuardado;
@@ -5595,7 +5631,7 @@ async function doSave(opts){
     pendingSave=false; statusEl.textContent='Guardado.';
     scheduleAgendaSync();
   }catch(e){
-    statusEl.textContent=e.status===401?'Token incorrecto.':'No se pudo guardar.';
+    statusEl.textContent=e.status===401?'Token incorrecto.':(e.status===413?'No se pudo guardar: hay demasiadas imágenes pesadas en los posts.':'No se pudo guardar. Revisa tu conexión y vuelve a intentar.'); console.warn('Guardar contenido falló',e);
   }
 }
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden'){ if(pendingSave) doSave({keepalive:true}); guardarCarpeta({keepalive:true}); guardarFbScheduler({keepalive:true}); guardarInspiracion({keepalive:true}); if(guionOrgChatLoaded) guardarGuionOrgChat({keepalive:true}); } });
