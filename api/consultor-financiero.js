@@ -614,6 +614,8 @@ async function handlePlanCarrusel(req, res, body) {
 const PROMPT_PATH_VIDEO = path.join(__dirname, '..', 'prompts', 'system-prompt-prompt-video.md');
 const PROMPT_VIDEO_MAX_IMAGENES = 6;
 const PROMPT_VIDEO_MAX_FALTANTES = 3;
+const PROMPT_VIDEO_MAX_VIDEOS = 3;
+const PROMPT_VIDEO_MAX_FOTOGRAMAS = 5;
 let promptVideoCache = null;
 function cargarPromptVideo() {
   if (promptVideoCache) return promptVideoCache;
@@ -664,7 +666,21 @@ async function handlePromptVideo(req, res, body) {
       content.push({ type: 'image', source: { type: 'base64', media_type: t, data: dato } });
     }
   });
-  const partes = [total ? `Recibes ${total} imagen(es), numeradas del 1 al ${total}.` : 'La persona no subió imágenes.', `Lo que quiere lograr:\n${contextoPersona}`];
+  // Videos de referencia: el chat no ve video, así que recibe unos fotogramas en orden (los saca el navegador).
+  let totalVideos = 0;
+  (Array.isArray(body.videos) ? body.videos : []).slice(0, PROMPT_VIDEO_MAX_VIDEOS).forEach((v) => {
+    const cuadros = (Array.isArray(v && v.fotogramas) ? v.fotogramas : []).slice(0, PROMPT_VIDEO_MAX_FOTOGRAMAS).filter((im) => {
+      const t = ((im && im.mediaType) || '').toString(), dato = ((im && im.data) || '').toString();
+      return /^image\/(png|jpeg|webp)$/.test(t) && dato && dato.length <= 900000;
+    });
+    totalVideos += 1;
+    const seg = Math.round(Number(v && v.segundos) || 0);
+    content.push({ type: 'text', text: `Video de referencia ${totalVideos}${seg ? ' (dura ' + seg + ' s)' : ''}: ${cuadros.length ? 'estos son sus fotogramas en orden.' : 'no se pudieron sacar fotogramas; el video se manda tal cual al generador.'}` });
+    cuadros.forEach((im) => content.push({ type: 'image', source: { type: 'base64', media_type: im.mediaType, data: im.data } }));
+  });
+  const partes = [total ? `Recibes ${total} imagen(es), numeradas del 1 al ${total}.` : 'La persona no subió imágenes.'];
+  if (totalVideos) partes.push(`Además subió ${totalVideos} video(s) de referencia (arriba, con sus fotogramas). El generador recibirá los videos completos como referencia de movimiento, ritmo y estilo.`);
+  partes.push(`Lo que quiere lograr:\n${contextoPersona}`);
   const retro = txtPlan(body.retro, 1200);
   if (retro) partes.push(`Ajuste que pidió sobre el prompt anterior: ${retro}`);
   content.push({ type: 'text', text: partes.join('\n\n') });
@@ -1101,20 +1117,31 @@ function higgsFetch(auth, ruta, opciones) {
 // Formatos que acepta Higgsfield en reference-to-video (la elegida manda sobre lo que diga el texto del prompt).
 const HIGGS_FORMATOS = ['9:16', '16:9', '1:1', '3:4'];
 const HIGGS_DURACION_MAX = 30; // tope de Seedance 2.5 según la documentación oficial: no hay videos más largos
-function higgsParametros(body, urls) {
+function higgsParametros(body, urls, videos) {
   const duracion = Math.min(HIGGS_DURACION_MAX, Math.max(4, parseInt(body.segundos, 10) || 5));
   const formato = HIGGS_FORMATOS.includes(body.formato) ? body.formato : '9:16';
   const prompt = txtPlan(body.prompt, 2400) + `
 
 Formato del video: ${formato}. Duración: ${duracion} segundos.`;
-  return {
-    image_urls: urls,
+  const referencias = {};
+  if (urls.length) referencias.image_urls = urls;
+  if (videos && videos.length) referencias.video_urls = videos;
+  return Object.assign(referencias, {
     prompt,
     duration: duracion,
     resolution: body.resolucion === '480p' ? '480p' : '720p', // nunca 1080p: cuesta más
     aspect_ratio: formato,
     generate_audio: body.audio !== false,
-  };
+  });
+}
+
+// Videos de referencia: URLs públicas que Higgsfield ya recibió (el navegador los sube directo, no pasan por el Hub).
+const HIGGS_MAX_VIDEOS = 3;
+function higgsVideos(body) {
+  return (Array.isArray(body.videos) ? body.videos : [])
+    .map((u) => (typeof u === 'string' ? u.trim() : ''))
+    .filter((u) => u.length > 8 && u.length <= 800 && /^https:\/\/[^\s]+$/.test(u))
+    .slice(0, HIGGS_MAX_VIDEOS);
 }
 
 function higgsImagenes(body) {
@@ -1126,8 +1153,8 @@ function higgsImagenes(body) {
   return lista;
 }
 
-async function higgsEstimar(auth, body, cantidad) {
-  const r = await higgsFetch(auth, `/estimate/${higgsModelo()}/reference-to-video`, { method: 'POST', body: JSON.stringify(higgsParametros(body, Array(cantidad).fill('https://example.com/input.jpg'))) });
+async function higgsEstimar(auth, body, cantidad, cantidadVideos) {
+  const r = await higgsFetch(auth, `/estimate/${higgsModelo()}/reference-to-video`, { method: 'POST', body: JSON.stringify(higgsParametros(body, Array(cantidad).fill('https://example.com/input.jpg'), Array(cantidadVideos || 0).fill('https://example.com/reference.mp4'))) });
   if (!r.ok) return null;
   const d = await r.json().catch(() => ({}));
   const usd = parseFloat(d && d.usd);
@@ -1166,13 +1193,23 @@ async function handleHiggsfield(req, res, body) {
     return res.status(200).json(salida);
   }
 
+  // Video de referencia: el Hub solo pide la URL prefirmada (gratis) y el navegador sube el archivo directo a Higgsfield,
+  // porque un video no cabe en una petición al Hub. Higgsfield solo acepta MP4.
+  if (accion === 'subir-video') {
+    const g = await higgsFetch(auth, '/files/generate-upload-url', { method: 'POST', body: JSON.stringify({ content_type: 'video/mp4' }) });
+    const u = await g.json().catch(() => ({}));
+    if (!g.ok || !u.upload_url || !u.public_url) return res.status(g.status === 401 || g.status === 403 ? 401 : 502).json({ error: g.status === 401 || g.status === 403 ? 'Higgsfield no aceptó la llave.' : 'No se pudo preparar la subida del video.' });
+    return res.status(200).json({ upload_url: u.upload_url, public_url: u.public_url, upload_headers: u.upload_headers || { 'Content-Type': 'video/mp4' } });
+  }
+
   const imagenes = higgsImagenes(body);
+  const videos = higgsVideos(body);
   if (!txtPlan(body.prompt, 2500)) return res.status(400).json({ error: 'Falta el prompt del video.' });
-  if (!imagenes.length) return res.status(400).json({ error: 'Agrega al menos una imagen para el video.' });
+  if (!imagenes.length && !videos.length) return res.status(400).json({ error: 'Agrega al menos una imagen o un video de referencia.' });
 
   // Costo estimado antes de gastar: gratis, y es lo que la persona confirma.
   if (accion === 'estimar') {
-    const usd = await higgsEstimar(auth, body, imagenes.length);
+    const usd = await higgsEstimar(auth, body, imagenes.length, videos.length);
     const usadas = (await leerJSON(capKey).catch(() => null)) || 0;
     return res.status(200).json({ usd, usadasHoy: usadas, limiteDiario: HIGGS_DAILY_CAP });
   }
@@ -1194,8 +1231,8 @@ async function handleHiggsfield(req, res, body) {
   }
 
   // 2) Mandar el pedido (con Idempotency-Key: un reintento por timeout no cobra dos veces).
-  const parametros = higgsParametros(body, urls);
-  const usdEstimado = await higgsEstimar(auth, body, urls.length).catch(() => null);
+  const parametros = higgsParametros(body, urls, videos);
+  const usdEstimado = await higgsEstimar(auth, body, urls.length, videos.length).catch(() => null);
   const r = await higgsFetch(auth, `/${higgsModelo()}/reference-to-video`, { method: 'POST', headers: { 'Idempotency-Key': require('crypto').randomUUID() }, body: JSON.stringify(parametros) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok || !d.request_id) {
@@ -1209,7 +1246,7 @@ async function handleHiggsfield(req, res, body) {
   try {
     const logKey = `${clienteId}:higgsfield-log`;
     const log = (await leerJSON(logKey).catch(() => null)) || [];
-    log.push({ date: new Date().toISOString(), request_id: d.request_id, segundos: parametros.duration, resolucion: parametros.resolution, imagenes: urls.length, usd_estimado: usdEstimado });
+    log.push({ date: new Date().toISOString(), request_id: d.request_id, segundos: parametros.duration, resolucion: parametros.resolution, imagenes: urls.length, videos: videos.length, usd_estimado: usdEstimado });
     await escribirJSON(logKey, log.slice(-200));
   } catch (err) { /* nada */ }
   return res.status(200).json({ id: d.request_id, usd: usdEstimado, usadasHoy: usadasHoy + 1, limiteDiario: HIGGS_DAILY_CAP });

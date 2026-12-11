@@ -573,6 +573,15 @@
   .genera-btn:disabled{opacity:.6;cursor:wait;}
   /* Modo Video: sin formato, cantidad, estilo ni material extra; las imágenes de referencia sí. */
   .paso-2.es-video .fmt-row,.paso-2.es-video .fila-estilo,.paso-2.es-video .extra-box{display:none !important;}
+  .rv-row{margin:0 0 14px;}
+  .rv-subir{display:inline-block;border:1.5px dashed #BDBDBD;background:var(--surface-2);border-radius:14px;padding:10px 16px;font-weight:700;font-size:14px;cursor:pointer;}
+  .rv-subir:hover{border-color:var(--accent);}
+  .rv-lista{display:grid;gap:8px;margin-top:8px;}
+  .rv-item{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px 8px;font-size:13px;}
+  .rv-item img,.rv-item .rv-sin{width:48px;height:48px;object-fit:cover;border-radius:8px;flex:none;background:#EEE;display:flex;align-items:center;justify-content:center;}
+  .rv-item span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .rv-item button{border:none;background:none;cursor:pointer;font-size:16px;}
+  .rv-nota{margin:8px 0 0;font-size:12.5px;color:var(--text-dim);}
   .pv-espera{margin-top:14px;}
   .pv-espera:empty{display:none;}
   .pv-res{margin-top:18px;display:grid;gap:14px;}
@@ -761,6 +770,13 @@
               <span class="ref-hint" id="ref-hint"><b>☁️ Arrastra y suelta tus imágenes aquí</b><br>o haz clic para seleccionar archivos · JPG, PNG, WEBP · hasta 3</span>
               <div class="ref-lista" id="ref-lista"></div>
             </div>
+          </div>
+          <div class="rv-row" id="rv-row" style="display:none;">
+            <p class="ref-titulo">Videos de referencia <span>(opcional · MP4 · hasta 3)</span></p>
+            <label class="rv-subir" for="rv-file">🎞️ Subir un video de referencia</label>
+            <input type="file" id="rv-file" accept="video/mp4" multiple hidden>
+            <div class="rv-lista" id="rv-lista"></div>
+            <p class="rv-nota">Higgsfield usa el video para copiar el movimiento de cámara, el ritmo y el estilo. El chat ve unos fotogramas para escribir mejor el prompt.</p>
           </div>
           <div class="extra-box" id="extra-box" style="display:none;">
             <p class="paso-sub">Material extra para esta publicación <span>(opcional: una imagen y qué debe hacer con ella)</span></p>
@@ -1925,8 +1941,9 @@ function cambiarTipo(t){
   $('paso-2').classList.toggle('es-video', t === 'video');
   $('genera-btn').textContent = t === 'video' ? '🎬 ARMAR PROMPT DE VIDEO' : '🪄 GENERA CON IA';
   $('pv-res').hidden = t !== 'video' || !$('pv-res').innerHTML;
+  $('rv-row').style.display = t === 'video' ? '' : 'none';
   pintarListaRef();
-  setStatus(t === 'video' ? '🎬 Cuéntame qué video quieres y agrega tus imágenes (hasta 6). Yo armo el prompt y te digo cuáles usar.' : '');
+  setStatus(t === 'video' ? '🎬 Cuéntame qué video quieres y agrega tus imágenes (hasta 6) o videos de referencia. Yo armo el prompt y te digo cuáles usar.' : '');
 }
 document.querySelectorAll('.tipo-row .tipo-card').forEach((b, i) => b.addEventListener('click', () => cambiarTipo(i === 1 ? 'video' : 'imagen')));
 
@@ -1942,7 +1959,8 @@ async function armarPromptVideo(retro){
   setStatus('⏳ Armando el prompt de video…');
   try {
     const resp = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign(
-      { agente: 'diseno-prompt-video', cliente: CLIENTE_ID, contexto, imagenes: imgs.map((r) => ({ mediaType: r.mediaType, data: r.data })) },
+      { agente: 'diseno-prompt-video', cliente: CLIENTE_ID, contexto, imagenes: imgs.map((r) => ({ mediaType: r.mediaType, data: r.data })),
+        videos: refVideos.map((v) => ({ segundos: v.segundos, fotogramas: v.fotogramas })) },
       retro ? { retro } : {})) });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok || !data.resultado) throw new Error(resp.status === 402 ? (data.error || '') : (data.error || 'No pude armar el prompt. Intenta de nuevo.'));
@@ -2008,6 +2026,70 @@ $('pv-res').addEventListener('click', async (e) => {
   }
 });
 
+// ── Videos de referencia: se sacan fotogramas para el chat y el archivo se sube directo a Higgsfield al enviar ──
+var refVideos = []; // { file, nombre, segundos, fotogramas, thumb, sinFotogramas, publicUrl, subidoEn }
+const RV_MAX = 3, RV_MAX_MB = 100;
+function pintarVideosRef(){
+  $('rv-lista').innerHTML = refVideos.map((v, i) => `<div class="rv-item">${v.thumb ? `<img src="${v.thumb}" alt="">` : '<div class="rv-sin">🎞️</div>'}
+    <span>${escHtml(v.nombre)} · ${v.segundos ? v.segundos + ' s' : 'leyendo…'}${v.sinFotogramas ? ' · el chat no pudo verlo, igual va a Higgsfield' : ''}</span>
+    <button type="button" data-rv-quitar="${i}" aria-label="Quitar video">✕</button></div>`).join('');
+}
+function fotogramasDeVideo(file){
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+    const fin = (fn, arg) => { clearTimeout(limite); URL.revokeObjectURL(url); fn(arg); };
+    const limite = setTimeout(() => fin(reject, new Error('tiempo')), 25000);
+    v.onerror = () => fin(reject, new Error('video'));
+    v.onloadedmetadata = async () => {
+      try {
+        const dur = v.duration || 0, n = dur < 6 ? 3 : 5, k = Math.min(1, 512 / Math.max(v.videoWidth || 512, v.videoHeight || 512));
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round((v.videoWidth || 512) * k)); c.height = Math.max(1, Math.round((v.videoHeight || 512) * k));
+        const cx = c.getContext('2d'), cuadros = []; let thumb = '';
+        for (let i = 0; i < n; i++) {
+          const visto = new Promise((r) => { v.onseeked = r; });
+          v.currentTime = Math.min(Math.max(0, dur * (i + 0.5) / n), Math.max(0, dur - 0.05));
+          await visto;
+          cx.drawImage(v, 0, 0, c.width, c.height);
+          const d = c.toDataURL('image/jpeg', 0.7);
+          if (!thumb) thumb = d;
+          cuadros.push({ mediaType: 'image/jpeg', data: d.split(',')[1] });
+        }
+        fin(resolve, { segundos: Math.round(dur), fotogramas: cuadros, thumb });
+      } catch (e) { fin(reject, e); }
+    };
+  });
+}
+async function adjuntarVideoRef(file){
+  if (file.type !== 'video/mp4') { setStatus('⚠️ Higgsfield solo acepta videos MP4. Convierte «' + file.name + '» a MP4.', true); return; }
+  if (refVideos.length >= RV_MAX) { setStatus('⚠️ Máximo ' + RV_MAX + ' videos de referencia.', true); return; }
+  if (file.size > RV_MAX_MB * 1024 * 1024) { setStatus('⚠️ El video pesa demasiado (máximo ' + RV_MAX_MB + ' MB).', true); return; }
+  const item = { file, nombre: file.name, segundos: 0, fotogramas: [], thumb: '', sinFotogramas: false, publicUrl: '', subidoEn: 0 };
+  refVideos.push(item); pintarVideosRef();
+  try { Object.assign(item, await fotogramasDeVideo(file)); }
+  catch (e) { item.sinFotogramas = true; item.segundos = item.segundos || 0; }
+  pintarVideosRef();
+}
+$('rv-file').addEventListener('change', (e) => { (async () => { for (const f of [...(e.target.files || [])]) await adjuntarVideoRef(f); })(); e.target.value = ''; });
+$('rv-lista').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-rv-quitar]'); if (!b) return;
+  refVideos.splice(+b.dataset.rvQuitar, 1); pintarVideosRef();
+});
+// Sube a Higgsfield los videos que aún no están (el Hub solo pide la URL prefirmada; el archivo va directo del navegador).
+async function subirVideosRef(zona){
+  for (let i = 0; i < refVideos.length; i++) {
+    const v = refVideos[i];
+    if (v.publicUrl && Date.now() - v.subidoEn < 40 * 60 * 1000) continue;
+    zona.innerHTML = `<p class="pv-nota">⏳ Subiendo el video ${i + 1} de ${refVideos.length} a Higgsfield… puede tardar según su peso.</p>`;
+    const u = await higgsLlamar({ agente: 'diseno-higgsfield', cliente: CLIENTE_ID, accion: 'subir-video' });
+    let put;
+    try { put = await fetch(u.upload_url, { method: 'PUT', headers: u.upload_headers, body: v.file }); }
+    catch (e) { throw new Error('El navegador no pudo subir el video a Higgsfield (bloqueo de seguridad). Quita el video y usa solo imágenes; avísame y busco otra forma.'); }
+    if (!put.ok) throw new Error('Higgsfield no recibió el video (código ' + put.status + '). Intenta de nuevo.');
+    v.publicUrl = u.public_url; v.subidoEn = Date.now();
+  }
+}
+
 // ── Higgsfield: costo estimado -> confirmación -> envío -> espera -> video. Todo pasa por el servidor (la llave no sale de ahí). ──
 var higgsBusy = false;
 function higgsCuerpo(accion, extra){
@@ -2016,6 +2098,7 @@ function higgsCuerpo(accion, extra){
     agente: 'diseno-higgsfield', cliente: CLIENTE_ID, accion,
     prompt: $('pv-prompt').value,
     imagenes: (caja._imgsVideo || []).map((r) => ({ mediaType: r.mediaType, data: r.data })),
+    videos: refVideos.map((v) => v.publicUrl || 'https://example.com/reference.mp4'), // para estimar basta con la cantidad; al enviar ya van las reales
     segundos: +$('pv-seg').value, formato: $('pv-formato').value, audio: $('pv-audio').checked,
   }, extra || {});
 }
@@ -2041,6 +2124,8 @@ async function accionHiggsfield(boton, accion){
         <button type="button" class="pv-btn fuerte" data-higgs="enviar">Confirmar y generar el video</button>`;
     } else if (accion === 'enviar') {
       boton.textContent = '⏳ Enviando…';
+      if (refVideos.length) await subirVideosRef(zona);
+      zona.innerHTML = '<p class="pv-nota">⏳ Mandando el pedido a Higgsfield…</p>';
       const d = await higgsLlamar(higgsCuerpo('enviar', { confirmar: true }));
       zona.innerHTML = `<p class="pv-nota">⏳ Higgsfield está haciendo el video${d.usd != null ? ' (aprox. US$ ' + d.usd.toFixed(2) + ')' : ''}. Puede tardar unos minutos; no cierres esta pantalla.</p>`;
       await esperarVideoHiggsfield(d.id, zona);
