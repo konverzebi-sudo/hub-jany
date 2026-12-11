@@ -419,6 +419,11 @@
   @media (prefers-reduced-motion:reduce){.chat-typing span{animation:none;}}
   .group-tabs{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:10px;}
   #agent-tabs{width:100%;justify-content:center;}
+  .section[data-estado="idea"]{scroll-margin-top:86px;}
+  .zona-basura{position:fixed;left:50%;bottom:22px;transform:translate(-50%,120px);z-index:70;display:flex;align-items:center;gap:12px;padding:16px 28px;border-radius:100px;background:#fff;border:2px dashed #C9C9C9;font:800 15px 'Inter Tight',sans-serif;color:#5F5F5F;box-shadow:0 10px 30px rgba(0,0,0,.18);opacity:0;pointer-events:none;transition:transform .2s,opacity .2s,background .15s,border-color .15s,color .15s;}
+  .zona-basura.visible{transform:translate(-50%,0);opacity:1;pointer-events:auto;}
+  .zona-basura .zb-ico{font-size:26px;}
+  .zona-basura.sobre{background:#FDECEC;border-color:#DC2626;color:#DC2626;}
   #agent-tabs .group-tab{display:inline-flex;align-items:center;justify-content:center;gap:10px;}
   .tab-bot{width:26px;height:26px;flex:none;}
     .group-tab{font-family:'Inter Tight',sans-serif;font-size:clamp(14px,1.8vw,17px);font-weight:700;padding:11px 30px;border-radius:12px;border:1.5px solid #0F0B16;background:#0F0B16;color:#fff;cursor:pointer;transition:background .18s,color .18s,border-color .18s,transform .15s,box-shadow .18s;}
@@ -692,7 +697,9 @@
   .ang-todos{display:inline-flex;align-items:center;gap:8px;font:700 14px 'Inter Tight',sans-serif;cursor:pointer;}
   .ang-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;}
   @media(max-width:900px){.ang-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
-  .ang-chip{display:flex;align-items:center;gap:10px;text-align:left;padding:14px 16px;border:1.5px solid var(--line);border-radius:16px;background:#fff;font:800 14.5px 'Inter Tight',sans-serif;color:#1A1A1A;cursor:pointer;min-height:64px;}
+  .ang-chip{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:14px 16px;border:1.5px solid var(--line);border-radius:16px;background:#fff;color:#1A1A1A;cursor:pointer;min-height:64px;}
+  .ang-chip .ang-nom{font:800 14px 'Inter Tight',sans-serif;color:#1A1A1A;text-transform:none;letter-spacing:0;}
+  .ang-desc{font:500 13px/1.4 'Barlow',sans-serif;color:#5F5F5F;}
   .ang-chip.on{background:var(--accent-soft);border-color:#1A1A1A;}
   .ang-ico{font-size:24px;flex:none;line-height:1;}
   .ang-card{display:flex;flex-direction:column;gap:8px;padding:16px;border:1.5px solid var(--line);border-radius:18px;background:#fff;}
@@ -1073,6 +1080,13 @@
     <rect x="64" y="46" width="72" height="34" rx="14" fill="#C0F800"/><ellipse cx="100" cy="132" rx="78" ry="62" fill="#C0F800"/>
     <rect x="12" y="98" width="30" height="62" rx="15" fill="#C0F800"/><rect x="158" y="98" width="30" height="62" rx="15" fill="#C0F800"/>
     <ellipse cx="100" cy="134" rx="58" ry="44" fill="#FFFFFF"/><ellipse cx="78" cy="132" rx="9" ry="14" fill="#C0F800"/><ellipse cx="122" cy="132" rx="9" ry="14" fill="#C0F800"/>
+  </symbol>
+  <symbol id="robotTab" viewBox="0 0 200 200">
+    <circle cx="100" cy="16" r="11" fill="#C0F800"/><path d="M97 25 L94 52 L106 52 L103 25 Z" fill="#C0F800"/>
+    <rect x="64" y="46" width="72" height="34" rx="14" fill="#C0F800"/>
+    <path fill="#C0F800" fill-rule="evenodd" d="M22 132a78 62 0 1 0 156 0a78 62 0 1 0 -156 0ZM42 134a58 44 0 1 0 116 0a58 44 0 1 0 -116 0Z"/>
+    <rect x="12" y="98" width="30" height="62" rx="15" fill="#C0F800"/><rect x="158" y="98" width="30" height="62" rx="15" fill="#C0F800"/>
+    <ellipse cx="78" cy="132" rx="9" ry="14" fill="#C0F800"/><ellipse cx="122" cy="132" rx="9" ry="14" fill="#C0F800"/>
   </symbol></svg>
 
   <main class="cx">
@@ -1424,16 +1438,33 @@ function buildProductoFilter(){
 contentEl.addEventListener('click',e=>{
   const c=e.target.closest('.wcard'); if(c) abrirEditor(c.dataset.tab,c.dataset.id);
 });
+// Al arrastrar una tarjeta aparece un bote de basura: soltarla ahí la elimina (pide confirmar).
+const zonaBasura=document.createElement('div');
+zonaBasura.className='zona-basura'; zonaBasura.setAttribute('aria-hidden','true');
+zonaBasura.innerHTML='<span class="zb-ico">🗑</span><span>Suelta aquí para eliminar</span>';
+document.body.appendChild(zonaBasura);
+zonaBasura.addEventListener('dragover',e=>{ e.preventDefault(); e.dataTransfer.dropEffect='move'; zonaBasura.classList.add('sobre'); });
+zonaBasura.addEventListener('dragleave',()=>zonaBasura.classList.remove('sobre'));
+zonaBasura.addEventListener('drop',e=>{
+  e.preventDefault(); zonaBasura.classList.remove('visible','sobre');
+  let d; try{ d=JSON.parse(e.dataTransfer.getData('text/plain')); }catch(_){ return; }
+  const hit=d&&d.id?findItem(d.id):null; if(!hit) return;
+  if(!confirm('¿Eliminar «'+(hit.row.gancho||'esta publicación')+'»? No se puede deshacer.')) return;
+  state[hit.tab]=state[hit.tab].filter(r=>r.id!==d.id);
+  actualizarContadores(); scheduleSave(); refrescarVistas();
+});
 // Arrastrar con la manita: se toma una tarjeta del tablero y se suelta en otra etapa (idea, en proceso, programado, publicado).
 contentEl.addEventListener('dragstart',e=>{
   const c=e.target.closest('.cards-grid .wcard'); if(!c) return;
   e.dataTransfer.effectAllowed='move';
   e.dataTransfer.setData('text/plain',JSON.stringify({tab:c.dataset.tab,id:c.dataset.id}));
   c.classList.add('arrastrando'); contentEl.classList.add('arrastrando-tarjeta');
+  zonaBasura.classList.add('visible');
 });
 contentEl.addEventListener('dragend',e=>{
   const c=e.target.closest('.wcard'); if(c) c.classList.remove('arrastrando');
   contentEl.classList.remove('arrastrando-tarjeta');
+  zonaBasura.classList.remove('visible','sobre');
   contentEl.querySelectorAll('.section.soltar').forEach(s=>s.classList.remove('soltar'));
 });
 contentEl.addEventListener('dragover',e=>{
@@ -1755,7 +1786,8 @@ function pintarAngulos(){
         ${t.error?`<p class="ang-idea err">${escHtml(t.error)}</p>`:`<p class="ang-gancho">${escHtml(t.gancho||t.idea)}</p>${t.gancho&&t.idea?`<p class="ang-idea">${escHtml(t.idea)}</p>`:''}<button type="button" class="alc-gen ang-usar" data-ang-usar="${k}">Usar para post</button>`}</div>`).join('')+'</div>';
   } else {
     h+=`<div class="ang-sec"><span>¿Con qué ángulos?</span><label class="ang-todos"><input type="checkbox" data-ang-todos ${angTodos?'checked':''}> Todos los ángulos</label></div><div class="ang-grid">`
-      + angs.map((a,i)=>`<button type="button" class="ang-chip${(angTodos||angSel.has(i))?' on':''}" data-ang-i="${i}"><span class="ang-ico">${iconoAngulo(a,i)}</span><span class="ang-nom">${escHtml(a.angulo)}</span></button>`).join('')+'</div>';
+      + angs.map((a,i)=>{ const desc=[a.emocion?'Activa: '+a.emocion+'.':'', a.accion||''].filter(Boolean).join(' ');
+        return `<button type="button" class="ang-chip${(angTodos||angSel.has(i))?' on':''}" data-ang-i="${i}"><span class="ang-ico">${iconoAngulo(a,i)}</span><span class="ang-nom">${escHtml(a.angulo)}</span>${desc?`<span class="ang-desc">${escHtml(desc)}</span>`:''}</button>`; }).join('')+'</div>';
   }
   host.innerHTML=h;
   const fb=host.querySelector('[data-ang-foco]'); if(fb) fb.addEventListener('click',e=>{ e.stopPropagation(); abrirFocoDesde(fb); });
@@ -3794,7 +3826,7 @@ function initHeroChat(){
 function pintarBotonesAgente(){
   const box=AGENT_TABS_EL;
   const f=window.__foco?window.__foco.get():null;
-  box.innerHTML=AGENTE_MODES.map(m=>`<button type="button" class="group-tab${m.key===agenteMode?' active':''}" data-modo="${m.key}" role="tab" aria-selected="${m.key===agenteMode}"><svg class="tab-bot" aria-hidden="true"><use href="#robot366"/></svg>${escHtml(m.label)}</button>`).join('');
+  box.innerHTML=AGENTE_MODES.map(m=>`<button type="button" class="group-tab${m.key===agenteMode?' active':''}" data-modo="${m.key}" role="tab" aria-selected="${m.key===agenteMode}"><svg class="tab-bot" aria-hidden="true"><use href="#robotTab"/></svg>${escHtml(m.label)}</button>`).join('');
   box.querySelectorAll('.group-tab').forEach(b=>b.addEventListener('click',()=>elegirHerramienta(b.dataset.modo)));
 }
 // Clic en el botón activo = se pliega; en otro = cambia de herramienta.
@@ -3803,7 +3835,7 @@ function elegirHerramienta(key){
   else { agenteMode=key; agenteOutput=''; agenteStatus=''; agenteAngulos=null; }
   renderAgente();
   if(agenteMode){
-    setTimeout(()=>{ if(TOOLS_HOST_EL.isConnected) TOOLS_HOST_EL.scrollIntoView({behavior:'smooth',block:'start'}); },80);
+    setTimeout(()=>{ const sec=AGENT_TABS_EL.closest('.section')||TOOLS_HOST_EL; if(TOOLS_HOST_EL.isConnected) sec.scrollIntoView({behavior:'smooth',block:'start'}); },80);
   }
 }
 
@@ -4075,7 +4107,7 @@ function pintarBancoGanchos(host){
   const fams=window.BANCO_GANCHOS||[];
   host.innerHTML = '<p class="gan-intro">Elige un gancho y pulsa <b>Usar el Jefe</b>: se abre el chat de arriba y te hace preguntas para adaptarlo a tu negocio. Lo que está entre [corchetes] se llena con lo tuyo.</p>'
     + fams.map(f=>`<section class="gan-fam"><h3 class="gan-tit">${f.icono} ${escHtml(f.nombre)} <span class="gan-nota">${escHtml(f.nota||'')}</span></h3>
-      <div class="gan-lista">${f.plantillas.map(t=>`<div class="gan-fila"><span class="gan-txt">${escHtml(t).replace(/\[([^\]]+)\]/g,'<mark>[$1]</mark>')}</span><button type="button" class="gan-jefe" data-gan-chat="${escHtml(t)}"><svg class="tab-bot" aria-hidden="true"><use href="#robot366"/></svg>Usar el Jefe</button></div>`).join('')}</div></section>`).join('');
+      <div class="gan-lista">${f.plantillas.map(t=>`<div class="gan-fila"><span class="gan-txt">${escHtml(t).replace(/\[([^\]]+)\]/g,'<mark>[$1]</mark>')}</span><button type="button" class="gan-jefe" data-gan-chat="${escHtml(t)}"><svg class="tab-bot" aria-hidden="true"><use href="#robotTab"/></svg>Usar el Jefe</button></div>`).join('')}</div></section>`).join('');
   host.querySelectorAll('[data-gan-chat]').forEach(b=>b.addEventListener('click',()=>{
     const ta=document.getElementById('go-pregunta');
     guionOrgPreguntaDraft='Quiero usar este gancho para un post: «'+b.dataset.ganChat+'». Hazme las preguntas que necesites, una por una, para adaptarlo a mi negocio y armar el post.';
