@@ -1073,7 +1073,7 @@ async function handleDisenoVideo(req, res, body) {
 
 // ---------- rama Higgsfield: imágenes + prompt -> video (DE PAGO, con tope diario) ----------
 // Documentación oficial: https://docs.higgsfield.ai (autenticación, subida de archivos, requests). Flujo: subir cada imagen
-// con URL prefirmada, mandar el pedido (reference-to-video, vertical 9:16) y consultar el estado hasta que traiga la URL del
+// con URL prefirmada, mandar el pedido (reference-to-video, formato y duración elegidos) y consultar el estado hasta que traiga la URL del
 // video. Cada video cobra de la cuenta de Higgsfield, por eso: confirmación de costo obligatoria y tope diario por marca
 // (HIGGS_DAILY_CAP, 3 por defecto) hasta que se mida el costo real. La llave nunca sale del servidor.
 
@@ -1098,13 +1098,21 @@ function higgsFetch(auth, ruta, opciones) {
   return fetch(HIGGS_BASE + ruta, Object.assign({}, o, { headers: Object.assign({ Authorization: auth, 'Content-Type': 'application/json' }, o.headers || {}) }));
 }
 
+// Formatos que acepta Higgsfield en reference-to-video (la elegida manda sobre lo que diga el texto del prompt).
+const HIGGS_FORMATOS = ['9:16', '16:9', '1:1', '3:4'];
+const HIGGS_DURACION_MAX = 30; // tope de Seedance 2.5 según la documentación oficial: no hay videos más largos
 function higgsParametros(body, urls) {
+  const duracion = Math.min(HIGGS_DURACION_MAX, Math.max(4, parseInt(body.segundos, 10) || 5));
+  const formato = HIGGS_FORMATOS.includes(body.formato) ? body.formato : '9:16';
+  const prompt = txtPlan(body.prompt, 2400) + `
+
+Formato del video: ${formato}. Duración: ${duracion} segundos.`;
   return {
     image_urls: urls,
-    prompt: txtPlan(body.prompt, 2500),
-    duration: Math.min(10, Math.max(4, parseInt(body.segundos, 10) || 5)),
+    prompt,
+    duration: duracion,
     resolution: body.resolucion === '480p' ? '480p' : '720p', // nunca 1080p: cuesta más
-    aspect_ratio: '9:16',
+    aspect_ratio: formato,
     generate_audio: body.audio !== false,
   };
 }

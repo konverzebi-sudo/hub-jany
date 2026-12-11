@@ -580,6 +580,9 @@
   .pv-bloque p{margin:0 0 8px;font-size:13px;color:var(--text-dim);}
   .pv-prompt{width:100%;min-height:170px;resize:vertical;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:13px/1.5 'Barlow',sans-serif;color:#222;background:#fff;box-sizing:border-box;}
   .pv-fila{display:flex;align-items:center;gap:10px;margin-top:8px;}
+  .pv-opc{flex-wrap:wrap;gap:12px;}
+  .pv-opc label{font-size:14px;}
+  .pv-opc select{max-width:100%;}
   .pv-fila img{width:54px;height:54px;object-fit:cover;border-radius:10px;border:1px solid var(--line);flex:none;}
   .pv-fila span{font-size:13px;line-height:1.35;}
   .pv-fila.descartada{opacity:.6;}
@@ -1962,8 +1965,9 @@ function pintarPromptVideo(r, imgs){
       <textarea class="pv-prompt" id="pv-prompt">${escHtml(r.prompt)}</textarea>
       <div class="pv-fila"><button type="button" class="pv-btn fuerte" id="pv-copiar">Copiar prompt</button></div></div>
     <div class="pv-bloque" id="pv-higgs"><h4>🎞️ Hacer el video</h4>
-      <p>Se manda el prompt de arriba y las imágenes que usaría a Higgsfield (vertical 9:16, 720p). <b>Cada video cuesta dinero</b>: primero te digo cuánto.</p>
-      <div class="pv-fila"><label>Duración <select id="pv-seg"><option value="4">4 s</option><option value="5" selected>5 s</option><option value="6">6 s</option><option value="8">8 s</option><option value="10">10 s</option></select></label>
+      <p>Se manda el prompt de arriba y las imágenes que usaría a Higgsfield (720p). El tamaño y la duración que elijas aquí mandan sobre lo que diga el prompt. <b>Cada video cuesta dinero</b> y cuesta más mientras más largo: primero te digo cuánto. El máximo de Higgsfield son 30 segundos por video.</p>
+      <div class="pv-fila pv-opc"><label>Tamaño <select id="pv-formato"><option value="9:16" selected>Vertical 9:16 · Reels, Historias, TikTok</option><option value="16:9">Horizontal 16:9 · YouTube</option><option value="1:1">Cuadrado 1:1 · Post</option><option value="3:4">Vertical 3:4</option></select></label>
+        <label>Duración <select id="pv-seg"><option value="4">4 s</option><option value="5" selected>5 s</option><option value="6">6 s</option><option value="8">8 s</option><option value="10">10 s</option><option value="15">15 s</option><option value="20">20 s</option><option value="30">30 s (máximo)</option></select></label>
         <label><input type="checkbox" id="pv-audio" checked> Con audio</label></div>
       <div class="pv-fila"><button type="button" class="pv-btn" data-higgs="estimar">Ver cuánto cuesta</button><button type="button" class="pv-btn" data-higgs="probar">Probar conexión</button></div>
       <div id="pv-higgs-res"></div></div>
@@ -2007,7 +2011,7 @@ function higgsCuerpo(accion, extra){
     agente: 'diseno-higgsfield', cliente: CLIENTE_ID, accion,
     prompt: $('pv-prompt').value,
     imagenes: (caja._imgsVideo || []).map((r) => ({ mediaType: r.mediaType, data: r.data })),
-    segundos: +$('pv-seg').value, audio: $('pv-audio').checked,
+    segundos: +$('pv-seg').value, formato: $('pv-formato').value, audio: $('pv-audio').checked,
   }, extra || {});
 }
 async function higgsLlamar(cuerpo){
@@ -2043,7 +2047,7 @@ async function accionHiggsfield(boton, accion){
   }
 }
 async function esperarVideoHiggsfield(id, zona){
-  for (let i = 0; i < 80; i++) { // ~7 min
+  for (let i = 0; i < 120; i++) { // ~12 min: los videos largos tardan más
     await new Promise((r) => setTimeout(r, i < 5 ? 3000 : 6000));
     const d = await higgsLlamar({ agente: 'diseno-higgsfield', cliente: CLIENTE_ID, accion: 'estado', id });
     if (d.estado === 'completed' && d.video) {
