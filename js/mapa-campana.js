@@ -14,13 +14,18 @@
     anuncios:  { t: 'Campaña de anuncios', hijos: ['objetivo'] },
     objetivo:  { t: 'Objetivo de Meta Ads', hijos: ['whatsapp', 'landing'] },
     whatsapp:  { t: 'WhatsApp', hijos: ['seg_wa'] },
-    landing:   { t: 'Landing', hijos: ['seg_correo', 'seg_wa'] },
+    landing:   { t: 'Landing page', hijos: ['seg_correo', 'seg_wa'] },
     pago:      { t: 'Página de pago', hijos: ['seg_correo', 'seg_wa'] },
     gracias:   { t: 'Página de gracias', hijos: ['seg_correo', 'seg_wa'] },
     acceso:    { t: 'Acceso de compra', hijos: ['seg_correo', 'seg_wa'] },
     seg_correo:{ t: 'Correo de seguimiento', hijos: [] },
     seg_wa:    { t: 'WhatsApp de seguimiento', hijos: [] },
-    producto:  { t: 'Producto', hijos: ['contenido', 'anuncios'] }
+    camp_wa:   { t: 'Campaña de WhatsApp', hijos: [] },
+    camp_correo:{ t: 'Campaña de correo', hijos: [] },
+    pixel:     { t: 'Pixel', hijos: [] },
+    metodo_pago:{ t: 'Método de pago', hijos: [] },
+    // Lo que cuelga del producto (los "+" de la tarjeta raíz). La Landing trae su secuencia sola: landing → pago → gracias → acceso.
+    producto:  { t: 'Producto', hijos: ['contenido', 'anuncios', 'landing', 'camp_wa', 'camp_correo', 'pixel', 'metodo_pago'] }
   };
   // Mismas 3 etapas del Jefe de Anuncios (ETAPA_AYUDA en jefe-anuncios.html): frío, tibio, caliente.
   var FASES = [
@@ -153,7 +158,16 @@
     '.mc-piezas{display:grid;gap:4px;max-height:240px;overflow:auto;border:1.5px solid #E4E6DB;border-radius:10px;padding:8px 10px}' +
     '.mc-piezas label{display:flex;gap:8px;align-items:flex-start;font:500 13.5px Barlow,sans-serif;letter-spacing:0;text-transform:none;color:#0F0E0C;cursor:pointer}' +
     '.mc-piezas small{color:#5D6055}' +
-    '.mc-cuenta{display:inline-block;margin-top:4px;font:700 11.5px Barlow,sans-serif;background:#0F0E0C;color:#C9F507;border-radius:99px;padding:2px 8px}';
+    '.mc-cuenta{display:inline-block;margin-top:4px;font:700 11.5px Barlow,sans-serif;background:#0F0E0C;color:#C9F507;border-radius:99px;padding:2px 8px}' +
+    '.mc-panel .mc-pz-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font:700 11.5px Barlow,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#5D6055;margin-bottom:6px}' +
+    '.mc-panel .mc-pz-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;max-height:320px;overflow:auto;padding:2px}' +
+    '.mc-panel .mc-pz{display:flex;gap:10px;align-items:center;background:#EEEFEA;border:2px solid transparent;border-radius:14px;padding:10px 12px;cursor:pointer;font:500 13.5px Barlow,sans-serif;letter-spacing:0;text-transform:none;color:#0F0E0C}' +
+    '.mc-panel .mc-pz.on{border-color:#0F0E0C;background:#fff}' +
+    '.mc-panel .mc-pz input{display:none}' +
+    '.mc-panel .mc-pz-tag{flex:0 0 auto;width:44px;height:44px;border-radius:10px;background:#0F0E0C;color:#C9F507;font:800 11px "Inter Tight",sans-serif;display:flex;align-items:center;justify-content:center;letter-spacing:.04em}' +
+    '.mc-panel .mc-pz-txt{display:grid;gap:2px;min-width:0}' +
+    '.mc-panel .mc-pz-txt b{font:800 14px "Inter Tight",sans-serif;word-break:break-word}' +
+    '.mc-panel .mc-pz-txt small{color:#5D6055;font-size:12.5px}';
   var cssPuesto = false;
   function ponerCss() { if (cssPuesto || typeof document === 'undefined') return; cssPuesto = true; var s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); }
   var PAGINAS = { landing: 1, pago: 1, gracias: 1, acceso: 1 };
@@ -167,7 +181,10 @@
     anuncios: P + '<path d="M4 10v4h3l6 4V6L7 10z"/><path d="M17 9a4 4 0 0 1 0 6"/></svg>',
     objetivo: P + '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5"/></svg>',
     whatsapp: WA, seg_wa: WA, seg_correo: CORREO,
-    landing: MUNDO, pago: MUNDO, gracias: MUNDO, acceso: MUNDO
+    landing: MUNDO, pago: MUNDO, gracias: MUNDO, acceso: MUNDO,
+    camp_wa: WA, camp_correo: CORREO,
+    pixel: P + '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>',
+    metodo_pago: P + '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/></svg>'
   };
 
   // opts: { key, titulo, storage, campanas:[{id,label}], objetivos:[{key,label}],
@@ -259,15 +276,19 @@
         campos += '<label>Nombre<input data-campo="titulo" value="' + esc(n.titulo) + '"></label>';
       }
       if (n.tipo === 'anuncios' || n.tipo === 'contenido') {
+        // Se pueden elegir anuncios de cualquier etapa; cada uno muestra su etapa y su formato.
         var todas = listaDe(n.tipo), mias = n.piezas || [];
-        var visibles = todas.filter(function (p) { return n.tipo !== 'anuncios' || !n.fase || p.fase === n.fase || mias.indexOf(p.id) >= 0; });
-        campos += '<div><div style="font:700 11.5px Barlow,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#5D6055;margin-bottom:4px">' +
-          (n.tipo === 'anuncios' ? 'Anuncios ya hechos de esta fase' : 'Contenido ya hecho de este producto') + '</div>' +
-          (visibles.length ? '<div class="mc-piezas">' + visibles.map(function (p) {
-            return '<label><input type="checkbox" data-pieza="' + esc(p.id) + '"' + (mias.indexOf(p.id) >= 0 ? ' checked' : '') + '><span>' + esc(p.titulo || '(sin título)') +
-              (p.extra ? ' <small>· ' + esc(p.extra) + '</small>' : '') + '</span></label>';
+        var etapaDe = function (p) { if (n.tipo !== 'anuncios') return ''; var f = FASES.find(function (x) { return x.k === p.fase; }); return f ? f.t.split(' · ')[0] : 'Sin etapa'; };
+        var elegidas = todas.filter(function (p) { return mias.indexOf(p.id) >= 0; }).length;
+        campos += '<div class="mc-pz-head"><span>' + (n.tipo === 'anuncios' ? 'Anuncios de este producto (de cualquier etapa)' : 'Contenido de este producto') +
+          '</span><span class="mc-cuenta">' + elegidas + ' elegido' + (elegidas === 1 ? '' : 's') + '</span></div>' +
+          (todas.length ? '<div class="mc-pz-grid">' + todas.map(function (p) {
+            var on = mias.indexOf(p.id) >= 0;
+            return '<label class="mc-pz' + (on ? ' on' : '') + '"><input type="checkbox" data-pieza="' + esc(p.id) + '"' + (on ? ' checked' : '') + '>' +
+              '<span class="mc-pz-tag">' + (n.tipo === 'anuncios' ? 'AD' : 'POST') + '</span>' +
+              '<span class="mc-pz-txt"><b>' + esc(p.titulo || '(sin título)') + '</b><small>' + esc([etapaDe(p), p.extra].filter(Boolean).join(' · ')) + '</small></span></label>';
           }).join('') + '</div>'
-          : '<div class="mc-ayuda">' + (n.tipo === 'anuncios' ? 'Todavía no hay anuncios guardados de esta fase para este producto. Hazlos en el Generador con IA.' : 'Todavía no hay contenido guardado para este producto. Hazlo en el Jefe de Contenido.') + '</div>') + '</div>';
+          : '<div class="mc-ayuda">' + (n.tipo === 'anuncios' ? 'Todavía no hay anuncios guardados para este producto. Hazlos en el Generador con IA.' : 'Todavía no hay contenido guardado para este producto. Hazlo en el Jefe de Contenido.') + '</div>');
       }
       if (n.tipo === 'anuncios') {
         campos += '<label>Fase<select data-campo="fase">' + opciones(FASES, n.fase, 'Elige una fase', 'k', 't') + '</select></label>';
