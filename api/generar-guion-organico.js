@@ -19,19 +19,24 @@ const ARRANQUE_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-promp
 const MEDIOS_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-prompt-medios.md');
 const ARMAR_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-post-ia-armar.md');
 const METODO_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-contenido-metodo.md');
+// Reglas de calidad compartidas (texto que suena a persona, carruseles virales, imágenes de nivel).
+const REGLAS_CALIDAD_PATH = path.join(__dirname, '..', 'prompts', 'reglas-calidad-contenido.md');
+function conReglasCalidad(texto) {
+  return `${texto}\n\n${fs.readFileSync(REGLAS_CALIDAD_PATH, 'utf-8')}`;
+}
 const CONTEXT_CHAR_LIMIT = 24000; // tope de seguridad: cada bloque ya trae el suyo
 
 let fixedPromptCache = null;
 function cargarPromptFijo() {
   if (fixedPromptCache) return fixedPromptCache;
-  fixedPromptCache = fs.readFileSync(PROMPT_PATH, 'utf-8');
+  fixedPromptCache = conReglasCalidad(fs.readFileSync(PROMPT_PATH, 'utf-8'));
   return fixedPromptCache;
 }
 
 let preguntasPromptCache = null;
 function cargarPromptPreguntas() {
   if (preguntasPromptCache) return preguntasPromptCache;
-  preguntasPromptCache = fs.readFileSync(PREGUNTAS_PROMPT_PATH, 'utf-8');
+  preguntasPromptCache = conReglasCalidad(fs.readFileSync(PREGUNTAS_PROMPT_PATH, 'utf-8'));
   return preguntasPromptCache;
 }
 
@@ -57,7 +62,7 @@ function cargarPromptArmar() {
 let mediosPromptCache = null;
 function cargarPromptMedios() {
   if (mediosPromptCache) return mediosPromptCache;
-  mediosPromptCache = fs.readFileSync(MEDIOS_PROMPT_PATH, 'utf-8');
+  mediosPromptCache = conReglasCalidad(fs.readFileSync(MEDIOS_PROMPT_PATH, 'utf-8'));
   return mediosPromptCache;
 }
 
@@ -405,6 +410,27 @@ async function leerComunicacion366(clienteId) {
 const { slugOferta, resumenComunicaciones366, conLector: lectorMemoria366 } = require('./_lib/memoria-366');
 const { leerOfertas366, construirDetalle366 } = lectorMemoria366(leerJSON);
 
+// Etiquetas @ del mensaje del chat: productos o campañas que la persona señala a propósito. Para ESE mensaje mandan sobre la
+// pastilla de arriba, y el chat ya no le pregunta de cuál habla.
+async function construirEnfoqueMenciones(clienteId, catalogo, menciones) {
+  const partes = [];
+  let campanaId = '';
+  for (const m of (Array.isArray(menciones) ? menciones : []).slice(0, 3)) {
+    if (!m || typeof m !== 'object') continue;
+    const id = String(m.id || '').slice(0, 120);
+    const nombre = String(m.nombre || '').trim().slice(0, 120);
+    if (!id) continue;
+    if (m.tipo === 'campana') { if (!campanaId) campanaId = id; continue; }
+    if (m.tipo !== 'producto') continue;
+    const ficha = (await construirEnfoqueProducto(clienteId, catalogo, id).catch(() => null)) || formatearProducto(catalogo, id);
+    partes.push(ficha || ('PRODUCTO O SERVICIO ETIQUETADO: «' + nombre + '» (su ficha completa viene en el contexto del negocio y del 366).'));
+  }
+  if (!partes.length && !campanaId) return { texto: null, campanaId: '', soloCampana: false };
+  const aviso = 'ETIQUETAS @ DE ESTE MENSAJE: la persona etiquetó con @ ' + (partes.length ? 'el producto o servicio de abajo' : 'una campaña de temporada') +
+    '. En este mensaje habla de ESO (manda sobre el filtro de arriba) y NO le preguntes de qué producto, servicio o campaña habla: ya lo sabes. Usa su ficha y su 366 como base de lo que armen.';
+  return { texto: partes.length ? aviso + '\n\n' + partes.join('\n\n') : null, campanaId, soloCampana: !partes.length };
+}
+
 async function construirEnfoqueProducto(clienteId, catalogo, productoId) {
   if (!productoId) return null;
   const ficha = Array.isArray(catalogo) ? catalogo.find((it) => it && it.id === productoId) : null;
@@ -587,7 +613,7 @@ async function llamarClaude({ system, mensaje, maxTokens, conBusqueda }) {
   return { parsed, usage: data.usage };
 }
 
-const PREGUNTA_MAX_MESSAGES = 40;
+const PREGUNTA_MAX_MESSAGES = 16;
 
 async function llamarClaudeTexto({ system, mensaje, messages, maxTokens, conBusqueda }) {
   const msgs = Array.isArray(messages) && messages.length ? messages : [{ role: 'user', content: mensaje }];
@@ -705,8 +731,9 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: 'Falta la pregunta.' });
       }
 
+      // Hasta 12: un video del chat llega como 4 fotos, así caben varias imágenes o videos en un mensaje.
       const imagenes = Array.isArray(body.imagenes)
-        ? body.imagenes.filter((img) => img && img.mediaType && img.data).slice(0, 4)
+        ? body.imagenes.filter((img) => img && img.mediaType && img.data).slice(0, 12)
         : [];
       if (imagenes.length) {
         const ultimo = historial[historial.length - 1];
@@ -719,11 +746,14 @@ module.exports = async function handler(req, res) {
       const { contexto, catalogo } = await construirContexto(clienteId, grupoId);
       const arranque = body.fase === 'arranque' ? '\n\n' + cargarPromptArranque() : '';
       const armar = body.fase === 'armar' ? '\n\n' + cargarPromptArmar() : '';
-      const enfoqueBase = productoId
+      const etiquetas = await construirEnfoqueMenciones(clienteId, catalogo, body.menciones);
+      const enfoqueBase = etiquetas.texto
+        ? etiquetas.texto
+        : productoId
         ? await construirEnfoqueProducto(clienteId, catalogo, productoId).catch(() => null)
         : await construirEcosistema(clienteId, catalogo, grupoId, false).catch(() => null);
       // Con una campaña de temporada elegida: estrategia completa + guía paso a paso (modo campaña)
-      const modoCampana = await contextoCampanaModo(leerJSON, clienteId, body.campanaId, 'contenido').catch(() => null);
+      const modoCampana = await contextoCampanaModo(leerJSON, clienteId, etiquetas.campanaId || body.campanaId, 'contenido').catch(() => null);
       const enfoque = [textoFechaHoy(), enfoqueBase, modoCampana].filter(Boolean).join('\n\n') || null;
       const system = systemConCache(promptPreguntas + '\n\n' + cargarPromptMetodo() + arranque + armar, contexto, enfoque);
 
@@ -749,8 +779,14 @@ module.exports = async function handler(req, res) {
         ? (await construirEnfoqueProducto(clienteId, catalogo, productoId).catch(() => null)) || formatearProducto(catalogo, productoId)
         : await construirEcosistema(clienteId, catalogo, grupoId, true).catch(() => null);
       const bloqueEnfoqueIdeas = [enfoqueIdeas, modoCampanaIdeas].filter(Boolean).join('\n\n') || null;
+      const anguloTexto = (body.angulo_texto || '').toString().replace(/\s+/g, ' ').trim().slice(0, 700);
       const existentes = (Array.isArray(body.existentes) ? body.existentes : []).map((x) => String(x || '').trim().slice(0, 160)).filter(Boolean).slice(0, 25);
       const ideaExacta = body.ideaExacta === true && !!tema;
+      const paraHoy = body.paraHoy === true;
+      // Estructuras del banco de ganchos (las elige la pantalla al azar en cada juego) para que las ideas de hoy no suenen a IA.
+      const ganchosBase = paraHoy && Array.isArray(body.ganchosBase)
+        ? body.ganchosBase.map((g) => String(g || '').replace(/\s+/g, ' ').trim().slice(0, 200)).filter(Boolean).slice(0, 8)
+        : [];
 
       const instruccion = textoFechaHoy() + '\n\n' + 'INSTRUCCIÓN DE ESTA GENERACIÓN — MODO "ideas":\n' +
         `OBJETIVO: ${objetivo}\n` +
@@ -758,8 +794,12 @@ module.exports = async function handler(req, res) {
         (ideaExacta
           ? `\nIDEA DE LA PERSONA (úsala tal cual en el campo "idea", sin cambiarla, y construye sus 7 ángulos): ${tema}`
           : (tema ? `\nTEMA / CONTEXTO SEMILLA (opcional, úsalo como punto de partida): ${tema}` : '')) +
+        (anguloTexto ? `\n\nÁNGULO 366 ELEGIDO (enfoca las ideas SOLO en este ángulo, no lo mezcles con otros): ${anguloTexto}` : '') +
         (existentes.length ? '\n\nIDEAS YA REGISTRADAS (no las repitas ni las parafrasees):\n' + existentes.map((x) => '- ' + x).join('\n') : '') +
         (bloqueEnfoqueIdeas ? '\n\n' + bloqueEnfoqueIdeas : '') +
+        (ganchosBase.length ? '\n\nGANCHOS DE PARTIDA (del banco de ganchos del Jefe: estructuras que ya funcionan en video corto):\n' + ganchosBase.map((g) => '- ' + g).join('\n') +
+          '\nCada una de las 3 ideas abre con un gancho que parte de UNO distinto de esta lista: conserva su estructura y su tensión, pero escríbelo como lo diría una persona en voz alta, con una situación concreta del negocio o del cliente (nunca dejes corchetes ni copies el ejemplo tal cual). Si ninguno encaja con una idea, inventa uno igual de directo. Prohibido sonar a publicidad o a IA: nada de «descubre cómo», «transforma tu», «el secreto de», «potencia tu» ni signos de exclamación de más. La "idea" es una escena corta (qué grabas, dónde y qué dices en la primera frase), no la explicación del tema ni frases de manual como «explica los 3 errores». En cada idea agrega el campo "gancho_base" con la estructura del banco que usaste.' : '') +
+        (paraHoy ? '\n\nSON LAS IDEAS PARA HOY: pocas, frescas y listas para grabar hoy con un celular y lo que el negocio ya tiene a la mano. Una debe ser viral o de entretenimiento (alcance), otra educativa o de consideración y otra de venta o prueba, cada una con su gancho creativo y una escena concreta. Piensa en la fecha de hoy: si hay una campaña vigente o una fecha cercana, aprovéchala; si no, no la inventes.' : '') +
         (productoId ? '\n\nEn cada idea agrega el campo "producto" con el nombre del producto enfocado.' : '') +
         (esTendencia ? '\n\nEl objetivo es "tendencia": usa la herramienta de búsqueda web para encontrar qué está pasando AHORA antes de responder. Basa las ideas en hallazgos reales, no en suposiciones.' : '');
 

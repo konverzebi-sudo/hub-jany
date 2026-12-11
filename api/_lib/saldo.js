@@ -53,20 +53,32 @@ function normalizar(doc, ahora) {
   return doc;
 }
 
+// Tope de cada hub. Se puede cambiar desde Hub de Hubs y se guarda en hubs:registro → topes[slug]:
+// un número (US$ por ciclo de 30 días) o 'sin' (sin tope). Sin ajuste, cada hub tiene TOPE_USD.
+function opcionesDe(slug, registro) {
+  const ajuste = registro && registro.topes ? registro.topes[slug] : undefined;
+  const sinTope = SIN_TOPE.includes(slug) || ajuste === 'sin';
+  const topeUSD = typeof ajuste === 'number' && ajuste > 0 && ajuste <= 10000 ? ajuste : TOPE_USD;
+  return { topeUSD, sinTope };
+}
+
 // Estado para mostrar en la barra y para decidir si se bloquea.
-function estado(doc, slug, ahora) {
+function estado(doc, slug, ahora, opciones) {
   const d = normalizar(JSON.parse(JSON.stringify(doc)), ahora);
-  const sinTope = SIN_TOPE.includes(slug);
-  const totalUSD = TOPE_USD + d.paquetes.reduce((a, p) => a + p.usd, 0);
-  const usadoUSD = Math.min(d.usadoCicloUSD, TOPE_USD) + d.paquetes.reduce((a, p) => a + Math.min(p.usadoUSD || 0, p.usd), 0);
+  const { topeUSD, sinTope } = opciones || opcionesDe(slug, null);
+  const totalUSD = topeUSD + d.paquetes.reduce((a, p) => a + p.usd, 0);
+  const usadoUSD = Math.min(d.usadoCicloUSD, topeUSD) + d.paquetes.reduce((a, p) => a + Math.min(p.usadoUSD || 0, p.usd), 0);
   const restanteUSD = Math.max(0, totalUSD - usadoUSD);
   const porcentaje = totalUSD > 0 ? Math.min(100, Math.round((usadoUSD / totalUSD) * 1000) / 10) : 100;
   return {
     sinTope,
+    topeUSD,
     bloqueado: !sinTope && restanteUSD <= 0,
     porcentaje,
     tokensUsados: Math.round(usadoUSD * TOKENS_POR_USD),
     tokensTotales: Math.round(totalUSD * TOKENS_POR_USD),
+    // Consumo real del ciclo sin topar (para los hubs sin tope, que pueden pasar del plan).
+    tokensCiclo: Math.round((d.usadoCicloUSD || 0) * TOKENS_POR_USD),
     renueva: new Date(new Date(d.cicloInicio).getTime() + CICLO_DIAS * DIA_MS).toISOString(),
     paquetes: d.paquetes.map((p) => ({ vence: p.vence, tokensRestantes: Math.round(Math.max(0, p.usd - (p.usadoUSD || 0)) * TOKENS_POR_USD) })),
     paquete: { tokens: PAQUETE_USD * TOKENS_POR_USD, precioMXN: PRECIO_MXN, precioAntesMXN: PRECIO_ANTES_MXN, vigenciaDias: PAQUETE_DIAS },
@@ -75,10 +87,10 @@ function estado(doc, slug, ahora) {
 
 // Descuenta un costo: primero del tope del ciclo, luego de los paquetes que vencen antes.
 // Si ya no queda nada (llamada que ya estaba en curso), el excedente se suma al ciclo.
-function descontar(doc, costo, ahora) {
+function descontar(doc, costo, ahora, topeUSD = TOPE_USD) {
   normalizar(doc, ahora);
   let resto = Math.max(0, costo || 0);
-  const libreCiclo = Math.max(0, TOPE_USD - doc.usadoCicloUSD);
+  const libreCiclo = Math.max(0, topeUSD - doc.usadoCicloUSD);
   const delCiclo = Math.min(resto, libreCiclo);
   doc.usadoCicloUSD += delCiclo;
   resto -= delCiclo;
@@ -106,11 +118,12 @@ function agregarPaquete(doc, idPago, ahora, origen) {
 
 // Lee el saldo de un hub; si no existe, lo crea con el ciclo desde su alta (hubs creados en /hubs)
 // o desde hoy (hubs fijos). No escribe: quien lo modifique lo guarda.
-async function cargar(slug, leerJSON, ahora) {
+// `registro` es opcional: si ya se leyó hubs:registro, se pasa para no leerlo dos veces.
+async function cargar(slug, leerJSON, ahora, registro) {
   const doc = await leerJSON(`${slug}:saldo`).catch(() => null);
   if (doc && typeof doc === 'object' && doc.cicloInicio) return doc;
-  const registro = await leerJSON('hubs:registro').catch(() => null);
-  const hub = registro && Array.isArray(registro.hubs) ? registro.hubs.find((h) => h && h.slug === slug) : null;
+  const reg = registro !== undefined ? registro : await leerJSON('hubs:registro').catch(() => null);
+  const hub = reg && Array.isArray(reg.hubs) ? reg.hubs.find((h) => h && h.slug === slug) : null;
   const alta = hub && hub.creado && !isNaN(new Date(hub.creado)) ? hub.creado : ahora;
   return docNuevo(alta);
 }
@@ -121,9 +134,11 @@ const MENSAJE_TOPE = 'Llegaste al tope de tokens de tu plan en este ciclo, así 
 // Para los servicios de IA: null si puede seguir; si no, la respuesta 402 que hay que mandar.
 async function revisar(slug, leerJSON) {
   try {
-    if (SIN_TOPE.includes(slug)) return null;
     const ahora = new Date().toISOString();
-    const e = estado(await cargar(slug, leerJSON, ahora), slug, ahora);
+    const reg = await leerJSON('hubs:registro').catch(() => null);
+    const opciones = opcionesDe(slug, reg);
+    if (opciones.sinTope) return null;
+    const e = estado(await cargar(slug, leerJSON, ahora, reg), slug, ahora, opciones);
     if (!e.bloqueado) return null;
     return { status: 402, cuerpo: { error: MENSAJE_TOPE, tope: true, saldo: e } };
   } catch (err) {
@@ -134,12 +149,13 @@ async function revisar(slug, leerJSON) {
 // Para registrarUsoTokens: descuenta el costo real de la llamada que acaba de terminar.
 async function cobrar(slug, item, leerJSON, escribirJSON) {
   const ahora = (item && item.date) || new Date().toISOString();
-  const doc = await cargar(slug, leerJSON, ahora);
-  descontar(doc, costoUSD(item), ahora);
+  const reg = await leerJSON('hubs:registro').catch(() => null);
+  const doc = await cargar(slug, leerJSON, ahora, reg);
+  descontar(doc, costoUSD(item), ahora, opcionesDe(slug, reg).topeUSD);
   await escribirJSON(`${slug}:saldo`, doc);
 }
 
 module.exports = {
   TOPE_USD, PAQUETE_USD, PAQUETE_DIAS, CICLO_DIAS, SIN_TOPE, TOKENS_POR_USD, PRECIO_MXN, PRECIO_ANTES_MXN, MENSAJE_TOPE,
-  costoUSD, docNuevo, normalizar, estado, descontar, agregarPaquete, cargar, revisar, cobrar,
+  costoUSD, docNuevo, normalizar, opcionesDe, estado, descontar, agregarPaquete, cargar, revisar, cobrar,
 };
