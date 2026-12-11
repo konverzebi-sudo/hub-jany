@@ -185,3 +185,25 @@ test('Carrusel en tres tamaños: cuadrado 1:1, oficial 4:5 (por defecto) e histo
     assert.match(h.cuerpo.prompt, /lámina 1 de 3/);
   } finally { o.fin(); }
 });
+
+test('Generador: con un plan aprobado cada lámina lleva su texto exacto y el resumen de las demás', async () => {
+  process.env.OPENAI_API_KEY = 'prueba-sin-uso';
+  S.reiniciar({ datos: {} });
+  const o = conOpenAI();
+  try {
+    const post = { titulo: 'Gancho A', contexto: 'Copy del post' };
+    const plan = { laminas: [
+      { n: 1, tipo: 'portada', titular: 'Gancho A', apoyo: 'Apoyo uno', visual: 'Visual uno' },
+      { n: 2, tipo: 'dato', titular: 'Titular DOS', apoyo: 'Apoyo dos', visual: 'Visual dos' },
+      { n: 3, tipo: 'cta', titular: 'Titular TRES', apoyo: '', visual: '' },
+    ] };
+    const r = await S.llamar('api/consultor-financiero.js', { agente: 'diseno-imagen', cliente: 'demo', tamano: 'carrusel', lamina: { n: 2, total: 3 }, post, plan });
+    assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
+    const p = o.pedidos[0].cuerpo.prompt;
+    assert.match(p, /titular «Titular DOS»; línea de apoyo «Apoyo dos»/);
+    assert.match(p, /Idea visual de esta lámina: Visual dos/);
+    assert.match(p, /1: «Gancho A» \| 3: «Titular TRES»/);
+    assert.match(p, /Tipo DATO O LISTA/);
+    assert.doesNotMatch(p, /Desarrolla el punto/);
+  } finally { o.fin(); }
+});

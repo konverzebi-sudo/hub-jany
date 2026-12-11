@@ -870,6 +870,31 @@
   .pr-prompt-box[hidden]{display:none;}
   .pr-prompt-box textarea{width:100%;min-height:130px;border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;font:500 14.5px 'Barlow',sans-serif;resize:vertical;}
   .pr-prompt-nota{font:600 13px 'Barlow',sans-serif;color:#5F5F5F;}
+  /* Plan del carrusel (Director): lo que dice cada lámina, editable, antes de gastar imágenes. */
+  .pr-plan{margin-top:14px;border:1.5px solid #1A1A1A;border-radius:18px;background:#fff;padding:16px;display:flex;flex-direction:column;gap:12px;}
+  .pr-plan[hidden]{display:none;}
+  .pr-plan-cab{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font:800 16px 'Inter Tight',sans-serif;}
+  .pr-plan-est{background:var(--accent);border-radius:100px;padding:4px 12px;font:800 13px 'Inter Tight',sans-serif;}
+  .pr-plan-nota{font:500 14px 'Barlow',sans-serif;color:#5F5F5F;}
+  .pr-plan-g{display:flex;flex-direction:column;gap:6px;font:600 13.5px 'Barlow',sans-serif;color:#5F5F5F;}
+  .pr-plan-gb{text-align:left;border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:9px 14px;font:700 15px 'Inter Tight',sans-serif;color:#1A1A1A;cursor:pointer;display:flex;flex-direction:column;gap:2px;}
+  .pr-plan-gb small{font:600 12px 'Barlow',sans-serif;color:#5F5F5F;}
+  .pr-plan-gb.on{border-color:#1A1A1A;background:var(--accent-soft);}
+  .pr-plan-ls{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;}
+  .pr-plan-l{border:1.5px solid var(--line);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:6px;background:#FAFAFA;}
+  .pr-plan-l.cambio{border-color:#1A1A1A;background:var(--accent-soft);}
+  .pr-plan-n{font:800 12.5px 'Inter Tight',sans-serif;color:#5F5F5F;text-transform:uppercase;letter-spacing:.03em;}
+  .pr-plan-l input,.pr-plan-l textarea{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;font:600 14px 'Barlow',sans-serif;background:#fff;resize:vertical;}
+  .pr-plan-l input[data-pl-t]{font:800 15px 'Inter Tight',sans-serif;}
+  .pr-plan-l textarea{font-weight:500;font-size:13px;color:#444;}
+  .pr-plan-cap{display:flex;flex-direction:column;gap:2px;font:500 13.5px 'Barlow',sans-serif;color:#444;}
+  .pr-plan-acc{display:flex;gap:10px;flex-wrap:wrap;}
+  /* Dar retro: mejorar lo que ya salió, con notas y referencias nuevas. */
+  .pr-retro{margin-top:14px;border:1.5px dashed #1A1A1A;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px;background:#fff;}
+  .pr-retro[hidden]{display:none;}
+  .pr-retro-t{font:800 16px 'Inter Tight',sans-serif;}
+  .pr-retro textarea{width:100%;min-height:64px;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;font:500 15px 'Barlow',sans-serif;resize:vertical;}
+  .pr-retro-acc{display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
   .pr-formatos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
   .pr-f{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:7px;min-height:96px;padding:12px 6px 10px;border:1.5px solid var(--line);border-radius:16px;background:#fff;color:#1A1A1A;cursor:pointer;transition:.15s;font:800 14px 'Inter Tight',sans-serif;}
   .pr-f small{font:600 12px 'Barlow',sans-serif;color:var(--text-dim);}
@@ -4244,8 +4269,17 @@ function producirHTML(draft){
       <div><button type="button" class="btn-guion" data-pr-prompt-copiar>📋 Copiar prompt</button></div>
     </div>
     <div class="pr-err" data-pr-err hidden></div>
+    <div class="pr-plan" data-pr-plan hidden></div>
     <div class="pr-res" data-pr-res></div>
     <div class="pr-pie" data-pr-pie hidden><span data-pr-cuenta></span><button type="button" class="btn-guion" data-pr-todas hidden>⬇ Descargar todas</button></div>
+    <div class="pr-retro" data-pr-retro hidden>
+      <div class="pr-retro-t">💬 Dar retro</div>
+      <textarea data-pr-retro-txt rows="2" placeholder="¿Qué mejoramos? Ej.: gancho más fuerte, menos texto en la lámina 3, hazlo más concreto… (puedes subir imágenes o videos de referencia)" aria-label="Retro para mejorar"></textarea>
+      <div class="pr-retro-acc">
+        <label class="pr-ref" title="Imágenes o videos de referencia (hasta 3)"><span data-pr-retro-adj>📎 Imágenes o videos</span><input type="file" accept="image/png,image/jpeg,image/webp,video/*" multiple hidden data-pr-retro-file></label>
+        <button type="button" class="pr-go" data-pr-retro-go>✨ Mejorar</button>
+      </div>
+    </div>
   </div>`;
 }
 function enlazarProducir(ov,refMini){
@@ -4326,33 +4360,107 @@ function enlazarProducir(ov,refMini){
     if(extra&&extra.lamina) st.tipos[extra.lamina.n-1]=d.laminaTipo||'';
     return FI.ajustar(d.image,fmt());
   };
-  const producir=async()=>{
+  // ---- Director de carrusel: primero el plan (texto, barato y editable), luego las láminas con ese texto exacto ----
+  const planBox=$b('[data-pr-plan]'), retroBox=$b('[data-pr-retro]');
+  st.plan=null; st.retroImgs=[];
+  const pintarPlan=()=>{
+    const p=st.plan; if(!p){ planBox.hidden=true; planBox.innerHTML=''; return; }
+    const cambios=new Set(p.cambios||[]);
+    planBox.innerHTML=`<div class="pr-plan-cab">🎬 Plan del carrusel <span class="pr-plan-est">${escHtml(p.estructura||'')}</span></div>
+      ${p.por_que?`<div class="pr-plan-nota">${escHtml(p.por_que)}</div>`:''}
+      ${(p.ganchos&&p.ganchos.length)?`<div class="pr-plan-g">Elige el gancho de la portada:${p.ganchos.map((g,i)=>`<button type="button" class="pr-plan-gb${g.elegido?' on':''}" data-pl-g="${i}">${escHtml(g.texto)}<small>${escHtml(g.formula||'')}</small></button>`).join('')}</div>`:''}
+      <div class="pr-plan-ls">${p.laminas.map((l,i)=>`<div class="pr-plan-l${cambios.has(l.n)?' cambio':''}"><span class="pr-plan-n">Lámina ${l.n}${cambios.has(l.n)?' · mejorada':''} · ${escHtml(l.tipo)}</span>
+        <input type="text" data-pl-t="${i}" value="${escHtml(l.titular)}" maxlength="90" aria-label="Titular de la lámina ${l.n}">
+        <input type="text" data-pl-a="${i}" value="${escHtml(l.apoyo)}" maxlength="160" placeholder="Línea de apoyo" aria-label="Apoyo de la lámina ${l.n}">
+        <textarea data-pl-v="${i}" rows="2" aria-label="Idea visual de la lámina ${l.n}">${escHtml(l.visual)}</textarea></div>`).join('')}</div>
+      ${p.caption?`<div class="pr-plan-cap"><b>Caption sugerido</b>${escHtml(p.caption)}</div>`:''}
+      <div class="pr-plan-acc"><button type="button" class="pr-go" data-pl-ok>✅ Diseñar las ${p.laminas.length} láminas</button><span class="pr-plan-nota">Edita lo que quieras. Aquí todavía no se gasta ninguna imagen.</span></div>`;
+    planBox.hidden=false;
+  };
+  planBox.addEventListener('input',e=>{
+    const t=e.target, p=st.plan; if(!p) return;
+    const i=[t.dataset.plT,t.dataset.plA,t.dataset.plV].find(v=>v!==undefined);
+    if(i===undefined) return;
+    const l=p.laminas[+i]; if(!l) return;
+    if(t.dataset.plT!==undefined) l.titular=t.value; else if(t.dataset.plA!==undefined) l.apoyo=t.value; else l.visual=t.value;
+  });
+  planBox.addEventListener('click',e=>{
+    const g=e.target.closest('[data-pl-g]');
+    if(g&&st.plan){ const k=+g.dataset.plG; st.plan.ganchos.forEach((x,j)=>{ x.elegido=j===k; }); st.plan.laminas[0].titular=st.plan.ganchos[k].texto; pintarPlan(); return; }
+    if(e.target.closest('[data-pl-ok]')){ disenar(); }
+  });
+  const armarPlan=async(retro)=>{
+    if(st.creando) return;
+    if(!hayInfo()){ avisar('Escribe el copy o la idea del post (o un ajuste) para que sepa qué diseñar.'); return; }
+    st.creando=true; go.disabled=true; go.textContent='Armando el plan…'; avisar('');
+    const rb=$b('[data-pr-retro-go]'); if(rb){ rb.disabled=true; rb.textContent='Mejorando…'; }
+    try{
+      const resp=await fetch(API_IMAGEN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({
+        agente:'diseno-plan', cliente:CLIENTE_ID, laminas:st.laminas,
+        post:{titulo:tituloPost(), productoId:draft.productoId||'', formato:draft.formato||'', contexto:contexto()},
+        ajuste:$b('[data-pr-ajuste]').value.trim(), producto_id:draft.productoId||undefined,
+      }, retro&&st.plan?{retro, planAnterior:st.plan, imagenes:st.retroImgs.map(x=>({mediaType:x.mediaType,data:x.data}))}:{})) });
+      const d=await resp.json().catch(()=>null);
+      if(!resp.ok||!d||!d.plan) throw new Error((d&&d.error)||'No pude armar el plan.');
+      st.plan=d.plan; retroBox.hidden=false; pintarPlan(); planBox.scrollIntoView({block:'nearest',behavior:'smooth'});
+    }catch(er){ avisar(er.message); }
+    st.creando=false; go.disabled=false; go.textContent=st.plan?'↻ Nuevo plan':'✨ Diseñar con IA';
+    if(rb){ rb.disabled=false; rb.textContent='✨ Mejorar'; }
+  };
+  const producir=()=>{ if(st.f==='carrusel') armarPlan(); else disenar(); };
+  // Dar retro: notas + fotos o cuadros de video de referencia; el Director mejora el plan y se rediseñan las láminas.
+  const marcoDeVideo=f=>new Promise(ok=>{
+    const u=URL.createObjectURL(f), v=document.createElement('video'); v.muted=true; v.preload='auto'; v.src=u;
+    const fin=r=>{ URL.revokeObjectURL(u); ok(r); };
+    v.addEventListener('error',()=>fin(null));
+    v.addEventListener('loadeddata',()=>{ v.currentTime=Math.min(1,(v.duration||1)/2); });
+    v.addEventListener('seeked',()=>{ try{ const c=document.createElement('canvas'); c.width=v.videoWidth; c.height=v.videoHeight; c.getContext('2d').drawImage(v,0,0); fin(c.toDataURL('image/jpeg',.85)); }catch(e){ fin(null); } });
+  });
+  $b('[data-pr-retro-file]').addEventListener('change',async e=>{
+    const fs=[...(e.target.files||[])].slice(0,3); e.target.value='';
+    st.retroImgs=[];
+    for(const f of fs){
+      const du=/^video\//.test(f.type)?await marcoDeVideo(f):(/^image\/(png|jpeg|webp)$/.test(f.type)?await leerImagenComoDataURL(f):null);
+      const x=du?await FI.chica(du,1024):null; if(x) st.retroImgs.push(x);
+    }
+    $b('[data-pr-retro-adj]').textContent=st.retroImgs.length?`📎 ${st.retroImgs.length} referencia${st.retroImgs.length>1?'s':''}`:'📎 Imágenes o videos';
+  });
+  $b('[data-pr-retro-go]').addEventListener('click',async()=>{
+    const t=$b('[data-pr-retro-txt]').value.trim();
+    if(!t&&!st.retroImgs.length){ avisar('Cuéntame qué mejoramos o sube una referencia.'); return; }
+    if(!st.plan){ avisar('Primero arma el plan del carrusel.'); return; }
+    await armarPlan(t||'Mejora el carrusel tomando en cuenta las referencias adjuntas.');
+    if(!err.hidden) return;
+    $b('[data-pr-retro-txt]').value=''; st.retroImgs=[]; $b('[data-pr-retro-adj]').textContent='📎 Imágenes o videos';
+  });
+  const planParaImagen=()=>st.plan&&st.f==='carrusel'?{laminas:st.plan.laminas.map(l=>({n:l.n,tipo:l.tipo,titular:l.titular,apoyo:l.apoyo,visual:l.visual}))}:undefined;
+  const disenar=async()=>{
     if(st.creando) return;
     if(!hayInfo()){ avisar('Escribe el copy o la idea del post (o un ajuste) para que sepa qué diseñar.'); return; }
     // Referencias de Drive: se piden aquí, todavía dentro del clic (si hay que reconectar, Google lo permite solo con clic).
     const driveP=window.JHNube?JHNube.referenciasParaImagen():Promise.resolve(null);
     st.creando=true; go.disabled=true; go.textContent='Diseñando…'; avisar('');
-    const total=st.f==='carrusel'?st.laminas:1, estado=[];
+    const total=st.f==='carrusel'?(st.plan?st.plan.laminas.length:st.laminas):1, estado=[];
     st.imgs=[]; st.tipos=[]; pintarRes(total,estado);
     if(!draft.folio) st.num=await siguienteNumeroCc(); // con nombre del post, las imágenes llevan ese nombre
     $b('[data-pr-pie]').hidden=false; $b('[data-pr-todas]').hidden=true;
     st.letras=await FI.muestraLetras(CLIENTE_ID); // las letras del ADN, para que el texto salga con ellas
     st.drive=await driveP;
     try{
-      st.imgs[0]=await pedir(total>1?{lamina:{n:1,total}}:null);
+      st.imgs[0]=await pedir(total>1?{lamina:{n:1,total}, plan:planParaImagen()}:null);
       pintarRes(total,estado);
       if(total>1){
         // Las demás láminas salen juntas, con la portada como guía de estilo para que combinen.
         const guia=await FI.chica(st.imgs[0],768);
         await Promise.all(Array.from({length:total-1},(_,k)=>k+2).map(n=>
-          pedir({lamina:{n,total}, estilo:guia?{mediaType:guia.mediaType,data:guia.data}:undefined})
+          pedir({lamina:{n,total}, plan:planParaImagen(), estilo:guia?{mediaType:guia.mediaType,data:guia.data}:undefined})
             .then(u=>{ st.imgs[n-1]=u; }).catch(e=>{ estado[n-1]='error'; avisar(e.message); })
             .finally(()=>pintarRes(total,estado))));
       }
     }catch(e){ estado[0]='error'; avisar(e.message); res.innerHTML=''; }
     $b('[data-pr-todas]').hidden=st.imgs.filter(Boolean).length<2;
     if(st.f==='carrusel' && st.imgs.filter(Boolean).length>1){ const fz=FI.FORMATOS[fmt()]; editorCtx.laminas={imgs:st.imgs.filter(Boolean), ratio:+(fz.w/fz.h).toFixed(4)}; actualizarPreviewEditor(); }
-    st.creando=false; go.disabled=false; go.textContent='↻ Diseñar otra'; marcarHecho(st.f==='carrusel'?'carrusel':'producir');
+    st.creando=false; go.disabled=false; go.textContent=st.f==='carrusel'?'↻ Nuevo plan':'↻ Diseñar otra'; marcarHecho(st.f==='carrusel'?'carrusel':'producir');
   };
   // Hacer prompt: el mismo Jefe arma el texto (sin crear imagen, sin gastar imágenes) para pegarlo en cualquier app.
   const hacerPrompt=async()=>{
