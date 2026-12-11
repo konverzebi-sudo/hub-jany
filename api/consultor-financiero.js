@@ -38,16 +38,28 @@
 const fs = require('fs');
 const path = require('path');
 const { sql } = require('@vercel/postgres');
-const { sumarAlMes } = require('./_lib/uso-mensual');
+const { sumarAlMes, sumarMedio } = require('./_lib/uso-mensual');
 const { revisar: revisarSaldo, cobrar: cobrarSaldo } = require('./_lib/saldo');
 const { systemConCache, historialConCache, camposUso } = require('./_lib/cache-claude');
+const { conLector: lectorMemoria366, formatearFicha366 } = require('./_lib/memoria-366');
+const { formatearCampanaSeleccionada } = require('./_lib/campana-temporada');
+const { JEFES_CONECTABLES, formatearJefe, leerEnfoque, resolverSeleccion } = require('./_lib/enfoque');
+// Catálogo de estilos de imagen (27, tal cual; js/estilos-imagen.js).
+const ESTILOS_IMAGEN = require('../js/estilos-imagen.js');
+// Los marcadores del catálogo los completa el servidor: colores y letra vienen del ADN de la marca; la frase, de la descripción.
+function completarMarcadores(texto, frase) {
+  return texto
+    .replace(/\[COLORES DE MI MARCA\]/g, 'los colores principales de la marca (los del ADN)')
+    .replace(/\[LETRA DE MI MARCA\]/g, 'la tipografía de la marca (la del ADN)')
+    .replace(/\[ESCRIBE AQUÍ TU FRASE\]/g, frase ? `«${frase.slice(0, 200)}»` : 'la frase que indique la persona');
+}
 
 const PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-consultor-financiero.md');
 const DEFAULT_CLIENTE = 'jefeshub';
 
 const PROMPT_PATH_DISENO = path.join(__dirname, '..', 'prompts', 'system-prompt-jefe-diseno.md');
 const DEFAULT_CLIENTE_DISENO = 'rancho-seco'; // unica marca donde se activa por ahora
-const MAX_MESSAGES_DISENO = 40;
+const MAX_MESSAGES_DISENO = 16;
 
 const PROMPT_PATH_METAADS = path.join(__dirname, '..', 'prompts', 'system-prompt-analista-metaads.md');
 const DEFAULT_CLIENTE_METAADS = 'rancho-seco'; // unica marca donde se activa por ahora
@@ -58,10 +70,16 @@ const DEFAULT_CLIENTE_IMGGEN = 'rancho-seco'; // unica marca donde se activa por
 const IMGGEN_DAILY_CAP = 15; // tope duro por marca por dia -- ajustable segun costo real observado
 // Mismo modelo que usa ChatGPT para crear imágenes (alias de OpenAI) y calidad alta. Se puede cambiar sin tocar código
 // con las variables IMGGEN_MODEL / IMGGEN_QUALITY (low | medium | high). Si la cuenta aún no tiene acceso al modelo, se usa el de respaldo.
-const IMGGEN_MODEL = process.env.IMGGEN_MODEL || 'chatgpt-image-latest';
-const IMGGEN_MODEL_RESPALDO = 'gpt-image-1';
+// Nombres vigentes según la documentación de OpenAI (1 dic 2026). gpt-image-1 ya se apagó: la API responde "does not exist".
+const IMGGEN_MODEL = process.env.IMGGEN_MODEL || 'gpt-image-2.6-sunburst';
+const IMGGEN_MODEL_RESPALDO = 'gpt-image-2';
+// Para las medidas exactas (4:5 y 9:16) hace falta un modelo que acepte medidas libres; se cambia con IMGGEN_MODEL_MEDIDA.
+const IMGGEN_MODEL_MEDIDA = process.env.IMGGEN_MODEL_MEDIDA || 'gpt-image-2';
 const IMGGEN_SIZE = '1024x1024';
 const IMGGEN_SIZE_VERTICAL = '1024x1536'; // lo más cercano a un reel (9:16) que da gpt-image-1
+// Medida a la medida (múltiplos de 16, como piden los modelos nuevos de OpenAI) con la proporción exacta de cada red:
+// así casi no se recorta y el texto no se pierde. Si el modelo no las acepta, se usa la medida fija de arriba.
+const IMGGEN_SIZE_EXACTA = { carrusel: '1088x1360', post: '1088x1360', historia: '1088x1920', portada: '1088x1920', reel: '1088x1920' };
 const IMGGEN_FORMATOS_CUADRADOS = ['carrusel', 'imagen']; // el resto (reel, video, historia, campaña) sale vertical
 // Debe reflejar los mismos ids/fuentes que FONT_COMBOS en ADN.html (paso "Logo y Colores").
 // Combinación de letras del ADN (paso Logo y Colores): [títulos, texto].
@@ -76,7 +94,7 @@ const IMGGEN_FUENTES = {
   'tech-digital': ['Space Grotesk', 'Inter'],
   'warm-editorial': ['DM Serif Display', 'DM Sans'],
 };
-const IMGGEN_QUALITY = ['low', 'medium', 'high'].includes(process.env.IMGGEN_QUALITY) ? process.env.IMGGEN_QUALITY : 'high';
+const IMGGEN_QUALITY = ['low', 'medium', 'high'].includes(process.env.IMGGEN_QUALITY) ? process.env.IMGGEN_QUALITY : 'medium'; // calidad media por defecto (decisión de Jany); IMGGEN_QUALITY en Vercel la sobrescribe
 // Imagen de referencia opcional (como subir una foto en ChatGPT): el front la reduce a ~1024px antes de
 // mandarla en base64; este tope protege el limite de 4.5 MB del cuerpo de una funcion en Vercel.
 const IMGGEN_REF_TIPOS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
@@ -85,7 +103,7 @@ const IMGGEN_LOGO_MAX_B64 = 700000; // el logo del ADN se guarda a ~400px; si pe
 
 const CONTEXT_CHAR_LIMIT = 6000;
 const CALC_CHAR_LIMIT = 14000; // foco + negocio + todos los productos + detalle del foco
-const MAX_MESSAGES = 40;
+const MAX_MESSAGES = 16; // antes 40: cada turno reenviaba todo el historial; 16 conserva el hilo y abarata
 
 let fixedPromptCache = null;
 function cargarPromptFijo() {
@@ -155,6 +173,14 @@ async function escribirJSON(key, valor) {
     VALUES (${key}, ${json}::jsonb, now())
     ON CONFLICT (key) DO UPDATE SET value = ${json}::jsonb, updated_at = now()
   `;
+}
+
+// Créditos de imágenes / video / voz por herramienta (no bloquea la respuesta si falla).
+async function registrarUsoMedio(clienteId, item) {
+  try {
+    const key = `${clienteId}:uso-medios-mensual`;
+    await escribirJSON(key, sumarMedio(await leerJSON(key).catch(() => null), { date: new Date().toISOString(), ...item }));
+  } catch (err) { /* nada */ }
 }
 
 async function registrarUsoTokens(clienteId, endpoint, usage) {
@@ -307,12 +333,50 @@ function formatearCatalogoDiseno(items) {
   return 'CATÁLOGO DE PRODUCTOS:\n' + lineas.join('\n');
 }
 
-async function construirContextoDiseno(clienteId) {
-  const [identidad, tono, audiencia, catalogo] = await Promise.all([
+// Ficha del producto o campaña que la persona eligió arriba (pastilla de foco o @): lo que el Jefe 366 y el Jefe de
+// Temporada tienen guardado de ese producto (qué vendemos, comunicación, perfil del cliente) o de esa campaña. Es la
+// base para diseñar: a quién le hablamos, sus miedos y deseos, las frases maestras. Nunca rompe el chat: si algo
+// falla o no hay ficha, regresa null y el Jefe sigue solo con el ADN.
+async function construirFichaProductoDiseno(clienteId, sel, lim) {
+  const L = Object.assign({ producto: 2500, comunicacion: 3500, perfil: 2500, campana: 5000 }, lim || {});
+  const { productoId, campanaId } = sel || {};
+  if (!productoId && !campanaId) return null;
+  const bloques = [];
+  try {
+    const memoria366 = lectorMemoria366(leerJSON);
+    if (productoId) {
+      const catalogo = await leerJSON(`${clienteId}:catalogo-productos`).catch(() => null);
+      const producto = await memoria366.resolverProducto(clienteId, catalogo, productoId).catch(() => null);
+      if (producto) {
+        const detalle = await memoria366.construirDetalle366(clienteId, producto.nombre, producto.uid, { producto: L.producto, comunicacion: L.comunicacion, sistema: 0 }).catch(() => null);
+        const perfiles = await memoria366.leerLista366(clienteId, 'brand-book.366-perfil-cliente', 'brand-book.evergreen-perfil-cliente').catch(() => []);
+        const nombreMin = String(producto.nombre || '').toLowerCase();
+        const miPerfil = perfiles.find((p) => p && ((producto.uid && p.producto_uid === producto.uid)
+          || (p.producto_relacionado && String(p.producto_relacionado).toLowerCase().includes(nombreMin))));
+        bloques.push(`PRODUCTO O SERVICIO ELEGIDO: ${producto.nombre}`);
+        if (detalle) bloques.push(detalle);
+        if (miPerfil) bloques.push('PERFIL DE CLIENTE DE ESTE PRODUCTO (quién compra, miedos, deseos, dolores, objeciones y cómo hablarle):\n' + formatearFicha366(miPerfil, L.perfil));
+      }
+    }
+    if (campanaId) {
+      const campanas = await leerJSON(`${clienteId}:temporada-campanas`).catch(() => null);
+      const camp = Array.isArray(campanas) ? campanas.find((c) => c && c.id === campanaId) : null;
+      const texto = formatearCampanaSeleccionada(camp);
+      if (texto) bloques.push('CAMPAÑA DE TEMPORADA ELEGIDA (úsala como base: urgencia real, mensaje elegido, frases y objeciones de esta campaña):\n' + truncar(texto, L.campana));
+    }
+  } catch (e) {
+    return null;
+  }
+  return bloques.length ? 'FICHA DEL PRODUCTO O CAMPAÑA ELEGIDOS (del Jefe 366 y el Jefe de Temporada; es la base de todo lo que diseñes):\n\n' + bloques.join('\n\n') : null;
+}
+
+async function construirContextoDiseno(clienteId, sel) {
+  const [identidad, tono, audiencia, catalogo, ficha] = await Promise.all([
     leerJSON(`${clienteId}:brand-book.identidad`).catch(() => null),
     leerJSON(`${clienteId}:brand-book.tono`).catch(() => null),
     leerJSON(`${clienteId}:brand-book.audiencia`).catch(() => null),
     leerJSON(`${clienteId}:catalogo-productos`).catch(() => null),
+    construirFichaProductoDiseno(clienteId, sel),
   ]);
 
   const bloques = [
@@ -322,10 +386,11 @@ async function construirContextoDiseno(clienteId) {
     formatearCatalogoDiseno(catalogo),
   ].filter(Boolean);
 
-  if (bloques.length === 0) {
+  if (bloques.length === 0 && !ficha) {
     return 'CONTEXTO DEL NEGOCIO: el ADN de esta marca todavía no tiene datos guardados.';
   }
-  return 'CONTEXTO DEL NEGOCIO (ya cargado del ADN):\n\n' + truncar(bloques.join('\n\n'), CONTEXT_CHAR_LIMIT);
+  const adn = bloques.length ? 'CONTEXTO DEL NEGOCIO (ya cargado del ADN):\n\n' + truncar(bloques.join('\n\n'), CONTEXT_CHAR_LIMIT) : '';
+  return [adn, ficha].filter(Boolean).join('\n\n');
 }
 
 // ---------- formateo del CONTEXTO DEL NEGOCIO para el Agente Analista de Meta Ads ----------
@@ -382,7 +447,7 @@ async function llamarClaudeChat({ system, messages, maxTokens, cacheHistorial })
   }
   const text = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n');
   if (!text) return { ok: false, status: 502, error: 'Respuesta vacía del modelo.' };
-  return { ok: true, text, usage: data.usage };
+  return { ok: true, text, usage: data.usage, stop: data.stop_reason };
 }
 
 // total = mensajes válidos antes del recorte (para decidir si el historial se puede cachear).
@@ -397,6 +462,28 @@ function limpiarMessages(messages, max) {
 
 // ---------- rama Jefe Finanzas (comportamiento original, sin cambios) ----------
 
+// Lo que la persona eligió (pastilla de foco o @): ficha del producto/campaña (Jefe 366 y Temporada) y lo guardado de los Jefes
+// etiquetados. Lo etiquetado con @ manda sobre la pastilla. Se usa en Diseño y en Finanzas.
+async function contextoEnfoque(clienteId, body, opciones) {
+  const o = opciones || {};
+  const idCorto = (v) => (typeof v === 'string' ? v.trim().slice(0, 80) : '');
+  const { menciones } = leerEnfoque(body);
+  const selMencion = resolverSeleccion({ menciones });
+  const sel = selMencion.origen === 'mencion'
+    ? { productoId: selMencion.productoId, campanaId: selMencion.campanaId }
+    : { productoId: idCorto(o.productoId != null ? o.productoId : body.producto_id), campanaId: idCorto(o.campanaId != null ? o.campanaId : body.campana_id) };
+  const idsJefes = [...new Set(menciones.filter((m) => m.tipo === 'jefe' && m.id !== o.excluirJefe).map((m) => m.id))];
+  const [ficha, ...bloquesJefes] = await Promise.all([
+    construirFichaProductoDiseno(clienteId, sel, o.limites),
+    ...idsJefes.map(async (id) => {
+      const datos = {};
+      await Promise.all(JEFES_CONECTABLES[id].llaves.map(async (k) => { datos[k] = await leerJSON(`${clienteId}:${k}`).catch(() => null); }));
+      return formatearJefe(id, datos);
+    }),
+  ]);
+  return [ficha, ...bloquesJefes].filter(Boolean).join('\n\n');
+}
+
 async function handleFinanciero(req, res, body) {
   const clienteId = (body.cliente || DEFAULT_CLIENTE).toString();
 
@@ -406,7 +493,12 @@ async function handleFinanciero(req, res, body) {
   }
 
   const systemPrompt = cargarPromptFijo();
-  const contexto = await construirContextoNegocio(clienteId);
+  const adn = await construirContextoNegocio(clienteId);
+  // Producto elegido arriba (el foco que manda la calculadora) o @: su ficha del 366/Temporada, resumida porque aquí pesan los números.
+  const focoCalc = body.datosCalculadora && body.datosCalculadora.foco;
+  const idFoco = focoCalc && typeof focoCalc.id === 'string' && focoCalc.id !== 'all' ? focoCalc.id : '';
+  const enfoque = await contextoEnfoque(clienteId, body, { productoId: idFoco, campanaId: '', excluirJefe: 'jefe-financiero', limites: { producto: 1200, comunicacion: 1500, perfil: 1200, campana: 2500 } });
+  const contexto = [adn, enfoque].filter(Boolean).join('\n\n');
   const contextoCalculadora = formatearDatosCalculadora(body.datosCalculadora);
   const system = systemConCache(systemPrompt, contexto, contextoCalculadora);
 
@@ -427,13 +519,198 @@ async function handleDiseno(req, res, body) {
   }
 
   const systemPrompt = cargarPromptDiseno();
-  const contexto = await construirContextoDiseno(clienteId);
+  const [adn, enfoque] = await Promise.all([construirContextoDiseno(clienteId), contextoEnfoque(clienteId, body, { excluirJefe: 'jefe-diseno' })]);
+  const contexto = [adn, enfoque].filter(Boolean).join('\n\n');
   const system = systemConCache(systemPrompt, contexto);
 
   const r = await llamarClaudeChat({ system, messages: limpio, maxTokens: 900, cacheHistorial: { total, max: MAX_MESSAGES_DISENO } });
   if (!r.ok) return res.status(r.status || 500).json({ error: r.error });
   await registrarUsoTokens(clienteId, 'consultor-produccion-video', r.usage);
   return res.status(200).json({ text: r.text });
+}
+
+// ---------- rama Director de carrusel: planea el contenido de cada lámina antes de diseñarla ----------
+// Un paso de texto (barato) que decide estructura, gancho y qué dice cada lámina, con la ficha del producto y las reglas
+// de calidad. La persona lo revisa y lo edita; las láminas se diseñan después con ese texto exacto (agente 'diseno-imagen').
+
+const PROMPT_PATH_DIRECTOR = path.join(__dirname, '..', 'prompts', 'system-prompt-director-carrusel.md');
+const PROMPT_PATH_REGLAS_CALIDAD = path.join(__dirname, '..', 'prompts', 'reglas-calidad-contenido.md');
+const TIPOS_LAMINA_PLAN = ['portada', 'texto', 'dato', 'persona', 'objeto', 'cta'];
+let promptDirectorCache = null;
+function cargarPromptDirector() {
+  if (promptDirectorCache) return promptDirectorCache;
+  let reglas = '';
+  try { reglas = fs.readFileSync(PROMPT_PATH_REGLAS_CALIDAD, 'utf-8'); } catch (e) { reglas = ''; }
+  promptDirectorCache = fs.readFileSync(PROMPT_PATH_DIRECTOR, 'utf-8') + (reglas ? '\n\n' + reglas : '');
+  return promptDirectorCache;
+}
+
+function txtPlan(v, max) { return (typeof v === 'string' ? v : '').replace(/\s+/g, ' ').trim().slice(0, max); }
+
+// Saca el JSON del texto del modelo y lo deja en la forma que usa la pantalla; null si no sirve.
+function normalizarPlan(texto, total) {
+  let t = String(texto || '').trim();
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b <= a) return null;
+  let d;
+  try { d = JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; }
+  const laminas = (Array.isArray(d.laminas) ? d.laminas : []).slice(0, total).map((l, i) => ({
+    n: i + 1,
+    tipo: TIPOS_LAMINA_PLAN.includes(l && l.tipo) ? l.tipo : (i === 0 ? 'portada' : i === total - 1 ? 'cta' : 'texto'),
+    titular: txtPlan(l && l.titular, 60),
+    apoyo: txtPlan(l && l.apoyo, 80),
+    visual: txtPlan(l && l.visual, 280),
+    idea: txtPlan(l && l.idea, 90),
+  }));
+  if (laminas.length !== total || laminas.some((l) => !l.titular)) return null;
+  const ganchos = (Array.isArray(d.ganchos) ? d.ganchos : []).slice(0, 4).map((g) => ({ texto: txtPlan(g && g.texto, 120), formula: txtPlan(g && g.formula, 30), elegido: !!(g && g.elegido) })).filter((g) => g.texto);
+  const cambios = (Array.isArray(d.cambios) ? d.cambios : []).map((n) => parseInt(n, 10)).filter((n) => n >= 1 && n <= total);
+  return { estructura: txtPlan(d.estructura, 40), por_que: txtPlan(d.por_que, 220), ganchos, laminas, caption: txtPlan(d.caption, 400), cambios };
+}
+
+async function handlePlanCarrusel(req, res, body) {
+  const clienteId = (body.cliente || DEFAULT_CLIENTE_DISENO).toString();
+  if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: 'Falta configurar ANTHROPIC_API_KEY en el servidor.' });
+  const total = Math.min(10, Math.max(2, parseInt(body.laminas, 10) || 5));
+  const post = body.post && typeof body.post === 'object' ? body.post : {};
+  const titulo = txtPlan(post.titulo, 120);
+  const contextoPost = (typeof post.contexto === 'string' ? post.contexto : '').trim().slice(0, 2500);
+  const ajuste = txtPlan(body.ajuste, 600);
+  const retro = txtPlan(body.retro, 1200);
+  if (!titulo && !contextoPost && !ajuste) return res.status(400).json({ error: 'Falta la idea o el copy del post.' });
+
+  const [adn, enfoque] = await Promise.all([
+    construirContextoDiseno(clienteId),
+    contextoEnfoque(clienteId, body, { excluirJefe: 'jefe-diseno', limites: { producto: 2500, comunicacion: 3500, perfil: 3000, campana: 5000 } }),
+  ]);
+  const system = systemConCache(cargarPromptDirector(), [adn, enfoque].filter(Boolean).join('\n\n'));
+
+  const partes = [`Número EXACTO de láminas: ${total}.`, `Título del post: ${titulo || '(sin título)'}`];
+  if (contextoPost) partes.push(`Copy, idea o guion del post:\n${contextoPost}`);
+  if (ajuste) partes.push(`La persona pidió tomar en cuenta: ${ajuste}`);
+  const anterior = body.planAnterior && typeof body.planAnterior === 'object' ? body.planAnterior : null;
+  if (retro && anterior) {
+    partes.push(`RETRO sobre el plan anterior: ${retro}\nPlan anterior (JSON):\n${JSON.stringify(anterior).slice(0, 6000)}`);
+  }
+  const content = [];
+  (Array.isArray(body.imagenes) ? body.imagenes : []).slice(0, 3).forEach((im) => {
+    const t = ((im && im.mediaType) || '').toString(), d = ((im && im.data) || '').toString();
+    if (/^image\/(png|jpeg|webp)$/.test(t) && d && d.length <= 2500000) content.push({ type: 'image', source: { type: 'base64', media_type: t, data: d } });
+  });
+  content.push({ type: 'text', text: partes.join('\n\n') });
+
+  const r = await llamarClaudeChat({ system, messages: [{ role: 'user', content }], maxTokens: 3000, cacheHistorial: { total: 1, max: 16 } });
+  if (!r.ok) return res.status(r.status || 500).json({ error: r.error });
+  await registrarUsoTokens(clienteId, 'consultor-produccion-video', r.usage);
+  const plan = normalizarPlan(r.text, total);
+  if (!plan) return res.status(502).json({ error: 'No pude armar el plan del carrusel. Intenta de nuevo.' });
+  return res.status(200).json({ plan });
+}
+
+// ---------- rama Director de video con imágenes: arma el prompt final y dice qué imágenes usar y cuáles faltan ----------
+// Solo texto (barato): no genera video ni imágenes, y no usa Higgsfield. Las imágenes que falten se crean después
+// con el agente 'diseno-imagen' (mismo tope diario). Modelo del plan del carrusel: contexto del negocio + imágenes + JSON.
+
+const PROMPT_PATH_VIDEO = path.join(__dirname, '..', 'prompts', 'system-prompt-prompt-video.md');
+const PROMPT_VIDEO_MAX_IMAGENES = 6;
+const PROMPT_VIDEO_MAX_FALTANTES = 3;
+const PROMPT_VIDEO_MAX_VIDEOS = 3;
+const PROMPT_VIDEO_MAX_IDEAS = 4;
+const PROMPT_VIDEO_MAX_FOTOGRAMAS = 5;
+let promptVideoCache = null;
+function cargarPromptVideo() {
+  if (promptVideoCache) return promptVideoCache;
+  promptVideoCache = fs.readFileSync(PROMPT_PATH_VIDEO, 'utf-8');
+  return promptVideoCache;
+}
+
+// Saca el JSON del texto del modelo y lo deja en la forma que usa la pantalla; null si no sirve.
+function normalizarPromptVideo(texto, totalImagenes) {
+  const t = String(texto || '').trim();
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b <= a) return null;
+  let d;
+  try { d = JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; }
+  const prompt = txtPlan(d.prompt, 2500);
+  if (!prompt) return null;
+  const esN = (n) => Number.isInteger(n) && n >= 1 && n <= totalImagenes;
+  const usar = (Array.isArray(d.imagenes_usar) ? d.imagenes_usar : [])
+    .map((x) => ({ n: parseInt(x && x.n, 10), para: txtPlan(x && x.para, 160) })).filter((x) => esN(x.n));
+  const descartadas = (Array.isArray(d.imagenes_descartadas) ? d.imagenes_descartadas : [])
+    .map((x) => ({ n: parseInt(x && x.n, 10), por_que: txtPlan(x && x.por_que, 160) }))
+    .filter((x) => esN(x.n) && !usar.some((u) => u.n === x.n));
+  const faltantes = (Array.isArray(d.imagenes_faltantes) ? d.imagenes_faltantes : []).slice(0, PROMPT_VIDEO_MAX_FALTANTES)
+    .map((x) => ({ titulo: txtPlan(x && x.titulo, 60), por_que: txtPlan(x && x.por_que, 160), prompt_imagen: txtPlan(x && x.prompt_imagen, 900) }))
+    .filter((x) => x.titulo && x.prompt_imagen);
+  return { concepto: txtPlan(d.concepto, 200), prompt, imagenes_usar: usar, imagenes_descartadas: descartadas, imagenes_faltantes: faltantes, nota: txtPlan(d.nota, 300) };
+}
+
+async function handlePromptVideo(req, res, body) {
+  const clienteId = (body.cliente || DEFAULT_CLIENTE_DISENO).toString();
+  if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: 'Falta configurar ANTHROPIC_API_KEY en el servidor.' });
+  const contextoPersona = txtPlan(body.contexto, 2500);
+  if (!contextoPersona) return res.status(400).json({ error: 'Cuéntame qué quieres lograr con el video.' });
+
+  const [adn, enfoque] = await Promise.all([
+    construirContextoDiseno(clienteId),
+    contextoEnfoque(clienteId, body, { excluirJefe: 'jefe-diseno', limites: { producto: 2500, comunicacion: 3500, perfil: 3000, campana: 5000 } }),
+  ]);
+  const system = systemConCache(cargarPromptVideo(), [adn, enfoque].filter(Boolean).join('\n\n'));
+
+  const content = [];
+  let total = 0;
+  (Array.isArray(body.imagenes) ? body.imagenes : []).slice(0, PROMPT_VIDEO_MAX_IMAGENES).forEach((im) => {
+    const t = ((im && im.mediaType) || '').toString(), dato = ((im && im.data) || '').toString();
+    if (/^image\/(png|jpeg|webp)$/.test(t) && dato && dato.length <= 2500000) {
+      total += 1;
+      content.push({ type: 'text', text: `Imagen ${total}:` });
+      content.push({ type: 'image', source: { type: 'base64', media_type: t, data: dato } });
+    }
+  });
+  // Imágenes de IDEA: solo inspiración (estilo, color, fondo, toma, dinamismo). No salen en el video.
+  let totalIdeas = 0;
+  (Array.isArray(body.ideas) ? body.ideas : []).slice(0, PROMPT_VIDEO_MAX_IDEAS).forEach((im) => {
+    const t = ((im && im.mediaType) || '').toString(), dato = ((im && im.data) || '').toString();
+    if (/^image\/(png|jpeg|webp)$/.test(t) && dato && dato.length <= 2500000) {
+      totalIdeas += 1;
+      content.push({ type: 'text', text: `Imagen de IDEA ${totalIdeas} (solo inspiración: no sale en el video):` });
+      content.push({ type: 'image', source: { type: 'base64', media_type: t, data: dato } });
+    }
+  });
+  // Videos: el chat no ve video, así que recibe unos fotogramas en orden (los saca el navegador).
+  // «de idea» = referencia de estilo; «que deben salir» = aparecen en el video, adaptados.
+  function bloqueVideos(lista, etiqueta) {
+    let n = 0;
+    (Array.isArray(lista) ? lista : []).slice(0, PROMPT_VIDEO_MAX_VIDEOS).forEach((v) => {
+      const cuadros = (Array.isArray(v && v.fotogramas) ? v.fotogramas : []).slice(0, PROMPT_VIDEO_MAX_FOTOGRAMAS).filter((im) => {
+        const t = ((im && im.mediaType) || '').toString(), dato = ((im && im.data) || '').toString();
+        return /^image\/(png|jpeg|webp)$/.test(t) && dato && dato.length <= 900000;
+      });
+      n += 1;
+      const seg = Math.round(Number(v && v.segundos) || 0);
+      content.push({ type: 'text', text: `Video ${etiqueta} ${n}${seg ? ' (dura ' + seg + ' s)' : ''}: ${cuadros.length ? 'estos son sus fotogramas en orden.' : 'no se pudieron sacar fotogramas; el video se manda tal cual al generador.'}` });
+      cuadros.forEach((im) => content.push({ type: 'image', source: { type: 'base64', media_type: im.mediaType, data: im.data } }));
+    });
+    return n;
+  }
+  const totalVideos = bloqueVideos(body.videos, 'de referencia de IDEA');
+  const totalSalen = bloqueVideos(body.videos_salen, 'que DEBE SALIR en el video (adaptado: animación, mockup u otro formato)');
+  const partes = [total ? `Recibes ${total} imagen(es), numeradas del 1 al ${total}; estas sí pueden salir en el video.` : 'La persona no subió imágenes que deban salir.'];
+  if (totalIdeas) partes.push(`Además subió ${totalIdeas} imagen(es) de IDEA: solo inspiración de estilo, color, fondo, toma y dinamismo. No las pongas en imagenes_usar.`);
+  if (totalVideos) partes.push(`Subió ${totalVideos} video(s) de referencia de IDEA (fotogramas arriba): tómalos como guía de estilo, ritmo y movimiento de cámara. No salen en el video.`);
+  if (totalSalen) partes.push(`Subió ${totalSalen} video(s) que DEBEN SALIR en el video (fotogramas arriba): descríbelos en el prompt como elementos que aparecen, adaptados a la escena.`);
+  partes.push(`Lo que quiere lograr:
+${contextoPersona}`);
+  const retro = txtPlan(body.retro, 1200);
+  if (retro) partes.push(`Ajuste que pidió sobre el prompt anterior: ${retro}`);
+  content.push({ type: 'text', text: partes.join('\n\n') });
+
+  const r = await llamarClaudeChat({ system, messages: [{ role: 'user', content }], maxTokens: 2500, cacheHistorial: { total: 1, max: 16 } });
+  if (!r.ok) return res.status(r.status || 500).json({ error: r.error });
+  await registrarUsoTokens(clienteId, 'consultor-produccion-video', r.usage);
+  const resultado = normalizarPromptVideo(r.text, total);
+  if (!resultado) return res.status(502).json({ error: 'No pude armar el prompt del video. Intenta de nuevo.' });
+  return res.status(200).json({ resultado, imagenesRecibidas: total });
 }
 
 // ---------- rama Agente Analista de Meta Ads ----------
@@ -467,12 +744,14 @@ async function handleMetaAds(req, res, body) {
   const systemPrompt = cargarPromptMetaAds();
   const contextoNegocio = await construirContextoMetaAds(clienteId);
   const contextoReporte = formatearReporteCsv(body.reporteCsv);
-  const system = systemConCache(systemPrompt, [contextoNegocio, contextoReporte].filter(Boolean).join('\n\n'));
+  const enfoque = await contextoEnfoque(clienteId, body, { limites: { producto: 1200, comunicacion: 1500, perfil: 1200, campana: 2500 } });
+  const system = systemConCache(systemPrompt, [contextoNegocio, contextoReporte, enfoque].filter(Boolean).join('\n\n'));
 
   const r = await llamarClaudeChat({ system, messages: limpio, maxTokens: 12000, cacheHistorial: { total, max: MAX_MESSAGES_METAADS } });
   if (!r.ok) return res.status(r.status || 500).json({ error: r.error });
   await registrarUsoTokens(clienteId, 'consultor-optimizacion', r.usage);
-  return res.status(200).json({ text: extraerHtmlDashboard(r.text) });
+  // truncado = el modelo se quedó sin espacio: la página le pide que continúe y junta las partes
+  return res.status(200).json({ text: extraerHtmlDashboard(r.text), truncado: r.stop === 'max_tokens' });
 }
 
 // ---------- rama Generador de Imágenes (Jefe de Producción de Video) ----------
@@ -489,7 +768,37 @@ function logoDesdeDataUrl(d) {
   return { tipo: m[1], ext: IMGGEN_REF_TIPOS[m[1]], buffer: Buffer.from(m[2], 'base64') };
 }
 
-async function indicacionesImagen(clienteId, post, usarEstilo, tamano) {
+// Receta del carrusel: cada lámina es de un tipo distinto para que no se vean todas iguales (estructura que mejor
+// funciona en carruseles: gancho → valor variado, una idea por lámina → cierre con UNA llamada a la acción).
+const LAMINA_TIPOS = {
+  portada: { id: 'portada', nombre: 'Portada', texto: 'Tipo PORTADA: escena con persona o producto protagonista y titular grande (sin llenar la lámina) de máximo 6 palabras que abra la curiosidad (que solo se resuelva deslizando). Estilo 3D de impacto: la persona o el producto en primer plano con luz cinematográfica y rim light, rodeado de 2 o 3 objetos 3D flotantes relacionados con el tema (íconos 3D glossy, pantallas o tarjetas de vidrio con interfaz, monedas o formas geométricas), y parte del titular detrás del sujeto para dar profundidad. Debe detener el scroll SOLA en el feed, como si fuera una publicación suelta: un solo protagonista, contraste fuerte y el titular legible aunque se vea en miniatura. Agrega una flecha o un «Desliza →» pequeño.' },
+  texto: { id: 'texto', nombre: 'Solo texto', texto: 'Tipo SOLO TEXTO (diseño editorial, NO una plantilla plana): sin personas. El fondo NUNCA es un color liso: usa una escena o textura con profundidad relacionada con el tema (por ejemplo un escritorio, una pantalla o un objeto desenfocado, o un degradado oscuro con grano de película y un destello de luz en el color de acento), oscurecida para que el texto se lea perfecto. Una frase grande y contundente (máximo 14 palabras) alineada a la izquierda con mucho aire, con UNA palabra clave resaltada con un trazo de marcador o subrayado dibujado en el color de acento. Agrega UN elemento gráfico de apoyo que rompa la simetría (una flecha dibujada a mano, un recorte parcial de objeto o de pantalla de app saliendo por un borde, un sello o etiqueta) y sombras suaves para dar capas.' },
+  dato: { id: 'dato', nombre: 'Dato o lista', texto: 'Tipo DATO O LISTA (diseño editorial): sin personas. Un número o dato gigante como protagonista, parcialmente tapado por un elemento de la escena o cortado por el borde, o una lista de máximo 3 puntos de 4 palabras cada uno en tarjetas flotantes con sombra, como interfaz de una app, con íconos con relieve y brillo (NUNCA íconos planos tipo clip-art ni emojis). Fondo con profundidad (degradado con grano, escena desenfocada o patrón sutil), no un color liso, y capas que se sobreponen. Un solo punto de énfasis en el color de acento.' },
+  persona: { id: 'persona', nombre: 'Persona', texto: 'Tipo PERSONA (con elementos 3D): una persona en acción, natural y cercana (foto real, luz de estudio cinematográfica, no de stock), con una frase corta tipo cita o «mito vs. realidad». La persona puede superponerse parcialmente al texto (parte de las letras detrás de ella) para dar profundidad; nada de globos o barras de clip-art.' },
+  objeto: { id: 'objeto', nombre: 'Producto recortado', texto: 'Tipo PRODUCTO RECORTADO: el producto o un objeto del tema recortado, grande, con luz y reflejos realistas y sombra proyectada, sobre un fondo con profundidad (degradado de la marca con grano, destello de luz o escena desenfocada), no un color plano, y una etiqueta breve con estilo de producto premium.' },
+  cta: { id: 'cta', nombre: 'Cierre', texto: 'Tipo CIERRE: composición con peso visual, no una tarjeta plana: la persona de la portada (la misma, mirando a cámara o señalando) o el producto grande sobre un fondo con degradado de la marca y destello de luz, con el logo y UNA sola llamada a la acción breve (guárdalo, compártelo, coméntame o escríbeme) en forma de botón o pastilla con una flecha dibujada. Nada más de texto: una sola acción, no tres.' },
+};
+const LAMINA_RECETA = {
+  2: ['portada', 'cta'],
+  3: ['portada', 'texto', 'cta'],
+  4: ['portada', 'texto', 'persona', 'cta'],
+  5: ['portada', 'texto', 'dato', 'persona', 'cta'],
+  6: ['portada', 'texto', 'dato', 'persona', 'objeto', 'cta'],
+};
+function tipoDeLamina(n, total) {
+  const receta = LAMINA_RECETA[total] || ['portada'].concat(Array.from({ length: Math.max(0, total - 2) }, (_, i) => ['texto', 'dato', 'persona', 'objeto'][i % 4]), ['cta']);
+  const tipo = LAMINA_TIPOS[receta[n - 1]] || LAMINA_TIPOS.texto;
+  // Las láminas del medio desarrollan los puntos del contenido en orden.
+  if (tipo.id === 'portada' || tipo.id === 'cta') return tipo;
+  return { ...tipo, texto: `${tipo.texto} Desarrolla el punto ${n - 1} del contenido de la publicación.` };
+}
+
+// Tamaños que se pueden pedir (los mismos de js/formatos-imagen.js; 'reel' y 'post' quedan por compatibilidad).
+const IMGGEN_TAMANOS = ['cuadrado', 'post', 'reel', 'historia', 'portada', 'carrusel'];
+
+async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina, forma) {
+  // Un carrusel puede ser cuadrado (1:1), el oficial del feed (4:5, por defecto) o de historias (9:16).
+  const formaC = tamano === 'carrusel' ? (['cuadrado', 'historia'].includes(forma) ? forma : 'carrusel') : '';
   const [visual, identidad, tono, catalogo, estilo] = await Promise.all([
     leerJSON(`${clienteId}:brand-book.visual`).catch(() => null),
     leerJSON(`${clienteId}:brand-book.identidad`).catch(() => null),
@@ -498,8 +807,9 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano) {
     usarEstilo === false ? null : leerJSON(`${clienteId}:anuncios-estilo`).catch(() => null),
   ]);
   const formato = ((post && post.formato) || '').toString().toLowerCase();
-  // El tamaño que la persona elige en el asistente (cuadrado, reel o post) manda; sin él, se decide por el formato de la publicación.
-  const vertical = tamano === 'cuadrado' ? false : (tamano === 'reel' || tamano === 'post') ? true : !IMGGEN_FORMATOS_CUADRADOS.includes(formato);
+  // El tamaño que la persona elige manda (todos salen verticales menos el cuadrado; el front recorta al tamaño exacto);
+  // sin él, se decide por el formato de la publicación.
+  const vertical = (tamano === 'cuadrado' || formaC === 'cuadrado') ? false : tamano ? true : !IMGGEN_FORMATOS_CUADRADOS.includes(formato);
   const lineas = [];
   // Identidad de la marca (todo sale del ADN de este cliente): que no sea una imagen genérica.
   if (identidad && identidad.nombre) {
@@ -510,11 +820,21 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano) {
   if (prod && prod.nombre) lineas.push(`Producto de la publicación: ${prod.nombre}${prod.tipo ? ` (${prod.tipo})` : ''}${prod.notas ? ` — ${prod.notas.toString().slice(0, 200)}` : ''}. Muéstralo o haz que sea el protagonista.`);
   if (tono && Array.isArray(tono.tonos) && tono.tonos.length) lineas.push(`El estilo y la personalidad visual van con el tono de la marca: ${tono.tonos.slice(0, 5).join(', ')}.`);
   lineas.push('Dirección de arte: moderna y actual, composición editorial limpia con mucho espacio negativo, luz natural suave, colores bien contrastados y aspecto auténtico de contenido real de redes sociales (no foto de stock, ni ilustración genérica, ni 3D plástico). Si hay texto, grande, legible y con buen contraste.');
+  lineas.push('Texto dentro de la imagen: MÍNIMO (titular de 6 palabras o menos y un solo bloque de apoyo de 10 palabras o menos; si la lámina no lo pide, nada más), en letras grandes que se lean en el celular a tamaño miniatura, con alto contraste y escrito exactamente como se pide, sin letras inventadas ni texto de relleno ilegible. Un solo protagonista con jerarquía clara.');
+  lineas.push('Evita lo que delata a la IA: degradados morados genéricos, orbes brillantes, 3D plástico, piel de porcelana, manos o dedos deformes, marcas de agua y look de banco de imágenes.');
   const guiaEstilo = estilo && typeof estilo.guia === 'string' ? estilo.guia.trim().slice(0, 1500) : '';
   if (guiaEstilo) lineas.push(`Estilo de referencia de la marca (destilado de los diseños que a esta persona le gustan; síguelo):\n${guiaEstilo}`);
-  lineas.push('No inventes precios, promociones ni textos que no se pidieron.');
+  lineas.push('No inventes precios ni promociones que no se pidieron. Los textos sí se escriben cuando la instrucción los pide.');
+  lineas.push('Márgenes OBLIGATORIOS: el logo de la marca (la J), el texto y cualquier elemento importante quedan dentro de un área segura de al menos 10% desde cada orilla, completos y nunca cortados. El logo no va pegado a la orilla ni en la esquina extrema: colócalo con aire, visible (preferible abajo al centro o en una esquina con margen amplio).');
   if (tamano === 'cuadrado') lineas.push('Formato cuadrado (1:1) para el feed: composición centrada y equilibrada.');
   else if (tamano === 'post') lineas.push('Formato de post vertical para el feed (4:5): composición vertical con todo lo importante en el centro (los bordes pueden recortarse un poco).');
+  else if (tamano === 'carrusel') {
+    if (formaC === 'cuadrado') lineas.push('Formato de carrusel cuadrado para el feed (1:1, 1080×1080): composición centrada y equilibrada.');
+    else if (formaC === 'historia') lineas.push('Formato de carrusel de historias (9:16, 1080×1920): composición vertical. Deja libre la franja superior (~14%) y la inferior (~20%), que tapan la app; ahí no va texto ni nada importante.');
+    else lineas.push('Formato de carrusel para el feed (4:5, 1080×1350): todo lo importante en el centro; la franja de arriba y la de abajo se recortan.');
+    if (lamina) lineas.push(`Es la lámina ${lamina.n} de ${lamina.total} del carrusel. ${lamina.tipo.texto} Misma paleta y letras que las demás láminas (que se vea de la misma serie), pero con una composición DISTINTA: no repitas el acomodo de otra lámina. Dirección de arte: 3D moderno y premium, como una campaña de Apple, Spotify o Notion. Elementos 3D renderizados con acabado glossy/vidrio esmerilado (glassmorphism), materiales suaves tipo arcilla o plástico pulido, bordes redondeados, iluminación de estudio suave con luz de borde (rim light) en el color de acento, reflejos y sombras proyectadas realistas, profundidad de campo con elementos flotando en distintos planos (unos nítidos, otros desenfocados), partículas y destellos sutiles. Tipografía bold enorme, con jerarquía clara y una palabra en el color de acento con brillo. Composición con un punto focal claro y mucho aire. Nivel de diseño: agencia de publicidad, jerarquía clara, profundidad (capas, sombras, recortes que se superponen al texto), luz y contraste cuidados. Evita a toda costa el look de plantilla de Canva o de Paint: fondos de un solo color, clip-art, emojis como íconos, cajas con borde genérico y texto centrado sin intención.`);
+  } else if (tamano === 'portada') lineas.push('Portada de Reel (9:16, 1080×1920): titular muy grande y legible. Todo lo importante (titular, rostro, producto) va en el centro de la imagen, porque el perfil la recorta a 3:4 y el feed a 4:5; arriba y abajo solo fondo.');
+  else if (tamano === 'historia') lineas.push('Formato de Historia (9:16, 1080×1920): composición vertical. Deja libre la franja superior (~14%) y la inferior (~20%), que tapan la app; ahí no va texto ni nada importante.');
   else if (vertical) lineas.push('Formato vertical tipo Reel/Historia (9:16): composición vertical y deja libre la franja superior y la inferior (zonas que tapan las apps) sin elementos importantes.');
   const fuente = visual && IMGGEN_FUENTES[visual.tipografia_combo];
   if (fuente) lineas.push(`Texto dentro de la imagen en las letras de la marca: títulos en ${fuente[0]} y texto chico en ${fuente[1]}.`);
@@ -526,9 +846,19 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano) {
   const contexto = post && (post.contexto || '').toString().trim().slice(0, 2500);
   if (titulo) {
     lineas.push(`La imagen es para esta publicación y debe tener relación directa con su tema:\n${contexto || titulo}`);
-    lineas.push(`Incluye como titular, bien legible y sin errores de ortografía, exactamente este texto: «${titulo}».`);
+    if (lamina && lamina.plan) {
+      // Plan aprobado (agente 'diseno-plan'): el texto de la lámina ya está escrito; la IA de imágenes solo lo diseña.
+      const p = lamina.plan;
+      lineas.push(`TEXTO DE ESTA LÁMINA (escríbelo EXACTAMENTE igual, sin cambiar, quitar ni añadir palabras, en español y sin faltas): titular «${p.titular}»${p.apoyo ? `; línea de apoyo «${p.apoyo}»` : ''}. Ese es todo el texto de la lámina: no agregues otras frases, pies ni relleno.`);
+      lineas.push('Jerarquía del texto: el titular grande y contundente pero sin llenar la lámina (que no ocupe más de un tercio del alto) y la línea de apoyo bastante más chica. Mucho aire alrededor; una sola idea por lámina.');
+      if (p.visual) lineas.push(`Idea visual de esta lámina: ${p.visual}`);
+      if (p.otras) lineas.push(`Las otras láminas del carrusel dicen: ${p.otras}. Esta no repite su idea ni su acomodo.`);
+    } else if (!lamina || lamina.n === 1) lineas.push(`Incluye como titular, bien legible y sin errores de ortografía, exactamente este texto: «${titulo}».`);
+    else lineas.push('Los textos van en español, bien legibles y sin errores de ortografía.');
   }
-  return { size: vertical ? IMGGEN_SIZE_VERTICAL : IMGGEN_SIZE, texto: lineas.join('\n'), conPost: !!titulo, logo };
+  const sizeFija = vertical ? IMGGEN_SIZE_VERTICAL : IMGGEN_SIZE;
+  const sizeCarrusel = formaC === 'cuadrado' ? IMGGEN_SIZE : formaC === 'historia' ? IMGGEN_SIZE_EXACTA.historia : '';
+  return { size: sizeCarrusel || IMGGEN_SIZE_EXACTA[tamano] || sizeFija, sizeFija, texto: lineas.join('\n'), conPost: !!titulo || !!lamina, logo, fuente };
 }
 
 async function handleDisenoImagen(req, res, body) {
@@ -551,6 +881,16 @@ async function handleDisenoImagen(req, res, body) {
     }
     referencia = { tipo, ext: IMGGEN_REF_TIPOS[tipo], buffer: Buffer.from(b64ref, 'base64') };
   }
+  // Más referencias (hasta 2 más, en body.imagenes). Las que no sean válidas se ignoran.
+  const referenciasExtra = [];
+  if (referencia && Array.isArray(body.imagenes)) {
+    for (const it of body.imagenes.slice(0, 2)) {
+      const t = ((it && it.mediaType) || '').toString(), d = ((it && it.data) || '').toString();
+      if (IMGGEN_REF_TIPOS[t] && d && d.length <= IMGGEN_REF_MAX_B64) referenciasExtra.push({ tipo: t, ext: IMGGEN_REF_TIPOS[t], buffer: Buffer.from(d, 'base64') });
+    }
+  }
+  // Estilo creativo del catálogo, elegido por id.
+  const estiloElegido = typeof body.estiloId === 'string' ? ESTILOS_IMAGEN.find((e) => e.id === body.estiloId) : null;
   if (!prompt && !referencia && !(body.post && body.post.titulo)) return res.status(400).json({ error: 'Falta describir la imagen que quieres generar.' });
 
   const capKey = `${clienteId}:jefe-diseno-imagenes-${fechaKeyHoyUtc()}`;
@@ -559,26 +899,92 @@ async function handleDisenoImagen(req, res, body) {
     return res.status(429).json({ error: `Ya se alcanzó el límite de ${IMGGEN_DAILY_CAP} imágenes de hoy para esta marca. Vuelve mañana.` });
   }
 
-  const tamano = ['cuadrado', 'reel', 'post'].includes(body.tamano) ? body.tamano : '';
+  const tamano = IMGGEN_TAMANOS.includes(body.tamano) ? body.tamano : '';
   const rescatar = (body.rescatar || '').toString().trim().slice(0, 600);
-  const ind = await indicacionesImagen(clienteId, body.post, body.usar_estilo, tamano);
+  // Carrusel: qué lámina es (1 = portada) y, desde la 2, la lámina 1 como guía de estilo para que todas combinen.
+  const total = Math.min(10, Math.max(1, parseInt((body.lamina || {}).total, 10) || 0));
+  const lamina = tamano === 'carrusel' && total > 1
+    ? { n: Math.min(total, Math.max(1, parseInt(body.lamina.n, 10) || 1)), total } : null;
+  if (lamina) lamina.tipo = tipoDeLamina(lamina.n, lamina.total);
+  // Con un plan aprobado, el texto exacto y el tipo de cada lámina salen del plan (no de la receta fija).
+  const planIn = body.plan && Array.isArray(body.plan.laminas) ? body.plan.laminas : null;
+  if (lamina && planIn) {
+    const mia = planIn.find((l) => l && parseInt(l.n, 10) === lamina.n);
+    if (mia && txtPlan(mia.titular, 90)) {
+      lamina.plan = {
+        titular: txtPlan(mia.titular, 90), apoyo: txtPlan(mia.apoyo, 160), visual: txtPlan(mia.visual, 280),
+        otras: planIn.filter((l) => l && parseInt(l.n, 10) !== lamina.n).slice(0, 9).map((l) => `${parseInt(l.n, 10)}: «${txtPlan(l.titular, 90)}»`).join(' | '),
+      };
+      if (LAMINA_TIPOS[mia.tipo]) lamina.tipo = LAMINA_TIPOS[mia.tipo];
+    }
+  }
+  // En láminas sin foto (texto, dato, cierre) la foto de referencia no se manda: así no se cuela la misma escena.
+  if (lamina && ['texto', 'dato', 'cta'].includes(lamina.tipo.id)) referencia = null;
+  let guiaLamina = null;
+  if (lamina && lamina.n > 1 && body.estilo) {
+    const tipoE = (body.estilo.mediaType || '').toString(), b64e = (body.estilo.data || '').toString();
+    if (IMGGEN_REF_TIPOS[tipoE] && b64e && b64e.length <= IMGGEN_REF_MAX_B64) guiaLamina = { tipo: tipoE, ext: IMGGEN_REF_TIPOS[tipoE], buffer: Buffer.from(b64e, 'base64') };
+  }
+  // Muestra de las letras reales de la marca (el navegador la dibuja con las fuentes del ADN): el modelo no puede
+  // instalar una fuente, pero viéndola la imita mucho mejor que solo con el nombre.
+  let muestraLetras = null;
+  if (body.letras) {
+    const tipoL = (body.letras.mediaType || '').toString(), b64l = (body.letras.data || '').toString();
+    if (IMGGEN_REF_TIPOS[tipoL] && b64l && b64l.length <= IMGGEN_LOGO_MAX_B64) muestraLetras = { tipo: tipoL, ext: IMGGEN_REF_TIPOS[tipoL], buffer: Buffer.from(b64l, 'base64') };
+  }
+  const ind = await indicacionesImagen(clienteId, body.post, body.usar_estilo, tamano, lamina, (body.forma || '').toString());
   const base = 'Genera una imagen de alta calidad, lista para usar en redes sociales o anuncios.'
     + (ind.conPost ? '' : ' Sin texto en la imagen salvo que se pida explícitamente.')
     + (ind.texto ? `\n\n${ind.texto}` : '');
   // Imágenes que van adjuntas: la de referencia (si subiste una) y el logo real del ADN.
   const adjuntas = [];
   if (referencia) adjuntas.push({ ...referencia, nombre: 'referencia' });
+  referenciasExtra.forEach((r, i) => adjuntas.push({ ...r, nombre: 'referencia-' + (i + 2) }));
+  if (guiaLamina) adjuntas.push({ ...guiaLamina, nombre: 'lamina-1' });
+  if (muestraLetras) adjuntas.push({ ...muestraLetras, nombre: 'letras' });
+  const textoGuia = (guiaLamina ? `\n\nLa imagen adjunta «lamina-1» es la portada de este mismo carrusel: toma de ella SOLO la paleta, las letras y el estilo gráfico para que se vea de la misma serie. NO copies su composición, su escena ni su titular: esta lámina es de otro tipo.${lamina && ['texto', 'dato', 'objeto'].includes(lamina.tipo.id) ? ' En esta lámina no aparece ninguna persona.' : ' Si esta lámina lleva persona, es LA MISMA persona de la portada (mismo rostro, pelo y ropa) en otra pose.'}` : '')
+    + (muestraLetras ? `\n\nLa imagen adjunta «letras» es la muestra de las letras REALES de la marca${ind.fuente ? ` (${ind.fuente[0]} para títulos y ${ind.fuente[1]} para texto)` : ''}: los textos de la imagen van con esas mismas formas de letra. No copies su contenido ni la pongas en la imagen.` : '');
   if (ind.logo) adjuntas.push({ ...ind.logo, nombre: 'logo' });
-  const llamarOpenAI = async (model, quality) => {
+  // Banco de referencias del hub (tipos y estilos que la marca ya subió; hasta 3) y material extra de esta publicación (una imagen + instrucción).
+  const bancoOk = [];
+  (Array.isArray(body.banco) ? body.banco : []).slice(0, 3).forEach((b, i) => {
+    const t = ((b && b.mediaType) || '').toString(), d = ((b && b.data) || '').toString();
+    if (IMGGEN_REF_TIPOS[t] && d && d.length <= IMGGEN_REF_MAX_B64) { adjuntas.push({ tipo: t, ext: IMGGEN_REF_TIPOS[t], buffer: Buffer.from(d, 'base64'), nombre: 'banco-' + (i + 1) }); bancoOk.push('banco-' + (i + 1)); }
+  });
+  let extraTexto = '';
+  if (body.extra && IMGGEN_REF_TIPOS[(body.extra.mediaType || '').toString()] && (body.extra.data || '').toString().length <= IMGGEN_REF_MAX_B64) {
+    const t = body.extra.mediaType.toString();
+    adjuntas.push({ tipo: t, ext: IMGGEN_REF_TIPOS[t], buffer: Buffer.from(body.extra.data.toString(), 'base64'), nombre: 'extra' });
+    const instr = ((body.extra.instruccion || '').toString()).trim().slice(0, 600);
+    extraTexto = `\n\nLa imagen adjunta «extra» es material adicional de esta publicación.${instr ? ` Qué hacer con ella: ${instr}` : ' Úsala como referencia de la publicación.'}`;
+  }
+  const textoRefs = referenciasExtra.length ? `\n\nLas imágenes «referencia-2»${referenciasExtra.length > 1 ? ' y «referencia-3»' : ''} son referencias adicionales del mismo producto o persona: conserva sus rasgos igual que en la primera referencia.` : '';
+  // Calidad: que la imagen cumpla la instrucción al pie de la letra (frase, dolor, llamado al taller) y use todo el contexto.
+  const pideTexto = /\b(frase|gancho|texto|titular|leyenda|eslogan|slogan|llamado|escrib\w*|pon\w*\s+(una|un|el|la)?\s*(frase|texto))\b/i.test(prompt || '');
+  const usaTodasRefs = referenciasExtra.length > 0;
+  const instrPrioridad = prompt ? '\n\nINSTRUCCIÓN DE LA PERSONA (PRIORIDAD MÁXIMA: cúmplela al pie de la letra; si choca con cualquier regla del estilo, de la marca o del catálogo, la instrucción de la persona manda): ' + prompt : '';
+  const textoPedido = '\n\nSIGUE LA INSTRUCCIÓN AL PIE DE LA LETRA: todo lo que la persona pide aparece de forma visible en la imagen (un dolor de su cliente, una frase, un objeto, un llamado a la acción). Si la instrucción es corta o vaga, define tú la mejor dirección creativa para que el diseño gane: composición y escena u objetos (por ejemplo objetos 3D), jerarquía clara, con la tipografía y los colores del ADN y los dolores y beneficios del cliente, sin inventar datos.'
+    + (pideTexto ? '\n\nLA INSTRUCCIÓN PIDE TEXTO (esto manda sobre cualquier regla del estilo o del catálogo, incluida la de «sin texto»): escribe en la imagen un titular o frase gancho. Si la persona la puso entre comillas, usa ese texto exacto. Si no, REDACTA tú un titular fuerte, corto y limpio que exprese la idea: corrige TODAS las faltas de ortografía y NO copies el texto tal como lo escribió (sin errores ni mayúsculas sueltas). Puedes sumar un llamado corto a la acción (por ejemplo «PRUEBA EL TALLER») si la instrucción lo sugiere. Debe leerse claramente, en grande, con la tipografía de la marca, sin faltas de ortografía y sin cortar.' : '')
+    + (usaTodasRefs ? '\n\nUsa TODAS las imágenes de referencia adjuntas (la primera y las que siguen): cada una aporta algo al resultado.' : '');
+  const ctxPost = body.post && typeof body.post.contexto === 'string' ? body.post.contexto.trim().slice(0, 1500) : '';
+  const textoContexto = ctxPost ? '\n\nCONTEXTO DE LA PUBLICACIÓN (úsalo para el mensaje, el dolor del cliente, los beneficios y las especificaciones del diseño):\n' + ctxPost : '';
+  // Retroalimentación de la persona sobre propuestas anteriores (las de ✕ en el panel): no repetir esas ideas.
+  const retros = Array.isArray(body.retros) ? body.retros.map((r) => String(r || '').trim().slice(0, 300)).filter(Boolean).slice(-6) : [];
+  const textoRetros = retros.length ? '\n\nRETROALIMENTACIÓN DE LA PERSONA SOBRE PROPUESTAS ANTERIORES (no repitas esas ideas y aplica estos cambios):\n- ' + retros.join('\n- ') : '';
+  const textoEstilo = estiloElegido ? `\n\nESTILO ELEGIDO («${estiloElegido.nombre}»). Aplica este estilo:\n${completarMarcadores(estiloElegido.texto, prompt)}` : '';
+  const textoBanco = bancoOk.length ? `\n\nLas imágenes «${bancoOk.join('», «')}» son referencias de tipo de imagen y estilo que la marca ya aprobó: toma su composición, su luz y su estilo gráfico. NO copies su contenido ni su persona.` : '';
+  const llamarOpenAI = async (model, quality, fidelidad) => {
     let openaiRes;
     if (adjuntas.length) {
       // Con referencia: endpoint de edicion de OpenAI (multipart) -- la imagen subida guia estilo y composicion.
       const form = new FormData();
       form.append('model', model);
-      form.append('prompt', `${base}${referencia ? (rescatar ? `\n\nLa primera imagen adjunta es material real de la persona. De ese material hay que rescatar y respetar: ${rescatar}. Todo lo demás se crea nuevo, con la identidad de la marca.` : '\n\nLa primera imagen adjunta es una referencia visual: genera una imagen NUEVA y similar (misma idea, estilo, composición y colores).') : ''}${prompt ? `\n\nInstrucción principal: ${prompt}` : ''}`);
+      form.append('prompt', `${base}${instrPrioridad}${referencia ? (rescatar ? `\n\nLa primera imagen adjunta es material real de la persona. De ese material hay que rescatar y respetar: ${rescatar}. Todo lo demás se crea nuevo, con la identidad de la marca.` : '\n\nLa primera imagen adjunta es una referencia visual: genera una imagen NUEVA y similar (misma idea, estilo, composición y colores).') + '\n\nPERSONAS: si en la primera imagen aparece una persona real, conserva EXACTAMENTE su rostro, facciones, edad, tono de piel, cabello, lentes y expresión, y su pose y ropa: no la rediseñes, no la embellezcas ni la sustituyas por otra. Solo se cambia lo que se pidió.' : ''}${textoGuia}${textoBanco}${textoRefs}${textoEstilo}${textoPedido}${textoContexto}${textoRetros}${extraTexto}${prompt ? `\n\nInstrucción principal: ${prompt}` : ''}`);
       form.append('size', ind.size);
       form.append('quality', quality);
       form.append('n', '1');
+      // Con foto de la persona: que respete al máximo los rasgos de la imagen original (rostro, detalles) en vez de reimaginarla.
+      if (fidelidad) form.append('input_fidelity', 'high');
       adjuntas.forEach((a) => form.append('image[]', new Blob([a.buffer], { type: a.tipo }), `${a.nombre}.${a.ext}`));
       openaiRes = await fetch('https://api.openai.com/v1/images/edits', {
         method: 'POST',
@@ -594,7 +1000,7 @@ async function handleDisenoImagen(req, res, body) {
         },
         body: JSON.stringify({
           model,
-          prompt: `${base}\n\n${prompt}`,
+          prompt: `${base}${instrPrioridad}${textoEstilo}${textoPedido}${textoContexto}${textoRetros}\n\n${prompt}`,
           size: ind.size,
           quality,
           n: 1,
@@ -603,15 +1009,36 @@ async function handleDisenoImagen(req, res, body) {
     }
     return openaiRes;
   };
-  let modelo = IMGGEN_MODEL; const calidad = IMGGEN_QUALITY;
+  // La medida exacta solo la acepta el modelo nuevo (IMGGEN_MODEL_MEDIDA); chatgpt-image-latest solo da medidas fijas.
+  const conMedida = ind.size !== ind.sizeFija;
+  let modelo = conMedida ? IMGGEN_MODEL_MEDIDA : IMGGEN_MODEL; const calidad = IMGGEN_QUALITY;
+  let fidelidad = !!referencia;
   let openaiRes, data;
+  const sinFidelidad = async () => {
+    // Si el modelo no acepta la fidelidad alta, se reintenta sin ella en vez de fallar.
+    if (!openaiRes.ok && fidelidad && /input_fidelity|unknown parameter|unrecognized|not supported/i.test(data?.error?.message || '')) {
+      fidelidad = false;
+      openaiRes = await llamarOpenAI(modelo, calidad, fidelidad);
+      data = await openaiRes.json();
+    }
+  };
   try {
-    openaiRes = await llamarOpenAI(modelo, calidad);
+    openaiRes = await llamarOpenAI(modelo, calidad, fidelidad);
     data = await openaiRes.json();
+    await sinFidelidad();
+    // Si el modelo nuevo no está disponible o no acepta la medida: el de siempre con la medida fija
+    // (el front completa la orilla sin recortar el texto).
+    if (!openaiRes.ok && conMedida && openaiRes.status !== 429 && openaiRes.status < 500) {
+      modelo = IMGGEN_MODEL; ind.size = ind.sizeFija; fidelidad = !!referencia;
+      openaiRes = await llamarOpenAI(modelo, calidad, fidelidad);
+      data = await openaiRes.json();
+      await sinFidelidad();
+    }
     // Si la cuenta todavía no tiene acceso al modelo de ChatGPT, se usa el de respaldo en vez de fallar.
     if (!openaiRes.ok && modelo !== IMGGEN_MODEL_RESPALDO && [400, 403, 404].includes(openaiRes.status) && /model|not found|does not exist|verif|access/i.test(data?.error?.message || '')) {
       modelo = IMGGEN_MODEL_RESPALDO;
-      openaiRes = await llamarOpenAI(modelo, calidad);
+      ind.size = ind.sizeFija; // el modelo de respaldo solo acepta las medidas fijas
+      openaiRes = await llamarOpenAI(modelo, calidad, fidelidad);
       data = await openaiRes.json();
     }
   } catch (err) {
@@ -625,13 +1052,224 @@ async function handleDisenoImagen(req, res, body) {
   if (!b64) return res.status(502).json({ error: 'El generador no devolvió ninguna imagen.' });
 
   const nuevoConteo = usadasHoy + 1;
+  await registrarUsoMedio(clienteId, { proveedor: 'openai', imagenes: 1 });
   try {
     await escribirJSON(capKey, nuevoConteo);
   } catch (err) {
     // No bloquear la respuesta al usuario si falla el conteo del tope diario.
   }
 
-  return res.status(200).json({ image: `data:image/png;base64,${b64}`, usadasHoy: nuevoConteo, limiteDiario: IMGGEN_DAILY_CAP, modelo, calidad });
+  return res.status(200).json({ image: `data:image/png;base64,${b64}`, usadasHoy: nuevoConteo, limiteDiario: IMGGEN_DAILY_CAP, modelo, calidad, tamanoPedido: ind.size, ...(lamina ? { laminaTipo: lamina.tipo.nombre } : {}) });
+}
+
+// ── Video con Gemini (dejado listo; desactivado hasta poner GEMINI_API_KEY en Vercel) ──
+// Dos pasos: 1) se manda el pedido y regresa un identificador de operación; 2) el navegador consulta cada pocos segundos
+// hasta que esté listo. El modelo se elige con GEMINI_VIDEO_MODEL (Veo 3.1 de vista previa se apagó el 22 oct 2026;
+// revisar en ai.google.dev el modelo activo antes de encender). Las respuestas se leen con los dos formatos conocidos.
+const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+const VIDEO_MAX_BYTES = 4 * 1024 * 1024; // respuesta de Vercel: si el video pesa más, no se devuelve
+async function handleDisenoVideo(req, res, body) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return res.status(503).json({ error: 'El video todavía no está activado. Falta conectar la clave de Gemini.' });
+  const modelo = (process.env.GEMINI_VIDEO_MODEL || 'veo-3.1-generate-preview').replace(/[^\w.-]/g, '');
+  const cabeceras = { 'x-goog-api-key': key, 'Content-Type': 'application/json' };
+
+  // Paso 2: consultar una operación y, si ya terminó, traer el video.
+  if (body.operacion) {
+    const op = String(body.operacion);
+    if (!/^[\w\/.-]{3,200}$/.test(op)) return res.status(400).json({ error: 'Operación no válida.' });
+    const r = await fetch(`${GEMINI_BASE}/${op}`, { headers: { 'x-goog-api-key': key } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return res.status(502).json({ error: 'No se pudo consultar el video. Intenta de nuevo.' });
+    if (!d.done) return res.status(200).json({ listo: false });
+    const uri = (d.response && d.response.generateVideoResponse && d.response.generateVideoResponse.generatedSamples && d.response.generateVideoResponse.generatedSamples[0] && d.response.generateVideoResponse.generatedSamples[0].video && d.response.generateVideoResponse.generatedSamples[0].video.uri)
+      || (d.response && d.response.generatedVideos && d.response.generatedVideos[0] && d.response.generatedVideos[0].video && d.response.generatedVideos[0].video.uri);
+    if (!uri) return res.status(502).json({ error: 'El video no salió. Prueba con otra descripción.' });
+    const v = await fetch(uri, { headers: { 'x-goog-api-key': key }, redirect: 'follow' });
+    if (!v.ok) return res.status(502).json({ error: 'No se pudo descargar el video.' });
+    const buf = Buffer.from(await v.arrayBuffer());
+    if (buf.length > VIDEO_MAX_BYTES) return res.status(413).json({ error: 'El video pesa demasiado para entregarlo por aquí. Pide una duración menor.' });
+    return res.status(200).json({ listo: true, video: { mediaType: v.headers.get('content-type') || 'video/mp4', data: buf.toString('base64') } });
+  }
+
+  // Paso 1: mandar el pedido.
+  const prompt = ((body.prompt || '') + '').trim().slice(0, 1000);
+  if (!prompt) return res.status(400).json({ error: 'Falta describir el video.' });
+  const formato = body.formato === 'horizontal' ? '16:9' : '9:16';
+  const segundos = Math.min(8, Math.max(4, parseInt(body.segundos, 10) || 5));
+  const r = await fetch(`${GEMINI_BASE}/models/${modelo}:predictLongRunning`, {
+    method: 'POST', headers: cabeceras,
+    body: JSON.stringify({ instances: [{ prompt }], parameters: { aspectRatio: formato, durationSeconds: segundos } }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.name) return res.status(502).json({ error: 'No se pudo empezar el video. Revisa la clave y la facturación de Gemini.' });
+  await registrarUsoMedio((body.cliente || DEFAULT_CLIENTE_IMGGEN).toString(), { proveedor: 'gemini', segundos });
+  return res.status(200).json({ operacion: d.name });
+}
+
+// ---------- rama Higgsfield: imágenes + prompt -> video (DE PAGO, con tope diario) ----------
+// Documentación oficial: https://docs.higgsfield.ai (autenticación, subida de archivos, requests). Flujo: subir cada imagen
+// con URL prefirmada, mandar el pedido (reference-to-video, formato y duración elegidos) y consultar el estado hasta que traiga la URL del
+// video. Cada video cobra de la cuenta de Higgsfield, por eso: confirmación de costo obligatoria y tope diario por marca
+// (HIGGS_DAILY_CAP, 3 por defecto) hasta que se mida el costo real. La llave nunca sale del servidor.
+
+const HIGGS_BASE = 'https://api.higgsfield.ai';
+const HIGGS_DAILY_CAP = Math.max(0, parseInt(process.env.HIGGS_DAILY_CAP, 10) || 3);
+const HIGGS_MAX_IMAGENES = 6;
+const HIGGS_TIPOS = ['image/jpeg', 'image/png', 'image/webp'];
+const HIGGS_IMAGEN_MAX_B64 = 2500000;
+function higgsModelo() { return (process.env.HIGGS_MODEL || 'bytedance/seedance-2.5').replace(/[^\w./-]/g, ''); }
+
+// La documentación pide «Key ID:SECRET». Se acepta: HF_API_KEY_ID + (HF_API_KEY_SECRET o HF_API_KEY como secreto),
+// o una sola HF_API_KEY que ya traiga el formato ID:SECRET.
+function higgsAuth() {
+  const id = (process.env.HF_API_KEY_ID || '').trim(), unica = (process.env.HF_API_KEY || '').trim();
+  const secreto = (process.env.HF_API_KEY_SECRET || '').trim() || unica;
+  if (id && secreto) return `Key ${id}:${secreto}`;
+  return unica ? `Key ${unica}` : null;
+}
+
+function higgsFetch(auth, ruta, opciones) {
+  const o = opciones || {};
+  return fetch(HIGGS_BASE + ruta, Object.assign({}, o, { headers: Object.assign({ Authorization: auth, 'Content-Type': 'application/json' }, o.headers || {}) }));
+}
+
+// Formatos que acepta Higgsfield en reference-to-video (la elegida manda sobre lo que diga el texto del prompt).
+const HIGGS_FORMATOS = ['9:16', '16:9', '1:1', '3:4'];
+const HIGGS_DURACION_MAX = 30; // tope de Seedance 2.5 según la documentación oficial: no hay videos más largos
+function higgsParametros(body, urls, videos) {
+  const duracion = Math.min(HIGGS_DURACION_MAX, Math.max(4, parseInt(body.segundos, 10) || 5));
+  const formato = HIGGS_FORMATOS.includes(body.formato) ? body.formato : '9:16';
+  const prompt = txtPlan(body.prompt, 2400) + `
+
+Formato del video: ${formato}. Duración: ${duracion} segundos.`;
+  const referencias = {};
+  if (urls.length) referencias.image_urls = urls;
+  if (videos && videos.length) referencias.video_urls = videos;
+  return Object.assign(referencias, {
+    prompt,
+    duration: duracion,
+    resolution: body.resolucion === '480p' ? '480p' : '720p', // nunca 1080p: cuesta más
+    aspect_ratio: formato,
+    generate_audio: body.audio !== false,
+  });
+}
+
+// Videos de referencia: URLs públicas que Higgsfield ya recibió (el navegador los sube directo, no pasan por el Hub).
+const HIGGS_MAX_VIDEOS = 3;
+function higgsVideos(body) {
+  return (Array.isArray(body.videos) ? body.videos : [])
+    .map((u) => (typeof u === 'string' ? u.trim() : ''))
+    .filter((u) => u.length > 8 && u.length <= 800 && /^https:\/\/[^\s]+$/.test(u))
+    .slice(0, HIGGS_MAX_VIDEOS);
+}
+
+function higgsImagenes(body) {
+  const lista = [];
+  (Array.isArray(body.imagenes) ? body.imagenes : []).slice(0, HIGGS_MAX_IMAGENES).forEach((im) => {
+    const t = ((im && im.mediaType) || '').toString(), d = ((im && im.data) || '').toString();
+    if (HIGGS_TIPOS.includes(t) && d && d.length <= HIGGS_IMAGEN_MAX_B64) lista.push({ tipo: t, buffer: Buffer.from(d, 'base64') });
+  });
+  return lista;
+}
+
+async function higgsEstimar(auth, body, cantidad, cantidadVideos) {
+  const r = await higgsFetch(auth, `/estimate/${higgsModelo()}/reference-to-video`, { method: 'POST', body: JSON.stringify(higgsParametros(body, Array(cantidad).fill('https://example.com/input.jpg'), Array(cantidadVideos || 0).fill('https://example.com/reference.mp4'))) });
+  if (!r.ok) return null;
+  const d = await r.json().catch(() => ({}));
+  const usd = parseFloat(d && d.usd);
+  return Number.isFinite(usd) ? usd : null;
+}
+
+async function handleHiggsfield(req, res, body) {
+  const auth = higgsAuth();
+  if (!auth) return res.status(503).json({ error: 'Higgsfield todavía no está activado. Falta la llave en el servidor.' });
+  const clienteId = (body.cliente || DEFAULT_CLIENTE_DISENO).toString();
+  const capKey = `${clienteId}:jefe-diseno-higgsfield-${fechaKeyHoyUtc()}`;
+  const accion = (body.accion || '').toString();
+
+  // Prueba gratis de la conexión: no genera nada ni cobra.
+  if (accion === 'probar') {
+    const r = await higgsFetch(auth, '/models/usage', { method: 'GET' });
+    if (r.status === 401 || r.status === 403) return res.status(200).json({ conectado: false, motivo: 'Higgsfield no aceptó la llave. Revisa que sea la pareja completa «ID:SECRETO».' });
+    return res.status(200).json({ conectado: true, estado: r.status });
+  }
+
+  // Estado de un video ya enviado.
+  if (accion === 'estado') {
+    const id = (body.id || '').toString();
+    if (!/^[\w-]{8,80}$/.test(id)) return res.status(400).json({ error: 'Identificador de video no válido.' });
+    const r = await higgsFetch(auth, `/requests/${id}/status`, { method: 'GET' });
+    if (!r.ok) return res.status(502).json({ error: 'No se pudo consultar el video. Intenta de nuevo.' });
+    const d = await r.json().catch(() => ({}));
+    const salida = { estado: d.status || 'in_progress' };
+    if (d.status === 'completed') {
+      const url = d.video && d.video.url;
+      if (!url) return res.status(502).json({ error: 'El video terminó pero no trajo archivo. Intenta de nuevo.' });
+      salida.video = url;
+    }
+    if (d.status === 'failed') salida.error = 'Higgsfield no pudo hacer el video. No se cobró. Prueba con otro prompt u otras imágenes.';
+    if (d.status === 'nsfw') salida.error = 'Higgsfield bloqueó el contenido por moderación. No se cobró.';
+    return res.status(200).json(salida);
+  }
+
+  // Video de referencia: el Hub solo pide la URL prefirmada (gratis) y el navegador sube el archivo directo a Higgsfield,
+  // porque un video no cabe en una petición al Hub. Higgsfield solo acepta MP4.
+  if (accion === 'subir-video') {
+    const g = await higgsFetch(auth, '/files/generate-upload-url', { method: 'POST', body: JSON.stringify({ content_type: 'video/mp4' }) });
+    const u = await g.json().catch(() => ({}));
+    if (!g.ok || !u.upload_url || !u.public_url) return res.status(g.status === 401 || g.status === 403 ? 401 : 502).json({ error: g.status === 401 || g.status === 403 ? 'Higgsfield no aceptó la llave.' : 'No se pudo preparar la subida del video.' });
+    return res.status(200).json({ upload_url: u.upload_url, public_url: u.public_url, upload_headers: u.upload_headers || { 'Content-Type': 'video/mp4' } });
+  }
+
+  const imagenes = higgsImagenes(body);
+  const videos = higgsVideos(body);
+  if (!txtPlan(body.prompt, 2500)) return res.status(400).json({ error: 'Falta el prompt del video.' });
+  if (!imagenes.length && !videos.length) return res.status(400).json({ error: 'Agrega al menos una imagen o un video de referencia.' });
+
+  // Costo estimado antes de gastar: gratis, y es lo que la persona confirma.
+  if (accion === 'estimar') {
+    const usd = await higgsEstimar(auth, body, imagenes.length, videos.length);
+    const usadas = (await leerJSON(capKey).catch(() => null)) || 0;
+    return res.status(200).json({ usd, usadasHoy: usadas, limiteDiario: HIGGS_DAILY_CAP });
+  }
+
+  if (accion !== 'enviar') return res.status(400).json({ error: 'Acción no válida.' });
+  if (body.confirmar !== true) return res.status(400).json({ error: 'Falta confirmar el costo del video.' });
+  const usadasHoy = (await leerJSON(capKey).catch(() => null)) || 0;
+  if (usadasHoy >= HIGGS_DAILY_CAP) return res.status(429).json({ error: `Ya se alcanzó el límite de ${HIGGS_DAILY_CAP} videos de hoy para esta marca. Vuelve mañana.` });
+
+  // 1) Subir cada imagen a la URL prefirmada y quedarse con su URL pública.
+  const urls = [];
+  for (const im of imagenes) {
+    const g = await higgsFetch(auth, '/files/generate-upload-url', { method: 'POST', body: JSON.stringify({ content_type: im.tipo }) });
+    const u = await g.json().catch(() => ({}));
+    if (!g.ok || !u.upload_url || !u.public_url) return res.status(g.status === 401 || g.status === 403 ? 401 : 502).json({ error: g.status === 401 || g.status === 403 ? 'Higgsfield no aceptó la llave.' : 'No se pudieron subir las imágenes a Higgsfield.' });
+    const put = await fetch(u.upload_url, { method: 'PUT', headers: u.upload_headers || { 'Content-Type': im.tipo }, body: im.buffer }); // sin credenciales
+    if (!put.ok) return res.status(502).json({ error: 'No se pudo subir una de las imágenes. Intenta de nuevo.' });
+    urls.push(u.public_url);
+  }
+
+  // 2) Mandar el pedido (con Idempotency-Key: un reintento por timeout no cobra dos veces).
+  const parametros = higgsParametros(body, urls, videos);
+  const usdEstimado = await higgsEstimar(auth, body, urls.length, videos.length).catch(() => null);
+  const r = await higgsFetch(auth, `/${higgsModelo()}/reference-to-video`, { method: 'POST', headers: { 'Idempotency-Key': require('crypto').randomUUID() }, body: JSON.stringify(parametros) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.request_id) {
+    if (r.status === 401 || r.status === 403) return res.status(401).json({ error: 'Higgsfield no aceptó la llave.' });
+    return res.status(502).json({ error: `Higgsfield no aceptó el pedido (código ${r.status}). Revisa el saldo de la cuenta de Higgsfield.` });
+  }
+
+  // 3) Contar el uso y dejar el costo estimado en un registro, para medir cuánto cuesta de verdad.
+  await escribirJSON(capKey, usadasHoy + 1).catch(() => {});
+  await registrarUsoMedio(clienteId, { proveedor: 'higgsfield', segundos: parametros.duration });
+  try {
+    const logKey = `${clienteId}:higgsfield-log`;
+    const log = (await leerJSON(logKey).catch(() => null)) || [];
+    log.push({ date: new Date().toISOString(), request_id: d.request_id, segundos: parametros.duration, resolucion: parametros.resolution, imagenes: urls.length, videos: videos.length, usd_estimado: usdEstimado });
+    await escribirJSON(logKey, log.slice(-200));
+  } catch (err) { /* nada */ }
+  return res.status(200).json({ id: d.request_id, usd: usdEstimado, usadasHoy: usadasHoy + 1, limiteDiario: HIGGS_DAILY_CAP });
 }
 
 module.exports = async function handler(req, res) {
@@ -644,7 +1282,7 @@ module.exports = async function handler(req, res) {
 
   // Tope de uso de IA del hub (api/_lib/saldo.js): al llegar al tope los Jefes no usan la IA hasta
   // que se renueva el ciclo o se compra un paquete. La interfaz sigue funcionando.
-  const bloqueoSaldo = await revisarSaldo((((req.body || {}).cliente) || ({ diseno: DEFAULT_CLIENTE_DISENO, metaads: DEFAULT_CLIENTE_METAADS, 'diseno-imagen': DEFAULT_CLIENTE_IMGGEN }[(req.body || {}).agente] || DEFAULT_CLIENTE)).toString(), leerJSON);
+  const bloqueoSaldo = await revisarSaldo((((req.body || {}).cliente) || ({ diseno: DEFAULT_CLIENTE_DISENO, metaads: DEFAULT_CLIENTE_METAADS, 'diseno-imagen': DEFAULT_CLIENTE_IMGGEN, 'diseno-plan': DEFAULT_CLIENTE_DISENO, 'diseno-prompt-video': DEFAULT_CLIENTE_DISENO, 'diseno-higgsfield': DEFAULT_CLIENTE_DISENO }[(req.body || {}).agente] || DEFAULT_CLIENTE)).toString(), leerJSON);
   if (bloqueoSaldo) return res.status(bloqueoSaldo.status).json(bloqueoSaldo.cuerpo);
 
   const ip = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown')
@@ -660,6 +1298,10 @@ module.exports = async function handler(req, res) {
 
   try {
     if (agente === 'diseno-imagen') return await handleDisenoImagen(req, res, body);
+    if (agente === 'diseno-video') return await handleDisenoVideo(req, res, body);
+    if (agente === 'diseno-plan') return await handlePlanCarrusel(req, res, body);
+    if (agente === 'diseno-prompt-video') return await handlePromptVideo(req, res, body);
+    if (agente === 'diseno-higgsfield') return await handleHiggsfield(req, res, body);
 
     if (!process.env.ANTHROPIC_API_KEY) {
       return res.status(500).json({ error: 'Falta configurar ANTHROPIC_API_KEY en el servidor.' });

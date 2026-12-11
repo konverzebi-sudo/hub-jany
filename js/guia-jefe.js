@@ -164,5 +164,8 @@
   });
   function vista(id) { try { return localStorage.getItem('gj_visto_' + id) === '1'; } catch (e) { return false; } }
 
-  window.GuiaJefe = { registrar: registrar, iniciar: iniciar, cerrar: cerrar, vista: vista };
+  // El ? de la barra de Jefes vuelve a abrir la guía desde el paso 1.
+  function ayuda() { var id = Object.keys(GUIAS)[0]; if (id) iniciar(id); }
+  function tiene() { return Object.keys(GUIAS).length > 0; }
+  window.GuiaJefe = { registrar: registrar, iniciar: iniciar, cerrar: cerrar, vista: vista, ayuda: ayuda, tiene: tiene };
 })();

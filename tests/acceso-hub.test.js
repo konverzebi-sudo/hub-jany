@@ -63,7 +63,7 @@ test('GET acceso-hub: solo con el token maestro y solo para hubs que existen', a
 
 // ---------- navegador (js/storage-client.js en un entorno simulado) ----------
 
-function navegador({ url, respuestas, prompt }) {
+function navegador({ url, respuestas, prompt, sesion }) {
   const almacen = new Map();
   const localStorage = {
     getItem: (k) => (almacen.has(k) ? almacen.get(k) : null),
@@ -81,7 +81,7 @@ function navegador({ url, respuestas, prompt }) {
     location: { get href() { return loc.href; }, get pathname() { return loc.pathname; } },
     history: { state: null, replaceState: (_s, _t, u) => { const n = new URL(u, loc.origin); loc.pathname = n.pathname; loc.search = n.search; } },
     document: { body: { appendChild() {} }, createElement: () => ({ setAttribute() {}, style: {}, remove() {} }) },
-    window: { prompt: prompt || (() => ''), addEventListener() {} },
+    window: { prompt: prompt || (() => ''), addEventListener() {}, sessionStorage: sesion },
     setTimeout: () => 0,
     fetch: async (u, o) => {
       llamadas.push({ url: u, metodo: (o && o.method) || 'GET', headers: (o && o.headers) || {}, body: o && o.body });
@@ -137,10 +137,13 @@ test('una llave de hub que ya no sirve (401) se olvida para no seguir mandándol
   assert.equal(b.almacen.has('jefeshub_acceso_arq-ivan'), false);
 });
 
-test('la dueña sin llave de hub sigue usando el token maestro como siempre', async () => {
-  const b = navegador({ url: 'https://agentes.jefeshub.com/', respuestas: [{ status: 200 }], prompt: () => 'token-compartido-de-prueba' });
+test('la dueña sin llave de hub usa el token maestro ya guardado en el dispositivo (sin pedirlo)', async () => {
+  let preguntas = 0;
+  const b = navegador({ url: 'https://agentes.jefeshub.com/', respuestas: [{ status: 200 }], prompt: () => { preguntas++; return ''; } });
+  b.almacen.set('jefeshub_storage_token', 'token-compartido-de-prueba');
   await b.storage.set('jefeshub:catalogo-productos', '[]');
   assert.equal(b.llamadas[0].headers['X-Storage-Token'], 'token-compartido-de-prueba');
+  assert.equal(preguntas, 0, 'nunca se pide la clave');
 });
 
 test('un respaldo viejo del dispositivo NO tapa algo más nuevo guardado en el servidor', async () => {
@@ -158,3 +161,21 @@ test('si el respaldo es más reciente que el servidor, se sigue mostrando el res
   assert.equal(r.value, '"mio"');
   assert.equal(r.pendiente, true);
 });
+
+test('en el hub de un cliente NUNCA sale el cuadro de la clave: se respalda y avisa', async () => {
+  let preguntas = 0;
+  const b = navegador({ url: 'https://agentes.jefeshub.com/arq-ivan/jefe-366', respuestas: [{ status: 401 }], prompt: () => { preguntas++; return ''; } });
+  await assert.rejects(b.storage.set('arq-ivan:x', '"v"'));
+  assert.equal(preguntas, 0);
+  assert.ok(b.almacen.has('jefeshub_pendiente:arq-ivan:x'), 'lo escrito no se pierde');
+});
+
+test('en el hub de Jany NUNCA sale el cuadro de la clave; lo escrito queda respaldado', async () => {
+  let preguntas = 0;
+  const b = navegador({ url: 'https://agentes.jefeshub.com/jefe-366', respuestas: [{ status: 401 }, { status: 401 }, { status: 401 }], prompt: () => { preguntas++; return ''; } });
+  await assert.rejects(b.storage.set('jefeshub:a', '"1"'));
+  await assert.rejects(b.storage.set('jefeshub:b', '"2"'));
+  assert.equal(preguntas, 0);
+  assert.ok(b.almacen.has('jefeshub_pendiente:jefeshub:b'));
+});
+
