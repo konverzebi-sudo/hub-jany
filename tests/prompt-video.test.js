@@ -78,7 +78,7 @@ test('Prompt de video: el video de referencia llega como fotogramas en orden, co
   const r = await pedir({ imagenes: [], videos: [{ segundos: 12, fotogramas: cuadros }] });
   assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
   const contenido = S.enviados[0].messages[0].content;
-  assert.match(JSON.stringify(contenido), /Video de referencia 1 \(dura 12 s\)/);
+  assert.match(JSON.stringify(contenido), /Video de referencia de IDEA 1 \(dura 12 s\)/);
   assert.match(JSON.stringify(contenido), /1 video\(s\) de referencia/);
   assert.equal(contenido.filter((c) => c.type === 'image').length, 5, 'máximo 5 fotogramas por video');
   assert.equal(r.cuerpo.imagenesRecibidas, 0, 'los fotogramas no cuentan como imágenes numeradas');
@@ -89,4 +89,22 @@ test('Prompt de video: un video sin fotogramas se avisa y no rompe nada', async 
   const r = await pedir({ videos: [{ segundos: 5, fotogramas: [] }] });
   assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
   assert.match(JSON.stringify(S.enviados[0]), /no se pudieron sacar fotogramas/);
+});
+
+test('Prompt de video: ideas y videos que deben salir llegan etiquetados por separado', async () => {
+  S.reiniciar({ datos: DATOS, respuesta: S.respuestaJSON(salida(), USO) });
+  const cuadro = { mediaType: 'image/jpeg', data: 'CCCC' };
+  const r = await pedir({
+    imagenes: [{ mediaType: 'image/png', data: 'AAAA' }],
+    ideas: [{ mediaType: 'image/jpeg', data: 'IIII' }],
+    videos: [{ segundos: 6, fotogramas: [cuadro] }],
+    videos_salen: [{ segundos: 9, fotogramas: [cuadro] }],
+  });
+  assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
+  const texto = JSON.stringify(S.enviados[0].messages[0].content);
+  assert.match(texto, /Imagen de IDEA 1 \(solo inspiración/);
+  assert.match(texto, /Video de referencia de IDEA 1 \(dura 6 s\)/);
+  assert.match(texto, /Video que DEBE SALIR en el video[^"]*\(dura 9 s\)/);
+  assert.match(texto, /Subió 1 video\(s\) que DEBEN SALIR/);
+  assert.match(texto, /Recibes 1 imagen\(es\)/, 'la imagen que sale se cuenta como numerada, la de idea no');
 });

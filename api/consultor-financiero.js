@@ -615,6 +615,7 @@ const PROMPT_PATH_VIDEO = path.join(__dirname, '..', 'prompts', 'system-prompt-p
 const PROMPT_VIDEO_MAX_IMAGENES = 6;
 const PROMPT_VIDEO_MAX_FALTANTES = 3;
 const PROMPT_VIDEO_MAX_VIDEOS = 3;
+const PROMPT_VIDEO_MAX_IDEAS = 4;
 const PROMPT_VIDEO_MAX_FOTOGRAMAS = 5;
 let promptVideoCache = null;
 function cargarPromptVideo() {
@@ -666,21 +667,40 @@ async function handlePromptVideo(req, res, body) {
       content.push({ type: 'image', source: { type: 'base64', media_type: t, data: dato } });
     }
   });
-  // Videos de referencia: el chat no ve video, así que recibe unos fotogramas en orden (los saca el navegador).
-  let totalVideos = 0;
-  (Array.isArray(body.videos) ? body.videos : []).slice(0, PROMPT_VIDEO_MAX_VIDEOS).forEach((v) => {
-    const cuadros = (Array.isArray(v && v.fotogramas) ? v.fotogramas : []).slice(0, PROMPT_VIDEO_MAX_FOTOGRAMAS).filter((im) => {
-      const t = ((im && im.mediaType) || '').toString(), dato = ((im && im.data) || '').toString();
-      return /^image\/(png|jpeg|webp)$/.test(t) && dato && dato.length <= 900000;
-    });
-    totalVideos += 1;
-    const seg = Math.round(Number(v && v.segundos) || 0);
-    content.push({ type: 'text', text: `Video de referencia ${totalVideos}${seg ? ' (dura ' + seg + ' s)' : ''}: ${cuadros.length ? 'estos son sus fotogramas en orden.' : 'no se pudieron sacar fotogramas; el video se manda tal cual al generador.'}` });
-    cuadros.forEach((im) => content.push({ type: 'image', source: { type: 'base64', media_type: im.mediaType, data: im.data } }));
+  // Imágenes de IDEA: solo inspiración (estilo, color, fondo, toma, dinamismo). No salen en el video.
+  let totalIdeas = 0;
+  (Array.isArray(body.ideas) ? body.ideas : []).slice(0, PROMPT_VIDEO_MAX_IDEAS).forEach((im) => {
+    const t = ((im && im.mediaType) || '').toString(), dato = ((im && im.data) || '').toString();
+    if (/^image\/(png|jpeg|webp)$/.test(t) && dato && dato.length <= 2500000) {
+      totalIdeas += 1;
+      content.push({ type: 'text', text: `Imagen de IDEA ${totalIdeas} (solo inspiración: no sale en el video):` });
+      content.push({ type: 'image', source: { type: 'base64', media_type: t, data: dato } });
+    }
   });
-  const partes = [total ? `Recibes ${total} imagen(es), numeradas del 1 al ${total}.` : 'La persona no subió imágenes.'];
-  if (totalVideos) partes.push(`Además subió ${totalVideos} video(s) de referencia (arriba, con sus fotogramas). El generador recibirá los videos completos como referencia de movimiento, ritmo y estilo.`);
-  partes.push(`Lo que quiere lograr:\n${contextoPersona}`);
+  // Videos: el chat no ve video, así que recibe unos fotogramas en orden (los saca el navegador).
+  // «de idea» = referencia de estilo; «que deben salir» = aparecen en el video, adaptados.
+  function bloqueVideos(lista, etiqueta) {
+    let n = 0;
+    (Array.isArray(lista) ? lista : []).slice(0, PROMPT_VIDEO_MAX_VIDEOS).forEach((v) => {
+      const cuadros = (Array.isArray(v && v.fotogramas) ? v.fotogramas : []).slice(0, PROMPT_VIDEO_MAX_FOTOGRAMAS).filter((im) => {
+        const t = ((im && im.mediaType) || '').toString(), dato = ((im && im.data) || '').toString();
+        return /^image\/(png|jpeg|webp)$/.test(t) && dato && dato.length <= 900000;
+      });
+      n += 1;
+      const seg = Math.round(Number(v && v.segundos) || 0);
+      content.push({ type: 'text', text: `Video ${etiqueta} ${n}${seg ? ' (dura ' + seg + ' s)' : ''}: ${cuadros.length ? 'estos son sus fotogramas en orden.' : 'no se pudieron sacar fotogramas; el video se manda tal cual al generador.'}` });
+      cuadros.forEach((im) => content.push({ type: 'image', source: { type: 'base64', media_type: im.mediaType, data: im.data } }));
+    });
+    return n;
+  }
+  const totalVideos = bloqueVideos(body.videos, 'de referencia de IDEA');
+  const totalSalen = bloqueVideos(body.videos_salen, 'que DEBE SALIR en el video (adaptado: animación, mockup u otro formato)');
+  const partes = [total ? `Recibes ${total} imagen(es), numeradas del 1 al ${total}; estas sí pueden salir en el video.` : 'La persona no subió imágenes que deban salir.'];
+  if (totalIdeas) partes.push(`Además subió ${totalIdeas} imagen(es) de IDEA: solo inspiración de estilo, color, fondo, toma y dinamismo. No las pongas en imagenes_usar.`);
+  if (totalVideos) partes.push(`Subió ${totalVideos} video(s) de referencia de IDEA (fotogramas arriba): tómalos como guía de estilo, ritmo y movimiento de cámara. No salen en el video.`);
+  if (totalSalen) partes.push(`Subió ${totalSalen} video(s) que DEBEN SALIR en el video (fotogramas arriba): descríbelos en el prompt como elementos que aparecen, adaptados a la escena.`);
+  partes.push(`Lo que quiere lograr:
+${contextoPersona}`);
   const retro = txtPlan(body.retro, 1200);
   if (retro) partes.push(`Ajuste que pidió sobre el prompt anterior: ${retro}`);
   content.push({ type: 'text', text: partes.join('\n\n') });
