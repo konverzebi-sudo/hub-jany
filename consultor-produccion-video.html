@@ -444,6 +444,11 @@
   .fmt-b .fi-fig{transform:scale(.62);margin:-6px -3px;}
   .fmt-b:hover{border-color:var(--text);}
   .fmt-b.on{background:#0F0B16;border-color:#0F0B16;color:var(--accent);}
+  .fmt-carr{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;width:100%;grid-column:1/-1;}
+  .fmt-forma{display:inline-flex;gap:6px;flex-wrap:wrap;}
+  .fmt-forma button{border:1.5px solid var(--line);background:#fff;border-radius:100px;padding:6px 12px;font:700 13px 'Barlow',sans-serif;color:var(--text);cursor:pointer;}
+  .fmt-forma button small{color:var(--text-dim);font-weight:600;}
+  .fmt-forma button.on{background:var(--accent);border-color:var(--text);}
   .fmt-lam{display:inline-flex;align-items:center;border:1.5px solid var(--line);border-radius:100px;overflow:hidden;background:var(--surface);}
   .fmt-lam button{border:none;background:none;width:30px;height:30px;font:800 17px 'Inter Tight',sans-serif;cursor:pointer;color:var(--text);}
   .fmt-lam b{min-width:76px;text-align:center;font:700 13.5px 'Barlow',sans-serif;}
@@ -1407,6 +1412,12 @@ let refImagen = null; // { mediaType, data (base64), dataUrl, nombre }
 // ── Formato de la imagen nueva (cuadrada, portada de reel, historia o carrusel) ──
 var FI = window.FormatosImagen;
 var fmtSuelto = 'cuadrada', lamSuelto = FI ? FI.LAMINAS.inicial : 3, fmtTocado = false;
+// Tamaño del carrusel: Cuadrado 1:1, Oficial 4:5 (el de siempre) o Historias 9:16 (igual que en el Jefe de Contenido).
+const FORMAS_CARRUSEL = [{ id: 'cuadrada', nombre: 'Cuadrado', ratio: '1:1' }, { id: 'carrusel', nombre: 'Oficial carrusel', ratio: '4:5' }, { id: 'historia', nombre: 'Historias', ratio: '9:16' }];
+var formaSuelto = 'carrusel';
+function botonesFormaCarrusel(sel, attr){
+  return '<span class="fmt-forma" role="radiogroup" aria-label="Tamaño del carrusel">' + FORMAS_CARRUSEL.map((x) => '<button type="button" class="' + (x.id === sel ? 'on' : '') + '" ' + attr + '="' + x.id + '" role="radio" aria-checked="' + (x.id === sel) + '">' + x.nombre + ' <small>' + x.ratio + '</small></button>').join('') + '</span>';
+}
 // Orden y nombres del paso 2 (como el diseño de Jany): Post, Carrusel, Historia, Portada / Miniatura.
 const ORDEN_FMT_UI = ['cuadrada', 'carrusel', 'historia', 'portada'];
 const ETIQ_FMT_UI = { cuadrada: 'Post <small>(1 imagen)</small>', carrusel: 'Carrusel <small>(múltiples)</small>', historia: 'Historia / Story', portada: 'Portada / Miniatura' };
@@ -1423,12 +1434,14 @@ function pintarFmt(){
     return;
   }
   row.innerHTML = ORDEN_FMT_UI.map((k) => `<button type="button" class="fmt-b${k === fmtSuelto ? ' on' : ''}" data-fmt="${k}" role="radio" aria-checked="${k === fmtSuelto}" title="${FI.FORMATOS[k].w}×${FI.FORMATOS[k].h} · ${FI.FORMATOS[k].uso}">${FI.figura(k)}${ETIQ_FMT_UI[k]}</button>`).join('')
-    + (fmtSuelto === 'carrusel' ? `<span class="fmt-lam"><button type="button" data-lam="-1" aria-label="Menos láminas">−</button><b>${lamSuelto} láminas</b><button type="button" data-lam="1" aria-label="Más láminas">+</button></span>` : '');
+    + (fmtSuelto === 'carrusel' ? '<div class="fmt-carr">' + botonesFormaCarrusel(formaSuelto, 'data-forma') : '')
+    + (fmtSuelto === 'carrusel' ? `<span class="fmt-lam"><button type="button" data-lam="-1" aria-label="Menos láminas">−</button><b>${lamSuelto} láminas</b><button type="button" data-lam="1" aria-label="Más láminas">+</button></span></div>` : '');
 }
 if (FI) {
   FI.estilos();
   $('fmt-row').addEventListener('click', (e) => {
     const vid = e.target.closest('[data-vid]'); if (vid) { irAVideo(vid.dataset.vid); return; }
+    const fo = e.target.closest('[data-forma]'); if (fo) { formaSuelto = fo.dataset.forma; pintarFmt(); return; }
     const b = e.target.closest('[data-fmt]'), l = e.target.closest('[data-lam]');
     if (b) { fmtSuelto = b.dataset.fmt; fmtTocado = true; }
     else if (l) lamSuelto = Math.min(FI.LAMINAS.max, Math.max(FI.LAMINAS.min, lamSuelto + (+l.dataset.lam)));
@@ -1850,6 +1863,7 @@ async function generarImagen(){
   const cuerpo = Object.assign(
     { agente: 'diseno-imagen', prompt, cliente: CLIENTE_ID },
     f ? { tamano: f.tamano } : {},
+    esCarrusel ? { forma: FI.FORMATOS[formaSuelto].tamano } : {},
     // Con un post elegido, la imagen sale sobre ese post (tipografía/colores del ADN los pone el servidor).
     sel ? { post: { titulo: sel.gancho || '', productoId: sel.productoId || (sel.raw || {}).producto_id || '', formato: (trabajoPx.tab === 'campanas' ? ((sel.raw || {}).formato || '') : (sel.formato || (trabajoPx.tab === 'historias' ? 'historia' : ''))), contexto: contextoPostPx(sel, trabajoPx.tab) } } : {},
     refImagen ? { imagen: { mediaType: refImagen.mediaType, data: refImagen.data } } : {},
@@ -1870,7 +1884,7 @@ async function generarImagen(){
     const data = await response.json().catch(() => ({}));
     // 402 = tope de tokens del hub: se muestra data.error tal cual.
     if (!response.ok || !data.image) throw new Error(response.status === 402 ? (data.error || '') : '⚠️ ' + mensajeErrorImagen(data.error));
-    if (f) data.image = await FI.ajustar(data.image, fmt);
+    if (f) data.image = await FI.ajustar(data.image, esCarrusel ? formaSuelto : fmt);
     if (typeof data.usadasHoy === 'number') { imggenUsadas = data.usadasHoy; imggenLimite = data.limiteDiario || imggenLimite; }
     return data;
   };
@@ -2866,7 +2880,7 @@ function enlazarImagenPx(m){
   FI.ORDEN.forEach((k) => { const f = FI.FORMATOS[k]; TAM[k] = [FI.figura(k), f.nombre, f.ratio + ' · ' + f.w + '×' + f.h]; });
   // «Mi foto tal cual» se arma en el navegador con estos tamaños (componerFotoPx).
   const TAM_FOTO = { cuadrada: 'cuadrado', carrusel: 'post', portada: 'reel', historia: 'reel' };
-  const st = { paso: 0, tam: '', idea: '', ref: null, refUrl: '', modo: '', texto: '', nombreRef: '', rescatar: '', ultima: null, usadas: null, limite: 15, creando: false, timer: null, avisado: false, laminas: 0, extras: [], pendientes: 0 };
+  const st = { paso: 0, tam: '', idea: '', ref: null, refUrl: '', modo: '', texto: '', nombreRef: '', rescatar: '', ultima: null, usadas: null, limite: 15, creando: false, timer: null, avisado: false, laminas: 0, extras: [], pendientes: 0, forma: 'carrusel' };
   const mostrarError = (t) => { err.textContent = '⚠️ ' + t; err.hidden = false; };
   const jefe = (html) => `<div class="px-ig-m jefe">${html}</div>`;
   const yo = (t) => `<div class="px-ig-m yo">${escHtml(t)}</div>`;
@@ -2876,8 +2890,9 @@ function enlazarImagenPx(m){
     h += jefe('<b>1.</b> ¿Qué tamaño necesitas?');
     if (st.paso === 0) {
       h += `<div class="px-ig-opts">${FI.ORDEN.map((k) => `<button type="button" class="px-ig-opt${st.tam === k ? ' on' : ''}" data-ig="tam" data-v="${k}"><span>${TAM[k][0]}</span><b>${TAM[k][1]}</b><small>${TAM[k][2]}</small></button>`).join('')}</div>`;
+      if (st.tam === 'carrusel') h += '<div class="px-ig-lams">Tamaño: ' + botonesFormaCarrusel(st.forma, 'data-ig="forma" data-v') + '</div>';
       if (st.tam === 'carrusel') h += `<div class="px-ig-lams">¿Cuántas láminas? ${Array.from({ length: FI.LAMINAS.max - FI.LAMINAS.min + 1 }, (_, i) => FI.LAMINAS.min + i).map((n) => `<button type="button" data-ig="lam" data-v="${n}">${n}</button>`).join('')}</div>`;
-    } else h += yo(TAM[st.tam][1] + ' (' + TAM[st.tam][2] + ')' + (st.tam === 'carrusel' ? ' · ' + st.laminas + ' láminas' : ''));
+    } else h += yo(TAM[st.tam][1] + ' (' + TAM[st.tam][2] + ')' + (st.tam === 'carrusel' ? ' · ' + (FORMAS_CARRUSEL.find((x) => x.id === st.forma) || {}).nombre + ' ' + (FORMAS_CARRUSEL.find((x) => x.id === st.forma) || {}).ratio + ' · ' + st.laminas + ' láminas' : ''));
     if (st.paso >= 1) {
       h += jefe('<b>2.</b> ¿Cuál es la idea? Cuéntame qué quieres que se vea y qué debe transmitir.');
       if (st.paso === 1) h += `<div class="px-ig-in"><textarea id="px-ig-idea" rows="3" placeholder="Ej. Una mujer emprendedora sonriendo frente a su laptop, ambiente cálido y moderno…">${escHtml(st.idea || r0.promptImagen || '')}</textarea>
@@ -2932,7 +2947,7 @@ function enlazarImagenPx(m){
     const total = esSerie() ? st.laminas : 1;
     const bancoP = bancoParaEnviar(); // dentro del clic: si hay que reconectar Drive, Google lo permite solo así
     const cuerpo = Object.assign({
-      agente: 'diseno-imagen', prompt: [st.idea || r.promptImagen || ''].filter(Boolean).join('\n\n'), cliente: CLIENTE_ID, tamano: FI.FORMATOS[st.tam].tamano, rescatar: st.ref ? st.rescatar : '',
+      agente: 'diseno-imagen', prompt: [st.idea || r.promptImagen || ''].filter(Boolean).join('\n\n'), cliente: CLIENTE_ID, tamano: FI.FORMATOS[st.tam].tamano, forma: st.tam === 'carrusel' ? FI.FORMATOS[st.forma].tamano : undefined, rescatar: st.ref ? st.rescatar : '',
       post: { titulo: r.gancho || '', productoId: r.productoId || (r.raw || {}).producto_id || '', formato: tab === 'campanas' ? ((r.raw || {}).formato || '') : (r.formato || (tab === 'historias' ? 'historia' : '')), contexto: contextoPostPx(r, tab) },
     }, st.ref ? { imagen: { mediaType: st.ref.mediaType, data: st.ref.data } } : {});
     const letras = await FI.muestraLetras(CLIENTE_ID); // letras del ADN
@@ -2948,7 +2963,7 @@ function enlazarImagenPx(m){
       if (!resp.ok || !d || !d.image) throw new Error((d && d.error) ? (resp.status === 402 ? d.error : mensajeErrorImagen(d.error)) : 'No se pudo crear la imagen. Intenta de nuevo.');
       if (typeof d.usadasHoy === 'number') { st.usadas = d.usadasHoy; st.limite = d.limiteDiario || 15; }
       if (extra && extra.lamina) st.tipos[extra.lamina.n - 1] = d.laminaTipo || '';
-      return FI.ajustar(d.image, st.tam);
+      return FI.ajustar(d.image, st.tam === 'carrusel' ? st.forma : st.tam);
     };
     try { st.ultima = await pedir(total > 1 ? { lamina: { n: 1, total } } : null); }
     catch (e) { mostrarError(e.message); }
@@ -3009,6 +3024,7 @@ function enlazarImagenPx(m){
     if (a === 'abrir') abrir();
     else if (a === 'cerrar') { panel.hidden = true; }
     else if (a === 'tam') { st.tam = b.dataset.v; if (st.tam !== 'carrusel') st.paso = 1; pintar(); }
+    else if (a === 'forma') { st.forma = b.dataset.v; pintar(); }
     else if (a === 'lam') { st.laminas = +b.dataset.v; st.paso = 1; pintar(); }
     else if (a === 'bajar-todas') [st.ultima].concat(st.extras).filter(Boolean).forEach((u, i) => { const x = document.createElement('a'); x.href = u; x.download = `carrusel-${i + 1}.png`; x.click(); });
     else if (a === 'idea') { const t = chat.querySelector('#px-ig-idea'); st.idea = t ? t.value.trim() : ''; st.paso = 2; pintar(); }

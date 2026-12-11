@@ -107,7 +107,7 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
 - **Folio del post** (#1125, en línea 10 dic): al elegir producto el post recibe `folio` = `Cc_<CÓDIGO marca>_<p|h>_<NN>`
   (`asignarFolioPost`, contador `siguienteNumeroCc`); no cambia si cambia el producto. Lo que se sube a Drive desde el post usa ese nombre.
 - **Carrusel en 3 tamaños** (#1127, en línea 10 dic): en Producir → Carrusel se elige Cuadrado 1:1, Oficial 4:5 (default) o Historias 9:16
-  (`FORMAS_CARRUSEL`; se manda `forma` a `api/consultor-financiero.js`). Pendiente si Jany lo pide: lo mismo en el Jefe de Diseño con IA.
+  (`FORMAS_CARRUSEL`; se manda `forma` a `api/consultor-financiero.js`). También en el Jefe de Diseño con IA (ver su sección).
 - **Vista previa limpia** (#1128, en línea 10 dic): post completo (`ajustarTelefonoPreview`), logo del ADN en el círculo, carrusel
   deslizable (láminas solo en la sesión, `editorCtx.laminas`), folio como etiqueta arriba del título (las imágenes se descargan con él),
   botones de copy en blanco tras el primero (`copyIA`), prompt oculto hasta pedirlo, Cancelar/Guardar junto a Publicar.
@@ -122,7 +122,7 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
 - **Sin franja de links arriba** (#1136): `pintarIconos()` ya no pinta `#cx-icons` (se asomaba vacío al abrir); carpeta, Business Manager
   e Inspiración viven solo en "Links de trabajo" de la barra de la izquierda (`js/jefes-nav.js`).
 - **Pendientes (solo si Jany los pide):** guardar las láminas del carrusel en Drive (hoy solo viven en la sesión) para verlas en el tablero;
-  carrusel en 3 tamaños también en el Jefe de Diseño con IA; arrastrar tarjetas entre etapas en celular (hoy solo con mouse).
+  arrastrar tarjetas entre etapas en celular (hoy solo con mouse).
 - **Cómo probar en local:** `.claude/launch.json` → "video-chat-wt" apunta a la carpeta del worktree en turno (cámbiala antes de
   `preview_start`). Los datos reales se pueden ver solo leyendo en agentes.jefeshub.com (`state.contenido`); en local no hay API.
 
@@ -140,6 +140,9 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
 - **Investigación de videos y ahorro de tokens (1 dic 2026):** `docs/PRODUCTOR-VIDEO-Y-TOKENS.md`.
 - **Archivos:** `consultor-produccion-video.html`, `js/estilos-imagen.js`; las imágenes van por `api/consultor-financiero.js` (OpenAI; video: Gemini).
 - **Pendiente:** filtros y control de tokens (después); probar en línea con la IA real; claves en Vercel cuando se enciende el video; confirmar el modelo de video activo; el catálogo de estilos excluye el `00-superprompt` (es un guion de preguntas para chat).
+- **Carrusel en 3 tamaños** (11 dic): al elegir Carrusel salen Cuadrado 1:1 / Oficial carrusel 4:5 (default) / Historias 9:16
+  (`FORMAS_CARRUSEL`, `formaSuelto` en el generador y `st.forma` en «crear imagen» del post); se manda `forma` a `api/consultor-financiero.js`
+  y la imagen se recorta con `FI.ajustar` al tamaño elegido.
 
 ## Jefe de WhatsApp y Ventas — `/jefe-whatsapp`
 
