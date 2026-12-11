@@ -45,6 +45,9 @@
   // Las campañas de temporada también se listan y al elegir una abren Jefe de Temporada con esa campaña (así no se duplica la estrategia).
   // window.__focoConfig.pagina: '366' | 'temporada' | cualquier otra cosa.
   var soloCompletos = !!(window.__focoConfig && window.__focoConfig.soloCompletos366);
+  // OPCIONAL (window.__focoConfig.soloActivos366): además de lo anterior, NO muestra "Ver otros productos" (borradores y sin empezar):
+  // la lista queda solo con los productos que tienen su 366 activo y las campañas de temporada.
+  var soloActivos = !!(window.__focoConfig && window.__focoConfig.soloActivos366);
   // OPCIONAL (window.__focoConfig.marcarDesglose; también se activa con soloCompletos366): en la lista, los productos con
   // desglose registrado llevan una palomita: su 366 completo (ficha, cliente ideal, sistema y comunicación) o una campaña
   // de Jefe de Temporada que ya trae el "por qué este producto hace sentido". No esconde nada; solo marca.
@@ -68,15 +71,15 @@
   var css = document.createElement('style');
   css.textContent = [
     '.foco-wrap{position:relative;min-width:0;max-width:100%}',
-    '.foco-pill{display:inline-flex;align-items:center;gap:8px;max-width:100%;font-family:Inter,sans-serif;font-weight:700;font-size:14px;color:#1A1A1A;background:#F3F3F3;border:1px solid #E2E2E2;border-radius:100px;padding:7px 14px;cursor:pointer;transition:.15s}',
+    '.foco-pill{display:inline-flex;align-items:center;gap:8px;max-width:100%;font-family:Barlow,sans-serif;font-weight:700;font-size:14px;color:#1A1A1A;background:#F3F3F3;border:1px solid #E2E2E2;border-radius:100px;padding:7px 14px;cursor:pointer;transition:.15s}',
     '.foco-pill:hover{border-color:#4E7A00}',
     '.foco-pill.on{background:#C0F800;border-color:#C0F800}',
     '.foco-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:280px}',
     '.foco-caret{font-size:11px;opacity:.7;flex:0 0 auto}',
     '.foco-menu{position:absolute;top:calc(100% + 8px);left:0;z-index:80;width:340px;max-width:calc(100vw - 20px);max-height:min(70vh,460px);overflow:auto;background:#fff;border:1px solid #E2E2E2;border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,.14);padding:8px;text-align:left}',
     '.foco-menu[hidden]{display:none}',
-    '.foco-titulo{font-family:Inter,sans-serif;font-size:12px;font-weight:700;color:#5F5F5F;padding:8px 10px 4px}',
-    '.foco-op{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;background:none;border:none;border-radius:10px;padding:10px;font-family:Inter,sans-serif;font-size:15px;font-weight:600;color:#1A1A1A;cursor:pointer}',
+    '.foco-titulo{font-family:Barlow,sans-serif;font-size:12px;font-weight:700;color:#5F5F5F;padding:8px 10px 4px}',
+    '.foco-op{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;background:none;border:none;border-radius:10px;padding:10px;font-family:Barlow,sans-serif;font-size:15px;font-weight:600;color:#1A1A1A;cursor:pointer}',
     '.foco-op:hover{background:#F3F3F3}',
     '.foco-op.sel{background:#F1FFC2}',
     '.foco-op .n{overflow:hidden;text-overflow:ellipsis;min-width:0}',
@@ -86,20 +89,20 @@
     '.foco-nuevo{padding:2px 0 6px}',
     '.foco-quitando{background:#FFF1F0}',
     '.foco-quitando:hover{background:#FFD9D5}',
-    '.foco-quitar-modo{display:block;width:100%;text-align:center;margin:2px 0 6px;padding:8px;border:none;background:none;font:600 13px Inter,sans-serif;color:#9A2B1F;cursor:pointer;text-decoration:underline}',
-    '.foco-nuevo-in{box-sizing:border-box;width:100%;margin:8px 0 6px;padding:10px 12px;border:1.5px solid #C9C9C9;border-radius:10px;font:600 15px Inter,sans-serif;color:#1A1A1A}',
+    '.foco-quitar-modo{display:block;width:100%;text-align:center;margin:2px 0 6px;padding:8px;border:none;background:none;font:600 13px Barlow,sans-serif;color:#9A2B1F;cursor:pointer;text-decoration:underline}',
+    '.foco-nuevo-in{box-sizing:border-box;width:100%;margin:8px 0 6px;padding:10px 12px;border:1.5px solid #C9C9C9;border-radius:10px;font:600 15px Barlow,sans-serif;color:#1A1A1A}',
     '.foco-nuevo-in:focus{outline:none;border-color:#4E7A00}',
-    '.foco-nuevo-ok{width:100%;padding:10px;border:none;border-radius:10px;background:#C0F800;color:#1A1A1A;font:700 14px Inter,sans-serif;cursor:pointer}',
+    '.foco-nuevo-ok{width:100%;padding:10px;border:none;border-radius:10px;background:#C0F800;color:#1A1A1A;font:700 14px Barlow,sans-serif;cursor:pointer}',
     '.foco-nuevo-ok:disabled{opacity:.6;cursor:default}',
     '.foco-crear:hover{background:#C0F800}',
     '.foco-sub{display:block;font-weight:500;font-size:12.5px;color:#5F5F5F;margin-top:2px}',
     '.foco-ok{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#C0F800;color:#1A1A1A;font-size:11px;font-weight:800;margin-left:8px;vertical-align:middle;flex:0 0 auto}',
     '.foco-desg{color:#4E7A00;font-weight:700}',
     '.foco-leyenda{display:flex;align-items:center;gap:8px;padding:2px 2px 8px;font-size:13px;color:#5F5F5F}',
-    '.foco-mas{display:block;width:100%;text-align:center;margin:8px 0 2px;padding:10px;border-radius:10px;border:1.5px dashed #C9C9C9;background:#fff;font-family:Inter,sans-serif;font-size:14px;font-weight:700;color:#1A1A1A;cursor:pointer}',
+    '.foco-mas{display:block;width:100%;text-align:center;margin:8px 0 2px;padding:10px;border-radius:10px;border:1.5px dashed #C9C9C9;background:#fff;font-family:Barlow,sans-serif;font-size:14px;font-weight:700;color:#1A1A1A;cursor:pointer}',
     '.foco-mas:hover{border-color:#4E7A00;background:#F8FFE0}',
-    '.foco-nota{font-family:Inter,sans-serif;font-size:12.5px;color:#5F5F5F;padding:2px 10px 6px;line-height:1.45}',
-    '.foco-pie{border-top:1px solid #E2E2E2;margin-top:6px;padding:10px 10px 6px;font-family:Inter,sans-serif;font-size:13.5px;color:#5F5F5F}',
+    '.foco-nota{font-family:Barlow,sans-serif;font-size:12.5px;color:#5F5F5F;padding:2px 10px 6px;line-height:1.45}',
+    '.foco-pie{border-top:1px solid #E2E2E2;margin-top:6px;padding:10px 10px 6px;font-family:Barlow,sans-serif;font-size:13.5px;color:#5F5F5F}',
     '.foco-pie a{color:#4E7A00;font-weight:600;text-decoration:underline}',
     '@media (max-width:1200px){.foco-txt{max-width:175px}}',
     '@media (max-width:720px){.foco-wrap{width:100%}.foco-pill{width:100%;justify-content:center}.foco-menu{left:0;right:0;width:auto}}'
@@ -701,7 +704,7 @@
       menu.appendChild(qm);
     }
 
-    if (otros.length) {
+    if (otros.length && !soloActivos) {
       var mas = document.createElement('button');
       mas.type = 'button';
       mas.className = 'foco-mas';
@@ -826,6 +829,13 @@
     // la pagina avisa que cambiaron sus campanas (nombre, producto, alta o baja) para repintar la pastilla
     refrescar: function () { aplicar(actual.id); guardarLS(); pintar(); },
     altaProducto: altaProducto,
+    // cuantas de las 4 partes del 366 tiene un producto de la lista (para la caratula de WhatsApp); null si no es producto
+    progreso: function (id) {
+      var it = lista.filter(function (p) { return p && p.id === id; })[0];
+      if (!it || !it.nombre) return null;
+      var st = estadoDe(it);
+      return { hechas: TODO_FALTA.length - st.faltan.length, total: TODO_FALTA.length, empezado: st.empezado };
+    },
     // qué partes del 366 ya tiene un producto, calculado con lo que la página tiene en memoria (para decirle al chat qué toca)
     estado366De: function (nombre, prods, perfiles, sistemas, coms) {
       var m = calcular366(prods || [], perfiles || [], sistemas || [], coms || []);

@@ -1,0 +1,80 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const M = require('../js/mapa-campana.js');
+
+test('Mapa de campaña: arranca con el producto como raíz', () => {
+  const m = M.mapaVacio('Curso X');
+  assert.strictEqual(m.nodos.length, 1);
+  assert.strictEqual(m.nodos[0].id, 'raiz');
+  assert.strictEqual(m.nodos[0].titulo, 'Curso X');
+});
+
+test('Mapa de campaña: una Landing agrega sola pago, gracias y acceso en cadena', () => {
+  const m = M.mapaVacio('X');
+  const an = M.agregarHijo(m, 'raiz', 'anuncios', { fase: 'adquisicion' });
+  const ob = M.agregarHijo(m, an.id, 'objetivo', { objetivo: 'ventas' });
+  const la = M.agregarHijo(m, ob.id, 'landing');
+  const tipos = m.nodos.map(n => n.tipo);
+  assert.deepStrictEqual(tipos, ['producto', 'anuncios', 'objetivo', 'landing', 'pago', 'gracias', 'acceso']);
+  const pago = m.nodos.find(n => n.tipo === 'pago');
+  const gracias = m.nodos.find(n => n.tipo === 'gracias');
+  const acceso = m.nodos.find(n => n.tipo === 'acceso');
+  assert.strictEqual(pago.de, la.id);
+  assert.strictEqual(gracias.de, pago.id);
+  assert.strictEqual(acceso.de, gracias.id);
+  assert.strictEqual(M.conexiones(m).length, 6);
+});
+
+test('Mapa de campaña: solo se agrega lo que sigue en el ecosistema', () => {
+  const m = M.mapaVacio('X');
+  assert.strictEqual(M.agregarHijo(m, 'raiz', 'pago'), null);
+  assert.strictEqual(M.agregarHijo(m, 'no-existe', 'anuncios'), null);
+  const c = M.agregarHijo(m, 'raiz', 'contenido');
+  assert.ok(M.agregarHijo(m, c.id, 'anuncios'));
+});
+
+test('Mapa de campaña: quitar una tarjeta quita lo que cuelga de ella, nunca la raíz', () => {
+  const m = M.mapaVacio('X');
+  const an = M.agregarHijo(m, 'raiz', 'anuncios');
+  const ob = M.agregarHijo(m, an.id, 'objetivo');
+  M.agregarHijo(m, ob.id, 'whatsapp');
+  M.quitarNodo(m, an.id);
+  assert.deepStrictEqual(m.nodos.map(n => n.id), ['raiz']);
+  M.quitarNodo(m, 'raiz');
+  assert.strictEqual(m.nodos.length, 1);
+});
+
+test('Mapa de campaña: las tarjetas nuevas no se enciman', () => {
+  const m = M.mapaVacio('X');
+  const a1 = M.agregarHijo(m, 'raiz', 'anuncios');
+  const a2 = M.agregarHijo(m, 'raiz', 'anuncios');
+  const o1 = M.agregarHijo(m, a1.id, 'objetivo');
+  const o2 = M.agregarHijo(m, a2.id, 'objetivo');
+  M.agregarHijo(m, o1.id, 'landing');
+  M.agregarHijo(m, o1.id, 'whatsapp');
+  M.agregarHijo(m, o2.id, 'landing');
+  const g = m.nodos.filter(n => n.tipo === 'gracias')[0];
+  M.agregarHijo(m, g.id, 'seg_correo');
+  for (let i = 0; i < m.nodos.length; i++) for (let j = i + 1; j < m.nodos.length; j++) {
+    const a = m.nodos[i], b = m.nodos[j];
+    const encima = Math.abs(a.x - b.x) < M.ANCHO && Math.abs(a.y - b.y) < M.ALTO;
+    assert.ok(!encima, `${a.tipo} y ${b.tipo} se enciman`);
+  }
+});
+
+test('Mapa: trae los anuncios por fase y el contenido sin repetir', () => {
+  const MC = require('../js/mapa-campana.js');
+  const mapa = MC.mapaVacio('Producto X');
+  const piezas = {
+    anuncios: [{ id: 'a1', fase: 'adquisicion' }, { id: 'a2', fase: 'conversion' }, { id: 'a3', fase: 'adquisicion' }],
+    contenido: [{ id: 'c-1' }, { id: 'c-2' }]
+  };
+  assert.strictEqual(MC.traerPiezas(mapa, piezas), 5);
+  const anuncios = mapa.nodos.filter(n => n.tipo === 'anuncios');
+  assert.strictEqual(anuncios.length, 2);
+  assert.deepStrictEqual(anuncios.find(n => n.fase === 'adquisicion').piezas, ['a1', 'a3']);
+  assert.deepStrictEqual(mapa.nodos.find(n => n.tipo === 'contenido').piezas, ['c-1', 'c-2']);
+  // la segunda vez no repite nada
+  assert.strictEqual(MC.traerPiezas(mapa, piezas), 0);
+  assert.strictEqual(mapa.nodos.length, 4);
+});
