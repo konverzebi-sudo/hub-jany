@@ -917,6 +917,9 @@
   .ed-medio-box{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px;margin-top:10px;display:flex;flex-direction:column;gap:10px;}
   .ed-medio-box[hidden]{display:none;}
   /* Producir: elige formato y la imagen se crea aquí mismo con la idea del post */
+  .ed-emoji-pop{position:absolute;right:0;top:100%;margin-top:6px;z-index:30;display:grid;grid-template-columns:repeat(8,1fr);gap:2px;padding:10px;background:#fff;border:1px solid var(--line,#E2E2E2);border-radius:16px;box-shadow:0 14px 36px rgba(0,0,0,.18);width:max-content;max-width:92vw;}
+  .ed-emoji-op{border:none;background:transparent;font-size:23px;line-height:1;padding:7px;border-radius:10px;cursor:pointer;}
+  .ed-emoji-op:hover{background:var(--accent-soft,#F1FFB8);}
   .ed-copy-gen{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px;}
   .ed-copy-btn{background:#C9F507;color:#1A1A1A;border:none;border-radius:999px;padding:11px 18px;font:700 14.5px 'Barlow',sans-serif;cursor:pointer;}
   .ed-copy-btn:hover{filter:brightness(1.05);}
@@ -4883,7 +4886,7 @@ function pintarEditor(){
           </div>
           <div class="ed-block">
             <div class="ed-label-row"><div class="ed-label">✍️ Copy para Publicar: <span class="ed-hint">(escribe aquí la idea y te armo el copy)</span></div>
-              <span class="ed-actions"><button type="button" class="btn-guion" id="ed-copiar">📋 Copiar</button></span></div>
+              <span class="ed-actions"><button type="button" class="btn-guion" id="ed-emoji" title="Agregar emojis" aria-haspopup="true">😀 Emojis</button><button type="button" class="btn-guion" id="ed-copiar">📋 Copiar</button></span></div>
             <textarea data-ed="caption" rows="8" class="ed-grande" placeholder="Escribe aquí la idea del post (o tu borrador) y dale a Generar copy.">${escHtml(draft.caption)}</textarea>
             <div class="ed-copy-gen">
               <button type="button" class="ed-copy-btn${draft.copyIA?' usado':''}" data-copy-canal="redes">✨ Generar copy para redes</button>
@@ -5120,6 +5123,26 @@ function enlazarEditor(ov){
     refMini();
   });
   ov.querySelector('#ed-mini-quitar').addEventListener('click',()=>{ draft.miniatura=''; refMini(); });
+  // Selector de emojis: se insertan donde está el cursor del copy (pausas visuales, listas numeradas, flechas…).
+  const btnEmoji=ov.querySelector('#ed-emoji');
+  if(btnEmoji) btnEmoji.addEventListener('click',e=>{
+    e.stopPropagation();
+    const previo=document.getElementById('ed-emoji-pop'); if(previo){ previo.remove(); return; }
+    const EMOJIS=['1️⃣','2️⃣','3️⃣','4️⃣','5️⃣','👉','👇','➡️','✅','❌','⚠️','🔥','💡','🎯','🚀','✨','💰','📈','📌','⏰','💬','📲','🙌','💪','😉','😍','🤯','🤔','👀','❤️','⭐','🏆','📣','🧠','🤖','🛒','📅','🎁','🔑','⬇️'];
+    const pop=document.createElement('div'); pop.id='ed-emoji-pop'; pop.className='ed-emoji-pop';
+    pop.innerHTML=EMOJIS.map(x=>`<button type="button" class="ed-emoji-op">${x}</button>`).join('');
+    btnEmoji.parentNode.style.position='relative'; btnEmoji.parentNode.appendChild(pop);
+    const ta=ov.querySelector('[data-ed="caption"]');
+    pop.addEventListener('click',ev=>{
+      const b=ev.target.closest('.ed-emoji-op'); if(!b||!ta) return;
+      const a=ta.selectionStart==null?ta.value.length:ta.selectionStart, z=ta.selectionEnd==null?a:ta.selectionEnd;
+      ta.value=ta.value.slice(0,a)+b.textContent+ta.value.slice(z);
+      const pos=a+b.textContent.length; ta.focus(); ta.setSelectionRange(pos,pos);
+      ta.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    const cerrar=ev=>{ if(!pop.contains(ev.target)){ pop.remove(); document.removeEventListener('click',cerrar); } };
+    setTimeout(()=>document.addEventListener('click',cerrar),0);
+  });
   ov.querySelector('#ed-copiar').addEventListener('click',e=>{
     if(!draft.caption) return;
     const b=e.currentTarget, prev=b.textContent;
