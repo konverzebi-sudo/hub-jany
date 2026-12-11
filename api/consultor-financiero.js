@@ -1071,6 +1071,140 @@ async function handleDisenoVideo(req, res, body) {
   return res.status(200).json({ operacion: d.name });
 }
 
+// ---------- rama Higgsfield: imágenes + prompt -> video (DE PAGO, con tope diario) ----------
+// Documentación oficial: https://docs.higgsfield.ai (autenticación, subida de archivos, requests). Flujo: subir cada imagen
+// con URL prefirmada, mandar el pedido (reference-to-video, vertical 9:16) y consultar el estado hasta que traiga la URL del
+// video. Cada video cobra de la cuenta de Higgsfield, por eso: confirmación de costo obligatoria y tope diario por marca
+// (HIGGS_DAILY_CAP, 3 por defecto) hasta que se mida el costo real. La llave nunca sale del servidor.
+
+const HIGGS_BASE = 'https://api.higgsfield.ai';
+const HIGGS_DAILY_CAP = Math.max(0, parseInt(process.env.HIGGS_DAILY_CAP, 10) || 3);
+const HIGGS_MAX_IMAGENES = 6;
+const HIGGS_TIPOS = ['image/jpeg', 'image/png', 'image/webp'];
+const HIGGS_IMAGEN_MAX_B64 = 2500000;
+function higgsModelo() { return (process.env.HIGGS_MODEL || 'bytedance/seedance-2.5').replace(/[^\w./-]/g, ''); }
+
+// La documentación pide «Key ID:SECRET». Se acepta HF_API_KEY_ID + HF_API_KEY_SECRET, o una sola HF_API_KEY ya con el formato ID:SECRET.
+function higgsAuth() {
+  const id = (process.env.HF_API_KEY_ID || '').trim(), secreto = (process.env.HF_API_KEY_SECRET || '').trim(), unica = (process.env.HF_API_KEY || '').trim();
+  if (id && secreto) return `Key ${id}:${secreto}`;
+  return unica ? `Key ${unica}` : null;
+}
+
+function higgsFetch(auth, ruta, opciones) {
+  const o = opciones || {};
+  return fetch(HIGGS_BASE + ruta, Object.assign({}, o, { headers: Object.assign({ Authorization: auth, 'Content-Type': 'application/json' }, o.headers || {}) }));
+}
+
+function higgsParametros(body, urls) {
+  return {
+    image_urls: urls,
+    prompt: txtPlan(body.prompt, 2500),
+    duration: Math.min(10, Math.max(4, parseInt(body.segundos, 10) || 5)),
+    resolution: body.resolucion === '480p' ? '480p' : '720p', // nunca 1080p: cuesta más
+    aspect_ratio: '9:16',
+    generate_audio: body.audio !== false,
+  };
+}
+
+function higgsImagenes(body) {
+  const lista = [];
+  (Array.isArray(body.imagenes) ? body.imagenes : []).slice(0, HIGGS_MAX_IMAGENES).forEach((im) => {
+    const t = ((im && im.mediaType) || '').toString(), d = ((im && im.data) || '').toString();
+    if (HIGGS_TIPOS.includes(t) && d && d.length <= HIGGS_IMAGEN_MAX_B64) lista.push({ tipo: t, buffer: Buffer.from(d, 'base64') });
+  });
+  return lista;
+}
+
+async function higgsEstimar(auth, body, cantidad) {
+  const r = await higgsFetch(auth, `/estimate/${higgsModelo()}/reference-to-video`, { method: 'POST', body: JSON.stringify(higgsParametros(body, Array(cantidad).fill('https://example.com/input.jpg'))) });
+  if (!r.ok) return null;
+  const d = await r.json().catch(() => ({}));
+  const usd = parseFloat(d && d.usd);
+  return Number.isFinite(usd) ? usd : null;
+}
+
+async function handleHiggsfield(req, res, body) {
+  const auth = higgsAuth();
+  if (!auth) return res.status(503).json({ error: 'Higgsfield todavía no está activado. Falta la llave en el servidor.' });
+  const clienteId = (body.cliente || DEFAULT_CLIENTE_DISENO).toString();
+  const capKey = `${clienteId}:jefe-diseno-higgsfield-${fechaKeyHoyUtc()}`;
+  const accion = (body.accion || '').toString();
+
+  // Prueba gratis de la conexión: no genera nada ni cobra.
+  if (accion === 'probar') {
+    const r = await higgsFetch(auth, '/models/usage', { method: 'GET' });
+    if (r.status === 401 || r.status === 403) return res.status(200).json({ conectado: false, motivo: 'Higgsfield no aceptó la llave. Revisa que sea la pareja completa «ID:SECRETO».' });
+    return res.status(200).json({ conectado: true, estado: r.status });
+  }
+
+  // Estado de un video ya enviado.
+  if (accion === 'estado') {
+    const id = (body.id || '').toString();
+    if (!/^[\w-]{8,80}$/.test(id)) return res.status(400).json({ error: 'Identificador de video no válido.' });
+    const r = await higgsFetch(auth, `/requests/${id}/status`, { method: 'GET' });
+    if (!r.ok) return res.status(502).json({ error: 'No se pudo consultar el video. Intenta de nuevo.' });
+    const d = await r.json().catch(() => ({}));
+    const salida = { estado: d.status || 'in_progress' };
+    if (d.status === 'completed') {
+      const url = d.video && d.video.url;
+      if (!url) return res.status(502).json({ error: 'El video terminó pero no trajo archivo. Intenta de nuevo.' });
+      salida.video = url;
+    }
+    if (d.status === 'failed') salida.error = 'Higgsfield no pudo hacer el video. No se cobró. Prueba con otro prompt u otras imágenes.';
+    if (d.status === 'nsfw') salida.error = 'Higgsfield bloqueó el contenido por moderación. No se cobró.';
+    return res.status(200).json(salida);
+  }
+
+  const imagenes = higgsImagenes(body);
+  if (!txtPlan(body.prompt, 2500)) return res.status(400).json({ error: 'Falta el prompt del video.' });
+  if (!imagenes.length) return res.status(400).json({ error: 'Agrega al menos una imagen para el video.' });
+
+  // Costo estimado antes de gastar: gratis, y es lo que la persona confirma.
+  if (accion === 'estimar') {
+    const usd = await higgsEstimar(auth, body, imagenes.length);
+    const usadas = (await leerJSON(capKey).catch(() => null)) || 0;
+    return res.status(200).json({ usd, usadasHoy: usadas, limiteDiario: HIGGS_DAILY_CAP });
+  }
+
+  if (accion !== 'enviar') return res.status(400).json({ error: 'Acción no válida.' });
+  if (body.confirmar !== true) return res.status(400).json({ error: 'Falta confirmar el costo del video.' });
+  const usadasHoy = (await leerJSON(capKey).catch(() => null)) || 0;
+  if (usadasHoy >= HIGGS_DAILY_CAP) return res.status(429).json({ error: `Ya se alcanzó el límite de ${HIGGS_DAILY_CAP} videos de hoy para esta marca. Vuelve mañana.` });
+
+  // 1) Subir cada imagen a la URL prefirmada y quedarse con su URL pública.
+  const urls = [];
+  for (const im of imagenes) {
+    const g = await higgsFetch(auth, '/files/generate-upload-url', { method: 'POST', body: JSON.stringify({ content_type: im.tipo }) });
+    const u = await g.json().catch(() => ({}));
+    if (!g.ok || !u.upload_url || !u.public_url) return res.status(g.status === 401 || g.status === 403 ? 401 : 502).json({ error: g.status === 401 || g.status === 403 ? 'Higgsfield no aceptó la llave.' : 'No se pudieron subir las imágenes a Higgsfield.' });
+    const put = await fetch(u.upload_url, { method: 'PUT', headers: u.upload_headers || { 'Content-Type': im.tipo }, body: im.buffer }); // sin credenciales
+    if (!put.ok) return res.status(502).json({ error: 'No se pudo subir una de las imágenes. Intenta de nuevo.' });
+    urls.push(u.public_url);
+  }
+
+  // 2) Mandar el pedido (con Idempotency-Key: un reintento por timeout no cobra dos veces).
+  const parametros = higgsParametros(body, urls);
+  const usdEstimado = await higgsEstimar(auth, body, urls.length).catch(() => null);
+  const r = await higgsFetch(auth, `/${higgsModelo()}/reference-to-video`, { method: 'POST', headers: { 'Idempotency-Key': require('crypto').randomUUID() }, body: JSON.stringify(parametros) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.request_id) {
+    if (r.status === 401 || r.status === 403) return res.status(401).json({ error: 'Higgsfield no aceptó la llave.' });
+    return res.status(502).json({ error: `Higgsfield no aceptó el pedido (código ${r.status}). Revisa el saldo de la cuenta de Higgsfield.` });
+  }
+
+  // 3) Contar el uso y dejar el costo estimado en un registro, para medir cuánto cuesta de verdad.
+  await escribirJSON(capKey, usadasHoy + 1).catch(() => {});
+  await registrarUsoMedio(clienteId, { proveedor: 'higgsfield', segundos: parametros.duration });
+  try {
+    const logKey = `${clienteId}:higgsfield-log`;
+    const log = (await leerJSON(logKey).catch(() => null)) || [];
+    log.push({ date: new Date().toISOString(), request_id: d.request_id, segundos: parametros.duration, resolucion: parametros.resolution, imagenes: urls.length, usd_estimado: usdEstimado });
+    await escribirJSON(logKey, log.slice(-200));
+  } catch (err) { /* nada */ }
+  return res.status(200).json({ id: d.request_id, usd: usdEstimado, usadasHoy: usadasHoy + 1, limiteDiario: HIGGS_DAILY_CAP });
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store, max-age=0');
 
@@ -1081,7 +1215,7 @@ module.exports = async function handler(req, res) {
 
   // Tope de uso de IA del hub (api/_lib/saldo.js): al llegar al tope los Jefes no usan la IA hasta
   // que se renueva el ciclo o se compra un paquete. La interfaz sigue funcionando.
-  const bloqueoSaldo = await revisarSaldo((((req.body || {}).cliente) || ({ diseno: DEFAULT_CLIENTE_DISENO, metaads: DEFAULT_CLIENTE_METAADS, 'diseno-imagen': DEFAULT_CLIENTE_IMGGEN, 'diseno-plan': DEFAULT_CLIENTE_DISENO, 'diseno-prompt-video': DEFAULT_CLIENTE_DISENO }[(req.body || {}).agente] || DEFAULT_CLIENTE)).toString(), leerJSON);
+  const bloqueoSaldo = await revisarSaldo((((req.body || {}).cliente) || ({ diseno: DEFAULT_CLIENTE_DISENO, metaads: DEFAULT_CLIENTE_METAADS, 'diseno-imagen': DEFAULT_CLIENTE_IMGGEN, 'diseno-plan': DEFAULT_CLIENTE_DISENO, 'diseno-prompt-video': DEFAULT_CLIENTE_DISENO, 'diseno-higgsfield': DEFAULT_CLIENTE_DISENO }[(req.body || {}).agente] || DEFAULT_CLIENTE)).toString(), leerJSON);
   if (bloqueoSaldo) return res.status(bloqueoSaldo.status).json(bloqueoSaldo.cuerpo);
 
   const ip = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown')
@@ -1100,6 +1234,7 @@ module.exports = async function handler(req, res) {
     if (agente === 'diseno-video') return await handleDisenoVideo(req, res, body);
     if (agente === 'diseno-plan') return await handlePlanCarrusel(req, res, body);
     if (agente === 'diseno-prompt-video') return await handlePromptVideo(req, res, body);
+    if (agente === 'diseno-higgsfield') return await handleHiggsfield(req, res, body);
 
     if (!process.env.ANTHROPIC_API_KEY) {
       return res.status(500).json({ error: 'Falta configurar ANTHROPIC_API_KEY en el servidor.' });

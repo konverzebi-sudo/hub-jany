@@ -1961,12 +1961,21 @@ function pintarPromptVideo(r, imgs){
     <div class="pv-bloque"><h4>🎬 Prompt final</h4>${r.concepto ? `<p>${escHtml(r.concepto)}</p>` : ''}
       <textarea class="pv-prompt" id="pv-prompt">${escHtml(r.prompt)}</textarea>
       <div class="pv-fila"><button type="button" class="pv-btn fuerte" id="pv-copiar">Copiar prompt</button></div></div>
+    <div class="pv-bloque" id="pv-higgs"><h4>🎞️ Hacer el video</h4>
+      <p>Se manda el prompt de arriba y las imágenes que usaría a Higgsfield (vertical 9:16, 720p). <b>Cada video cuesta dinero</b>: primero te digo cuánto.</p>
+      <div class="pv-fila"><label>Duración <select id="pv-seg"><option value="4">4 s</option><option value="5" selected>5 s</option><option value="6">6 s</option><option value="8">8 s</option><option value="10">10 s</option></select></label>
+        <label><input type="checkbox" id="pv-audio" checked> Con audio</label></div>
+      <div class="pv-fila"><button type="button" class="pv-btn" data-higgs="estimar">Ver cuánto cuesta</button><button type="button" class="pv-btn" data-higgs="probar">Probar conexión</button></div>
+      <div id="pv-higgs-res"></div></div>
     <div class="pv-bloque"><h4>🖼️ Imágenes que usaría</h4>${usar || '<p>Sin imágenes: el video se armaría solo con texto.</p>'}${descartadas}</div>
     <div class="pv-bloque"><h4>➕ Imágenes que faltan</h4>${faltan || '<p>Con las imágenes que tienes alcanza.</p>'}
       ${faltan ? '<p class="pv-nota">Al crear una imagen se agrega a tus referencias. Después pulsa «Armar prompt de video» otra vez para que la tome en cuenta.</p>' : ''}</div>
     ${r.nota ? `<p class="pv-nota">💡 ${escHtml(r.nota)}</p>` : ''}`;
   caja.hidden = false;
   caja._faltantes = r.imagenes_faltantes;
+  // Para Higgsfield van las imágenes que la IA dijo que usaría (o todas, si no marcó ninguna).
+  const marcadas = r.imagenes_usar.map((x) => imgs[x.n - 1]).filter(Boolean);
+  caja._imgsVideo = marcadas.length ? marcadas : imgs.slice();
   caja.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
@@ -1977,6 +1986,8 @@ $('pv-res').addEventListener('click', async (e) => {
     catch (err) { $('pv-prompt').select(); copiar.textContent = 'Selecciónalo y copia (Ctrl+C)'; }
     return;
   }
+  const higgs = e.target.closest('[data-higgs]');
+  if (higgs) { await accionHiggsfield(higgs, higgs.dataset.higgs); return; }
   const crear = e.target.closest('[data-crear]');
   if (crear) { await crearImagenFaltante(crear, +crear.dataset.crear); return; }
   const agregar = e.target.closest('[data-agregar]');
@@ -1987,6 +1998,64 @@ $('pv-res').addEventListener('click', async (e) => {
     agregar.disabled = true; agregar.textContent = '✓ Agregada a tus imágenes';
   }
 });
+
+// ── Higgsfield: costo estimado -> confirmación -> envío -> espera -> video. Todo pasa por el servidor (la llave no sale de ahí). ──
+var higgsBusy = false;
+function higgsCuerpo(accion, extra){
+  const caja = $('pv-res');
+  return Object.assign({
+    agente: 'diseno-higgsfield', cliente: CLIENTE_ID, accion,
+    prompt: $('pv-prompt').value,
+    imagenes: (caja._imgsVideo || []).map((r) => ({ mediaType: r.mediaType, data: r.data })),
+    segundos: +$('pv-seg').value, audio: $('pv-audio').checked,
+  }, extra || {});
+}
+async function higgsLlamar(cuerpo){
+  const resp = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data.error || 'No se pudo hablar con Higgsfield. Intenta de nuevo.');
+  return data;
+}
+async function accionHiggsfield(boton, accion){
+  if (higgsBusy) return;
+  const zona = $('pv-higgs-res');
+  higgsBusy = true; boton.disabled = true;
+  try {
+    if (accion === 'probar') {
+      const d = await higgsLlamar({ agente: 'diseno-higgsfield', cliente: CLIENTE_ID, accion: 'probar' });
+      zona.innerHTML = `<p class="pv-nota">${d.conectado ? '✅ Higgsfield está conectado.' : '⚠️ ' + escHtml(d.motivo || 'No se pudo conectar.')}</p>`;
+    } else if (accion === 'estimar') {
+      zona.innerHTML = '<p class="pv-nota">⏳ Calculando el costo…</p>';
+      const d = await higgsLlamar(higgsCuerpo('estimar'));
+      const costo = d.usd != null ? `aprox. <b>US$ ${d.usd.toFixed(2)}</b>` : '<b>costo no disponible</b> (Higgsfield no lo estimó)';
+      zona.innerHTML = `<p>Este video costaría ${costo}. Hoy llevas ${d.usadasHoy} de ${d.limiteDiario} videos.</p>
+        <button type="button" class="pv-btn fuerte" data-higgs="enviar">Confirmar y generar el video</button>`;
+    } else if (accion === 'enviar') {
+      boton.textContent = '⏳ Enviando…';
+      const d = await higgsLlamar(higgsCuerpo('enviar', { confirmar: true }));
+      zona.innerHTML = `<p class="pv-nota">⏳ Higgsfield está haciendo el video${d.usd != null ? ' (aprox. US$ ' + d.usd.toFixed(2) + ')' : ''}. Puede tardar unos minutos; no cierres esta pantalla.</p>`;
+      await esperarVideoHiggsfield(d.id, zona);
+    }
+  } catch (e) {
+    zona.innerHTML = `<p class="pv-nota">⚠️ ${escHtml(e.message || 'Hubo un error.')}</p>`;
+  } finally {
+    higgsBusy = false; boton.disabled = false;
+  }
+}
+async function esperarVideoHiggsfield(id, zona){
+  for (let i = 0; i < 80; i++) { // ~7 min
+    await new Promise((r) => setTimeout(r, i < 5 ? 3000 : 6000));
+    const d = await higgsLlamar({ agente: 'diseno-higgsfield', cliente: CLIENTE_ID, accion: 'estado', id });
+    if (d.estado === 'completed' && d.video) {
+      zona.innerHTML = `<video src="${escHtml(d.video)}" controls playsinline style="width:100%;max-width:320px;border-radius:14px;margin-top:10px;"></video>
+        <div class="pv-fila"><a class="pv-btn fuerte" href="${escHtml(d.video)}" target="_blank" rel="noopener" download>Descargar video</a></div>
+        <p class="pv-nota">Higgsfield guarda el archivo al menos 7 días: descárgalo.</p>`;
+      return;
+    }
+    if (d.error) throw new Error(d.error);
+  }
+  throw new Error('Higgsfield sigue trabajando. Revisa tu cuenta de Higgsfield en unos minutos.');
+}
 
 async function crearImagenFaltante(boton, i){
   if (imggenBusy) return;
