@@ -1201,9 +1201,13 @@
       const lista = T.porPublicar ? T.porPublicar(d.contenido) : [];
       const ideas = d.contenido && Array.isArray(d.contenido.contenido) ? d.contenido.contenido.filter(x => x && x.estado === 'idea').length : 0;
       if (!lista.length) { pinta('<p class="vacio">No tienes posts en proceso ni programados.' + (ideas ? ' Tienes ' + ideas + ' ideas guardadas.' : '') + '</p>' + pide(['Ideas para un reel de esta semana', 'Arma mi calendario de contenido'])); return; }
-      const resto = lista.length - 3;
+      // Los que tienen fecha más cercana (pasada o próxima) van primero, para tenerlos a la mano.
+      const dias = f => Math.round((new Date(f + 'T00:00:00') - new Date(HOY + 'T00:00:00')) / 86400000);
+      const cerca = lista.filter(p => p.fecha).sort((x, y) => Math.abs(dias(x.fecha)) - Math.abs(dias(y.fecha)));
+      const mostrar = cerca.length ? cerca : lista;
+      const resto = mostrar.length - 5;
       const pie = [resto > 0 ? resto + ' más por publicar.' : '', ideas ? ideas + (ideas === 1 ? ' idea guardada.' : ' ideas guardadas.') : ''].filter(Boolean).join(' ');
-      pinta('<div class="eti">Por publicar</div><ul class="posts">' + lista.slice(0, 3).map(p => {
+      pinta('<div class="eti">Por publicar · más cercanos</div><ul class="posts">' + mostrar.slice(0, 5).map(p => {
         const atr = p.fecha && p.fecha < HOY;
         const sub = [p.estado === 'programado' ? 'Programado' : 'En proceso', atr ? '<span class="atr">atrasado</span>' : '', p.fecha ? esc(fechaCorta(p.fecha)) : 'sin fecha'].filter(Boolean).join(' · ');
         return '<li><a href="' + esc(r('/jefe-contenido#post=' + encodeURIComponent(p.id))) + '"><span class="mini">' + (p.tab === 'historias' ? 'Historia' : 'Post') + '</span><div><b>' + esc(corta(p.titulo, 80)) + '</b><small>' + sub + '</small></div></a></li>';
