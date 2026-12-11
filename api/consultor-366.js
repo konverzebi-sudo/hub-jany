@@ -112,7 +112,10 @@ function cargarPromptTemporada() {
 const BUILDER_CONTEXT_CHAR_LIMIT = 6000;
 const BUILDER_NOTAS_CHAR_LIMIT = 6000;
 const TEMPORADA_CAMPANA_CHAR_LIMIT = 40000; // el Documento completo de una campaña de temporada
-const BUILDER_MAX_MESSAGES = 40;
+// Historial que se reenvía en cada turno (Builder del 366 y chat de Temporada). Con 40 mensajes la
+// entrada crece sin tope y, al pasar de ~38, la caché del historial deja de reutilizarse. La campaña
+// y el contexto del negocio van en el system, así que el historial solo lleva la conversación reciente.
+const BUILDER_MAX_MESSAGES = 16;
 
 const builderPromptCache = new Map();
 function cargarPromptBuilder(modo) {
