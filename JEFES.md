@@ -60,7 +60,7 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
 - **Funciones:** campañas guardadas; "Generar ideas" y detalle de seleccionadas; piezas en acordeón; "Completar campos de Meta";
   **Estructura de Ads** (campaña → conjunto con Presupuesto y Mercado → anuncios, #350; arriba "+ Nueva campaña" y "Mapa de campaña",
   abajo las campañas creadas en cajas grises; ya no hay pestaña "Lista de campañas"); en el Mapa, la tarjeta del producto
-  ofrece "+" para contenido, anuncios (de cualquier etapa), Landing page, WhatsApp, correo, Pixel y Método de pago; nombres de anuncio
+  ofrece "+" para contenido, anuncios (de cualquier etapa), Landing page, WhatsApp, correo, Pixel y Método de pago; el título que se edita en la campaña se guarda en la pieza original (Anuncios o Contenido); nombres de anuncio
   `C1JT_001_ A_ Idea` (código del ADN + T/3 + consecutivo + etapa, #369, se renombran solos al abrir); "Mi estilo" para prompts;
   tarjetas "Todas las publicaciones" con previa del video aunque no haya miniatura (#530); pieza elegida del Productor IA en negro;
   tutorial de 3 fases y chat flotante (globito); links de trabajo (Business Manager) que no se borran.

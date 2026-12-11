@@ -289,6 +289,14 @@
               '<span class="mc-pz-txt"><b>' + esc(p.titulo || '(sin título)') + '</b><small>' + esc([etapaDe(p), p.extra].filter(Boolean).join(' · ')) + '</small></span></label>';
           }).join('') + '</div>'
           : '<div class="mc-ayuda">' + (n.tipo === 'anuncios' ? 'Todavía no hay anuncios guardados para este producto. Hazlos en el Generador con IA.' : 'Todavía no hay contenido guardado para este producto. Hazlo en el Jefe de Contenido.') + '</div>');
+        // Las piezas elegidas se editan aquí mismo: el cambio se escribe en la pieza original (Anuncios o Contenido).
+        var editables = todas.filter(function (p) { return mias.indexOf(p.id) >= 0; });
+        if (editables.length) {
+          campos += '<div class="mc-ayuda">Edita aquí el título: se guarda también en ' + (n.tipo === 'anuncios' ? 'Anuncios' : 'Contenido') + '.</div>' +
+            editables.map(function (p) {
+              return '<label>Título de la pieza<input data-pz-edit="' + esc(p.id) + '" data-pz-tipo="' + n.tipo + '" value="' + esc(p.titulo || '') + '"></label>';
+            }).join('');
+        }
       }
       if (n.tipo === 'anuncios') {
         campos += '<label>Fase<select data-campo="fase">' + opciones(FASES, n.fase, 'Elige una fase', 'k', 't') + '</select></label>';
@@ -384,6 +392,15 @@
     });
     function cambiarCampo(e, redibujar) {
       if (e.target.dataset && e.target.dataset.producto) { opts.onProducto(e.target.value); return; }
+      if (e.target.dataset && e.target.dataset.pzEdit) {
+        if (e.type !== 'change') return; // se guarda al salir del campo, no letra por letra
+        var tipoP = e.target.dataset.pzTipo, idP = e.target.dataset.pzEdit, valorP = e.target.value;
+        var fuente = listaDe(tipoP).find(function (p) { return p.id === idP; });
+        if (fuente) fuente.titulo = valorP;
+        if (opts.onEditarPieza) Promise.resolve(opts.onEditarPieza(tipoP, idP, valorP)).catch(function () {});
+        dibujar();
+        return;
+      }
       if (e.target.dataset && e.target.dataset.pieza) {
         var np = nodo(st.sel); if (!np) return;
         var id = e.target.dataset.pieza, lista = (np.piezas || []).filter(function (x) { return x !== id; });
@@ -407,7 +424,7 @@
       guardar();
     }
     host.addEventListener('input', function (e) { if (e.target.tagName !== 'SELECT' && e.target.type !== 'checkbox') cambiarCampo(e, false); });
-    host.addEventListener('change', function (e) { if (e.target.tagName === 'SELECT' || e.target.type === 'checkbox') cambiarCampo(e, true); });
+    host.addEventListener('change', function (e) { if (e.target.tagName === 'SELECT' || e.target.type === 'checkbox' || (e.target.dataset && e.target.dataset.pzEdit)) cambiarCampo(e, true); });
 
     dibujar();
     if (opts.storage && opts.key && opts.storage.get) {

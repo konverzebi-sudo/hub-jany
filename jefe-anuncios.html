@@ -2324,8 +2324,30 @@ function montarMapaEst(host, titulo, piezasCargadas){
       if(window.__foco) window.__foco.set(id || 'all');
       else { productoId = id || ''; grupoId = ''; render(); }
     },
+    onEditarPieza: editarPiezaFuente,
     piezas: piezasCargadas
   });
+}
+// Editar una pieza desde la campaña = editarla en su original (Anuncios o Contenido), para que quede igual en todos lados.
+const CAMPOS_TITULO = { anuncios:['titulo','hook'], contenido:['titulo','gancho','tema','idea'] };
+async function editarPiezaFuente(tipo, id, valor){
+  const orden = CAMPOS_TITULO[tipo] || CAMPOS_TITULO.contenido;
+  if(tipo==='anuncios'){
+    const c = cards.find(x=>x&&x.id===id); if(!c) return;
+    c[orden.find(k=>c[k]) || orden[0]] = valor;
+    scheduleCardsSave();
+    return;
+  }
+  // Contenido: se lee lo último guardado, se cambia solo esa pieza y se vuelve a guardar.
+  const key = CLIENTE_ID + ':agente-contenido';
+  const r = await window.storage.get(key);
+  const d = r && r.value ? JSON.parse(r.value) : {};
+  const pid = String(id).replace(/^c-/, '');
+  let hecho = false;
+  [].concat(d.contenido||[], d.historias||[]).forEach(x=>{
+    if(!hecho && x && x.id===pid){ x[orden.find(k=>x[k]) || orden[0]] = valor; hecho = true; }
+  });
+  if(hecho) await window.storage.set(key, JSON.stringify(d));
 }
 // Productos del Jefe 366 y de Temporada primero (son los que tienen estrategia), luego el resto del Catálogo.
 function productosParaMapa(){
