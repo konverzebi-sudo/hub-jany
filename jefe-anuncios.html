@@ -153,6 +153,16 @@
   .idea-f.h{font:800 19px/1.3 'Inter Tight',sans-serif;}
   .idea-f.p{font:400 16px/1.5 'Barlow',sans-serif;color:var(--text-dim);}
   .idea-card .anuncios-row-del{flex:0 0 auto;font-size:16px;margin-top:2px;}
+  .idea-titulo{all:unset;cursor:pointer;display:block;font:800 17px/1.3 'Inter Tight',sans-serif;color:var(--eb-texto);}
+  .idea-titulo:focus-visible{outline:2px solid var(--eb-acento);border-radius:6px;}
+  .idea-extra{display:none;margin-top:10px;}
+  .idea-card.abierta .idea-extra{display:block;}
+  .idea-hook{margin:0 0 6px;font:600 15px/1.45 'Barlow',sans-serif;color:var(--eb-texto);}
+  .idea-porque{margin:0 0 10px;font:400 14px/1.5 'Barlow',sans-serif;color:var(--text-dim);}
+  .idea-retro{background:#EFEFEF;color:#1A1A1A;border:none;border-radius:100px;padding:10px 18px;font:800 15px 'Barlow',sans-serif;cursor:pointer;}
+  .idea-retro:hover{filter:brightness(.96);}
+  .idea-acc{display:flex;flex-wrap:wrap;gap:8px;}
+  #anuncios-detalle-line{min-height:22px;margin:4px 0 10px;}
   /* el "+" va al final de la fila de pastillas y agrega una idea */
   .etapa-chips .anuncios-row-add{flex:0 0 auto;width:36px;height:36px;padding:0;border:2px dashed var(--eb-texto);color:var(--eb-texto);background:#fff;border-radius:50%;font:700 22px/1 'Barlow',sans-serif;display:inline-flex;align-items:center;justify-content:center;}
   .etapa-chips .anuncios-row-add:hover{background:var(--eb-chip);}
@@ -1624,18 +1634,8 @@ function renderGenerador(container){
   wrap.appendChild(toolbar);
 
   const selBar = document.createElement('div');
-  selBar.className='anuncios-selection-bar';
-  selBar.innerHTML = `
-    <span id="anuncios-sel-count" class="mode-status">0 idea(s) seleccionada(s)</span>
-    <div class="mode-field" style="min-width:180px;">
-      <label>Formato del lote</label>
-      <select id="anuncios-formato-sel">
-        ${FORMATOS.map(f=>`<option value="${f}"${formatoSel===f?' selected':''}>${f.charAt(0).toUpperCase()+f.slice(1)}</option>`).join('')}
-      </select>
-    </div>
-    <button class="btn btn-outline" id="anuncios-detalle-btn" type="button">→ Generar detalle de seleccionadas</button>
-    <span class="mode-status" id="anuncios-detalle-status"></span>
-  `;
+  selBar.id = 'anuncios-detalle-line';
+  selBar.innerHTML = `<span id="anuncios-detalle-status" class="mode-status"></span>`;
   wrap.appendChild(selBar);
 
   ETAPAS.forEach(etapa=>{
@@ -1646,17 +1646,17 @@ function renderGenerador(container){
     const vista = ETAPA_VISTA[etapa.key];
     box.innerHTML = `
       <h2 class="etapa-title"><span class="etapa-tip-wrap" tabindex="0">${ETAPA_CORTA[etapa.key]}<span class="etapa-tip" role="tooltip"><b>${ETAPA_TIP[etapa.key].titulo}</b>${ETAPA_TIP[etapa.key].texto}</span></span></h2>
-      <div class="etapa-chips"><button type="button" class="anuncios-row-add" data-etapa="${etapa.key}" title="Agregar una idea" aria-label="Agregar una idea">+</button></div>
       ${filas.length ? `<div class="idea-lista">${filas.map((fila,i)=>`
-        <div class="idea-card${fila.selected?' on':''}" data-etapa="${etapa.key}" data-fid="${fila.id}">
-          <input type="checkbox" class="idea-check anuncios-row-check" data-etapa="${etapa.key}" data-fid="${fila.id}"${fila.selected?' checked':''} aria-label="Elegir esta idea">
+        <div class="idea-card" data-etapa="${etapa.key}" data-fid="${fila.id}">
           <span class="idea-num" aria-hidden="true">${i+1}.</span>
           <div class="idea-body">
-            <textarea rows="1" class="idea-f t" data-etapa="${etapa.key}" data-fid="${fila.id}" data-key="titulo" placeholder="Título de la idea">${escHtml(fila.titulo)}</textarea>
-            <textarea rows="1" class="idea-f h" data-etapa="${etapa.key}" data-fid="${fila.id}" data-key="hook" placeholder="Hook: la frase que detiene el scroll">${escHtml(fila.hook)}</textarea>
-            <textarea rows="1" class="idea-f p" data-etapa="${etapa.key}" data-fid="${fila.id}" data-key="porque" placeholder="Por qué funciona">${escHtml(fila.porque)}</textarea>
+            <button type="button" class="idea-titulo idea-toggle" aria-expanded="false">${escHtml(fila.titulo || 'Idea sin título')}</button>
             <div class="idea-tags"><span class="idea-tag">${ETAPA_CORTA[etapa.key]}</span></div>
-            <div class="idea-acc"><button type="button" class="idea-desarrollar" aria-label="Desarrollar esta idea">✨ Desarrollar</button></div>
+            <div class="idea-extra">
+              ${fila.hook ? `<p class="idea-hook">${escHtml(fila.hook)}</p>` : ''}
+              ${fila.porque ? `<p class="idea-porque">${escHtml(fila.porque)}</p>` : ''}
+              <div class="idea-acc"><button type="button" class="idea-retro" aria-label="Retroalimentar esta idea">💬 Retroalimentar</button><button type="button" class="idea-desarrollar" aria-label="Desarrollar esta idea">✨ Desarrollar</button></div>
+            </div>
           </div>
           <button type="button" class="anuncios-row-del" data-etapa="${etapa.key}" data-fid="${fila.id}" title="Quitar esta idea" aria-label="Quitar esta idea">✕</button>
         </div>`).join('')}</div>` : ''}
@@ -1680,9 +1680,7 @@ function renderGenerador(container){
   document.getElementById('anuncios-cantidad-sel').addEventListener('click',(e)=>abrirPopAlc(e.currentTarget, htmlPopCantidad(), (el)=>{
     montarTarjetasAlc(el, (card)=>{ cantidadPorEtapa=parseInt(card.dataset.cant,10)||1; cantidadElegida=true; actualizarEtiquetasAlc(); cerrarPopAlc(); });
   }));
-  document.getElementById('anuncios-formato-sel').addEventListener('change',(e)=>{ formatoSel=e.target.value; });
   document.getElementById('anuncios-gen-btn').addEventListener('click', generarIdeas);
-  document.getElementById('anuncios-detalle-btn').addEventListener('click', generarDetalleSeleccionadas);
 
   wrap.querySelectorAll('textarea[data-fid]').forEach(ta=>{
     autoGrow(ta);
@@ -1725,8 +1723,6 @@ function updateSelCount(){
   if(el) el.textContent = `${seleccionadas().length} idea(s) seleccionada(s)`;
   // La barra (lima) solo aparece cuando hay ideas marcadas: es el siguiente paso, y así no se
   // confunde con la parte de crear ideas.
-  const bar = document.querySelector('.anuncios-selection-bar');
-  if(bar) bar.classList.toggle('visible', seleccionadas().length > 0);
 }
 
 async function generarIdeas(){
@@ -1831,13 +1827,13 @@ function migrarNombresAnuncios(){
 
 async function generarDetalleSeleccionadas(){
   const statusEl = document.getElementById('anuncios-detalle-status');
-  const btn = document.getElementById('anuncios-detalle-btn');
+  const btn = document.getElementById('anuncios-detalle-btn') || { disabled:false };
   const sel = seleccionadas();
   if(!sel.length){
     statusEl.className='mode-status error'; statusEl.textContent='Selecciona al menos una idea primero.';
     return;
   }
-  const formato = document.getElementById('anuncios-formato-sel').value;
+  const formato = formatoSel;
   btn.disabled = true;
   statusEl.className='mode-status'; statusEl.textContent='⏳ Desarrollando el copy y los datos de Meta de '+sel.length+' idea(s)...';
   try{
@@ -2460,10 +2456,24 @@ const ETAPA_TIP = {
 };
 // "Desarrollar" marca la idea y corre el mismo desarrollo de «Generar detalle de seleccionadas»
 document.addEventListener('click', (e)=>{
-  const b = e.target.closest('.idea-desarrollar'); if(!b) return;
-  const cb = b.closest('.idea-card').querySelector('.anuncios-row-check');
-  if(cb && !cb.checked){ cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles:true })); }
-  document.getElementById('anuncios-detalle-btn')?.click();
+  const tog = e.target.closest('.idea-toggle');
+  if(tog){ const c = tog.closest('.idea-card'); const abre = !c.classList.contains('abierta'); c.classList.toggle('abierta', abre); tog.setAttribute('aria-expanded', String(abre)); return; }
+  const des = e.target.closest('.idea-desarrollar');
+  if(des){
+    const card = des.closest('.idea-card'), datos = datosActuales();
+    Object.keys(datos).forEach(k=>(datos[k]||[]).forEach(f=>{ f.selected = false; }));
+    const fila = (datos[card.dataset.etapa]||[]).find(f=>f.id===card.dataset.fid);
+    if(fila) fila.selected = true;
+    generarDetalleSeleccionadas();
+    return;
+  }
+  const ret = e.target.closest('.idea-retro');
+  if(ret){
+    const card = ret.closest('.idea-card'), fila = (datosActuales()[card.dataset.etapa]||[]).find(f=>f.id===card.dataset.fid);
+    const i = document.getElementById('chat-input'); if(!fila || !i) return;
+    i.value = 'Quiero mejorar esta idea: «' + (fila.titulo||'') + '». Gancho: ' + (fila.hook||'') + '. Dime qué información me falta y te doy más contexto.';
+    i.dispatchEvent(new Event('input', { bubbles:true })); i.focus();
+  }
 });
 function htmlAnunciosVinculados(campana, resaltarId){
   const ids = [...new Set((campana.conjuntos||[]).flatMap(c=>c.anuncios_ids||[]))];
@@ -4393,10 +4403,8 @@ const TUT_PASOS = [
 
   { fase:2, tab:'generador', selector:'.etapa-box', titulo:'Aquí salen tus ideas',
     texto:'Cada idea trae su título, el hook (la frase que detiene el scroll) y por qué funciona. Puedes corregir lo que quieras directo en la celda.\n\n(Si todavía no las generas, aquí las verás.)' },
-  { fase:2, tab:'generador', selector:['.anuncios-row-check', '.etapa-box'], titulo:'Marca con ✓ las que te gustaron',
-    texto:'Lee las 3 o 6 ideas y pon la palomita en las que sí usarías.' },
-  { fase:2, tab:'generador', selector:['.anuncios-selection-bar', '#anuncios-detalle-btn'], titulo:'Pásalas a campañas guardadas',
-    texto:'Elige el formato (reel, imagen o carrusel) y pícale aquí. El Jefe arma el anuncio completo de cada idea marcada: guion, textos, y prompts de imagen y video.' },
+  { fase:2, tab:'generador', selector:['.idea-toggle', '.etapa-box'], titulo:'Toca una idea para abrirla',
+    texto:'Al abrirla ves el hook y por qué funciona. Con 💬 Retroalimentar le das más información; con ✨ Desarrollar el Jefe arma el anuncio completo: guion, textos, y prompts de imagen y video.' },
   { fase:2, tab:'guardadas', selector:['.pthumb', '.tab[data-tab="guardadas"]'], titulo:'Aquí quedan tus campañas guardadas',
     texto:'Abre cualquiera para ver y editar sus especificaciones: guion, textos, imagen, video, título, botón y link.' },
   { fase:2, tab:'guardadas', titulo:'¿Por qué pocos anuncios?', video:'cantidad',
