@@ -4008,7 +4008,7 @@ function pintarIdeasIA(host){
   let h='<div class="iaid-head"><div class="iaid-barra">'
     + (!lista.length && !ideasHoyCargando ? '<div class="mode-field iaid-campo iaid-solo"><button type="button" class="alc-gen" data-iaid-gen>✨ Generar ideas con IA</button></div>' : '') + '</div>'
     + (lista.length && !ideasHoyCargando ? '<button type="button" class="link-btn iaid-otras" data-iaid-otras title="Otras 5 ideas" aria-label="Otras 5 ideas">🔄</button>' : '') + '</div>';
-  if(ideasHoyCargando) h+='<p class="hoy-msg">⏳ Buscando lo que te conviene publicar hoy con tu ADN, tu 366 y tu temporada…</p>';
+  if(ideasHoyCargando) h+='<div class="hoy-msg hoy-robot" style="display:flex;justify-content:center;min-height:120px" aria-label="Buscando lo que te conviene publicar hoy con tu ADN, tu 366 y tu temporada"></div>';
   else if(lista.length){
     h+='<ol class="iaid-lista">'+lista.map((it,i)=>{
       const ab=i===ideaIaAbierta;
@@ -4042,7 +4042,7 @@ function pintarIdeasHoyViejo(){
   const cabeza = `<div class="hoy-head"><h2>💡 Ideas para hoy <span class="hoy-de">${escHtml(textoFocoBanco())}</span></h2>`
     + (lista.length && !ideasHoyCargando ? '<button type="button" class="link-btn" id="hoy-otras">🔄 Otras 3</button>' : '') + '</div>';
   let cuerpo;
-  if(ideasHoyCargando) cuerpo = '<p class="hoy-msg">⏳ Armando tus ideas de hoy con tu ADN, tu 366 y tu temporada…</p>';
+  if(ideasHoyCargando) cuerpo = '<div class="hoy-msg hoy-robot" style="display:flex;justify-content:center;min-height:120px" aria-label="Armando tus ideas de hoy con tu ADN, tu 366 y tu temporada"></div>';
   else if(lista.length) cuerpo = '<div class="hoy-grid">' + lista.map((it,i)=>`<article class="hoy-card">
       <div class="hoy-meta">${it.tipo?`<span class="hoy-chip">${escHtml(it.tipo)}</span>`:''}${it.etapa?`<span class="hoy-chip alt">${escHtml(it.etapa)}</span>`:''}</div>
       <p class="hoy-gancho">«${escHtml(it.gancho||it.idea)}»</p>
@@ -4065,6 +4065,8 @@ async function generarIdeasHoy(){
   if(ideasHoyCargando) return;
   const f = focoIdeasHoy();
   ideasHoyCargando = true; ideasHoyError = ''; pintarIdeasHoy();
+  // el robot de espera sale dentro del recuadro de ideas, no abajo de la pantalla
+  window.__jnPensandoEn = document.querySelector('.hoy-robot');
   try{
     const historial = (ideasHoyStore.historial||[]).slice(-25);
     const resp = await fetch('/api/generar-guion-organico',{
@@ -4081,7 +4083,7 @@ async function generarIdeasHoy(){
     ideasHoyStore.historial = [...historial, ...ideas.map(i=>i.idea)].slice(-40);
     guardarIdeasHoy();
   }catch(e){ ideasHoyError = e.message || 'No se pudieron armar las ideas de hoy.'; }
-  finally{ ideasHoyCargando = false; pintarIdeasHoy(); }
+  finally{ ideasHoyCargando = false; window.__jnPensandoEn = null; pintarIdeasHoy(); }
 }
 // Cada idea pasa al chat, que arma el post y lo guarda solo en Próximos posts.
 function hacerPostDeIdeaHoy(i){
