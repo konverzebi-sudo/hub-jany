@@ -147,6 +147,8 @@
   .w-cab .wn{ font-family:'Bebas Neue'; font-size:28px; letter-spacing:.03em; line-height:1; }
   .w-cab .wq{ font-size:14px; color:var(--gris); }
   .w-acc{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .w-pie{ display:flex; justify-content:center; margin-top:16px; }
+  .w-pie .btn-pri{ width:100%; justify-content:center; }
   .btn-pin{ font:600 13px 'Barlow'; background:transparent; border:1.5px solid var(--borde); border-radius:999px; padding:7px 12px; cursor:pointer; }
   .btn-pin:hover{ border-color:var(--negro); }
   .btn-pin[aria-pressed="true"]{ background:var(--negro); color:var(--lima); border-color:var(--negro); }
@@ -261,7 +263,7 @@
   .w-cuerpo .claro .une span b{ color:#6E7A0E; }
   .w-cuerpo .claro .une{ color:var(--gris); }
   .w-cuerpo .claro .cargando{ color:var(--gris); }
-  /* Productor de IA: protagonista, con lo último que se creó */
+  /* Diseño con IA: protagonista, con lo último que se creó */
   .w-cuerpo .crea{ display:flex; gap:14px; overflow-x:auto; padding:2px 2px 10px; margin-bottom:8px; scroll-snap-type:x mandatory; }
   .w-cuerpo .crea a{ flex:0 0 200px; scroll-snap-align:start; background:#fff; border:1px solid var(--borde); border-radius:16px; overflow:hidden; box-shadow:0 6px 18px rgba(15,14,12,.08); display:flex; flex-direction:column; transition:transform .12s; }
   .w-cuerpo .crea a:hover{ transform:translateY(-3px); }
@@ -730,8 +732,8 @@
   }
   // "Hablemos de…" del 366: el producto queda como etiqueta en el buscador de arriba con "hablemos de" escrito.
   // No manda nada todavía: tú le das Enter y va al Jefe 366 con ese producto.
-  function hablemosDe(nombre){
-    ponerProy({ tipo: 'producto', nombre });
+  function hablemosDe(nombre, tipo){
+    ponerProy({ tipo: tipo || 'producto', nombre });
     [...q.childNodes].filter(n => !(n.nodeType === 1 && n.classList.contains('tag'))).forEach(n => n.remove());
     q.append(document.createTextNode('hablemos de '));
     crecer(); actualizarTodo(); q.focus();
@@ -1026,7 +1028,6 @@
     return '<div class="w-cab"><div class="wl"><img src="' + logoSrc(j) + '" alt=""></div>' +
       '<div class="wt"><div class="wn">' + esc(j.nombre) + '</div><div class="wq">' + esc(j.que) + '</div></div>' +
       '<div class="w-acc"><button type="button" class="btn-pin" data-acc="fijar" aria-pressed="' + fijo + '" title="Este resumen sale abierto cada vez que entras">' + (fijo ? '● Fijo' : 'Dejar fijo') + '</button>' +
-      '<button type="button" class="btn-pri" data-acc="abrir">Abrir Jefe completo ›</button>' +
       '<button type="button" class="btn-x" data-acc="cerrar" aria-label="Cerrar resumen">×</button></div></div>' + burbuja;
   }
   // Burbuja de chat (Jefe de Contenido): te deja pedirle una idea, pegar un link o adjuntar una foto, y lo manda al Jefe.
@@ -1086,11 +1087,15 @@
     if (abierto === id && !W.hidden) return;
     abierto = id;
     cont.querySelectorAll('.ico').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
-    W.innerHTML = cabecera(j) + '<div class="w-cuerpo" id="wCuerpo"><div class="cargando"><i></i>Leyendo lo de tu Jefe…</div></div>';
+    W.innerHTML = cabecera(j) + '<div class="w-cuerpo" id="wCuerpo"><div class="cargando"><i></i>Leyendo lo de tu Jefe…</div></div>' +
+      '<div class="w-pie"><button type="button" class="btn-pri" data-acc="abrir">Trabajar con ' + esc(j.nombre) + ' ›</button></div>';
     W.hidden = false;
     const pinta = html => { if (abierto === id) { const c = $('wCuerpo'); if (c) c.innerHTML = html; } };
     datos.then(d => (WIDGETS[id] || widgetBasico)(d, pinta, j));
   }
+  W.addEventListener('dblclick', e => {
+    if (e.target.closest('.w-cab .wl')) ir(porId[abierto], '');
+  });
   W.addEventListener('click', e => {
     const b = e.target.closest('[data-acc]');
     if (b) {
@@ -1107,7 +1112,7 @@
       return;
     }
     const hb = e.target.closest('[data-hablemos]');
-    if (hb) { hablemosDe(hb.dataset.hablemos); return; }
+    if (hb) { hablemosDe(hb.dataset.hablemos, hb.dataset.tipo); return; }
     const s = e.target.closest('[data-pide]');
     if (s) { ir(porId[s.dataset.jefe || abierto], s.dataset.pide); return; }
     const c = e.target.closest('[data-copiar]');
@@ -1179,6 +1184,69 @@
     };
   }
 
+  // ── Temporada: % lleno de cada campaña (mismos 12 módulos que el Jefe de Temporada) ──
+  const TEMP_MODULOS = [
+    { campos:['temporada','objetivo_principal','incentivo','fecha_inicio_activa','fecha_fin_activa'], producto:true },
+    { campos:['prod_por_que'], tablas:['prod_incentivos'] },
+    { campos:['cliente_que_pasa','cliente_que_haria_hoy','cliente_que_cambio'], tablas:['cliente_diferencias'] },
+    { tablas:['com_mensaje_elegido','com_razon_ahora','com_mensajes_clave','com_frases_maestras','com_objeciones','com_angulos','com_ctas'] },
+    { campos:['dm_cliente_ideal_temporada','dm_oferta','dm_mensaje_principal','dm_frases_clave','dm_canal_conversion'] },
+    { campos:['meta_ventas','ticket_promedio'] },
+    { campos:['pre_objetivo','pre_captacion'], tablas:['pre_calentamiento'] },
+    { tablas:['activa_fases'] },
+    { tablas:['bd_segmentos'] },
+    { tablas:['post_acciones'] },
+    { campos:['ads_objetivo','ads_publico','ads_oferta'], tablas:['ads_creativos'] },
+    { tablas:['calendario'] }
+  ];
+  // Textos que la página pone ya escritos en las filas (no cuentan como llenado).
+  const TEMP_FIJAS = new Set(['Agradecimiento','Seguimiento','Registro en base de datos','Solicitud de testimonio','Oferta de segunda compra','Remarketing','Deseo activado','Dolor activado','Miedo activo','Objeción principal','Incentivo','Día 1','Día 3','Día 5','Día 7','Día 10','Razón real para comprar ahora','Fecha límite / cierre','Cupo / stock / disponibilidad','Promoción / bono / incentivo','Qué pasa si no compra ahora','Cómo comunicarlo sin presión falsa','Lanzamiento','Objeción','Prueba social','Urgencia / cierre','Intensificación','Cierre','Deseo','Problema','Confianza','Urgencia','Precampaña','Mitad de campaña','Último día','Últimas horas','Precio','Tiempo','No sé si es para mí','Lo puedo comprar después','Comparación con otra opción','¿Qué vendo?','¿Para quién es?','¿Qué resultado promete?','¿Por qué importa en esta temporada?','Mensaje principal final','Para atraer atención','Para generar deseo','Para explicar la oferta','Para resolver dudas','Para urgencia','Para cierre','Para WhatsApp / DM','Para stories','Para anuncios']);
+  function tempTablaLlena(c, t){
+    return Array.isArray(c[t]) && c[t].some(f => f && Object.keys(f).some(k => { const v = String(f[k] || '').trim(); return k !== 'id' && v && !TEMP_FIJAS.has(v); }));
+  }
+  function tempPct(c){
+    let ok = 0;
+    TEMP_MODULOS.forEach(m => {
+      const campos = (m.campos || []).every(k => String(c[k] || '').trim());
+      const tablas = (m.tablas || []).every(t => tempTablaLlena(c, t));
+      const prod = !m.producto || String((c.producto_origen === 'nuevo' ? c.producto_nuevo : c.producto_nombre) || '').trim();
+      if (campos && tablas && prod) ok++;
+    });
+    return Math.round(ok / TEMP_MODULOS.length * 100);
+  }
+
+  // ── Lo que se festeja pronto: 1 general, 1 de tu nicho (giro del ADN) y 1 extra ──
+  const FESTEJOS_GENERAL = [['01-01','Año nuevo'],['01-06','Día de Reyes'],['02-14','San Valentín'],['03-08','Día Internacional de la Mujer'],['04-30','Día del Niño'],['05-10','Día de las Madres'],['06-P3','Día del Padre'],['09-16','Día de la Independencia'],['11-02','Día de Muertos'],['12-12','Día de la Virgen de Guadalupe'],['12-25','Navidad'],['12-31','Fin de año']];
+  // Clave = texto exacto del giro en el ADN. Solo fechas fijas y conocidas; el resto se irá agregando.
+  const FESTEJOS_GIRO = {
+    'Restaurante / Alimentos y Bebidas': [['05-28','Día Mundial de la Hamburguesa'],['10-01','Día Internacional del Café']],
+    'Salud / Bienestar y Fitness': [['04-07','Día Mundial de la Salud']],
+    'Salud Médica / Dental': [['04-07','Día Mundial de la Salud']],
+    'Educación / Cursos y Capacitación': [['05-15','Día del Maestro']],
+    'Tecnología / Software': [['05-17','Día Mundial de Internet']],
+    'Turismo / Viajes y Hospitalidad': [['09-27','Día Mundial del Turismo']]
+  };
+  function fechaFesta(md, y){
+    if (md !== '06-P3') return y + '-' + md;
+    const primer = ((7 - new Date(y, 5, 1).getDay()) % 7) + 1; // primer domingo de junio
+    return y + '-06-' + String(primer + 14).padStart(2, '0');   // tercer domingo
+  }
+  function proximaFesta(md, hoy){
+    const y = +hoy.slice(0, 4), f = fechaFesta(md, y);
+    return f >= hoy ? f : fechaFesta(md, y + 1);
+  }
+  function festejosProximos(identidad, hoy){
+    const giro = (identidad && identidad.giro_categoria) || '';
+    const porFecha = (a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0;
+    const gen = FESTEJOS_GENERAL.map(([md, t]) => ({ titulo: t, fecha: proximaFesta(md, hoy) })).sort(porFecha);
+    const nicho = (FESTEJOS_GIRO[giro] || []).map(([md, t]) => ({ titulo: t, fecha: proximaFesta(md, hoy) })).sort(porFecha)[0];
+    return [
+      Object.assign({ tipo: 'General' }, gen[0]),
+      nicho ? Object.assign({ tipo: 'Tu nicho' }, nicho) : { tipo: 'Tu nicho', titulo: giro ? 'Todavía no tenemos fechas de tu giro' : 'Elige el giro de tu negocio en el ADN', fecha: null },
+      Object.assign({ tipo: 'Extra' }, gen[1])
+    ];
+  }
+
   const WIDGETS = {
     prospeccion: widgetProspeccion,
     '366'(d, pinta){
@@ -1196,9 +1264,13 @@
       const lista = T.porPublicar ? T.porPublicar(d.contenido) : [];
       const ideas = d.contenido && Array.isArray(d.contenido.contenido) ? d.contenido.contenido.filter(x => x && x.estado === 'idea').length : 0;
       if (!lista.length) { pinta('<p class="vacio">No tienes posts en proceso ni programados.' + (ideas ? ' Tienes ' + ideas + ' ideas guardadas.' : '') + '</p>' + pide(['Ideas para un reel de esta semana', 'Arma mi calendario de contenido'])); return; }
-      const resto = lista.length - 3;
+      // Los que tienen fecha más cercana (pasada o próxima) van primero, para tenerlos a la mano.
+      const dias = f => Math.round((new Date(f + 'T00:00:00') - new Date(HOY + 'T00:00:00')) / 86400000);
+      const cerca = lista.filter(p => p.fecha).sort((x, y) => Math.abs(dias(x.fecha)) - Math.abs(dias(y.fecha)));
+      const mostrar = cerca.length ? cerca : lista;
+      const resto = mostrar.length - 5;
       const pie = [resto > 0 ? resto + ' más por publicar.' : '', ideas ? ideas + (ideas === 1 ? ' idea guardada.' : ' ideas guardadas.') : ''].filter(Boolean).join(' ');
-      pinta('<div class="eti">Por publicar</div><ul class="posts">' + lista.slice(0, 3).map(p => {
+      pinta('<div class="eti">Por publicar · más cercanos</div><ul class="posts">' + mostrar.slice(0, 5).map(p => {
         const atr = p.fecha && p.fecha < HOY;
         const sub = [p.estado === 'programado' ? 'Programado' : 'En proceso', atr ? '<span class="atr">atrasado</span>' : '', p.fecha ? esc(fechaCorta(p.fecha)) : 'sin fecha'].filter(Boolean).join(' · ');
         return '<li><a href="' + esc(r('/jefe-contenido#post=' + encodeURIComponent(p.id))) + '"><span class="mini">' + (p.tab === 'historias' ? 'Historia' : 'Post') + '</span><div><b>' + esc(corta(p.titulo, 80)) + '</b><small>' + sub + '</small></div></a></li>';
@@ -1449,11 +1521,19 @@
           : '<p class="vacio">No tienes anuncios activos ni en proceso.</p>' + pide(['Anuncio para mi producto estrella'])));
     },
     temporada(d, pinta){
-      // Todo lo que tiene fecha en el Jefe de Temporada (calendario, precampaña, postcampaña, inicio y fin), de hoy en adelante y en orden.
+      // Arriba: cada campaña con su % lleno (como el 366). Enmedio: fechas de campaña. Abajo: lo que se festeja pronto.
       const DIA = 86400000, p0 = HOY.split('-'), hoyF = new Date(+p0[0], +p0[1] - 1, +p0[2]);
       const dias = f => { const p = f.split('-'); return Math.round((new Date(+p[0], +p[1] - 1, +p[2]) - hoyF) / DIA); };
       const okF = f => /^\d{4}-\d{2}-\d{2}$/.test(f || '');
+      const cuando = n => n === 0 ? 'hoy' : n === 1 ? 'mañana' : 'en ' + n + ' días';
       const vivas = d.campanas.filter(c => c && c.estado !== 'cerrada');
+      const arriba = vivas.length
+        ? '<div class="eti" style="margin-top:6px">Tus campañas</div><div class="hablemos">' + vivas.slice(0, 8).map(c => {
+            const nom = String(c.nombre || 'Sin nombre').trim(), pct = tempPct(c);
+            return '<button type="button" data-hablemos="' + esc(nom) + '" data-tipo="campana"><span class="ini">' + esc(nom.charAt(0).toUpperCase()) + '</span><b>' + esc(nom) + '</b><span class="pct' + (pct >= 100 ? ' lleno' : '') + '" title="Qué tan lleno está la campaña">' + pct + '%</span></button>';
+          }).join('') + '<button type="button" class="nuevo" data-pide="@Jefe de Temporada quiero crear una campaña nueva" data-jefe="temporada">＋ Crear una campaña</button></div>'
+        : '<p class="vacio">No tienes campañas de temporada todavía.</p>' + pide(POR_MES[new Date().getMonth()].map(s => s.t), 'temporada');
+      // Todo lo que tiene fecha en el Jefe de Temporada (calendario, precampaña, postcampaña, inicio y fin), de hoy en adelante y en orden.
       const items = [];
       vivas.forEach(c => {
         const add = (fecha, titulo) => { if (okF(fecha) && fecha >= HOY && titulo) items.push({ fecha, titulo: String(titulo).trim(), camp: String(c.nombre || '').trim(), activa: c.estado === 'activa' }); };
@@ -1464,20 +1544,24 @@
         add(c.fecha_fin_activa, 'Termina la campaña');
       });
       items.sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : (b.activa - a.activa));
-      if (!items.length) {
-        pinta('<p class="vacio">' + (vivas.length ? 'Tus campañas todavía no tienen fechas de aquí en adelante.' : 'No tienes campañas de temporada.') + '</p>' + pide(POR_MES[new Date().getMonth()].map(s => s.t), 'temporada'));
-        return;
+      let medio = '';
+      if (items.length) {
+        const varias = new Set(items.map(x => x.camp)).size > 1;
+        const p = items[0], n0 = dias(p.fecha);
+        medio = '<div class="eti" style="margin-top:12px">Siguiente fecha</div><div class="cifra">' + (n0 === 0 ? 'Hoy' : n0 + '<small>' + (n0 === 1 ? 'día' : 'días') + '</small>') + '</div>' +
+          '<p><b>' + esc(p.titulo) + '</b>' + (p.camp ? ' · ' + esc(p.camp) : '') + '</p>' +
+          '<div class="eti">Lo que viene</div><ul class="viene">' + items.slice(0, 8).map(x => {
+            const n = dias(x.fecha);
+            return '<li class="' + (n <= 3 ? 'pronto' : '') + '"><div><b>' + esc(corta(x.titulo, 90)) + '</b><small>' + esc(fechaCorta(x.fecha)) + ' · ' + cuando(n) + (varias && x.camp ? ' · ' + esc(x.camp) : '') + '</small></div></li>';
+          }).join('') + '</ul>' +
+          (items.length > 8 ? '<p class="vacio">Y ' + (items.length - 8) + ' fechas más en tu Jefe de Temporada.</p>' : '');
       }
-      const varias = new Set(items.map(x => x.camp)).size > 1;
-      const cuando = n => n === 0 ? 'hoy' : n === 1 ? 'mañana' : 'en ' + n + ' días';
-      const p = items[0], n0 = dias(p.fecha);
-      pinta('<div class="eti">Siguiente fecha</div><div class="cifra">' + (n0 === 0 ? 'Hoy' : n0 + '<small>' + (n0 === 1 ? 'día' : 'días') + '</small>') + '</div>' +
-        '<p><b>' + esc(p.titulo) + '</b>' + (p.camp ? ' · ' + esc(p.camp) : '') + '</p>' +
-        '<div class="eti">Lo que viene</div><ul class="viene">' + items.slice(0, 8).map(x => {
-          const n = dias(x.fecha);
-          return '<li class="' + (n <= 3 ? 'pronto' : '') + '"><div><b>' + esc(corta(x.titulo, 90)) + '</b><small>' + esc(fechaCorta(x.fecha)) + ' · ' + cuando(n) + (varias && x.camp ? ' · ' + esc(x.camp) : '') + '</small></div></li>';
-        }).join('') + '</ul>' +
-        (items.length > 8 ? '<p class="vacio">Y ' + (items.length - 8) + ' fechas más en tu Jefe de Temporada.</p>' : ''));
+      const abajo = '<div class="eti" style="margin-top:14px">Lo que se festeja pronto</div><ul class="viene">' + festejosProximos(d.identidad, HOY).map(x => {
+        if (!x.fecha) return '<li><div><b>' + esc(x.titulo) + '</b><small>' + esc(x.tipo) + '</small></div></li>';
+        const n = dias(x.fecha);
+        return '<li class="' + (n <= 7 ? 'pronto' : '') + '"><div><b>' + esc(x.titulo) + '</b><small>' + esc(x.tipo) + ' · ' + esc(fechaCorta(x.fecha)) + ' · ' + cuando(n) + '</small></div></li>';
+      }).join('') + '</ul>';
+      pinta(arriba + medio + abajo);
     },
     agenda(d, pinta){
       const ev = d.agenda && Array.isArray(d.agenda.eventos) ? d.agenda.eventos : [];

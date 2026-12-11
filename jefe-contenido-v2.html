@@ -107,6 +107,12 @@
   .cards-grid.tira{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;}
   .cards-grid .wcard{cursor:grab;}
   .cards-grid .wcard.arrastrando{opacity:.45;cursor:grabbing;}
+  .cards-grid .wcard.seleccionada{outline:3px solid #C8FF00;outline-offset:2px;box-shadow:0 0 0 6px rgba(200,255,0,.25);}
+  #sel-bar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:71;display:none;align-items:center;gap:12px;background:#0F0F0F;color:#fff;border-radius:100px;padding:10px 12px 10px 20px;font:700 14px 'Barlow',sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.25);}
+  #sel-bar.visible{display:flex;}
+  #sel-bar button{border:none;border-radius:100px;padding:8px 16px;font:800 13px 'Barlow',sans-serif;cursor:pointer;}
+  #sel-bar .sb-eliminar{background:#D32F2F;color:#fff;}
+  #sel-bar .sb-quitar{background:#333;color:#fff;}
   .arrastrando-tarjeta .section[data-estado]{transition:outline-color .15s;outline:2px dashed transparent;outline-offset:6px;border-radius:14px;}
   .arrastrando-tarjeta .section.soltar{outline-color:#C9F507;background:rgba(201,245,7,.06);}
   .item-card{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--horizon,var(--t1));border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:12px;touch-action:pan-y;box-shadow:var(--shadow-card);transition:transform .2s ease,box-shadow .2s ease;}
@@ -1411,6 +1417,7 @@ if(window.__foco){
 function refrescarVistas(){
   renderWidget();
   if(dashHostEl.classList.contains('open')) render();
+  if(typeof pintarSeleccion==='function') pintarSeleccion();
 }
 
 document.querySelectorAll('#dash-seg .seg-btn').forEach(b=>{
@@ -1445,14 +1452,44 @@ function buildProductoFilter(){
   filterProductoEl.value=filterProducto;
 }
 
+let abrirPend=null;
 contentEl.addEventListener('click',e=>{
-  const c=e.target.closest('.wcard'); if(c) abrirEditor(c.dataset.tab,c.dataset.id);
+  const c=e.target.closest('.wcard'); if(!c) return;
+  clearTimeout(abrirPend);
+  abrirPend=setTimeout(()=>abrirEditor(c.dataset.tab,c.dataset.id),260); // espera por si viene un doble clic
+});
+contentEl.addEventListener('dblclick',e=>{
+  const c=e.target.closest('.wcard'); if(!c) return;
+  clearTimeout(abrirPend);
+  const k=c.dataset.tab+':'+c.dataset.id;
+  if(seleccion.has(k)) seleccion.delete(k); else seleccion.add(k);
+  window.getSelection && window.getSelection().removeAllRanges();
+  pintarSeleccion();
 });
 // Al arrastrar una tarjeta aparece un bote de basura: soltarla ahí la elimina (pide confirmar).
 const zonaBasura=document.createElement('div');
 zonaBasura.className='zona-basura'; zonaBasura.setAttribute('aria-hidden','true');
 zonaBasura.innerHTML='<span class="zb-ico">🗑</span><span>Suelta aquí para eliminar</span>';
 document.body.appendChild(zonaBasura);
+// Selección de varios posts: doble clic en una tarjeta la marca o desmarca.
+const seleccion = new Set(); // claves "tab:id"
+const barraSel=document.createElement('div');
+barraSel.id='sel-bar';
+barraSel.innerHTML='<span id="sel-texto"></span><button type="button" class="sb-eliminar">Eliminar</button><button type="button" class="sb-quitar">Quitar selección</button>';
+document.body.appendChild(barraSel);
+function pintarSeleccion(){
+  const n=seleccion.size;
+  barraSel.classList.toggle('visible', n>0);
+  barraSel.querySelector('#sel-texto').textContent = n+' seleccionado'+(n===1?'':'s');
+  document.querySelectorAll('.cards-grid .wcard').forEach(c=>c.classList.toggle('seleccionada', seleccion.has(c.dataset.tab+':'+c.dataset.id)));
+}
+barraSel.querySelector('.sb-quitar').addEventListener('click',()=>{ seleccion.clear(); pintarSeleccion(); });
+barraSel.querySelector('.sb-eliminar').addEventListener('click',()=>{
+  const n=seleccion.size; if(!n) return;
+  if(!confirm('¿Eliminar '+n+' publicación'+(n===1?'':'es')+'? No se puede deshacer.')) return;
+  seleccion.forEach(k=>{ const [tab,id]=k.split(':'); if(state[tab]) state[tab]=state[tab].filter(r=>r.id!==id); });
+  seleccion.clear(); actualizarContadores(); scheduleSave(); refrescarVistas(); pintarSeleccion();
+});
 zonaBasura.addEventListener('dragover',e=>{ e.preventDefault(); e.dataTransfer.dropEffect='move'; zonaBasura.classList.add('sobre'); });
 zonaBasura.addEventListener('dragleave',()=>zonaBasura.classList.remove('sobre'));
 zonaBasura.addEventListener('drop',e=>{
@@ -4008,7 +4045,7 @@ function pintarIdeasIA(host){
   let h='<div class="iaid-head"><div class="iaid-barra">'
     + (!lista.length && !ideasHoyCargando ? '<div class="mode-field iaid-campo iaid-solo"><button type="button" class="alc-gen" data-iaid-gen>✨ Generar ideas con IA</button></div>' : '') + '</div>'
     + (lista.length && !ideasHoyCargando ? '<button type="button" class="link-btn iaid-otras" data-iaid-otras title="Otras 5 ideas" aria-label="Otras 5 ideas">🔄</button>' : '') + '</div>';
-  if(ideasHoyCargando) h+='<p class="hoy-msg">⏳ Buscando lo que te conviene publicar hoy con tu ADN, tu 366 y tu temporada…</p>';
+  if(ideasHoyCargando) h+='<div class="hoy-msg hoy-robot" style="display:flex;justify-content:center;min-height:120px" aria-label="Buscando lo que te conviene publicar hoy con tu ADN, tu 366 y tu temporada"></div>';
   else if(lista.length){
     h+='<ol class="iaid-lista">'+lista.map((it,i)=>{
       const ab=i===ideaIaAbierta;
@@ -4042,7 +4079,7 @@ function pintarIdeasHoyViejo(){
   const cabeza = `<div class="hoy-head"><h2>💡 Ideas para hoy <span class="hoy-de">${escHtml(textoFocoBanco())}</span></h2>`
     + (lista.length && !ideasHoyCargando ? '<button type="button" class="link-btn" id="hoy-otras">🔄 Otras 3</button>' : '') + '</div>';
   let cuerpo;
-  if(ideasHoyCargando) cuerpo = '<p class="hoy-msg">⏳ Armando tus ideas de hoy con tu ADN, tu 366 y tu temporada…</p>';
+  if(ideasHoyCargando) cuerpo = '<div class="hoy-msg hoy-robot" style="display:flex;justify-content:center;min-height:120px" aria-label="Armando tus ideas de hoy con tu ADN, tu 366 y tu temporada"></div>';
   else if(lista.length) cuerpo = '<div class="hoy-grid">' + lista.map((it,i)=>`<article class="hoy-card">
       <div class="hoy-meta">${it.tipo?`<span class="hoy-chip">${escHtml(it.tipo)}</span>`:''}${it.etapa?`<span class="hoy-chip alt">${escHtml(it.etapa)}</span>`:''}</div>
       <p class="hoy-gancho">«${escHtml(it.gancho||it.idea)}»</p>
@@ -4065,6 +4102,8 @@ async function generarIdeasHoy(){
   if(ideasHoyCargando) return;
   const f = focoIdeasHoy();
   ideasHoyCargando = true; ideasHoyError = ''; pintarIdeasHoy();
+  // el robot de espera sale dentro del recuadro de ideas, no abajo de la pantalla
+  window.__jnPensandoEn = document.querySelector('.hoy-robot');
   try{
     const historial = (ideasHoyStore.historial||[]).slice(-25);
     const resp = await fetch('/api/generar-guion-organico',{
@@ -4081,7 +4120,7 @@ async function generarIdeasHoy(){
     ideasHoyStore.historial = [...historial, ...ideas.map(i=>i.idea)].slice(-40);
     guardarIdeasHoy();
   }catch(e){ ideasHoyError = e.message || 'No se pudieron armar las ideas de hoy.'; }
-  finally{ ideasHoyCargando = false; pintarIdeasHoy(); }
+  finally{ ideasHoyCargando = false; window.__jnPensandoEn = null; pintarIdeasHoy(); }
 }
 // Cada idea pasa al chat, que arma el post y lo guarda solo en Próximos posts.
 function hacerPostDeIdeaHoy(i){
@@ -5251,7 +5290,7 @@ Reglas: tono cercano y personal, como un mensaje a una sola persona; de 2 a 5 l�
     const b=e.currentTarget, antes=b.innerHTML;
     navigator.clipboard.writeText(draft.captionWa).then(()=>{ b.textContent='✅ Copiado'; setTimeout(()=>{ b.innerHTML=antes; },1500); });
   });
-  // Mosaicos del Jefe Productor: solo uno abierto a la vez; picarle otra vez lo cierra y no queda ninguno.
+  // Mosaicos del Jefe de Diseño con IA: solo uno abierto a la vez; picarle otra vez lo cierra y no queda ninguno.
   // Guion y caption de WhatsApp se crean solos la primera vez, si todavía no hay.
   ov.querySelectorAll('[data-tool]').forEach(b=>b.addEventListener('click',()=>{
     const k=b.dataset.tool;
