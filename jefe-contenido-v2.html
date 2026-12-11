@@ -103,6 +103,11 @@
   .empty-row{padding:18px;text-align:center;color:var(--text-dim);font-size:13px;background:var(--surface);border:1px dashed var(--line);border-radius:12px;}
   .cards-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:16px;align-items:start;}
   .cards-grid .wcard.mini{border-left:4px solid var(--accent);}
+  .cards-grid.tira{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;}
+  .cards-grid .wcard{cursor:grab;}
+  .cards-grid .wcard.arrastrando{opacity:.45;cursor:grabbing;}
+  .arrastrando-tarjeta .section[data-estado]{transition:outline-color .15s;outline:2px dashed transparent;outline-offset:6px;border-radius:14px;}
+  .arrastrando-tarjeta .section.soltar{outline-color:#C9F507;background:rgba(201,245,7,.06);}
   .item-card{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--horizon,var(--t1));border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:12px;touch-action:pan-y;box-shadow:var(--shadow-card);transition:transform .2s ease,box-shadow .2s ease;}
   .item-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-pop);}
   .item-top{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap;}
@@ -1369,6 +1374,33 @@ function buildProductoFilter(){
 contentEl.addEventListener('click',e=>{
   const c=e.target.closest('.wcard'); if(c) abrirEditor(c.dataset.tab,c.dataset.id);
 });
+// Arrastrar con la manita: se toma una tarjeta del tablero y se suelta en otra etapa (idea, en proceso, programado, publicado).
+contentEl.addEventListener('dragstart',e=>{
+  const c=e.target.closest('.cards-grid .wcard'); if(!c) return;
+  e.dataTransfer.effectAllowed='move';
+  e.dataTransfer.setData('text/plain',JSON.stringify({tab:c.dataset.tab,id:c.dataset.id}));
+  c.classList.add('arrastrando'); contentEl.classList.add('arrastrando-tarjeta');
+});
+contentEl.addEventListener('dragend',e=>{
+  const c=e.target.closest('.wcard'); if(c) c.classList.remove('arrastrando');
+  contentEl.classList.remove('arrastrando-tarjeta');
+  contentEl.querySelectorAll('.section.soltar').forEach(s=>s.classList.remove('soltar'));
+});
+contentEl.addEventListener('dragover',e=>{
+  const s=e.target.closest('.section[data-estado]'); if(!s) return;
+  e.preventDefault(); e.dataTransfer.dropEffect='move';
+  contentEl.querySelectorAll('.section.soltar').forEach(x=>{ if(x!==s) x.classList.remove('soltar'); });
+  s.classList.add('soltar');
+});
+contentEl.addEventListener('drop',e=>{
+  const s=e.target.closest('.section[data-estado]'); if(!s) return;
+  e.preventDefault(); s.classList.remove('soltar');
+  let d; try{ d=JSON.parse(e.dataTransfer.getData('text/plain')); }catch(_){ return; }
+  const hit=d&&d.id?findItem(d.id):null;
+  if(!hit || hit.row.estado===s.dataset.estado) return;
+  hit.row.estado=s.dataset.estado;
+  actualizarContadores(); scheduleSave(); refrescarVistas();
+});
 contentEl.addEventListener('keydown',e=>{
   if(e.key!=='Enter' && e.key!==' ') return;
   const c=e.target.closest('.wcard'); if(c){ e.preventDefault(); abrirEditor(c.dataset.tab,c.dataset.id); }
@@ -1507,6 +1539,7 @@ function render(){
     const secRows=ordenarPorFecha(rows.filter(r=>r.estado===sec.key), sec.key!=='publicado');
     const section=document.createElement('div');
     section.className='section';
+    section.dataset.estado=sec.key; // se puede soltar aquí una tarjeta para pasarla a esta etapa
     const head=document.createElement('div');
     head.className='section-head '+sec.cls;
     head.innerHTML=`${sec.emoji} ${sec.label} <span class="scount">${secRows.length}</span>`;
@@ -1518,8 +1551,9 @@ function render(){
       section.appendChild(empty);
     } else {
       const grid=document.createElement('div');
-      grid.className='cards-grid';
-      grid.innerHTML=secRows.map((r,i)=> tabDeItem(r)==='historias' ? wcardHistoria(r,i,true) : wcardPost(r,i,true)).join('');
+      const esIdea=sec.key==='idea';
+      grid.className='cards-grid '+(esIdea?'ideas':'tira');
+      grid.innerHTML=secRows.map((r,i)=> esIdea ? wcardIdea(r,i,tabDeItem(r)) : wcardTira(r,tabDeItem(r),i,0)).join('');
       section.appendChild(grid);
     }
     contentEl.appendChild(section);
@@ -4959,6 +4993,7 @@ function guardarEditor(){
     const suffix=tab==='historias' ? FASE_SUFFIJOS[+draft.semana]||'' : '';
     row.fase=suffix ? `Semana ${draft.semana} · ${suffix}` : `Semana ${draft.semana}`;
   }
+  if(row.estado==='idea' && (row.miniatura||row.linkArchivo||row.linkVirgen||row.linkFinal||editorCtx.archivoLocal)) row.estado='proceso';
   const idGuardado=row.id;
   if(editorCtx.archivoLocal) videosPorPost.set(idGuardado, editorCtx.archivoLocal.file);
   actualizarContadores(); scheduleSave(); cerrarEditor(); refrescarVistas();
@@ -5214,6 +5249,20 @@ function wcardPost(r, i, conFecha){
     </div>
   </article>`;
 }
+// Idea (post o historia) en tarjeta chiquita: todavía no tiene material.
+function wcardIdea(r, i, tab){
+  const esH=tab==='historias', fm=FORMATOS_META[formatoDeItem(r,tab)];
+  const fu=fuenteElegida(r); const mi=fu?fu.mi:null;
+  const fondos=[mi&&(mi.tipo==='img'||mi.thumb)?mi.thumb:null, r.miniatura||null].filter(Boolean).map(u=>`url('${u}')`).join(',');
+  const ring = fondos ? `<span style="background-image:${fondos}"></span>` : `<span>${esH?'⭕':fm.ico}</span>`;
+  return `<article class="wcard mini" tabindex="0" role="button" draggable="true" data-id="${escHtml(r.id)}" data-tab="${tab}" style="--i:${i};--horizon:${ESTADO_GRAD.idea[1]}" aria-label="${escHtml(r.gancho||(esH?'Historia':'Post'))}">
+    <div class="wmini-ring">${ring}</div>
+    <div class="wbody">
+      <div class="wtitle">${escHtml(r.gancho||'(sin título)')}</div>
+      <div class="wfoot"><span class="wpill idea">${esH?'Historia':fm.label}</span><span class="whora">${escHtml(fechaCorta(r))}</span></div>
+    </div>
+  </article>`;
+}
 function wcardHistoria(r, i, conFecha){
   const est=ESTADO_LABEL[r.estado]?r.estado:'idea';
   const fuH=fuenteElegida(r); const mi=fuH?fuH.mi:null;
@@ -5271,7 +5320,7 @@ const RED_NOMBRE = { ig:'Instagram', tt:'TikTok', fb:'Facebook', web:'Web' };
 function wcardTira(r, tab, i, n){
   const f=formatoDeItem(r,tab), fm=FORMATOS_META[f];
   const est=ESTADO_LABEL[r.estado]?r.estado:'idea';
-  const [ca,cb]=parMarca(n-1, ESTADO_GRAD[est]);
+  const [ca,cb]=parMarca(n?n-1:i, ESTADO_GRAD[est]);
   const fu=fuenteElegida(r); const mi=fu?fu.mi:null;
   const esVideo=['reel','video','historia'].includes(f);
   const redes=(Array.isArray(r.redes)?r.redes:[]).map(k=>RED_NOMBRE[k]).filter(Boolean);
@@ -5282,7 +5331,7 @@ function wcardTira(r, tab, i, n){
     <div class="wpx-thumb">
       ${r.miniatura?`<img class="wpx-img" src="${r.miniatura}" alt="" loading="lazy" draggable="false">`:''}
       ${materialCapaHTML(mi)}
-      <span class="wpx-num">${n}</span>${esNuevo(r)?'<span class="wnuevo">Nuevo</span>':''}
+      ${n?`<span class="wpx-num">${n}</span>`:''}${esNuevo(r)?'<span class="wnuevo">Nuevo</span>':''}
       ${hayImg && !esVideo ? '' : play}
       ${red}
       ${mi?`<a class="wlink" href="${mi.abrir}" target="_blank" rel="noopener" title="Abrir material" onclick="event.stopPropagation()">🔗 Material</a>`:''}
