@@ -445,6 +445,13 @@
 
     .ask-btn { margin-left: auto; background: var(--accent); border: none; color: #0F0B16; font-weight: 700; font-size: 13.5px; padding: 10px 18px; border-radius: 9px; cursor: pointer; transition: 0.15s; }
     .ask-btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .voz-btn { margin-left: 0; min-width: 44px; padding: 0 12px; font-size: 16px; }
+    .voz-btn.on { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .voz-btn[hidden] { display: none !important; }
+    .nombre-codigo-row { display: flex; gap: 12px; align-items: flex-start; }
+    .nombre-codigo-txt { flex: 1; min-width: 0; }
+    .codigo-campo { width: 120px; flex: none; }
+    .codigo-campo input { text-transform: uppercase; letter-spacing: .12em; font-weight: 700; }
     .ask-btn:disabled { opacity: 0.5; cursor: wait; }
 
     /* ── SISTEMA TABLE ── */
@@ -677,6 +684,7 @@
   <script src="/js/storage-client.js"></script>
   <script>window.__focoConfig = { grupos: true, productos366: true, soloCompletos366: true, pagina: '366' }; // la pastilla también deja elegir un grupo completo y las ofertas de Producto 366</script>
   <script src="/js/jefes-foco.js"></script>
+  <script src="/js/nombres-drive.js"></script>
   <script src="/js/guia-jefe.js"></script>
   <script>
     // Multi-tenant: detectado por pathname — Vercel no expone ?cliente= al browser (mismo patron
@@ -694,7 +702,7 @@
     bar.style.borderColor=b.color;
     var el=document.getElementById('brand-marca-label');
     el.textContent=b.fallback;
-    try{var r=await window.storage.get(CLIENTE_ID+':brand-book.identidad');if(r&&r.value){var d=JSON.parse(r.value);if(d.nombre)el.textContent=d.nombre;}}catch(e){}
+    try{var r=await window.storage.get(CLIENTE_ID+':brand-book.identidad');if(r&&r.value){var d=JSON.parse(r.value);if(d.nombre){el.textContent=d.nombre;window.MARCA_366=d.nombre;}}}catch(e){}
   })();</script>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="robot366" viewBox="0 0 200 200">
     <circle cx="100" cy="16" r="11" fill="#C0F800"/><path d="M97 25 L94 52 L106 52 L103 25 Z" fill="#C0F800"/>
@@ -740,6 +748,8 @@
       </div>
       <div class="builder-controls">
         <textarea rows="1" class="builder-input" id="builderInput" placeholder="Escribe tu respuesta... (Shift+Enter para salto de línea)" onkeydown="if(event.key==='Enter' && !event.shiftKey && enterEnvia366()){event.preventDefault();enviarMensajeConstructor();}" oninput="autoAlturaTextarea(this)"></textarea>
+        <button type="button" class="ask-btn voz-btn" id="builderMicBtn" onclick="toggleDictado366()" aria-label="Dictar con la voz" title="Dictar con la voz" hidden>🎤</button>
+        <button type="button" class="ask-btn voz-btn" id="builderVozBtn" onclick="toggleVoz366()" aria-label="Leer las respuestas en voz alta" title="Leer las respuestas en voz alta" aria-pressed="false" hidden>🔊</button>
         <button class="ask-btn" id="builderSendBtn" onclick="enviarMensajeConstructor()">Enviar</button>
       </div>
     </div>
@@ -2653,6 +2663,7 @@ async function llamarConstructor(senalOnb) {
       builderMessages.push({ role: 'assistant', content: '⚠️ ' + (data.error || 'No se pudo generar respuesta. Intenta de nuevo.') });
     } else {
       builderMessages.push({ role: 'assistant', content: data.text });
+      hablar366(data.text);
     }
   } catch (err) {
     builderMessages.push({ role: 'assistant', content: '⚠️ Hubo un error de conexión. Intenta de nuevo en un momento.' });
@@ -2736,6 +2747,64 @@ function enviarMensajeConstructor() {
   input.style.height = 'auto';
   renderBuilderChat();
   llamarConstructor(senalOnb);
+}
+
+/* ─── VOZ DEL JEFE 366: dictar con el micrófono y escuchar las respuestas (si el navegador lo permite) ─── */
+const VOZ366_LS = 'j366-voz-respuestas';
+const REC366 = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recVoz366 = null, dictando366 = false;
+function vozLeerActiva366() { try { return localStorage.getItem(VOZ366_LS) === '1'; } catch (e) { return false; } }
+function pintarVoz366() {
+  const vb = document.getElementById('builderVozBtn');
+  if (vb) { const on = vozLeerActiva366(); vb.classList.toggle('on', on); vb.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  const mb = document.getElementById('builderMicBtn');
+  if (mb) mb.classList.toggle('on', dictando366);
+}
+function iniciarVoz366() {
+  if (REC366) { const mb = document.getElementById('builderMicBtn'); if (mb) mb.hidden = false; }
+  if ('speechSynthesis' in window) { const vb = document.getElementById('builderVozBtn'); if (vb) vb.hidden = false; }
+  pintarVoz366();
+}
+function toggleDictado366() {
+  if (!REC366) return;
+  if (dictando366) { if (recVoz366) recVoz366.stop(); return; }
+  if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+  recVoz366 = new REC366();
+  recVoz366.lang = 'es-MX';
+  recVoz366.continuous = false;
+  recVoz366.interimResults = false;
+  recVoz366.onresult = (ev) => {
+    const input = document.getElementById('builderInput');
+    const txt = Array.from(ev.results).map((r) => r[0].transcript).join(' ').trim();
+    if (input && txt) { input.value = (input.value ? input.value.trimEnd() + ' ' : '') + txt; input.dispatchEvent(new Event('input')); }
+  };
+  recVoz366.onend = () => { dictando366 = false; pintarVoz366(); };
+  recVoz366.onerror = () => { dictando366 = false; pintarVoz366(); };
+  try { recVoz366.start(); dictando366 = true; } catch (e) { dictando366 = false; }
+  pintarVoz366();
+}
+function toggleVoz366() {
+  const nuevo = !vozLeerActiva366();
+  try { localStorage.setItem(VOZ366_LS, nuevo ? '1' : '0'); } catch (e) {}
+  if (!nuevo && typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+  pintarVoz366();
+}
+function hablar366(texto) {
+  if (!vozLeerActiva366() || typeof speechSynthesis === 'undefined' || !texto) return;
+  // quita el formato (negritas, títulos, links) para que suene natural
+  const limpio = String(texto)
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[*_#`>|]/g, '')
+    .replace(/^\s*[-•]\s+/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!limpio) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(limpio);
+  u.lang = 'es-MX';
+  u.rate = 1.05;
+  speechSynthesis.speak(u);
 }
 
 function continuarConstructor() {
@@ -3697,6 +3766,16 @@ const CAMPOS_TABLA_EP = ['pilar_deseo', 'pilar_confianza', 'pilar_facilidad', 'f
 let productosState = [];
 let productoActivo = 0;
 
+// Código de 3 letras del producto: lo pone la plataforma (las iniciales de tu marca) y se puede cambiar a mano.
+function codigoDeProducto366(p) {
+  if (p && p.codigo) return p.codigo;
+  return window.NombresDrive ? NombresDrive.codigoDeMarca(window.MARCA_366 || '') : '';
+}
+function cambiarCodigoProducto366(i, valor) {
+  const limpio = String(valor || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 3);
+  if (productosState[i]) { productosState[i].codigo = limpio; guardarProductos(); }
+}
+
 function sincronizarNombreProducto(i, valor) {
   if (productosState[i]) productosState[i].nombre = valor;
   renderEpTabs();
@@ -3745,7 +3824,10 @@ function panelHtmlEp(p, i) {
   return `
     <div class="card">
       <p class="card-label">Esta oferta</p>
-      ${ta('nombre', 'Nombre de esta oferta 366 (opcional, ej. Capacitaciones)', 'Ej. Capacitaciones, Consultoría 1 a 1...')}
+      <div class="nombre-codigo-row">
+        <div class="nombre-codigo-txt">${ta('nombre', 'Nombre de esta oferta 366 (opcional, ej. Capacitaciones)', 'Ej. Capacitaciones, Consultoría 1 a 1...')}</div>
+        <div class="field codigo-campo"><label>Código</label><input type="text" id="ep-codigo-${i}" maxlength="3" value="${escaparAttrBuilder(codigoDeProducto366(p))}" title="Lo pone la plataforma a partir de tu marca; puedes cambiarlo" oninput="cambiarCodigoProducto366(${i}, this.value)"></div>
+      </div>
       ${grupoMiniHtml('producto', i, p.grupo_id)}
       ${vinculados.length ? `<div class="field"><label>Perfiles de Cliente vinculados a esta oferta</label><div style="font-size:12.5px;color:var(--text-dim);line-height:1.6;">${vinculados.map((v) => escaparHtmlBuilder(v.nombre || '(sin nombre)')).join(', ')} — <span style="opacity:.8;">se vinculan escribiendo el nombre de esta oferta en "Producto relacionado" dentro de cada perfil</span></div></div>` : `<div class="field"><label>Perfiles de Cliente vinculados a esta oferta</label><div style="font-size:12.5px;color:var(--text-dim);">Ninguno todavía -- ponle el mismo nombre de esta oferta en "Producto relacionado" del Perfil de Cliente que aplique.</div></div>`}
       ${ta('que_vendemos', 'Qué vendemos', '')}
@@ -3823,6 +3905,7 @@ function guardarProductos() {
     nuevo.grupo_id = p.grupo_id || '';
     if (p.uid) nuevo.uid = p.uid;
     if (p.catalogo_id) nuevo.catalogo_id = p.catalogo_id;
+    if (p.codigo) nuevo.codigo = p.codigo;
     const importantes = {};
     CAMPOS_TEXTO_EP.forEach((campo) => {
       const el = document.getElementById('ep-' + campo + '-' + i);
@@ -4755,6 +4838,7 @@ cargarGruposNegocio();
 calcular();
 cargarNotas366().then(inicializarFoco366);
 cargarConversacionEnProgreso();
+iniciarVoz366();
 
 window.addEventListener('load', () => actualizarAjuste366());
 setTimeout(() => actualizarAjuste366(), 900);
@@ -4784,5 +4868,6 @@ setTimeout(() => {
 }, 2200);
 </script>
 <script src="/js/jefes-nav.js" defer></script>
+<script src="/js/dictado.js" defer></script>
 </body>
 </html>

@@ -819,7 +819,7 @@ async function manejarRegistrosEvento(req, res) {
 // - Las llaves <hub>:saldo y los registros de uso solo los escribe el servidor (ver más abajo).
 const SLUG_HUB = /^[a-z0-9][a-z0-9-]{1,39}$/;
 const HUBS_FIJOS = ['jefeshub', 'rancho-seco', 'rim', 'optica-one'];
-const LLAVES_SOLO_SERVIDOR = /:(saldo|uso-tokens-log|uso-tokens-mensual)$/;
+const LLAVES_SOLO_SERVIDOR = /:(saldo|uso-tokens-log|uso-tokens-mensual|uso-medios-mensual)$/;
 
 async function hubExiste(slug) {
   if (HUBS_FIJOS.includes(slug)) return true;
@@ -833,7 +833,8 @@ async function manejarSaldo(req, res) {
   if (!SLUG_HUB.test(slug)) return res.status(400).json({ error: 'Hub inválido.' });
   try {
     const ahora = new Date().toISOString();
-    const e = saldo.estado(await saldo.cargar(slug, kvLeer, ahora), slug, ahora);
+    const reg = await kvLeer('hubs:registro').catch(() => null);
+    const e = saldo.estado(await saldo.cargar(slug, kvLeer, ahora, reg), slug, ahora, saldo.opcionesDe(slug, reg));
     const link = (process.env.STRIPE_LINK_PAQUETE || '').trim();
     e.linkCompra = link ? link + (link.includes('?') ? '&' : '?') + 'client_reference_id=' + encodeURIComponent(slug) : null;
     return res.status(200).json(e);

@@ -1,4 +1,4 @@
-// Formatos de imagen (Producir en Contenido y Productor IA): tamaños exactos y lo que se le pide al generador.
+// Formatos de imagen (Producir en Contenido y Diseño con IA): tamaños exactos y lo que se le pide al generador.
 // Sin red ni costos: OpenAI va simulado y se revisa lo que se le habría mandado.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -169,4 +169,41 @@ test('Formatos: las letras del ADN coinciden con las del generador', () => {
   for (const [id, [t, x]] of Object.entries(F.LETRAS)) {
     assert.ok(api.includes(`'${id}': ['${t[0]}', '${x[0]}']`), id);
   }
+});
+
+test('Carrusel en tres tamaños: cuadrado 1:1, oficial 4:5 (por defecto) e historias 9:16', async () => {
+  process.env.OPENAI_API_KEY = 'prueba-sin-uso';
+  S.reiniciar({ datos: {} });
+  const o = conOpenAI();
+  try {
+    const pedir = (forma) => S.llamar('api/consultor-financiero.js', { agente: 'diseno-imagen', cliente: 'demo', prompt: 'Café', tamano: 'carrusel', forma, lamina: { n: 1, total: 3 } });
+    await pedir('cuadrado'); await pedir(undefined); await pedir('historia');
+    const [c, of, h] = o.pedidos;
+    assert.equal(c.cuerpo.size, '1024x1024'); assert.match(c.cuerpo.prompt, /carrusel cuadrado/);
+    assert.equal(of.cuerpo.size, '1088x1360'); assert.match(of.cuerpo.prompt, /4:5/);
+    assert.equal(h.cuerpo.size, '1088x1920'); assert.match(h.cuerpo.prompt, /carrusel de historias/);
+    assert.match(h.cuerpo.prompt, /lámina 1 de 3/);
+  } finally { o.fin(); }
+});
+
+test('Generador: con un plan aprobado cada lámina lleva su texto exacto y el resumen de las demás', async () => {
+  process.env.OPENAI_API_KEY = 'prueba-sin-uso';
+  S.reiniciar({ datos: {} });
+  const o = conOpenAI();
+  try {
+    const post = { titulo: 'Gancho A', contexto: 'Copy del post' };
+    const plan = { laminas: [
+      { n: 1, tipo: 'portada', titular: 'Gancho A', apoyo: 'Apoyo uno', visual: 'Visual uno' },
+      { n: 2, tipo: 'dato', titular: 'Titular DOS', apoyo: 'Apoyo dos', visual: 'Visual dos' },
+      { n: 3, tipo: 'cta', titular: 'Titular TRES', apoyo: '', visual: '' },
+    ] };
+    const r = await S.llamar('api/consultor-financiero.js', { agente: 'diseno-imagen', cliente: 'demo', tamano: 'carrusel', lamina: { n: 2, total: 3 }, post, plan });
+    assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
+    const p = o.pedidos[0].cuerpo.prompt;
+    assert.match(p, /titular «Titular DOS»; línea de apoyo «Apoyo dos»/);
+    assert.match(p, /Idea visual de esta lámina: Visual dos/);
+    assert.match(p, /1: «Gancho A» \| 3: «Titular TRES»/);
+    assert.match(p, /Tipo DATO O LISTA/);
+    assert.doesNotMatch(p, /Desarrolla el punto/);
+  } finally { o.fin(); }
 });
