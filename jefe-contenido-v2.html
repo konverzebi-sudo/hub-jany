@@ -987,6 +987,7 @@
   .pr-img{position:relative;border-radius:14px;overflow:hidden;background:#0F0B16;}
   .pr-img img{display:block;width:100%;height:100%;object-fit:cover;}
   .pr-n{align-self:flex-start;background:#0F0B16;color:var(--accent);font:800 12px 'Inter Tight',sans-serif;border-radius:100px;padding:3px 10px;}
+  .pr-fija.on{color:#1A1A1A !important;background:var(--accent);border-radius:100px;padding:2px 10px;}
   .pr-carga{position:absolute;inset:0;background:linear-gradient(110deg,#1A1626 30%,#2C2640 50%,#1A1626 70%);background-size:220% 100%;animation:prBrillo 1.4s linear infinite;}
   @keyframes prBrillo{to{background-position:-120% 0;}}
   .pr-carga-txt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#C9F507;font:800 14px 'Inter Tight',sans-serif;}
@@ -4555,7 +4556,7 @@ function enlazarProducir(ov,refMini){
   const FI=window.FormatosImagen, box=ov.querySelector('[data-producir-box]'); if(!FI||!box) return;
   FI.estilos();
   const draft=editorCtx.draft;
-  const st={f:formatoInicialProducir(draft.formato), forma:'carrusel', laminas:FI.LAMINAS.inicial, ref:null, creando:false, imgs:[], tipos:[], letras:null};
+  const st={f:formatoInicialProducir(draft.formato), forma:'carrusel', laminas:FI.LAMINAS.inicial, ref:null, creando:false, imgs:[], tipos:[], letras:null, fijas:new Set()};
   // Tamaño real de cada imagen: en carrusel manda la forma elegida (cuadrado, oficial o historias).
   const fmt=()=>st.f==='carrusel'?st.forma:st.f;
   const $b=s=>box.querySelector(s), res=$b('[data-pr-res]'), err=$b('[data-pr-err]'), go=$b('[data-pr-go]');
@@ -4582,6 +4583,10 @@ function enlazarProducir(ov,refMini){
     if(e.target.closest('[data-pr-ref-x]')){ e.preventDefault(); st.ref=null; pintarRef(); return; }
     if(e.target.closest('[data-pr-go]')){ producir(); return; }
     if(e.target.closest('[data-pr-todas]')){ st.imgs.filter(Boolean).forEach((u,i)=>{ const a=document.createElement('a'); a.href=u; a.download=nombreArchivo(i); a.click(); }); return; }
+    const fj=e.target.closest('[data-pr-fija]');
+    if(fj){ const i=+fj.dataset.prFija; if(st.fijas.has(i)) st.fijas.delete(i); else st.fijas.add(i); pintarRes(st.imgs.length||st.laminas,[]); return; }
+    const rh=e.target.closest('[data-pr-rehacer]');
+    if(rh){ rehacerUna(+rh.dataset.prRehacer); return; }
     const usar=e.target.closest('[data-pr-usar]');
     if(usar){ usarComoMiniatura(+usar.dataset.prUsar,usar); }
   });
@@ -4606,7 +4611,7 @@ function enlazarProducir(ov,refMini){
       const u=st.imgs[i], fallo=estado[i]==='error';
       return `<div class="pr-it${f.w>f.h?' ancha':''}"><div class="pr-img" style="aspect-ratio:${f.w}/${f.h}">${u?`<img src="${u}" alt="Imagen ${i+1}">`:fallo?'':'<div class="pr-carga"><span class="pr-carga-txt"><i class="pr-spin"></i>Diseñando…</span></div>'}</div>
         ${total>1?`<span class="pr-n">${i+1}/${total}${st.tipos[i]?' · '+escHtml(st.tipos[i]):''}</span>`:''}
-        ${u?`<div class="pr-acc"><button type="button" data-pr-usar="${i}">${i===0?'Usar como miniatura':'Usar de miniatura'}</button><a href="${u}" download="${nombreArchivo(i)}">⬇ Descargar</a></div>`:fallo?'<div class="pr-err">No salió, intenta de nuevo.</div>':''}</div>`;
+        ${u?`<div class="pr-acc"><button type="button" class="pr-fija${st.fijas.has(i)?' on':''}" data-pr-fija="${i}">${st.fijas.has(i)?'🔒 Aprobada':'👍 Aprobar'}</button>${total>1&&!st.creando?`<button type="button" data-pr-rehacer="${i}">↻ Rehacer esta</button>`:''}<button type="button" data-pr-usar="${i}">${i===0?'Usar como miniatura':'Usar de miniatura'}</button><a href="${u}" download="${nombreArchivo(i)}">⬇ Descargar</a></div>`:fallo?'<div class="pr-err">No salió, intenta de nuevo.</div>':''}</div>`;
     }).join('');
   };
   const REF_MIAS_TXT='Es una foto real de la marca (su carpeta «Mis referencias»): úsala tal cual si encaja con el tema de la publicación (su producto, su persona o su lugar); si no encaja, ignórala.';
@@ -4643,7 +4648,7 @@ function enlazarProducir(ov,refMini){
         <div class="pr-plan-c"><input type="text" data-pl-t="${i}" value="${escHtml(l.titular)}" maxlength="90" aria-label="Titular de la lámina ${l.n}">
         <input type="text" class="ap" data-pl-a="${i}" value="${escHtml(l.apoyo)}" maxlength="160" placeholder="Línea de apoyo (opcional)" aria-label="Apoyo de la lámina ${l.n}">
         <details><summary>Idea visual</summary><textarea data-pl-v="${i}" rows="2" aria-label="Idea visual de la lámina ${l.n}">${escHtml(l.visual)}</textarea></details></div></div>`).join('')}</div>
-      <div class="pr-plan-acc"><button type="button" class="pr-go" data-pl-ok>✅ Diseñar las ${p.laminas.length} láminas</button><span class="pr-plan-nota">Aún no se gasta ninguna imagen.</span></div>`;
+      <div class="pr-plan-acc"><button type="button" class="pr-go" data-pl-ok>${st.fijas.size?`✅ Rehacer solo las ${p.laminas.length-st.fijas.size} sin aprobar`:`✅ Diseñar las ${p.laminas.length} láminas`}</button><span class="pr-plan-nota">${st.fijas.size?`Las ${st.fijas.size} aprobadas no se tocan.`:'Aún no se gasta ninguna imagen.'}</span></div>`;
     planBox.hidden=false;
   };
   planBox.addEventListener('input',e=>{
@@ -4651,6 +4656,7 @@ function enlazarProducir(ov,refMini){
     const i=[t.dataset.plT,t.dataset.plA,t.dataset.plV].find(v=>v!==undefined);
     if(i===undefined) return;
     const l=p.laminas[+i]; if(!l) return;
+    st.fijas.delete(+i);
     if(t.dataset.plT!==undefined) l.titular=t.value; else if(t.dataset.plA!==undefined) l.apoyo=t.value; else l.visual=t.value;
   });
   planBox.addEventListener('click',e=>{
@@ -4671,6 +4677,10 @@ function enlazarProducir(ov,refMini){
       }, retro&&st.plan?{retro, planAnterior:st.plan, imagenes:st.retroImgs.map(x=>({mediaType:x.mediaType,data:x.data}))}:{})) });
       const d=await resp.json().catch(()=>null);
       if(!resp.ok||!d||!d.plan) throw new Error((d&&d.error)||'No pude armar el plan.');
+      if(retro && st.plan && d.plan.laminas.length===st.plan.laminas.length && (d.plan.cambios||[]).length){
+        // Con retro, las láminas que no cambiaron quedan fijas (aprobadas) y solo se rehacen las que sí.
+        st.fijas=new Set(); d.plan.laminas.forEach((l,i)=>{ if(st.imgs[i] && !d.plan.cambios.includes(l.n)) st.fijas.add(i); });
+      } else st.fijas=new Set();
       st.plan=d.plan; retroBox.hidden=false; pintarPlan(); planBox.scrollIntoView({block:'nearest',behavior:'smooth'});
     }catch(er){ avisar(er.message); }
     st.creando=false; go.disabled=false; go.textContent=st.plan?'↻ Nuevo plan':'✨ Diseñar con IA';
@@ -4758,18 +4768,20 @@ function enlazarProducir(ov,refMini){
     const driveP=window.JHNube?JHNube.referenciasParaImagen():Promise.resolve(null);
     st.creando=true; go.disabled=true; go.textContent='Diseñando…'; avisar('');
     const total=st.f==='carrusel'?(st.plan?st.plan.laminas.length:st.laminas):1, estado=[];
-    st.imgs=[]; st.tipos=[]; pintarRes(total,estado);
+    const previas=st.imgs.slice(), tprev=st.tipos.slice();
+    st.fijas=new Set([...st.fijas].filter(i=>i<total && previas[i]));
+    st.imgs=[]; st.tipos=[]; st.fijas.forEach(i=>{ st.imgs[i]=previas[i]; st.tipos[i]=tprev[i]; }); pintarRes(total,estado);
     if(!draft.folio) st.num=await siguienteNumeroCc(); // con nombre del post, las imágenes llevan ese nombre
     $b('[data-pr-pie]').hidden=false; $b('[data-pr-todas]').hidden=true;
     st.letras=await FI.muestraLetras(CLIENTE_ID); // las letras del ADN, para que el texto salga con ellas
     st.drive=await driveP;
     try{
-      st.imgs[0]=await pedir(total>1?{lamina:{n:1,total}, plan:planParaImagen()}:null);
+      if(!st.fijas.has(0)) st.imgs[0]=await pedir(total>1?{lamina:{n:1,total}, plan:planParaImagen()}:null);
       pintarRes(total,estado);
       if(total>1){
         // Las demás láminas salen juntas, con la portada como guía de estilo para que combinen.
         const guia=await FI.chica(st.imgs[0],768);
-        await Promise.all(Array.from({length:total-1},(_,k)=>k+2).map(n=>
+        await Promise.all(Array.from({length:total-1},(_,k)=>k+2).filter(n=>!st.fijas.has(n-1)).map(n=>
           pedir({lamina:{n,total}, plan:planParaImagen(), estilo:guia?{mediaType:guia.mediaType,data:guia.data}:undefined})
             .then(u=>{ st.imgs[n-1]=u; }).catch(e=>{ estado[n-1]='error'; avisar(e.message); })
             .finally(()=>pintarRes(total,estado))));
@@ -4778,6 +4790,21 @@ function enlazarProducir(ov,refMini){
     $b('[data-pr-todas]').hidden=st.imgs.filter(Boolean).length<2;
     if(st.f==='carrusel' && st.imgs.filter(Boolean).length>1){ const fz=FI.FORMATOS[fmt()]; editorCtx.laminas={imgs:st.imgs.filter(Boolean), ratio:+(fz.w/fz.h).toFixed(4)}; actualizarPreviewEditor(); }
     st.creando=false; go.disabled=false; go.textContent=st.f==='carrusel'?'↻ Nuevo plan':'↻ Diseñar otra'; guardarProduccion(); marcarHecho(st.f==='carrusel'?'carrusel':'producir');
+  };
+  // Rehacer una sola lámina (las demás no se tocan): usa la portada como guía de estilo.
+  const rehacerUna=async(i)=>{
+    if(st.creando||!st.plan||!st.imgs[0]) return;
+    const total=st.plan.laminas.length; st.creando=true; avisar('');
+    const guardada=st.imgs[i]; st.imgs[i]=null; const estado=[]; pintarRes(total,estado);
+    try{
+      st.letras=st.letras||await FI.muestraLetras(CLIENTE_ID);
+      const extra={lamina:{n:i+1,total}, plan:planParaImagen()};
+      if(i>0){ const guia=await FI.chica(st.imgs[0],768); if(guia) extra.estilo={mediaType:guia.mediaType,data:guia.data}; }
+      st.imgs[i]=await pedir(extra); st.fijas.delete(i);
+    }catch(e){ st.imgs[i]=guardada; avisar(e.message); }
+    st.creando=false; pintarRes(total,estado);
+    if(st.f==='carrusel' && st.imgs.filter(Boolean).length>1){ const fz=FI.FORMATOS[fmt()]; editorCtx.laminas={imgs:st.imgs.filter(Boolean), ratio:+(fz.w/fz.h).toFixed(4)}; actualizarPreviewEditor(); }
+    guardarProduccion();
   };
   // Hacer prompt: el mismo Jefe arma el texto (sin crear imagen, sin gastar imágenes) para pegarlo en cualquier app.
   const hacerPrompt=async()=>{
