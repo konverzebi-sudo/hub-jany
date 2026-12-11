@@ -219,6 +219,11 @@
   .alc-carrusel{position:relative;}
   .alc-cards.fila{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:4px 2px 12px;scrollbar-width:thin;align-items:flex-start;}
   .alc-cards.fila .alc-card{flex:0 0 min(250px,78%);scroll-snap-align:start;}
+  /* ángulos en cuadrícula: todos a la vista, sin deslizar */
+  .alc-cards.cuadricula{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:4px 2px 6px;}
+  .alc-cards.cuadricula .alc-card{min-width:0;}
+  @media (max-width:900px){.alc-cards.cuadricula{grid-template-columns:repeat(3,minmax(0,1fr));}}
+  @media (max-width:640px){.alc-cards.cuadricula{grid-template-columns:repeat(2,minmax(0,1fr));}}
   .alc-flecha{position:absolute;top:96px;z-index:3;width:42px;height:42px;border-radius:50%;border:1.5px solid #1A1A1A;background:#fff;color:#1A1A1A;font:800 20px/1 'Barlow',sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;}
   .alc-flecha:hover{background:var(--accent);}
   .alc-flecha[hidden]{display:none;}
@@ -1500,9 +1505,9 @@ function htmlPopAngulo(){
   const tarjeta = (val, ilu, titulo, desc, extra, ej)=>`<div class="alc-card${String(anguloIdx)===String(val)?' on':''}" role="option" tabindex="0" data-ang="${val}">
       <span class="alc-chk">✓</span>${extra?'<button type="button" class="alc-como" data-como>¿Cómo?</button>':''}
       <div class="alc-ilu">${ilu}</div><div class="alc-t">${escHtml(titulo)}</div>${ej?`<div class="alc-ej">“${escHtml(ej)}”</div>`:`<div class="alc-d">${desc}</div>`}${extra?`<div class="alc-x">${extra}</div>`:''}</div>`;
-  return `<div class="alc-pop-h"><b>Elige el ángulo</b><span>Es la razón por la que tu cliente te compra: un dolor, un deseo, un miedo… Desliza hacia la derecha para ver todos y elige uno, o deja «Todos».</span></div>
-    <div class="alc-carrusel"><button type="button" class="alc-flecha izq" data-flecha="-1" aria-label="Ver los anteriores" hidden>‹</button><button type="button" class="alc-flecha der" data-flecha="1" aria-label="Ver más ángulos">›</button>
-    <div class="alc-cards fila" role="listbox">
+  return `<div class="alc-pop-h"><b>Elige el ángulo</b><span>Es la razón por la que tu cliente te compra: un dolor, un deseo, un miedo… Elige uno, o deja «Todos» para que la IA mezcle todos.</span></div>
+    <div class="alc-carrusel">
+    <div class="alc-cards cuadricula" role="listbox">
     ${tarjeta('', iluTodos, 'Todos los ángulos', 'La IA mezcla todos tus ángulos guardados. Buena opción si ninguno destaca.', '', '')}
     ${angulos366.map((f,i)=>tarjeta(i, `<div class="alc-icono">${iconoAngulo(f,i)}</div>`, f.angulo,
       [f.emocion?`Activa: ${escHtml(f.emocion)}.`:'', f.accion?escHtml(f.accion):''].filter(Boolean).join(' '),
@@ -1510,16 +1515,6 @@ function htmlPopAngulo(){
       f.ejemplo || '')).join('')}
     </div></div>
     ${angulos366.length ? '' : '<div class="alc-vacio">Todavía no hay ángulos guardados en tu Comunicación 366. Cuando los tengas, aparecen aquí para elegirlos.</div>'}`;
-}
-// flechas de la fila: solo se ven si hay más ángulos hacia ese lado
-function montarFilaAlc(el){
-  const fila = el.querySelector('.alc-cards.fila'); if(!fila) return;
-  const izq = el.querySelector('[data-flecha="-1"]'), der = el.querySelector('[data-flecha="1"]');
-  const actualizar = ()=>{ izq.hidden = fila.scrollLeft < 8; der.hidden = fila.scrollLeft + fila.clientWidth >= fila.scrollWidth - 8; };
-  [izq, der].forEach(b=>b.addEventListener('click',()=>fila.scrollBy({ left: (+b.dataset.flecha) * Math.max(240, fila.clientWidth*0.8), behavior:'smooth' })));
-  fila.addEventListener('scroll', actualizar);
-  const elegida = fila.querySelector('.alc-card.on'); if(elegida) fila.scrollLeft = Math.max(0, elegida.offsetLeft - 16);
-  actualizar();
 }
 function htmlPopCantidad(){
   const dots = (n)=>['','con','conv'].map(c=>`<div class="col ${c}">${'<i></i>'.repeat(n)}</div>`).join('');
@@ -1665,8 +1660,7 @@ function renderGenerador(container){
   });
   document.getElementById('anuncios-angulo-sel').addEventListener('click',(e)=>abrirPopAlc(e.currentTarget, htmlPopAngulo(), (el)=>{
     montarTarjetasAlc(el, (card)=>{ anguloIdx=card.dataset.ang; anguloElegido=true; actualizarEtiquetasAlc(); cerrarPopAlc(); });
-    montarFilaAlc(el);
-  }));
+  }, 980));
   document.getElementById('anuncios-cantidad-sel').addEventListener('click',(e)=>abrirPopAlc(e.currentTarget, htmlPopCantidad(), (el)=>{
     montarTarjetasAlc(el, (card)=>{ cantidadPorEtapa=parseInt(card.dataset.cant,10)||1; cantidadElegida=true; actualizarEtiquetasAlc(); cerrarPopAlc(); });
   }));
@@ -4361,7 +4355,7 @@ const TUT_PASOS = [
   { fase:1, tab:'generador', selector:'#anuncios-alcance-sel', titulo:'Lo que elegiste ya está puesto',
     texto:'Te traje al Generador con IA y ya lleva tu producto. Un botón lima significa que aún no eliges; en cuanto eliges se pone blanco. Si quieres cambiarlo, pícale: se abre la misma lista de arriba.' },
   { fase:1, tab:'generador', selector:'#anuncios-angulo-sel', titulo:'Elige un ángulo (o todos)',
-    texto:'Un ángulo es la razón por la que tu cliente te compra: un dolor, un deseo, un miedo… que guardaste en tu 366.\n\nPícale y se abre una fila de tarjetas que se desliza a la derecha: cada ángulo trae su ícono y un ejemplo de mensaje, y con «¿Cómo?» ves cómo conecta con la venta. Si no eliges ninguno, el Jefe usa «Todos los ángulos».\n\nMi recomendación: si hay uno que suena a tu cliente, empieza con ese.' },
+    texto:'Un ángulo es la razón por la que tu cliente te compra: un dolor, un deseo, un miedo… que guardaste en tu 366.\n\nPícale y se abre una cuadrícula con todas las tarjetas: cada ángulo trae su ícono y un ejemplo de mensaje, y con «¿Cómo?» ves cómo conecta con la venta. Si no eliges ninguno, el Jefe usa «Todos los ángulos».\n\nMi recomendación: si hay uno que suena a tu cliente, empieza con ese.' },
   { fase:1, tab:'generador', titulo:'Una campaña tiene 3 etapas', visual:'etapas',
     texto:'Es el camino de tu cliente: primero te conoce, luego lo piensa y al final compra. Cada anuncio le habla distinto según el momento en que está.' },
   { fase:1, tab:'generador', selector:'#anuncios-cantidad-sel', titulo:'¿Cuántas ideas de cada etapa?', visual:'cantidad',
