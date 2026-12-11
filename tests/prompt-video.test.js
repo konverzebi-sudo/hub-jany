@@ -71,3 +71,22 @@ test('Prompt de video: si la IA no devuelve JSON válido responde 502', async ()
   const r = await pedir({});
   assert.equal(r.codigo, 502);
 });
+
+test('Prompt de video: el video de referencia llega como fotogramas en orden, con su duración', async () => {
+  S.reiniciar({ datos: DATOS, respuesta: S.respuestaJSON(salida({ imagenes_usar: [], imagenes_descartadas: [] }), USO) });
+  const cuadros = Array.from({ length: 7 }, () => ({ mediaType: 'image/jpeg', data: 'BBBB' }));
+  const r = await pedir({ imagenes: [], videos: [{ segundos: 12, fotogramas: cuadros }] });
+  assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
+  const contenido = S.enviados[0].messages[0].content;
+  assert.match(JSON.stringify(contenido), /Video de referencia 1 \(dura 12 s\)/);
+  assert.match(JSON.stringify(contenido), /1 video\(s\) de referencia/);
+  assert.equal(contenido.filter((c) => c.type === 'image').length, 5, 'máximo 5 fotogramas por video');
+  assert.equal(r.cuerpo.imagenesRecibidas, 0, 'los fotogramas no cuentan como imágenes numeradas');
+});
+
+test('Prompt de video: un video sin fotogramas se avisa y no rompe nada', async () => {
+  S.reiniciar({ datos: DATOS, respuesta: S.respuestaJSON(salida(), USO) });
+  const r = await pedir({ videos: [{ segundos: 5, fotogramas: [] }] });
+  assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
+  assert.match(JSON.stringify(S.enviados[0]), /no se pudieron sacar fotogramas/);
+});

@@ -162,3 +162,52 @@ test('Higgsfield: estado devuelve la URL del video al terminar y avisa si falló
   assert.match(r.cuerpo.error, /No se cobr/);
   assert.equal((await pedir({ accion: 'estado', id: '../x' })).codigo, 400);
 });
+
+test('Higgsfield: subir-video pide una URL prefirmada MP4 y no sube nada por el Hub', async () => {
+  S.reiniciar({ datos: {} });
+  const h = conHiggsfield();
+  const r = await pedir({ accion: 'subir-video', imagenes: [] });
+  h.restaurar();
+  assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
+  assert.equal(r.cuerpo.upload_url, 'https://s3.fake/subir');
+  assert.equal(r.cuerpo.public_url, 'https://cdn.fake/img.jpg');
+  const g = h.llamadas.find((l) => l.url.endsWith('/files/generate-upload-url'));
+  assert.equal(g.cuerpo.content_type, 'video/mp4');
+  assert.equal(h.llamadas.some((l) => l.url === 'https://s3.fake/subir'), false, 'el archivo lo sube el navegador, no el Hub');
+});
+
+test('Higgsfield: con video de referencia manda video_urls (solo https, máximo 3) y estima con él', async () => {
+  S.reiniciar({ datos: {} });
+  const h = conHiggsfield();
+  const videos = ['https://cdn.fake/v1.mp4', 'http://inseguro.fake/v.mp4', 'no es url', 'https://cdn.fake/v2.mp4', 'https://cdn.fake/v3.mp4', 'https://cdn.fake/v4.mp4'];
+  const est = await pedir({ accion: 'estimar', videos });
+  assert.equal(est.codigo, 200, JSON.stringify(est.cuerpo));
+  const r = await pedir({ accion: 'enviar', confirmar: true, videos });
+  h.restaurar();
+  assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
+  const pedido = h.llamadas.find((l) => l.url.endsWith('/reference-to-video') && !l.url.includes('/estimate/'));
+  assert.deepEqual(pedido.cuerpo.video_urls, ['https://cdn.fake/v1.mp4', 'https://cdn.fake/v2.mp4', 'https://cdn.fake/v3.mp4']);
+  assert.deepEqual(pedido.cuerpo.image_urls, ['https://cdn.fake/img.jpg']);
+  const estimado = h.llamadas.find((l) => l.url.includes('/estimate/'));
+  assert.equal(estimado.cuerpo.video_urls.length, 3);
+});
+
+test('Higgsfield: solo con video (sin imágenes) también se envía, sin image_urls', async () => {
+  S.reiniciar({ datos: {} });
+  const h = conHiggsfield();
+  const r = await pedir({ accion: 'enviar', confirmar: true, imagenes: [], videos: ['https://cdn.fake/v1.mp4'] });
+  h.restaurar();
+  assert.equal(r.codigo, 200, JSON.stringify(r.cuerpo));
+  const pedido = h.llamadas.find((l) => l.url.endsWith('/reference-to-video') && !l.url.includes('/estimate/'));
+  assert.equal('image_urls' in pedido.cuerpo, false);
+  assert.deepEqual(pedido.cuerpo.video_urls, ['https://cdn.fake/v1.mp4']);
+});
+
+test('Higgsfield: sin imágenes ni videos válidos no envía nada', async () => {
+  S.reiniciar({ datos: {} });
+  const h = conHiggsfield();
+  const r = await pedir({ accion: 'enviar', confirmar: true, imagenes: [], videos: ['http://inseguro.fake/v.mp4'] });
+  h.restaurar();
+  assert.equal(r.codigo, 400);
+  assert.equal(h.llamadas.some((l) => l.url.endsWith('/reference-to-video') && !l.url.includes('/estimate/')), false);
+});
