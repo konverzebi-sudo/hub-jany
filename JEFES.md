@@ -58,7 +58,8 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
 
 - **Qué hace:** arma campañas de Meta Ads: ideas por ángulo, piezas (guiones, copies, prompts de imagen/video) y estructura de Ads.
 - **Funciones:** campañas guardadas; "Generar ideas" y detalle de seleccionadas; piezas en acordeón; "Completar campos de Meta";
-  **Estructura de Ads** (campaña → conjunto con Presupuesto y Mercado → anuncios, #350); nombres de anuncio
+  **Estructura de Ads** (campaña → conjunto con Presupuesto y Mercado → anuncios, #350; arriba "+ Nueva campaña" y "Mapa de campaña",
+  abajo las campañas creadas en cajas grises; ya no hay pestaña "Lista de campañas"); nombres de anuncio
   `C1JT_001_ A_ Idea` (código del ADN + T/3 + consecutivo + etapa, #369, se renombran solos al abrir); "Mi estilo" para prompts;
   tarjetas "Todas las publicaciones" con previa del video aunque no haya miniatura (#530); pieza elegida del Productor IA en negro;
   tutorial de 3 fases y chat flotante (globito); links de trabajo (Business Manager) que no se borran.
