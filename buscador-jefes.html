@@ -147,6 +147,8 @@
   .w-cab .wn{ font-family:'Bebas Neue'; font-size:28px; letter-spacing:.03em; line-height:1; }
   .w-cab .wq{ font-size:14px; color:var(--gris); }
   .w-acc{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .w-pie{ display:flex; justify-content:center; margin-top:16px; }
+  .w-pie .btn-pri{ width:100%; justify-content:center; }
   .btn-pin{ font:600 13px 'Barlow'; background:transparent; border:1.5px solid var(--borde); border-radius:999px; padding:7px 12px; cursor:pointer; }
   .btn-pin:hover{ border-color:var(--negro); }
   .btn-pin[aria-pressed="true"]{ background:var(--negro); color:var(--lima); border-color:var(--negro); }
@@ -1026,7 +1028,6 @@
     return '<div class="w-cab"><div class="wl"><img src="' + logoSrc(j) + '" alt=""></div>' +
       '<div class="wt"><div class="wn">' + esc(j.nombre) + '</div><div class="wq">' + esc(j.que) + '</div></div>' +
       '<div class="w-acc"><button type="button" class="btn-pin" data-acc="fijar" aria-pressed="' + fijo + '" title="Este resumen sale abierto cada vez que entras">' + (fijo ? '● Fijo' : 'Dejar fijo') + '</button>' +
-      '<button type="button" class="btn-pri" data-acc="abrir">Abrir Jefe completo ›</button>' +
       '<button type="button" class="btn-x" data-acc="cerrar" aria-label="Cerrar resumen">×</button></div></div>' + burbuja;
   }
   // Burbuja de chat (Jefe de Contenido): te deja pedirle una idea, pegar un link o adjuntar una foto, y lo manda al Jefe.
@@ -1086,11 +1087,15 @@
     if (abierto === id && !W.hidden) return;
     abierto = id;
     cont.querySelectorAll('.ico').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
-    W.innerHTML = cabecera(j) + '<div class="w-cuerpo" id="wCuerpo"><div class="cargando"><i></i>Leyendo lo de tu Jefe…</div></div>';
+    W.innerHTML = cabecera(j) + '<div class="w-cuerpo" id="wCuerpo"><div class="cargando"><i></i>Leyendo lo de tu Jefe…</div></div>' +
+      '<div class="w-pie"><button type="button" class="btn-pri" data-acc="abrir">Trabajar con ' + esc(j.nombre) + ' ›</button></div>';
     W.hidden = false;
     const pinta = html => { if (abierto === id) { const c = $('wCuerpo'); if (c) c.innerHTML = html; } };
     datos.then(d => (WIDGETS[id] || widgetBasico)(d, pinta, j));
   }
+  W.addEventListener('dblclick', e => {
+    if (e.target.closest('.w-cab .wl')) ir(porId[abierto], '');
+  });
   W.addEventListener('click', e => {
     const b = e.target.closest('[data-acc]');
     if (b) {
@@ -1259,9 +1264,13 @@
       const lista = T.porPublicar ? T.porPublicar(d.contenido) : [];
       const ideas = d.contenido && Array.isArray(d.contenido.contenido) ? d.contenido.contenido.filter(x => x && x.estado === 'idea').length : 0;
       if (!lista.length) { pinta('<p class="vacio">No tienes posts en proceso ni programados.' + (ideas ? ' Tienes ' + ideas + ' ideas guardadas.' : '') + '</p>' + pide(['Ideas para un reel de esta semana', 'Arma mi calendario de contenido'])); return; }
-      const resto = lista.length - 3;
+      // Los que tienen fecha más cercana (pasada o próxima) van primero, para tenerlos a la mano.
+      const dias = f => Math.round((new Date(f + 'T00:00:00') - new Date(HOY + 'T00:00:00')) / 86400000);
+      const cerca = lista.filter(p => p.fecha).sort((x, y) => Math.abs(dias(x.fecha)) - Math.abs(dias(y.fecha)));
+      const mostrar = cerca.length ? cerca : lista;
+      const resto = mostrar.length - 5;
       const pie = [resto > 0 ? resto + ' más por publicar.' : '', ideas ? ideas + (ideas === 1 ? ' idea guardada.' : ' ideas guardadas.') : ''].filter(Boolean).join(' ');
-      pinta('<div class="eti">Por publicar</div><ul class="posts">' + lista.slice(0, 3).map(p => {
+      pinta('<div class="eti">Por publicar · más cercanos</div><ul class="posts">' + mostrar.slice(0, 5).map(p => {
         const atr = p.fecha && p.fecha < HOY;
         const sub = [p.estado === 'programado' ? 'Programado' : 'En proceso', atr ? '<span class="atr">atrasado</span>' : '', p.fecha ? esc(fechaCorta(p.fecha)) : 'sin fecha'].filter(Boolean).join(' · ');
         return '<li><a href="' + esc(r('/jefe-contenido#post=' + encodeURIComponent(p.id))) + '"><span class="mini">' + (p.tab === 'historias' ? 'Historia' : 'Post') + '</span><div><b>' + esc(corta(p.titulo, 80)) + '</b><small>' + sub + '</small></div></a></li>';
