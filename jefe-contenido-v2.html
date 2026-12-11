@@ -4543,7 +4543,7 @@ function producirHTML(draft){
     <div class="pr-pie" data-pr-pie hidden><span data-pr-cuenta></span><span class="pr-drive" data-pr-drive></span><button type="button" class="btn-guion" data-pr-todas hidden>⬇ Descargar todas</button></div>
     <div class="pr-retro" data-pr-retro hidden>
       <div class="pr-retro-t">💬 Dar retro</div>
-      <textarea data-pr-retro-txt rows="2" placeholder="¿Qué mejoramos? Ej.: gancho más fuerte, menos texto en la lámina 3, hazlo más concreto… (puedes subir imágenes o videos de referencia)" aria-label="Retro para mejorar"></textarea>
+      <textarea data-pr-retro-txt rows="2" placeholder="¿Qué mejoramos? Ej.: gancho más fuerte, menos texto en la lámina 3, hazlo más concreto… (puedes subir o pegar con Ctrl+V imágenes de referencia)" aria-label="Retro para mejorar"></textarea>
       <div class="pr-retro-acc">
         <label class="pr-ref" title="Imágenes o videos de referencia (hasta 3)"><span data-pr-retro-adj>📎 Imágenes o videos</span><input type="file" accept="image/png,image/jpeg,image/webp,video/*" multiple hidden data-pr-retro-file></label>
         <button type="button" class="pr-go" data-pr-retro-go>✨ Mejorar</button>
@@ -4693,6 +4693,18 @@ function enlazarProducir(ov,refMini){
       const x=du?await FI.chica(du,1024):null; if(x) st.retroImgs.push(x);
     }
     $b('[data-pr-retro-adj]').textContent=st.retroImgs.length?`📎 ${st.retroImgs.length} referencia${st.retroImgs.length>1?'s':''}`:'📎 Imágenes o videos';
+  });
+  // Ctrl+V en el cuadro de retro: las imágenes del portapapeles se agregan como referencia (hasta 3), sin guardarlas antes.
+  $b('[data-pr-retro-txt]').addEventListener('paste',async e=>{
+    const fs=[]; for(const it of (e.clipboardData&&e.clipboardData.items)||[]){ if(it.kind==='file'&&/^image\/(png|jpeg|webp)$/.test(it.type)){ const f=it.getAsFile(); if(f) fs.push(f); } }
+    if(!fs.length) return;
+    e.preventDefault();
+    st.retroImgs=st.retroImgs||[];
+    for(const f of fs){
+      if(st.retroImgs.length>=3) break;
+      const du=await leerImagenComoDataURL(f); const x=du?await FI.chica(du,1024):null; if(x) st.retroImgs.push(x);
+    }
+    $b('[data-pr-retro-adj]').textContent=`📎 ${st.retroImgs.length} referencia${st.retroImgs.length>1?'s':''}`;
   });
   $b('[data-pr-retro-go]').addEventListener('click',async()=>{
     const t=$b('[data-pr-retro-txt]').value.trim();
