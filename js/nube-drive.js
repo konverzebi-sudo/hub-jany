@@ -47,6 +47,15 @@
   }
 
   // Pide permiso para subir/ver archivos en la cuenta de Google del cliente (debe venir de un clic).
+  // Traduce el motivo de un fallo de Google a un mensaje que la persona pueda resolver.
+  function motivo(e) {
+    var c = String((e && e.message) || e || '');
+    if (/popup_closed|cerrad|cancelado/i.test(c)) return 'Cerraste la ventana de Google antes de dar permiso. Pulsa de nuevo y termina el proceso.';
+    if (/popup_failed|bloque|sin respuesta/i.test(c)) return 'El navegador bloqueó la ventana de Google. Permite ventanas emergentes para este sitio y pulsa de nuevo.';
+    if (/access_denied|denied/i.test(c)) return 'Google no dio permiso. Revisa que tu cuenta esté autorizada en la configuración de la app.';
+    if (/idpiframe|origin|redirect|invalid/i.test(c)) return 'Google no reconoce este sitio. Avisa para revisar la configuración de la app en Google.';
+    return 'No se conectó tu Google Drive (' + (c || 'sin detalle') + '). Intenta de nuevo.';
+  }
   function conectar() {
     if (tokenOk()) return Promise.resolve(token);
     if (conectar.p) return conectar.p;
@@ -298,7 +307,7 @@
       if (acc === 'conectar') {
         if (!config()) { aviso('Falta configurar Google: pon el ID de cliente en JH_GOOGLE_CLIENT_ID.'); return; }
         aviso('Abriendo Google…');
-        conectar().then(mostrarConectado).catch(function () { aviso('No se conectó tu Google Drive. Intenta de nuevo.'); });
+        conectar().then(mostrarConectado).catch(function (e) { aviso(motivo(e)); });
       }
       if (acc === 'elegir') $('input[type=file]').click();
       if (acc === 'migrar') {
@@ -374,7 +383,7 @@
         marcarTab(); refrescar(); return;
       }
       if (e.target.closest('.nube-ex-con')) {
-        conectar().then(function () { refrescar(); }).catch(function () { aviso('No se conectó tu Google Drive. Intenta de nuevo.'); });
+        conectar().then(function () { refrescar(); }).catch(function (e) { aviso(motivo(e)); });
         return;
       }
       var b = e.target.closest('.nube-ex-bajar');
@@ -388,5 +397,6 @@
     refrescar();
   }
 
+  if (config()) { try { cargarGis().catch(function () {}); } catch (e) {} }
   window.JHNube = { montar: montar, migrar: migrar, conectadoAhora: conectadoAhora, yaConecto: yaConecto, renovarSiHaceFalta: renovarSiHaceFalta, listar: listar, bajarBlob: bajarBlob, subir: subir, descargar: descargar, conectar: conectar, montarExplorador: montarExplorador, CARPETAS: CARPETAS, imagenesDe: imagenesDe, referenciasParaImagen: referenciasParaImagen };
 })();
