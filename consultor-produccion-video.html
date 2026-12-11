@@ -569,6 +569,24 @@
   .genera-btn{display:block;width:100%;margin-top:16px;padding:16px 20px;border:none;border-radius:100px;background:var(--accent);color:#1A1A1A;font-family:'Inter Tight',sans-serif;font-weight:800;font-size:18px;letter-spacing:.02em;cursor:pointer;box-shadow:0 10px 24px rgba(0,0,0,.12);transition:transform .15s,filter .15s;}
   .genera-btn:hover{transform:translateY(-2px);filter:brightness(1.04);}
   .genera-btn:disabled{opacity:.6;cursor:wait;}
+  /* Modo Video: sin formato, cantidad, estilo ni material extra; las imágenes de referencia sí. */
+  .paso-2.es-video .fmt-row,.paso-2.es-video .fila-estilo,.paso-2.es-video .extra-box{display:none !important;}
+  .pv-res{margin-top:18px;display:grid;gap:14px;}
+  .pv-res[hidden]{display:none;}
+  .pv-bloque{background:var(--surface);border:1.5px solid var(--line);border-radius:16px;padding:14px 16px;}
+  .pv-bloque h4{margin:0 0 8px;font-family:'Inter Tight',sans-serif;font-size:15px;font-weight:800;}
+  .pv-bloque p{margin:0 0 8px;font-size:13px;color:var(--text-dim);}
+  .pv-prompt{width:100%;min-height:170px;resize:vertical;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:13px/1.5 'Barlow',sans-serif;color:#222;background:#fff;box-sizing:border-box;}
+  .pv-fila{display:flex;align-items:center;gap:10px;margin-top:8px;}
+  .pv-fila img{width:54px;height:54px;object-fit:cover;border-radius:10px;border:1px solid var(--line);flex:none;}
+  .pv-fila span{font-size:13px;line-height:1.35;}
+  .pv-fila.descartada{opacity:.6;}
+  .pv-btn{border:1px solid var(--line);background:var(--surface);color:#222;border-radius:100px;padding:8px 14px;font-weight:700;font-size:13px;cursor:pointer;}
+  .pv-btn.fuerte{background:var(--accent);border-color:var(--accent);color:#1A1A1A;}
+  .pv-btn:disabled{opacity:.6;cursor:wait;}
+  .pv-falta{border-top:1px solid var(--line);padding-top:10px;margin-top:10px;}
+  .pv-falta img{display:block;width:120px;border-radius:12px;margin:8px 0;border:1px solid var(--line);}
+  .pv-nota{font-size:13px;color:var(--text-dim);}
   .chat-hero.modo-imagen #chat-send-btn{display:none;}
   .fila-estilo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:end;margin-bottom:14px;}
   .campo{display:flex;flex-direction:column;gap:6px;min-width:0;}
@@ -722,7 +740,7 @@
           <p class="paso-titulo"><b>1</b> ¿Qué quieres crear?</p>
           <div class="tipo-row" role="radiogroup" aria-label="Qué quieres crear">
             <button type="button" class="tipo-card on" role="radio" aria-checked="true"><span class="tipo-ico">🖼️</span><span><b>Imagen</b><small>Fotos, diseños, posts, carruseles</small></span><span class="tipo-check" aria-hidden="true">✓</span></button>
-            <button type="button" class="tipo-card" role="radio" aria-checked="false" disabled title="Próximamente"><span class="tipo-ico">▶</span><span><b>Video</b><small>Reels, anuncios, videos cortos · próximamente</small></span></button>
+            <button type="button" class="tipo-card" role="radio" aria-checked="false"><span class="tipo-ico">▶</span><span><b>Video</b><small>Arma el prompt con tus imágenes · reels, anuncios</small></span><span class="tipo-check" aria-hidden="true">✓</span></button>
           </div>
           <p class="paso-titulo"><b>2</b> Formato de contenido</p>
           <div class="fmt-row" id="fmt-row" role="radiogroup" aria-label="Formato de la imagen" style="display:none;"></div>
@@ -747,6 +765,7 @@
             <input type="text" id="extra-txt" class="extra-txt" maxlength="600" placeholder="Qué debe hacer con ella. Ej. úsala de fondo y pon el logo arriba a la derecha">
           </div>
           <button type="button" class="genera-btn" id="genera-btn">🪄 GENERA CON IA</button>
+          <div class="pv-res" id="pv-res" hidden></div>
           </div>
           <div class="paso-col paso-ej">
             <div class="ej-panel">
@@ -1461,7 +1480,7 @@ function pintarListaRef(){
   const todas = refImagen ? [refImagen, ...refsExtra] : [];
   $('ref-hint').style.display = todas.length ? 'none' : '';
   lista.innerHTML = todas.map((r, i) => `<div class="ref-item"><img src="${r.dataUrl}" alt=""><button type="button" data-ref-quitar="${i}" aria-label="Quitar imagen">✕</button></div>`).join('')
-    + (todas.length && todas.length < 3 ? '<span class="ref-mas">+ Agregar</span>' : '');
+    + (todas.length && todas.length < maxRefs() ? '<span class="ref-mas">+ Agregar</span>' : '');
 }
 $('ref-lista').addEventListener('click', (e) => {
   const b = e.target.closest('[data-ref-quitar]');
@@ -1538,7 +1557,7 @@ async function adjuntarReferencia(origen, nombre, agregar){
     const r = await reducirImagen(url);
     const item = Object.assign(r, { nombre: nombre || (esArchivo && origen.name) || 'Imagen de referencia' });
     if (agregar && refImagen) {
-      if (refsExtra.length >= 2) { setStatus('⚠️ Máximo 3 referencias por imagen.', true); return; }
+      if (refsExtra.length >= maxRefs() - 1) { setStatus('⚠️ Máximo ' + maxRefs() + ' imágenes de referencia.', true); return; }
       refsExtra.push(item);
     } else { refImagen = item; if (!agregar) refsExtra = []; }
     pintarRef();
@@ -1882,7 +1901,116 @@ async function generarImagen(){
 
 // La caja de arriba no genera la imagen: solo sirve para escribir. La generación es el botón 🪄 GENERA CON IA.
 function enviarDelBuscador(){ return modo === 'guia' ? enviarMensajeChat() : undefined; }
-$('genera-btn').addEventListener('click', () => generarImagen());
+// ── Video: arma el prompt final con tus imágenes y dice cuáles usar y cuáles faltan ──
+// No genera el video ni usa Higgsfield (de pago): solo prepara el pedido. Las imágenes que falten se crean aquí
+// mismo con el generador de imágenes del Hub (cuenta contra su tope diario) y se agregan a las referencias.
+var tipoCrear = 'imagen';
+function maxRefs(){ return tipoCrear === 'video' ? 6 : 3; }
+var pvBusy = false;
+
+function cambiarTipo(t){
+  tipoCrear = t;
+  document.querySelectorAll('.tipo-row .tipo-card').forEach((b, i) => {
+    const on = (i === 1) === (t === 'video');
+    b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  $('paso-2').classList.toggle('es-video', t === 'video');
+  $('genera-btn').textContent = t === 'video' ? '🎬 ARMAR PROMPT DE VIDEO' : '🪄 GENERA CON IA';
+  $('pv-res').hidden = t !== 'video' || !$('pv-res').innerHTML;
+  pintarListaRef();
+  setStatus(t === 'video' ? '🎬 Cuéntame qué video quieres y agrega tus imágenes (hasta 6). Yo armo el prompt y te digo cuáles usar.' : '');
+}
+document.querySelectorAll('.tipo-row .tipo-card').forEach((b, i) => b.addEventListener('click', () => cambiarTipo(i === 1 ? 'video' : 'imagen')));
+
+function imagenesVideo(){ return refImagen ? [refImagen, ...refsExtra] : []; }
+
+async function armarPromptVideo(retro){
+  if (pvBusy) return;
+  const contexto = $('chat-input').value.trim();
+  if (!contexto) { setStatus('⚠️ Cuéntame qué quieres lograr con el video (producto, mensaje, objetivo, estilo).', true); return; }
+  const imgs = imagenesVideo();
+  pvBusy = true; setBusy(true); $('genera-btn').disabled = true;
+  setStatus('⏳ Armando el prompt de video…');
+  try {
+    const resp = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign(
+      { agente: 'diseno-prompt-video', cliente: CLIENTE_ID, contexto, imagenes: imgs.map((r) => ({ mediaType: r.mediaType, data: r.data })) },
+      retro ? { retro } : {})) });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.resultado) throw new Error(resp.status === 402 ? (data.error || '') : (data.error || 'No pude armar el prompt. Intenta de nuevo.'));
+    pintarPromptVideo(data.resultado, imgs);
+    setStatus('✅ Prompt listo. Revisa qué imágenes usar y cuáles faltan.');
+  } catch (e) {
+    setStatus('⚠️ ' + (e.message || 'Hubo un error de conexión. Intenta de nuevo.'), true);
+  } finally {
+    pvBusy = false; setBusy(false); $('genera-btn').disabled = false;
+  }
+}
+
+function pintarPromptVideo(r, imgs){
+  const miniatura = (n) => imgs[n - 1] ? `<img src="${imgs[n - 1].dataUrl}" alt="Imagen ${n}">` : '';
+  const usar = r.imagenes_usar.map((x) => `<div class="pv-fila">${miniatura(x.n)}<span><b>Imagen ${x.n}</b> · ${escHtml(x.para)}</span></div>`).join('');
+  const descartadas = r.imagenes_descartadas.map((x) => `<div class="pv-fila descartada">${miniatura(x.n)}<span><b>Imagen ${x.n}</b> · no la usaría: ${escHtml(x.por_que)}</span></div>`).join('');
+  const faltan = r.imagenes_faltantes.map((x, i) => `<div class="pv-falta" data-falta="${i}">
+      <b>${escHtml(x.titulo)}</b><p>${escHtml(x.por_que)}</p>
+      <button type="button" class="pv-btn fuerte" data-crear="${i}">🎨 Crear esta imagen</button>
+      <div class="pv-falta-res"></div></div>`).join('');
+  const caja = $('pv-res');
+  caja.innerHTML = `
+    <div class="pv-bloque"><h4>🎬 Prompt final</h4>${r.concepto ? `<p>${escHtml(r.concepto)}</p>` : ''}
+      <textarea class="pv-prompt" id="pv-prompt">${escHtml(r.prompt)}</textarea>
+      <div class="pv-fila"><button type="button" class="pv-btn fuerte" id="pv-copiar">Copiar prompt</button></div></div>
+    <div class="pv-bloque"><h4>🖼️ Imágenes que usaría</h4>${usar || '<p>Sin imágenes: el video se armaría solo con texto.</p>'}${descartadas}</div>
+    <div class="pv-bloque"><h4>➕ Imágenes que faltan</h4>${faltan || '<p>Con las imágenes que tienes alcanza.</p>'}
+      ${faltan ? '<p class="pv-nota">Al crear una imagen se agrega a tus referencias. Después pulsa «Armar prompt de video» otra vez para que la tome en cuenta.</p>' : ''}</div>
+    ${r.nota ? `<p class="pv-nota">💡 ${escHtml(r.nota)}</p>` : ''}`;
+  caja.hidden = false;
+  caja._faltantes = r.imagenes_faltantes;
+  caja.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+$('pv-res').addEventListener('click', async (e) => {
+  const copiar = e.target.closest('#pv-copiar');
+  if (copiar) {
+    try { await navigator.clipboard.writeText($('pv-prompt').value); copiar.textContent = '✓ Copiado'; }
+    catch (err) { $('pv-prompt').select(); copiar.textContent = 'Selecciónalo y copia (Ctrl+C)'; }
+    return;
+  }
+  const crear = e.target.closest('[data-crear]');
+  if (crear) { await crearImagenFaltante(crear, +crear.dataset.crear); return; }
+  const agregar = e.target.closest('[data-agregar]');
+  if (agregar) {
+    const caja = agregar.closest('.pv-falta');
+    const img = caja.querySelector('img');
+    await adjuntarReferencia(img.src, caja.querySelector('b').textContent, true);
+    agregar.disabled = true; agregar.textContent = '✓ Agregada a tus imágenes';
+  }
+});
+
+async function crearImagenFaltante(boton, i){
+  if (imggenBusy) return;
+  const x = ($('pv-res')._faltantes || [])[i]; if (!x) return;
+  const zona = boton.closest('.pv-falta').querySelector('.pv-falta-res');
+  imggenBusy = true; boton.disabled = true; boton.textContent = '⏳ Creando…'; zona.innerHTML = '';
+  try {
+    const letras = FI ? await FI.muestraLetras(CLIENTE_ID) : null;
+    const resp = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign(
+      { agente: 'diseno-imagen', prompt: x.prompt_imagen, cliente: CLIENTE_ID, tamano: 'historia' },
+      letras ? { letras: { mediaType: letras.mediaType, data: letras.data } } : {})) });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.image) throw new Error(resp.status === 402 ? (data.error || '') : mensajeErrorImagen(data.error));
+    const imagen = FI ? await FI.ajustar(data.image, 'historia') : data.image;
+    if (typeof data.usadasHoy === 'number') { imggenUsadas = data.usadasHoy; imggenLimite = data.limiteDiario || imggenLimite; }
+    zona.innerHTML = `<img src="${imagen}" alt="${escHtml(x.titulo)}"><button type="button" class="pv-btn fuerte" data-agregar="1">Agregar a mis imágenes del video</button>`;
+    boton.textContent = '🎨 Crear otra versión';
+  } catch (e) {
+    zona.innerHTML = `<p class="pv-nota">⚠️ ${escHtml(e.message || 'No se pudo crear la imagen.')}</p>`;
+    boton.textContent = '🎨 Intentar de nuevo';
+  } finally {
+    imggenBusy = false; boton.disabled = false;
+  }
+}
+
+$('genera-btn').addEventListener('click', () => { if (tipoCrear === 'video') armarPromptVideo(); else generarImagen(); });
 $('chat-send-btn').addEventListener('click', enviarDelBuscador);
 $('chat-input').addEventListener('input', () => { autoAlto(); pintarSugerencias(); });
 $('chat-input').addEventListener('focus', pintarSugerencias);

@@ -607,6 +607,76 @@ async function handlePlanCarrusel(req, res, body) {
   return res.status(200).json({ plan });
 }
 
+// ---------- rama Director de video con imágenes: arma el prompt final y dice qué imágenes usar y cuáles faltan ----------
+// Solo texto (barato): no genera video ni imágenes, y no usa Higgsfield. Las imágenes que falten se crean después
+// con el agente 'diseno-imagen' (mismo tope diario). Modelo del plan del carrusel: contexto del negocio + imágenes + JSON.
+
+const PROMPT_PATH_VIDEO = path.join(__dirname, '..', 'prompts', 'system-prompt-prompt-video.md');
+const PROMPT_VIDEO_MAX_IMAGENES = 6;
+const PROMPT_VIDEO_MAX_FALTANTES = 3;
+let promptVideoCache = null;
+function cargarPromptVideo() {
+  if (promptVideoCache) return promptVideoCache;
+  promptVideoCache = fs.readFileSync(PROMPT_PATH_VIDEO, 'utf-8');
+  return promptVideoCache;
+}
+
+// Saca el JSON del texto del modelo y lo deja en la forma que usa la pantalla; null si no sirve.
+function normalizarPromptVideo(texto, totalImagenes) {
+  const t = String(texto || '').trim();
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b <= a) return null;
+  let d;
+  try { d = JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; }
+  const prompt = txtPlan(d.prompt, 2500);
+  if (!prompt) return null;
+  const esN = (n) => Number.isInteger(n) && n >= 1 && n <= totalImagenes;
+  const usar = (Array.isArray(d.imagenes_usar) ? d.imagenes_usar : [])
+    .map((x) => ({ n: parseInt(x && x.n, 10), para: txtPlan(x && x.para, 160) })).filter((x) => esN(x.n));
+  const descartadas = (Array.isArray(d.imagenes_descartadas) ? d.imagenes_descartadas : [])
+    .map((x) => ({ n: parseInt(x && x.n, 10), por_que: txtPlan(x && x.por_que, 160) }))
+    .filter((x) => esN(x.n) && !usar.some((u) => u.n === x.n));
+  const faltantes = (Array.isArray(d.imagenes_faltantes) ? d.imagenes_faltantes : []).slice(0, PROMPT_VIDEO_MAX_FALTANTES)
+    .map((x) => ({ titulo: txtPlan(x && x.titulo, 60), por_que: txtPlan(x && x.por_que, 160), prompt_imagen: txtPlan(x && x.prompt_imagen, 900) }))
+    .filter((x) => x.titulo && x.prompt_imagen);
+  return { concepto: txtPlan(d.concepto, 200), prompt, imagenes_usar: usar, imagenes_descartadas: descartadas, imagenes_faltantes: faltantes, nota: txtPlan(d.nota, 300) };
+}
+
+async function handlePromptVideo(req, res, body) {
+  const clienteId = (body.cliente || DEFAULT_CLIENTE_DISENO).toString();
+  if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: 'Falta configurar ANTHROPIC_API_KEY en el servidor.' });
+  const contextoPersona = txtPlan(body.contexto, 2500);
+  if (!contextoPersona) return res.status(400).json({ error: 'Cuéntame qué quieres lograr con el video.' });
+
+  const [adn, enfoque] = await Promise.all([
+    construirContextoDiseno(clienteId),
+    contextoEnfoque(clienteId, body, { excluirJefe: 'jefe-diseno', limites: { producto: 2500, comunicacion: 3500, perfil: 3000, campana: 5000 } }),
+  ]);
+  const system = systemConCache(cargarPromptVideo(), [adn, enfoque].filter(Boolean).join('\n\n'));
+
+  const content = [];
+  let total = 0;
+  (Array.isArray(body.imagenes) ? body.imagenes : []).slice(0, PROMPT_VIDEO_MAX_IMAGENES).forEach((im) => {
+    const t = ((im && im.mediaType) || '').toString(), dato = ((im && im.data) || '').toString();
+    if (/^image\/(png|jpeg|webp)$/.test(t) && dato && dato.length <= 2500000) {
+      total += 1;
+      content.push({ type: 'text', text: `Imagen ${total}:` });
+      content.push({ type: 'image', source: { type: 'base64', media_type: t, data: dato } });
+    }
+  });
+  const partes = [total ? `Recibes ${total} imagen(es), numeradas del 1 al ${total}.` : 'La persona no subió imágenes.', `Lo que quiere lograr:\n${contextoPersona}`];
+  const retro = txtPlan(body.retro, 1200);
+  if (retro) partes.push(`Ajuste que pidió sobre el prompt anterior: ${retro}`);
+  content.push({ type: 'text', text: partes.join('\n\n') });
+
+  const r = await llamarClaudeChat({ system, messages: [{ role: 'user', content }], maxTokens: 2500, cacheHistorial: { total: 1, max: 16 } });
+  if (!r.ok) return res.status(r.status || 500).json({ error: r.error });
+  await registrarUsoTokens(clienteId, 'consultor-produccion-video', r.usage);
+  const resultado = normalizarPromptVideo(r.text, total);
+  if (!resultado) return res.status(502).json({ error: 'No pude armar el prompt del video. Intenta de nuevo.' });
+  return res.status(200).json({ resultado, imagenesRecibidas: total });
+}
+
 // ---------- rama Agente Analista de Meta Ads ----------
 
 // El prompt le pide a Claude que en Modo 1 su respuesta completa sea solo el HTML,
@@ -1011,7 +1081,7 @@ module.exports = async function handler(req, res) {
 
   // Tope de uso de IA del hub (api/_lib/saldo.js): al llegar al tope los Jefes no usan la IA hasta
   // que se renueva el ciclo o se compra un paquete. La interfaz sigue funcionando.
-  const bloqueoSaldo = await revisarSaldo((((req.body || {}).cliente) || ({ diseno: DEFAULT_CLIENTE_DISENO, metaads: DEFAULT_CLIENTE_METAADS, 'diseno-imagen': DEFAULT_CLIENTE_IMGGEN, 'diseno-plan': DEFAULT_CLIENTE_DISENO }[(req.body || {}).agente] || DEFAULT_CLIENTE)).toString(), leerJSON);
+  const bloqueoSaldo = await revisarSaldo((((req.body || {}).cliente) || ({ diseno: DEFAULT_CLIENTE_DISENO, metaads: DEFAULT_CLIENTE_METAADS, 'diseno-imagen': DEFAULT_CLIENTE_IMGGEN, 'diseno-plan': DEFAULT_CLIENTE_DISENO, 'diseno-prompt-video': DEFAULT_CLIENTE_DISENO }[(req.body || {}).agente] || DEFAULT_CLIENTE)).toString(), leerJSON);
   if (bloqueoSaldo) return res.status(bloqueoSaldo.status).json(bloqueoSaldo.cuerpo);
 
   const ip = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown')
@@ -1029,6 +1099,7 @@ module.exports = async function handler(req, res) {
     if (agente === 'diseno-imagen') return await handleDisenoImagen(req, res, body);
     if (agente === 'diseno-video') return await handleDisenoVideo(req, res, body);
     if (agente === 'diseno-plan') return await handlePlanCarrusel(req, res, body);
+    if (agente === 'diseno-prompt-video') return await handlePromptVideo(req, res, body);
 
     if (!process.env.ANTHROPIC_API_KEY) {
       return res.status(500).json({ error: 'Falta configurar ANTHROPIC_API_KEY en el servidor.' });
