@@ -337,6 +337,7 @@
     window.__focoConfig = { productos366: true, soloCompletos366: true, pagina: 'temporada', temporada: { campanas: function(){ return campanas; }, crear: function(){ abrirCrearCampana(); } } };
   </script>
   <script src="/js/jefes-foco.js"></script>
+  <script src="/js/arroba-jefes.js"></script>
   <script>(async function(){
     var BRANDS=window.__hub.marcas({'rancho-seco':{fallback:'Rancho Seco',color:'#F2C230'},'rim':{fallback:'RIM',color:'#F472B6'},'optica-one':{fallback:'Óptica One',color:'#38BDF8'},'jefeshub':{fallback:'JefesHub',color:'#B8F725'}});
     var p=location.pathname;
@@ -435,6 +436,14 @@ let campanaActivaId = null;
 let catalogoProductos = [];
 let perfilesCliente366 = [];
 let campanasLoaded = false;
+// @ en el chat: llamar a otro Jefe, o a un producto o campaña. El servidor suma lo que ese Jefe o producto tiene guardado.
+// La caja del chat se vuelve a dibujar, así que el @ se conecta cuando la persona la toca.
+document.addEventListener('focusin',(e)=>{ if(e.target&&e.target.id==='chat-input'&&window.JHArroba) window.JHArroba.montar({input:e.target,excluir:'jefe-temporada'}); });
+function mencionesTemp(){
+  const ult=chatMessages.filter(m=>m.role==='user').pop();
+  const el=document.getElementById('chat-input');
+  return el&&el.__arroba&&ult&&typeof ult.content==='string'?el.__arroba.menciones(ult.content):[];
+}
 let chatMessages = []; // chat general -- copia de trabajo de camp.chat_general, se persiste (ver guardarChatsEnCampana)
 let chatBusy = false;
 
@@ -650,6 +659,7 @@ window.addEventListener('pagehide',()=>{ if(savePending) doGuardarCampanas({keep
 function renderToolbar(){
   const camp=activeCampana();
   const n=document.getElementById('camp-nombre'); if(n) n.value = camp?camp.nombre||'':'';
+  const cd=document.getElementById('camp-codigo'); if(cd && document.activeElement!==cd) cd.value = camp?camp.codigo||'':'';
   const e=document.getElementById('camp-estado'); if(e) e.value = camp?camp.estado||'borrador':'borrador';
   if(window.__foco && window.__foco.refrescar) window.__foco.refrescar();
 }
@@ -1721,6 +1731,7 @@ function renderDocumento(container, camp){
       <div class="doc-section-head"><span class="doc-num">1</span><h3 class="doc-title">Definición de campaña</h3></div>
       <div class="fields-grid">
         <div class="field"><label>Nombre de la campaña</label><input type="text" id="camp-nombre" placeholder="Ej. Día de las Madres · Kit Mamá" oninput="actualizarNombreCampana(this.value)"></div>
+        <div class="field"><label>Código de 3 letras (para nombrar los archivos)</label><input type="text" id="camp-codigo" maxlength="3" placeholder="Si lo dejas vacío, sale solo de tu marca (ej. RSC)" oninput="actualizarCampo('codigo',this.value.replace(/[^A-Za-z0-9]/g,'').toUpperCase().slice(0,3))"></div>
         <div class="field"><label>Estado</label><select id="camp-estado" onchange="actualizarCampo('estado',this.value)"><option value="borrador">📝 Borrador</option><option value="activa">🔥 Activa</option><option value="cerrada">✅ Cerrada</option></select></div>
         ${campoTexto('temporada','Temporada o evento')}
         <div class="field"><label>Fecha inicio campaña activa</label><input type="date" id="f-fecha_inicio_activa" oninput="actualizarCampo('fecha_inicio_activa',this.value)"></div>
@@ -2033,7 +2044,7 @@ async function enviarMensajeChat(){
     const res=await fetch('/api/consultor-366',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({ messages:chatMessages, cliente:CLIENTE_ID, campanaId:camp.id, agente:'temporada', modulo:'plan', imagenes:chatImagenes, txtConversacion:chatTxtConversacion, producto_origen:camp.producto_origen||'evergreen', producto_id:camp.producto_id||'', producto_nombre:camp.producto_nombre||'', grupo_id:camp.grupo_id||'', estadoDocumento:textoEstadoDocumento(camp) }),
+      body:JSON.stringify({ menciones:mencionesTemp(), messages:chatMessages, cliente:CLIENTE_ID, campanaId:camp.id, agente:'temporada', modulo:'plan', imagenes:chatImagenes, txtConversacion:chatTxtConversacion, producto_origen:camp.producto_origen||'evergreen', producto_id:camp.producto_id||'', producto_nombre:camp.producto_nombre||'', grupo_id:camp.grupo_id||'', estadoDocumento:textoEstadoDocumento(camp) }),
     });
     const data=await res.json();
     if(!res.ok){
@@ -2094,5 +2105,6 @@ GuiaJefe.registrar({
 setTimeout(()=>{ if(!GuiaJefe.vista('temporada')) GuiaJefe.iniciar('temporada'); }, 2600);
 </script>
 <script src="/js/jefes-nav.js" defer></script>
+<script src="/js/dictado.js" defer></script>
 </body>
 </html>

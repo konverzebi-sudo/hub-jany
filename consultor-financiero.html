@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800;900&family=Bebas+Neue&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
-      /* Piel clara = mismos tokens que Jefe 366, Contenido, Anuncios y Productor IA */
+      /* Piel clara = mismos tokens que Jefe 366, Contenido, Anuncios y Diseño con IA */
       --bg: #FFFFFF;
       --surface: #FFFFFF;
       --surface-2: #F3F3F3;
@@ -115,7 +115,7 @@
     .sim-table tr:last-child td { border-bottom: none; }
     .sim-scenario { font-weight: 700; }
 
-    /* ── CHAT ARRIBA (mismo formato que Jefe 366 y Productor IA) ── */
+    /* ── CHAT ARRIBA (mismo formato que Jefe 366 y Diseño con IA) ── */
     .chat-hero { display: flex; flex-direction: column; align-items: stretch; margin: 0 auto 28px; max-width: 900px; text-align: left; }
     .hero-search { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 auto; padding: 8px 14px 8px 18px; min-height: 64px; background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 34px; box-shadow: 0 8px 30px rgba(0,0,0,.10); transition: border-color .18s, box-shadow .18s; }
     .hero-search:focus-within { border-color: var(--accent); box-shadow: 0 8px 30px rgba(0,0,0,.10), 0 0 0 4px rgba(192,248,0,.28); }
@@ -248,6 +248,7 @@
 <header>
   <script src="/js/storage-client.js"></script>
   <script src="/js/jefes-foco.js"></script>
+  <script src="/js/arroba-jefes.js"></script>
   <script>
     // Multi-tenant: detectado por pathname — Vercel no expone ?cliente= al browser (mismo
     // patron que consultor-366.html / consultor-radar-mercado.html).
@@ -1369,6 +1370,14 @@ function nuevoMensajeUsuario(texto) {
   return { role: 'user', content: texto, focoNombre: esTodo() ? '' : focoActual.nombre };
 }
 
+// @ en el buscador: llamar a otro Jefe, o a un producto o campaña. El servidor trae su ficha o lo que tiene guardado.
+let arrobaFin = null;
+function mencionesFin() {
+  const ult = agentMessages.filter((m) => m.role === 'user').pop();
+  return arrobaFin && ult ? arrobaFin.menciones(ult.content) : [];
+}
+window.addEventListener('load', () => { if (window.JHArroba) arrobaFin = window.JHArroba.montar({ input: document.getElementById('agentInput'), excluir: 'jefe-financiero' }); });
+
 async function llamarAgente(revertirA) {
   agentBusy = true;
   const focoAlEnviar = focoActual.id;
@@ -1382,7 +1391,7 @@ async function llamarAgente(revertirA) {
     const response = await fetch('/api/consultor-financiero', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: mensajesParaAPI(), cliente: CLIENTE_ID, datosCalculadora: datosParaIA() }),
+      body: JSON.stringify({ messages: mensajesParaAPI(), cliente: CLIENTE_ID, datosCalculadora: datosParaIA(), menciones: mencionesFin() }),
     });
     const data = await response.json();
     if (!response.ok) {
@@ -1584,5 +1593,6 @@ if (window.__foco) window.__foco.onChange(alCambiarFoco);
 if (window.matchMedia('(max-width: 720px)').matches) document.getElementById('agentInput').placeholder = 'Soy tu Jefe de Finanzas: ¿qué decidimos hoy?';
 </script>
 <script src="/js/jefes-nav.js" defer></script>
+<script src="/js/dictado.js" defer></script>
 </body>
 </html>

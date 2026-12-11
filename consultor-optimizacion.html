@@ -216,6 +216,7 @@
 
 <header>
   <script src="/js/storage-client.js"></script>
+  <script src="/js/arroba-jefes.js"></script>
   <script>
     function detectClienteId(){ return window.__hub.slug; }
     var CLIENTE_ID = detectClienteId();
@@ -953,6 +954,14 @@
     llamarAgente();
   }
 
+  // @ en el chat: llamar a otro Jefe (Anuncios, Contenido, Finanzas...) para que el análisis lo tome en cuenta.
+  function mencionesOpt() {
+    const ult = agentMessages.filter((m) => m.role === 'user').pop();
+    const el = document.getElementById('agentInput');
+    return el && el.__arroba && ult && typeof ult.content === 'string' ? el.__arroba.menciones(ult.content) : [];
+  }
+  window.addEventListener('load', () => { const el = document.getElementById('agentInput'); if (el && window.JHArroba) window.JHArroba.montar({ input: el }); });
+
   async function llamarAgente(){
     agentBusy = true;
     document.getElementById('agentSendBtn').disabled = true;
@@ -961,7 +970,7 @@
       const response = await fetch('/api/consultor-financiero', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ agente: 'metaads', cliente: CLIENTE_ID, reporteCsv: csvText, messages: agentMessages }),
+        body: JSON.stringify({ agente: 'metaads', cliente: CLIENTE_ID, reporteCsv: csvText, messages: agentMessages, menciones: mencionesOpt() }),
       });
       const data = await response.json();
       if (!response.ok) {
