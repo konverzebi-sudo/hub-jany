@@ -491,6 +491,8 @@
   .dash{background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:22px;box-shadow:var(--shadow-card);margin:4px 0 10px;}
   .dash-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px;}
   .seg{display:inline-flex;flex-wrap:wrap;gap:4px;background:var(--surface-2);padding:5px;border-radius:14px;}
+  .seg-nuevo{border:0;cursor:pointer;margin-left:6px;font:800 14.5px 'Inter Tight',sans-serif;background:var(--accent);color:#1A1A1A;padding:9px 16px;border-radius:10px;white-space:nowrap;}
+  .seg-nuevo:hover{filter:brightness(.96);}
   .seg-btn{font:700 14.5px 'Inter Tight',sans-serif;color:var(--text-dim);text-decoration:none;padding:9px 16px;border-radius:10px;transition:background .18s,color .18s,box-shadow .18s;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;}
   .seg-btn:hover{color:var(--text);}
   .seg-btn.active{background:var(--accent);color:#1A1A1A;box-shadow:0 1px 4px rgba(0,0,0,.12);}
@@ -685,6 +687,7 @@
   .iaid-barra{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;width:100%;}
   .iaid-campo{display:flex;flex-direction:column;gap:6px;flex:1 1 260px;max-width:420px;}
   .iaid-campo label{font:700 12px 'Barlow',sans-serif;color:#7A7A7A;text-transform:uppercase;letter-spacing:.05em;padding-left:6px;}
+  .iaid-otras{font-size:20px;padding:6px 10px;border-radius:12px;}
   .iaid-pill{width:100%;height:54px;box-sizing:border-box;border:1.5px solid #D9D9D9;border-radius:100px;background:#fff;padding:0 22px;font:800 16px 'Inter Tight',sans-serif;color:#1A1A1A;cursor:pointer;}
   .iaid-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;counter-reset:iaid;}
   .iaid-it{border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden;}
@@ -1096,6 +1099,7 @@
             <a class="seg-btn" href="#historias" data-vista="historias" aria-pressed="false">Historias <span class="count" id="count-historias">0</span></a>
             <a class="seg-btn" href="#contenido" data-vista="contenido" aria-pressed="false">Posts <span class="count" id="count-contenido">0</span></a>
             <a class="seg-btn" href="#calendario" data-vista="calendario">Calendario</a>
+            <button type="button" class="seg-nuevo" id="btn-nueva-idea">+ Nuevo post</button>
           </div>
           <button type="button" class="link-btn" id="dash-close" hidden>Cerrar ✕</button>
         </div>
@@ -1124,7 +1128,6 @@
                 <option value="venta">💰 Venta</option>
               </select>
             </div>
-            <button class="btn btn-solid" id="btn-nueva-idea" type="button">+ Nueva idea</button>
             <span class="status" id="status"></span>
           </div>
         </div>
@@ -1512,18 +1515,9 @@ function renderStats(){
     const etapa=item.etapa||d.etapa;
     if(counts[etapa]!==undefined) counts[etapa]++;
   });
-  const total=list.length||1;
-  const pct=e=>Math.round(counts[e]/total*100);
-  statsBarEl.innerHTML=`
-    <div class="stat-pill"><span class="dot dot-adq"></span><span class="stat-value">${counts.adquisicion}</span><span class="stat-label"> Adquisición</span></div>
-    <div class="stat-pill"><span class="dot dot-con"></span><span class="stat-value">${counts.consideracion}</span><span class="stat-label"> Consideración</span></div>
-    <div class="stat-pill"><span class="dot dot-conv"></span><span class="stat-value">${counts.conversion}</span><span class="stat-label"> Conversión</span></div>
-    <div class="stats-bar-track" title="Mix de etapas">
-      <div class="track-seg" style="width:${pct('adquisicion')}%;background:var(--adq);"></div>
-      <div class="track-seg" style="width:${pct('consideracion')}%;background:var(--con);"></div>
-      <div class="track-seg" style="width:${pct('conversion')}%;background:var(--conv);"></div>
-    </div>
-    <div class="stat-pill"><span class="stat-label">${total} piezas total</span></div>`;
+  const nom={adquisicion:'📢 Adquisición',consideracion:'🔵 Consideración',conversion:'🟢 Conversión'};
+  [...filterEtapaEl.options].forEach(o=>{ if(nom[o.value]) o.textContent=nom[o.value]+' ('+counts[o.value]+')'; });
+  statsBarEl.innerHTML=''; statsBarEl.style.display='none';
 }
 
 function escHtml(str){
@@ -3816,10 +3810,12 @@ function abrirEditor(tab, id, opts){
     const auto=detectarProductoAuto(draft);
     if(auto){ draft.productoId=auto; draft.productoAuto=true; }
   }
+  if(opts.relleno) Object.assign(draft, opts.relleno);
   editorCtx={tab,id:id||null,draft,fuente:null};
   if(id){ const h0=findItem(id); if(h0&&h0.row.tieneLaminas) cargarLaminasPost(id,editorCtx); }
   pintarEditor();
   precargarVideoParaPublicar();
+  if(opts.autoCopy){ const bc=document.querySelector('#ed-overlay [data-copy-canal="redes"]'); if(bc) setTimeout(()=>bc.click(),150); }
 }
 
 // En el celular, al abrir un post cuyo video está en Drive, el video se va trayendo en segundo plano. Así, al tocar
@@ -3873,37 +3869,26 @@ function pintarIdeasHoy(){
 }
 // Lista de 5 ganchos: al tocar uno se abre con "Desarrollar" (el chat arma el post) o "Retroalimentar" (le das contexto o fotos).
 let ideaIaAbierta=-1;
-// «Para ___»: todo el ecosistema, un grupo, un producto o una campaña de temporada (es el mismo foco de arriba de la página).
-function opcionesFocoIdeas(){
-  const F=window.__foco; if(!F) return '<option>todo mi ecosistema</option>';
-  const act=(F.get()||{}).id||'all';
-  const op=(v,t)=>'<option value="'+escHtml(v)+'"'+(v===act?' selected':'')+'>'+escHtml(t)+'</option>';
-  let h=op('all','Todo mi ecosistema');
-  const gs=(F.grupos?F.grupos():[]); if(gs.length) h+='<optgroup label="Grupos">'+gs.map(g=>op('g:'+g.id,g.nombre)).join('')+'</optgroup>';
-  const ps=(F.lista?F.lista():[]).filter(x=>x&&x.id&&x.nombre); if(ps.length) h+='<optgroup label="Productos">'+ps.map(x=>op(x.id,x.nombre)).join('')+'</optgroup>';
-  const vivas=new Set((F.campanas?F.campanas():[]).map(c=>c.id)), todas=(F.campanasTodas?F.campanasTodas():[]).filter(c=>vivas.has(c.id));
-  if(todas.length) h+='<optgroup label="Campañas de temporada">'+todas.map(c=>op('c:'+c.id,c.nombre)).join('')+'</optgroup>';
-  return h;
-}
+function nombreFocoIdeas(){ const f=window.__foco?window.__foco.get():null; return (!f||f.esTodo||!f.nombre)?'Tu ecosistema completo':f.nombre; }
 function pintarIdeasIA(host){
   const { clave } = focoIdeasHoy();
   const lista = ideasHoyStore.porFoco[clave] || [];
-  let h='<div class="iaid-head"><div class="iaid-barra"><div class="mode-field iaid-campo"><select class="iaid-pill" data-iaid-foco aria-label="Ideas para">'+opcionesFocoIdeas()+'</select><label>Ideas para</label></div>'
+  let h='<div class="iaid-head"><div class="iaid-barra"><div class="mode-field iaid-campo"><button type="button" class="foco-pill alc-pill on" data-iaid-foco aria-haspopup="listbox" title="Elegir producto, servicio o campaña"><span class="foco-txt">'+escHtml(nombreFocoIdeas())+'</span><span class="foco-caret">▾</span></button><label>Ideas para</label></div>'
     + (!lista.length && !ideasHoyCargando ? '<div class="mode-field iaid-campo"><button type="button" class="alc-gen" data-iaid-gen>✨ DAME 5 IDEAS</button><label aria-hidden="true">&nbsp;</label></div>' : '') + '</div>'
-    + (lista.length && !ideasHoyCargando ? '<button type="button" class="link-btn" data-iaid-otras>🔄 Otras 5</button>' : '') + '</div>';
+    + (lista.length && !ideasHoyCargando ? '<button type="button" class="link-btn iaid-otras" data-iaid-otras title="Otras 5 ideas" aria-label="Otras 5 ideas">🔄</button>' : '') + '</div>';
   if(ideasHoyCargando) h+='<p class="hoy-msg">⏳ Buscando lo que te conviene publicar hoy con tu ADN, tu 366 y tu temporada…</p>';
   else if(lista.length){
     h+='<ol class="iaid-lista">'+lista.map((it,i)=>{
       const ab=i===ideaIaAbierta;
       return '<li class="iaid-it'+(ab?' on':'')+'"><button type="button" class="iaid-gancho" data-iaid-abrir="'+i+'" aria-expanded="'+ab+'"><b>«'+escHtml(it.gancho||it.idea)+'»</b>'
         +(it.tipo||it.etapa?'<span class="iaid-chips">'+(it.tipo?'<span class="hoy-chip">'+escHtml(it.tipo)+'</span>':'')+(it.etapa?'<span class="hoy-chip alt">'+escHtml(it.etapa)+'</span>':'')+'</span>':'')+'</button>'
-        +(ab?'<div class="iaid-mas"><p class="hoy-idea">'+escHtml(it.idea)+'</p><div class="iaid-acc"><button type="button" class="btn btn-solid" data-iaid-des="'+i+'">✨ Desarrollar</button><button type="button" class="btn" data-iaid-ret="'+i+'">💬 Retroalimentar</button></div><p class="iaid-nota">Retroalimentar: le cuentas más (contexto, foros, fotos con 📎) y luego arma el post.</p></div>':'')
+        +(ab?'<div class="iaid-mas"><p class="hoy-idea">'+escHtml(it.idea)+'</p><div class="iaid-acc"><button type="button" class="btn btn-solid" data-iaid-des="'+i+'">✨ Desarrollar</button><button type="button" class="btn" data-iaid-ret="'+i+'">💬 Retroalimentar</button></div></div>':'')
         +'</li>';
     }).join('')+'</ol>';
   } else if(ideasHoyError) h+='<p class="hoy-msg">'+escHtml(ideasHoyError)+' <button type="button" class="btn btn-solid" data-iaid-gen>Reintentar</button></p>';
   host.innerHTML=h;
-  const selF=host.querySelector('[data-iaid-foco]');
-  if(selF) selF.addEventListener('change',()=>{ ideaIaAbierta=-1; if(window.__foco) window.__foco.set(selF.value); pintarIdeasHoy(); });
+  const btnF=host.querySelector('[data-iaid-foco]');
+  if(btnF) btnF.addEventListener('click',e=>{ e.stopPropagation(); ideaIaAbierta=-1; abrirFocoDesde(btnF); });
   host.querySelectorAll('[data-iaid-gen],[data-iaid-otras]').forEach(b=>b.addEventListener('click',()=>{ ideaIaAbierta=-1; generarIdeasHoy(); }));
   host.querySelectorAll('[data-iaid-abrir]').forEach(b=>b.addEventListener('click',()=>{ const i=+b.dataset.iaidAbrir; ideaIaAbierta = ideaIaAbierta===i ? -1 : i; pintarIdeasIA(host); }));
   host.querySelectorAll('[data-iaid-des]').forEach(b=>b.addEventListener('click',()=>hacerPostDeIdeaHoy(+b.dataset.iaidDes)));
@@ -3970,6 +3955,14 @@ async function generarIdeasHoy(){
 }
 // Cada idea pasa al chat, que arma el post y lo guarda solo en Próximos posts.
 function hacerPostDeIdeaHoy(i){
+  const it = (ideasHoyStore.porFoco[focoIdeasHoy().clave]||[])[i];
+  if(!it) return;
+  // Abre el editor del post ya con el título, la idea, la etapa y el nombre (Cc_…), y propone el copy solo.
+  const n=normAC(it.etapa||'');
+  const etapa=n.indexOf('adquis')===0?'adquisicion':n.indexOf('consid')===0?'consideracion':n.indexOf('conver')===0?'conversion':'';
+  abrirEditor('contenido', null, {relleno:Object.assign({gancho:it.gancho||'', descripcion:it.idea||'', ganchoIdea:it.gancho||'', caption:it.idea||''}, etapa?{etapa}:{}), autoCopy:true});
+}
+function hacerPostDeIdeaHoyEnChat(i){
   const it = (ideasHoyStore.porFoco[focoIdeasHoy().clave]||[])[i];
   if(!it) return;
   guionOrgPreguntaDraft = 'Quiero hacer un post con esta idea: «'+it.idea+'».'+(it.gancho?' Gancho: «'+it.gancho+'».':'')+(it.tipo?' Tipo: '+it.tipo+'.':'')+(it.etapa?' Etapa: '+it.etapa+'.':'');
