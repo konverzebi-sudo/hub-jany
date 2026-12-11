@@ -1,4 +1,4 @@
-// Formatos de imagen (Producir en Contenido y Productor IA): tamaños exactos y lo que se le pide al generador.
+// Formatos de imagen (Producir en Contenido y Diseño con IA): tamaños exactos y lo que se le pide al generador.
 // Sin red ni costos: OpenAI va simulado y se revisa lo que se le habría mandado.
 const test = require('node:test');
 const assert = require('node:assert/strict');
