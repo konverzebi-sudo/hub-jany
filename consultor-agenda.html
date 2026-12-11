@@ -787,6 +787,26 @@ function abrirJefe(slug, c) {
 }
 
 // ───────────────────────── carga ─────────────────────────
+// Los posts e historias con fecha del Jefe de Contenido SIEMPRE deben salir aquí. Su copia en la Agenda antes solo se
+// actualizaba cuando Contenido guardaba (y ese aviso podía fallar sin verse), así que aquí se rehace desde la fuente:
+// se agregan los que faltan, se corrigen fecha/título/estado y se quitan los que ya no tienen fecha allá.
+function espejarContenido(con) {
+  if (!con) return;
+  const vivos = new Set();
+  ['historias', 'contenido'].forEach((tab) => {
+    ((con[tab]) || []).forEach((item) => {
+      if (!item || !item.id || !AP.esISO(item.fecha)) return;
+      const id = 'contenido-' + tab + '-' + item.id;
+      vivos.add(id);
+      let ev = agendaData.eventos.find((e) => e.id === id);
+      if (!ev) { ev = { id, origen: 'contenido', origenTab: tab, origenId: item.id }; agendaData.eventos.push(ev); }
+      ev.fecha = item.fecha;
+      ev.titulo = item.gancho || '(sin título)';
+      ev.estado = item.estado || 'idea';
+    });
+  });
+  agendaData.eventos = agendaData.eventos.filter((e) => e.origen !== 'contenido' || vivos.has(e.id));
+}
 async function cargar() {
   const [ag, tem, con, anu, pro] = await Promise.all([
     leerJSON(AGENDA_KEY, null), leerJSON(TEMPORADA_KEY, []), leerJSON(CONTENIDO_KEY, null), leerJSON(ANUNCIOS_KEY, []), leerJSON(PROCESO_KEY, null),
@@ -797,6 +817,7 @@ async function cargar() {
   ['historias', 'contenido'].forEach((tab) => { ((con && con[tab]) || []).forEach((it) => { if (it && it.id) idxContenido[tab + ':' + it.id] = { p: it.productoId || '', g: '', it }; }); });
   idxAnuncios = {};
   (Array.isArray(anu) ? anu : []).forEach((it) => { if (it && it.id) idxAnuncios[it.id] = { p: it.producto_id || '', g: it.grupo_id || '', it }; });
+  espejarContenido(con);
   proceso = AP.limpiarProceso(pro);
   if (window.__foco) {
     try { await Promise.race([window.__foco.ready, new Promise((r) => setTimeout(r, 4000))]); } catch (e) {}
