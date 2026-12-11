@@ -28,6 +28,35 @@ test('tope de $15: al llegar se bloquea; jefeshub nunca se bloquea', () => {
   assert.equal(saldo.estado(doc, 'jefeshub', HOY).sinTope, true);
 });
 
+test('tope a la medida por hub: el registro pone otro límite en USD', () => {
+  const reg = { hubs: [], topes: { rim: 40 } };
+  const op = saldo.opcionesDe('rim', reg);
+  assert.deepEqual(op, { topeUSD: 40, sinTope: false });
+  const doc = saldo.docNuevo(HOY);
+  saldo.descontar(doc, 20, HOY, op.topeUSD);
+  const e = saldo.estado(doc, 'rim', HOY, op);
+  assert.equal(e.bloqueado, false);
+  assert.equal(e.topeUSD, 40);
+  assert.equal(e.porcentaje, 50);
+  saldo.descontar(doc, 20, HOY, op.topeUSD);
+  assert.equal(saldo.estado(doc, 'rim', HOY, op).bloqueado, true);
+  // Sin registro (o con tope inválido) vuelve al de $15.
+  assert.deepEqual(saldo.opcionesDe('rim', null), { topeUSD: 15, sinTope: false });
+  assert.equal(saldo.opcionesDe('rim', { topes: { rim: -3 } }).topeUSD, 15);
+});
+
+test('sin tope por registro: nunca se bloquea y el consumo sigue contando', () => {
+  const reg = { hubs: [], topes: { rim: 'sin' } };
+  const op = saldo.opcionesDe('rim', reg);
+  assert.equal(op.sinTope, true);
+  const doc = saldo.docNuevo(HOY);
+  saldo.descontar(doc, 25, HOY, op.topeUSD);
+  const e = saldo.estado(doc, 'rim', HOY, op);
+  assert.equal(e.bloqueado, false);
+  assert.equal(e.sinTope, true);
+  assert.equal(e.tokensCiclo, 7500000);
+});
+
 test('hub sin tope: tokensCiclo da el consumo real aunque pase del plan', () => {
   const doc = saldo.docNuevo(HOY);
   saldo.descontar(doc, 20, HOY);
@@ -98,7 +127,8 @@ test('el mismo pago no se acredita dos veces', () => {
 // ---------- servicios de IA ----------
 
 const USO = { input_tokens: 1000, output_tokens: 100, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
-const LLENO = { cicloInicio: HOY, usadoCicloUSD: 15, paquetes: [], pagos: [] };
+// El ciclo tiene que ser el de AHORA: con una fecha fija el ciclo de 30 días ya se renovó y el tope deja de estar lleno.
+const LLENO = { cicloInicio: new Date().toISOString(), usadoCicloUSD: 15, paquetes: [], pagos: [] };
 
 // Un cuerpo mínimo para cada servicio de IA.
 const SERVICIOS = [

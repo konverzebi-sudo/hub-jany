@@ -273,5 +273,8 @@ Responde ÚNICAMENTE con este JSON (sin texto antes ni después, sin markdown, s
   solución natural? Si es una idea viral/tendencia: ¿se sostiene sola sin necesitar la marca?
 - ¿El contenido muestra un beneficio o una emoción clara?
 - ¿El CTA (si aplica) es claro y no se siente forzado?
+- ¿El caption y el guion pasan la sección A de las REGLAS DE CALIDAD (suena a persona, no a IA)?
+- Si el formato es carrusel: ¿el guion va lámina por lámina con una estructura de la sección B y la portada
+  funciona sola en el feed?
 
 Si tu guion no cumple alguno de estos puntos, ajústalo antes de responder.

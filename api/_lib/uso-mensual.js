@@ -30,4 +30,26 @@ function sumarAlMes(resumen, item) {
   return r;
 }
 
-module.exports = { sumarAlMes, mesDe, ZONA };
+// Créditos de imágenes, video y voz por herramienta (<hub>:uso-medios-mensual).
+// Forma: { desde, meses: { '2026-12': { openai: { usos, imagenes, segundos, caracteres }, gemini: {...} } } }.
+// Solo cuenta lo que se creó; el precio de cada herramienta se revisa en su propia cuenta.
+const PROVEEDORES = ['openai', 'gemini', 'higgsfield', 'elevenlabs'];
+function sumarMedio(resumen, item) {
+  const r = resumen && typeof resumen === 'object' && !Array.isArray(resumen) ? resumen : {};
+  const prov = item && PROVEEDORES.includes(item.proveedor) ? item.proveedor : null;
+  if (!prov) return r;
+  const fecha = item.date || new Date().toISOString();
+  const mes = mesDe(fecha);
+  if (!mes) return r;
+  if (!r.desde) r.desde = fecha;
+  if (!r.meses || typeof r.meses !== 'object') r.meses = {};
+  const m = r.meses[mes] || (r.meses[mes] = {});
+  const x = m[prov] || (m[prov] = { usos: 0, imagenes: 0, segundos: 0, caracteres: 0 });
+  x.usos += 1;
+  x.imagenes += Math.max(0, Number(item.imagenes) || 0);
+  x.segundos += Math.max(0, Number(item.segundos) || 0);
+  x.caracteres += Math.max(0, Number(item.caracteres) || 0);
+  return r;
+}
+
+module.exports = { sumarAlMes, sumarMedio, PROVEEDORES, mesDe, ZONA };

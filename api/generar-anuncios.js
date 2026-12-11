@@ -27,7 +27,7 @@ const PROMPT_PATH_CAMPOS_META = path.join(__dirname, '..', 'prompts', 'system-pr
 const PROMPT_PATH_CHAT = path.join(__dirname, '..', 'prompts', 'system-prompt-chat-anuncios.md');
 const PROMPT_PATH_PIEZA = path.join(__dirname, '..', 'prompts', 'system-prompt-pieza-anuncio.md');
 const PROMPT_PATH_ESTILO = path.join(__dirname, '..', 'prompts', 'system-prompt-estilo-referencia.md');
-const CHAT_MAX_MESSAGES = 40;
+const CHAT_MAX_MESSAGES = 16;
 // 10000 se quedaba corto para negocios con ADN/audiencias/catálogo detallados (ej. Rancho Seco,
 // donde solo el bloque de Audiencias ya mide ~55000 caracteres y las 4 Notas 366 ~85000): el
 // corte caía a mitad de "CONTEXTO DEL NEGOCIO", tumbando por completo Redes/Contacto, Identidad
@@ -55,10 +55,17 @@ function validarCta(valor) {
   return encontrado || '';
 }
 
+// Reglas de calidad compartidas (texto que suena a persona, carruseles virales, imágenes de nivel):
+// se agregan a los prompts que escriben copy o describen piezas.
+const PROMPT_PATH_REGLAS = path.join(__dirname, '..', 'prompts', 'reglas-calidad-contenido.md');
+const PROMPTS_CON_REGLAS = [PROMPT_PATH_DETALLE, PROMPT_PATH_PIEZA, PROMPT_PATH_CHAT];
+
 const promptCache = {};
 function cargarPrompt(rutaAbsoluta) {
   if (promptCache[rutaAbsoluta]) return promptCache[rutaAbsoluta];
-  promptCache[rutaAbsoluta] = fs.readFileSync(rutaAbsoluta, 'utf-8');
+  let texto = fs.readFileSync(rutaAbsoluta, 'utf-8');
+  if (PROMPTS_CON_REGLAS.includes(rutaAbsoluta)) texto += `\n\n${fs.readFileSync(PROMPT_PATH_REGLAS, 'utf-8')}`;
+  promptCache[rutaAbsoluta] = texto;
   return promptCache[rutaAbsoluta];
 }
 

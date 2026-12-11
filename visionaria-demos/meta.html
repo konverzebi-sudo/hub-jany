@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Demo: meta del corte</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&amp;family=Barlow:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 100%; box-sizing: border-box; background: #0F0E0C; border-radius: 22px; padding: 28px; font-family: Barlow, 'Helvetica Neue', Arial, sans-serif; color: #FFFFFF; display: flex; flex-wrap: wrap; gap: 32px; align-items: stretch">
+
+<div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px">
+<div style="position: relative; width: 240px; height: 240px">
+<svg width="240" height="240" viewBox="0 0 120 120" fill="none" role="img" aria-label="{{ringLabel}}"><circle cx="60" cy="60" r="52" stroke="#2A2A25" stroke-width="13"></circle><circle cx="60" cy="60" r="52" stroke="#C9F507" stroke-width="13" stroke-linecap="round" stroke-dasharray="327" stroke-dashoffset="{{offset}}" transform="rotate(-90 60 60)" style="transition: stroke-dashoffset .7s cubic-bezier(.23,1,.32,1)"></circle></svg>
+<div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center">
+<span style="font-family: Sora, sans-serif; font-weight: 800; font-size: 54px; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums">{{pct}}</span>
+<span style="font-size: 14px; color: #A9AC9F; font-weight: 600">de la meta</span>
+</div>
+</div>
+<div style="{{statusStyle}}">{{status}}</div>
+<span style="font-size: 14px; color: #A9AC9F">Llevas {{real}} de {{meta}}</span>
+</div>
+
+<div style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px">
+<span style="font-family: Sora, sans-serif; font-weight: 700; font-size: 20px; letter-spacing: -0.02em">Ganancia acumulada del corte</span>
+<div role="group" aria-label="Meta del corte" style="display: flex; gap: 6px; align-items: center">
+<span style="font-size: 14px; color: #A9AC9F; margin-right: 4px">Meta</span>
+<sc-for list="{{metas}}" as="m" hint-placeholder-count="3">
+<button type="button" onClick="{{m.pick}}" aria-pressed="{{m.on}}" style="{{m.style}}">{{m.label}}</button>
+</sc-for>
+</div>
+</div>
+<div style="height: 240px; display: flex; align-items: flex-end; gap: 18px; border-bottom: 1px solid #2A2A25">
+<sc-for list="{{dias}}" as="d" hint-placeholder-count="6">
+<div style="flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; gap: 4px">
+<span style="{{d.esp}}"></span>
+<span style="{{d.real}}"></span>
+</div>
+</sc-for>
+</div>
+<div role="group" aria-label="Día del corte" style="display: flex; gap: 18px">
+<sc-for list="{{dias}}" as="d" hint-placeholder-count="6">
+<button type="button" onClick="{{d.pick}}" aria-pressed="{{d.on}}" style="{{d.btn}}">{{d.label}}</button>
+</sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 18px; font-size: 14px; color: #A9AC9F">
+<span style="display: flex; align-items: center; gap: 8px"><i style="width: 14px; height: 14px; border-radius: 3px; border: 2px dashed #8C8F84; box-sizing: border-box"></i>Lo que deberías llevar</span>
+<span style="display: flex; align-items: center; gap: 8px"><i style="width: 14px; height: 14px; border-radius: 3px; background: #C9F507"></i>Vas arriba</span>
+<span style="display: flex; align-items: center; gap: 8px"><i style="width: 14px; height: 14px; border-radius: 3px; background: #FFFFFF"></i>Vas abajo</span>
+<span>Datos de ejemplo</span>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":640}}'>
+class Component extends DCLogic {
+state = { dia: 3, meta: 30000 };
+renderVals() {
+const { dia, meta } = this.state;
+const L = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const R = [3800, 9100, 13600, 19900, 24800, 31200];
+const fmt = n => '$' + Math.round(n).toLocaleString('es-MX');
+const top = Math.max(meta, R[5]) * 1.08;
+const esperado = i => meta * (i + 1) / 6;
+const dias = L.map((label, i) => {
+const vis = i <= dia;
+const ahead = R[i] >= esperado(i);
+return {
+label, on: i === dia,
+pick: () => this.setState({ dia: i }),
+esp: 'flex: 1 1 0; box-sizing: border-box; border: 2px dashed #8C8F84; border-bottom: 0; border-radius: 6px 6px 0 0; height: ' + (esperado(i) / top * 100).toFixed(1) + '%; opacity: ' + (vis ? '1' : '0.25') + '; transition: height .5s cubic-bezier(.23,1,.32,1)',
+real: 'flex: 1 1 0; border-radius: 6px 6px 0 0; background: ' + (ahead ? '#C9F507' : '#FFFFFF') + '; height: ' + (vis ? (R[i] / top * 100).toFixed(1) : '0') + '%; transition: height .5s cubic-bezier(.23,1,.32,1), background-color .2s',
+btn: 'flex: 1 1 0; min-width: 0; min-height: 40px; border-radius: 9px; font: 700 14px Barlow, sans-serif; cursor: pointer; transition: background-color .2s, color .2s; ' + (i === dia ? 'border: 0; background: #FFFFFF; color: #0F0E0C' : 'border: 1px solid #2A2A25; background: transparent; color: #A9AC9F')
+};
+});
+const metas = [25000, 30000, 40000].map(v => ({
+label: '$' + v / 1000 + 'k', on: v === meta, pick: () => this.setState({ meta: v }),
+style: 'min-height: 38px; border-radius: 9px; padding: 0 12px; font: 700 14px Barlow, sans-serif; cursor: pointer; ' + (v === meta ? 'border: 0; background: #C9F507; color: #0F0E0C' : 'border: 1px solid #2A2A25; background: transparent; color: #FFFFFF')
+}));
+const real = R[dia];
+const diff = real - esperado(dia);
+const p = Math.min(real / meta, 1);
+const ahead = diff >= 0;
+return {
+dias, metas,
+pct: Math.round(real / meta * 100) + '%',
+offset: (327 * (1 - p)).toFixed(1),
+ringLabel: 'Llevas ' + Math.round(real / meta * 100) + ' por ciento de la meta',
+real: fmt(real), meta: fmt(meta),
+status: ahead ? 'Vas ' + fmt(diff) + ' arriba de lo esperado' : 'Te faltan ' + fmt(-diff) + ' para ir al día',
+statusStyle: 'font-weight: 700; font-size: 16px; border-radius: 12px; padding: 10px 14px; text-align: center; ' + (ahead ? 'background: #C9F507; color: #0F0E0C' : 'background: #FFFFFF; color: #0F0E0C')
+};
+}
+}
+</script>
+</body>
+</html>
