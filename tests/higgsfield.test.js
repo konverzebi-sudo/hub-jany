@@ -115,14 +115,28 @@ test('Higgsfield: enviar sube la imagen sin credenciales y pide 9:16 a 720p con 
   assert.ok(!JSON.stringify(r.cuerpo).includes('secretoprueba'), 'la llave no sale del servidor');
 });
 
-test('Higgsfield: nunca pide 1080p y limita la duración a 4–10 s', async () => {
+test('Higgsfield: nunca pide 1080p y limita la duración a 4–30 s', async () => {
   S.reiniciar({ datos: {} });
   const h = conHiggsfield();
-  await pedir({ accion: 'enviar', confirmar: true, segundos: 60, resolucion: '1080p' });
+  await pedir({ accion: 'enviar', confirmar: true, segundos: 90, resolucion: '1080p' });
+  await pedir({ accion: 'enviar', confirmar: true, segundos: 1 });
+  await pedir({ accion: 'enviar', confirmar: true, segundos: 20 });
   h.restaurar();
-  const pedido = h.llamadas.find((l) => l.url.endsWith('/reference-to-video') && !l.url.includes('/estimate/'));
-  assert.equal(pedido.cuerpo.resolution, '720p');
-  assert.equal(pedido.cuerpo.duration, 10);
+  const pedidos = h.llamadas.filter((l) => l.url.endsWith('/reference-to-video') && !l.url.includes('/estimate/'));
+  assert.deepEqual(pedidos.map((p) => p.cuerpo.duration), [30, 4, 20]);
+  assert.equal(pedidos[0].cuerpo.resolution, '720p');
+});
+
+test('Higgsfield: el formato elegido va al pedido y al texto; uno no válido cae a 9:16', async () => {
+  S.reiniciar({ datos: {} });
+  const h = conHiggsfield();
+  await pedir({ accion: 'enviar', confirmar: true, formato: '16:9', segundos: 8 });
+  await pedir({ accion: 'enviar', confirmar: true, formato: '1:1' });
+  await pedir({ accion: 'enviar', confirmar: true, formato: '21:9' });
+  h.restaurar();
+  const pedidos = h.llamadas.filter((l) => l.url.endsWith('/reference-to-video') && !l.url.includes('/estimate/'));
+  assert.deepEqual(pedidos.map((p) => p.cuerpo.aspect_ratio), ['16:9', '1:1', '9:16']);
+  assert.match(pedidos[0].cuerpo.prompt, /Formato del video: 16:9\. Duración: 8 segundos\./);
 });
 
 test('Higgsfield: el tope diario (3) frena el cuarto video', async () => {
