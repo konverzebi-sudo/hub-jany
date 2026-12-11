@@ -3,6 +3,8 @@
 
 const crypto = require('crypto');
 const { sql } = require('@vercel/postgres');
+const saldo = require('../_lib/saldo');
+const tallerPago = require('../_lib/taller-pago');
 
 async function ensureTable() {
   await sql`CREATE TABLE IF NOT EXISTS kv_store (
@@ -352,6 +354,86 @@ async function manejarLeads(req, res) {
 // ese código solo se pueden escribir las secciones de ADN de ESE cliente, con campos permitidos,
 // y solo si la sección está vacía o sigue tal cual la dejó este formulario (firma en
 // "{cliente}:adn-previo-firmas") -- nunca pisa lo que ya se editó en el ADN.
+// Llave de acceso de un hub: va dentro del link que se le manda al cliente (?k=...), se queda
+// guardada en su dispositivo y le deja guardar SOLO las llaves de su hub ("<hub>:...") sin
+// escribir ninguna clave. Se deriva del token maestro (HMAC), así que no hay que guardarla en
+// ningún lado y cambia sola si algún día se cambia STORAGE_WRITE_TOKEN.
+function codigoAccesoHub(slug) {
+  const secreto = (process.env.STORAGE_WRITE_TOKEN || '').trim();
+  if (!secreto) return '';
+  return crypto.createHmac('sha256', secreto).update('acceso-hub:' + slug).digest('hex').slice(0, 24);
+}
+
+function iguales24(a, b) {
+  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+// ¿La llave del hub que manda el navegador le permite escribir esta key?
+// Clave que guarda el estado de "Taller en Vivo" (la orden de "Mandar a todos a")
+const CLASE_VIVO_KEY = 'jefeshub:taller-en-vivo';
+
+// ¿Quien manda la sesión (Bearer) es ponente o soporte de algún taller? Se confirma con Supabase.
+async function sesionEquipoValida(req) {
+  try {
+    const m = /^Bearer\s+(\S+)$/i.exec((req.headers.authorization || '').toString().trim());
+    const url = (process.env.TALLER_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+    const svc = (process.env.TALLER_SUPABASE_SERVICE_KEY || '').trim();
+    if (!m || !url || !svc) return false;
+    const u = await fetch(url + '/auth/v1/user', { headers: { apikey: svc, Authorization: 'Bearer ' + m[1] } });
+    if (!u.ok) return false;
+    const usuario = await u.json();
+    if (!usuario || !usuario.id) return false;
+    const r = await fetch(url + '/rest/v1/miembros?select=rol&user_id=eq.' + encodeURIComponent(usuario.id) + '&rol=in.(ponente,soporte)&limit=1',
+      { headers: { apikey: svc } });
+    if (!r.ok) return false;
+    const filas = await r.json();
+    return Array.isArray(filas) && filas.length > 0;
+  } catch (e) {
+    return false;
+  }
+}
+
+function accesoHubValido(req, key) {
+  const codigo = (req.headers['x-hub-codigo'] || '').toString().trim();
+  const i = key.indexOf(':');
+  if (!codigo || i < 1) return false;
+  const slug = key.slice(0, i);
+  if (!SLUG_HUB.test(slug) || slug === 'hubs') return false;
+  const esperado = codigoAccesoHub(slug);
+  return !!esperado && iguales24(codigo, esperado);
+}
+
+// GET acceso-hub?cliente=<hub> (solo con el token maestro): devuelve la llave de acceso de ese
+// hub para armar su link (/hubs la usa en el botón "Acceso").
+async function manejarAccesoHub(req, res) {
+  if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return res.status(405).json({ error: 'Method not allowed' }); }
+  const token = (req.headers['x-storage-token'] || '').toString().trim();
+  const expected = (process.env.STORAGE_WRITE_TOKEN || '').trim();
+  if (!token || !expected || token !== expected) return res.status(401).json({ error: 'No autorizado.' });
+  const slug = (req.query.cliente || '').toString();
+  if (!SLUG_HUB.test(slug) || !(await hubExiste(slug))) return res.status(400).json({ error: 'Hub inválido.' });
+  return res.status(200).json({ codigo: codigoAccesoHub(slug) });
+}
+
+// GET respaldo-hub?cliente=<hub> (solo con el token maestro): todos los datos guardados de ese hub,
+// para bajarlos a un archivo de respaldo. Las llaves de acceso no se guardan en la base, así que no salen.
+async function manejarRespaldoHub(req, res) {
+  if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return res.status(405).json({ error: 'Method not allowed' }); }
+  const token = (req.headers['x-storage-token'] || '').toString().trim();
+  const expected = (process.env.STORAGE_WRITE_TOKEN || '').trim();
+  if (!token || !expected || token !== expected) return res.status(401).json({ error: 'No autorizado.' });
+  const slug = (req.query.cliente || '').toString();
+  if (!SLUG_HUB.test(slug) || !(await hubExiste(slug))) return res.status(400).json({ error: 'Hub inválido.' });
+  const { rows } = await sql`SELECT key, value, updated_at FROM kv_store WHERE starts_with(key, ${slug + ':'}) ORDER BY key`;
+  return res.status(200).json({
+    hub: slug,
+    fecha: new Date().toISOString(),
+    total: rows.length,
+    datos: rows.map((r) => ({ key: r.key, actualizado: r.updated_at, valor: r.value })),
+  });
+}
+
 function codigoAdnPrevio(cliente) {
   const secreto = (process.env.STORAGE_WRITE_TOKEN || '').trim();
   if (!secreto) return '';
@@ -509,6 +591,322 @@ async function manejarAdnPrevio(req, res) {
   }
 }
 
+// ─── Registros de eventos (REDIMPULSOMUJER-BRIGADA/) ───
+// Caso especial de la key "registros-evento", por el mismo límite de funciones serverless
+// del plan Hobby que explica el caso de "leads".
+// - POST: público (formulario de la landing). Una persona = un teléfono por evento; si se
+//   vuelve a registrar se actualizan sus opciones y horarios en vez de duplicarla.
+// - GET ?evento=&disponibilidad=1: público, solo qué horarios están libres (sin datos personales).
+// - GET ?evento=: solo con el código del evento (header X-Evento-Codigo, env BRIGADA_CODIGO)
+//   o el LEADS_ADMIN_TOKEN, porque devuelve nombres y teléfonos. El código es corto (lo
+//   pidió la organizadora), así que tras INTENTOS_MAX fallos en BLOQUEO_MIN minutos se
+//   bloquea la lectura para todos hasta que pase la ventana.
+const INTENTOS_MAX = 10;
+const BLOQUEO_MIN = 15;
+
+// Horarios cada `min` minutos entre `desde` (incluido) y `hasta` (excluido), formato 'HH:MM'.
+function horariosCada(desde, hasta, min) {
+  const aMin = (h) => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
+  const out = [];
+  for (let t = aMin(desde); t < aMin(hasta); t += min) {
+    out.push(String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'));
+  }
+  return out;
+}
+
+// opciones: lo que se puede marcar. servicios: opciones en las que la persona elige un horario
+// (evento_citas); `cupo` = cuántas personas caben en cada horario.
+const EVENTOS = {
+  'brigada-salud-rim-2026': {
+    // talleres + a cuáles pláticas/talleres va (platica-*, taller-*), y los servicios con horario
+    opciones: ['talleres', 'platica-mental', 'taller-respira', 'platica-mama', 'taller-autoexploracion',
+      'vista', 'mastografia', 'terapia'],
+    servicios: {
+      vista: { horarios: horariosCada('09:00', '13:00', 15), cupo: 1 },
+      mastografia: { horarios: horariosCada('09:00', '13:00', 15), cupo: 1 },
+      terapia: { horarios: horariosCada('09:00', '13:00', 30), cupo: 10 },
+    },
+  },
+};
+
+// Mismo número con o sin lada de país ("52", "521") = misma persona.
+const telefonoMx = (v) => String(v || '').replace(/\D/g, '').replace(/^521?(?=\d{10}$)/, '');
+
+let registrosTablaLista = null;
+function ensureRegistrosTable() {
+  if (!registrosTablaLista) {
+    registrosTablaLista = (async () => {
+      await sql`CREATE TABLE IF NOT EXISTS evento_registros (
+        id SERIAL PRIMARY KEY,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        evento TEXT NOT NULL,
+        nombre TEXT NOT NULL,
+        telefono TEXT NOT NULL,
+        opciones TEXT NOT NULL DEFAULT '',
+        UNIQUE (evento, telefono)
+      )`;
+      // Un turno por persona y servicio. Cada horario tiene `cupo` lugares numerados (1..cupo):
+      // la base de datos misma impide que dos personas tomen el mismo lugar.
+      await sql`CREATE TABLE IF NOT EXISTS evento_citas (
+        id SERIAL PRIMARY KEY,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        evento TEXT NOT NULL,
+        servicio TEXT NOT NULL,
+        telefono TEXT NOT NULL,
+        horario TEXT,
+        lugar INT NOT NULL DEFAULT 1,
+        UNIQUE (evento, servicio, telefono)
+      )`;
+      // La primera versión (un lugar por horario) creó UNIQUE (evento, servicio, horario);
+      // se cambia por (evento, servicio, horario, lugar) para permitir cupo > 1.
+      await sql`ALTER TABLE evento_citas ADD COLUMN IF NOT EXISTS lugar INT NOT NULL DEFAULT 1`;
+      await sql`ALTER TABLE evento_citas DROP CONSTRAINT IF EXISTS evento_citas_evento_servicio_horario_key`;
+      await sql`CREATE UNIQUE INDEX IF NOT EXISTS uq_evento_citas_lugar
+        ON evento_citas (evento, servicio, horario, lugar)`;
+    })().catch(err => { registrosTablaLista = null; throw err; });
+  }
+  return registrosTablaLista;
+}
+
+async function codigoEventoValido(req) {
+  if (esAdmin(req)) return { ok: true };
+  const codigo = (req.headers['x-evento-codigo'] || '').toString().trim();
+  const esperado = (process.env.BRIGADA_CODIGO || '').trim();
+  if (!esperado) return { ok: false };
+  await ensureTable();
+  const llave = 'registros-evento:intentos-fallidos';
+  const ahora = Date.now();
+  const guardados = await kvLeer(llave);
+  const previos = (Array.isArray(guardados) ? guardados : []).filter(t => ahora - t < BLOQUEO_MIN * 60000);
+  if (previos.length >= INTENTOS_MAX) return { ok: false, bloqueado: true };
+  if (codigo && iguales(codigo, esperado)) return { ok: true };
+  await kvEscribir(llave, previos.concat(ahora));
+  return { ok: false };
+}
+
+async function disponibilidadEvento(evento, ev) {
+  const { rows } = await sql`SELECT servicio, horario FROM evento_citas
+    WHERE evento = ${evento} AND horario IS NOT NULL`;
+  const usados = {};
+  rows.forEach(r => { const k = r.servicio + ' ' + r.horario; usados[k] = (usados[k] || 0) + 1; });
+  const servicios = {};
+  for (const [s, conf] of Object.entries(ev.servicios)) {
+    servicios[s] = conf.horarios.map(h => {
+      const quedan = Math.max(0, conf.cupo - (usados[s + ' ' + h] || 0));
+      return { hora: h, libre: quedan > 0, quedan, cupo: conf.cupo };
+    });
+  }
+  return { servicios };
+}
+
+async function manejarRegistrosEvento(req, res) {
+  try {
+    await ensureRegistrosTable();
+  } catch (err) {
+    return res.status(500).json({ error: 'No se pudo conectar a la base de datos.' });
+  }
+
+  if (req.method === 'POST') {
+    const b = req.body || {};
+    if (b.sitio) return res.status(200).json({ ok: true }); // campo trampa: solo lo llenan bots
+    const evento = typeof b.evento === 'string' ? b.evento : '';
+    const ev = EVENTOS[evento];
+    if (!ev) return res.status(400).json({ error: 'evento_invalido' });
+    const nombre = limitar(typeof b.nombre === 'string' ? b.nombre.trim() : '', 200);
+    if (!nombre) return res.status(400).json({ error: 'falta_nombre' });
+    const telefono = telefonoMx(b.telefono);
+    if (telefono.length < 10 || telefono.length > 15) return res.status(400).json({ error: 'telefono_invalido' });
+    const opciones = [...new Set(Array.isArray(b.opciones) ? b.opciones : [])].filter(o => ev.opciones.includes(o));
+    if (!opciones.length) return res.status(400).json({ error: 'faltan_opciones' });
+    const pedidos = b.horarios && typeof b.horarios === 'object' ? b.horarios : {};
+    for (const [s, conf] of Object.entries(ev.servicios)) {
+      if (opciones.includes(s) && !conf.horarios.includes(pedidos[s])) {
+        return res.status(400).json({ error: 'falta_horario', servicio: s });
+      }
+    }
+
+    try {
+      // Primero los turnos (pueden chocar con otra persona); el registro se guarda al final
+      // para que nadie quede inscrito a un servicio sin su horario.
+      const ocupados = [];
+      for (const [s, conf] of Object.entries(ev.servicios)) {
+        const { rows } = await sql`SELECT horario FROM evento_citas
+          WHERE evento = ${evento} AND servicio = ${s} AND telefono = ${telefono}`;
+        const actual = rows[0];
+        if (!opciones.includes(s)) {
+          if (actual) await sql`DELETE FROM evento_citas WHERE evento = ${evento} AND servicio = ${s} AND telefono = ${telefono}`;
+          continue;
+        }
+        const horario = pedidos[s];
+        if (actual && actual.horario === horario) continue;
+        // Se prueba cada lugar del horario hasta encontrar uno libre; si todos chocan, está lleno.
+        let tomado = false;
+        for (let lugar = 1; lugar <= conf.cupo && !tomado; lugar++) {
+          try {
+            if (actual) {
+              await sql`UPDATE evento_citas SET horario = ${horario}, lugar = ${lugar}
+                WHERE evento = ${evento} AND servicio = ${s} AND telefono = ${telefono}`;
+            } else {
+              await sql`INSERT INTO evento_citas (evento, servicio, telefono, horario, lugar)
+                VALUES (${evento}, ${s}, ${telefono}, ${horario}, ${lugar})`;
+            }
+            tomado = true;
+          } catch (err) {
+            if (!esChoqueDeHorario(err)) throw err;
+          }
+        }
+        if (!tomado) ocupados.push(s);
+      }
+      if (ocupados.length) {
+        return res.status(409).json({ error: 'horario_ocupado', ocupados, ...(await disponibilidadEvento(evento, ev)) });
+      }
+
+      const { rows } = await sql`
+        INSERT INTO evento_registros (evento, nombre, telefono, opciones)
+        VALUES (${evento}, ${nombre}, ${telefono}, ${opciones.join(',')})
+        ON CONFLICT (evento, telefono) DO UPDATE
+          SET nombre = EXCLUDED.nombre, opciones = EXCLUDED.opciones, updated_at = now()
+        RETURNING (xmax = 0) AS nuevo
+      `;
+      return res.status(200).json({ ok: true, nuevo: rows[0].nuevo });
+    } catch (err) {
+      return res.status(500).json({ error: 'Error guardando el registro.' });
+    }
+  }
+
+  if (req.method === 'GET') {
+    const evento = (req.query.evento || '').toString();
+    const ev = EVENTOS[evento];
+    if (!ev) return res.status(400).json({ error: 'evento_invalido' });
+
+    if (req.query.disponibilidad) {
+      try {
+        return res.status(200).json(await disponibilidadEvento(evento, ev));
+      } catch (err) {
+        return res.status(500).json({ error: 'Error leyendo la disponibilidad.' });
+      }
+    }
+
+    let acceso;
+    try { acceso = await codigoEventoValido(req); }
+    catch (err) { return res.status(500).json({ error: 'No se pudo conectar a la base de datos.' }); }
+    if (acceso.bloqueado) return res.status(429).json({ error: 'demasiados_intentos' });
+    if (!acceso.ok) return res.status(401).json({ error: 'No autorizado.' });
+    try {
+      const registros = await sql`
+        SELECT id, created_at, updated_at, nombre, telefono, opciones
+        FROM evento_registros WHERE evento = ${evento} ORDER BY created_at ASC`;
+      const citas = await sql`
+        SELECT created_at, servicio, telefono, horario
+        FROM evento_citas WHERE evento = ${evento} ORDER BY created_at ASC`;
+      return res.status(200).json({ registros: registros.rows, citas: citas.rows });
+    } catch (err) {
+      return res.status(500).json({ error: 'Error leyendo los registros.' });
+    }
+  }
+
+  res.setHeader('Allow', 'GET, POST, OPTIONS');
+  return res.status(405).json({ error: 'Method not allowed' });
+}
+
+// ─── Tope de tokens por hub y paquetes extra (api/_lib/saldo.js) ───
+// Vive aquí por el mismo límite de funciones del plan Hobby.
+// - GET saldo?cliente=<hub>: estado para la barra de consumo (porcentaje, tokens, renovación, link de compra).
+// - POST stripe-webhook: aviso de pago de Stripe. No se confía en el contenido del aviso: se vuelve a
+//   consultar la sesión de pago directo a Stripe con STRIPE_SECRET_KEY y solo se acredita si está
+//   pagada, en MXN, por el precio del paquete y con un hub válido en client_reference_id.
+// - Las llaves <hub>:saldo y los registros de uso solo los escribe el servidor (ver más abajo).
+const SLUG_HUB = /^[a-z0-9][a-z0-9-]{1,39}$/;
+const HUBS_FIJOS = ['jefeshub', 'rancho-seco', 'rim', 'optica-one'];
+const LLAVES_SOLO_SERVIDOR = /:(saldo|uso-tokens-log|uso-tokens-mensual|uso-medios-mensual)$/;
+
+async function hubExiste(slug) {
+  if (HUBS_FIJOS.includes(slug)) return true;
+  const reg = await kvLeer('hubs:registro').catch(() => null);
+  return !!(reg && Array.isArray(reg.hubs) && reg.hubs.some((h) => h && h.slug === slug));
+}
+
+async function manejarSaldo(req, res) {
+  if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return res.status(405).json({ error: 'Method not allowed' }); }
+  const slug = (req.query.cliente || '').toString();
+  if (!SLUG_HUB.test(slug)) return res.status(400).json({ error: 'Hub inválido.' });
+  try {
+    const ahora = new Date().toISOString();
+    const reg = await kvLeer('hubs:registro').catch(() => null);
+    const e = saldo.estado(await saldo.cargar(slug, kvLeer, ahora, reg), slug, ahora, saldo.opcionesDe(slug, reg));
+    const link = (process.env.STRIPE_LINK_PAQUETE || '').trim();
+    e.linkCompra = link ? link + (link.includes('?') ? '&' : '?') + 'client_reference_id=' + encodeURIComponent(slug) : null;
+    return res.status(200).json(e);
+  } catch (err) {
+    return res.status(500).json({ error: 'No se pudo leer el saldo.' });
+  }
+}
+
+async function manejarStripeWebhook(req, res) {
+  if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return res.status(405).json({ error: 'Method not allowed' }); }
+  const evento = req.body || {};
+  const tipos = ['checkout.session.completed', 'checkout.session.async_payment_succeeded'];
+  const idSesion = evento && evento.data && evento.data.object && evento.data.object.id;
+  // Otros avisos de Stripe se ignoran con 200 para que no los reintente.
+  if (!tipos.includes(evento.type) || typeof idSesion !== 'string' || !/^cs_[A-Za-z0-9_]+$/.test(idSesion)) {
+    return res.status(200).json({ ok: true, ignorado: true });
+  }
+  const clave = (process.env.STRIPE_SECRET_KEY || '').trim();
+  if (!clave) return res.status(500).json({ error: 'Falta configurar STRIPE_SECRET_KEY.' });
+  let sesion;
+  try {
+    const r = await fetch('https://api.stripe.com/v1/checkout/sessions/' + encodeURIComponent(idSesion), {
+      headers: { Authorization: 'Bearer ' + clave },
+    });
+    if (r.status === 404) return res.status(200).json({ ok: true, ignorado: true });
+    if (!r.ok) return res.status(502).json({ error: 'No se pudo confirmar el pago con Stripe.' }); // Stripe reintenta
+    sesion = await r.json();
+  } catch (err) {
+    return res.status(502).json({ error: 'No se pudo confirmar el pago con Stripe.' });
+  }
+  const slug = (sesion.client_reference_id || '').toString();
+  const pagado = sesion.payment_status === 'paid';
+  const monto = sesion.currency === 'mxn' && sesion.amount_total === saldo.PRECIO_MXN * 100;
+  if (!pagado) return res.status(200).json({ ok: true, pendiente: true }); // OXXO: llega después como async_payment_succeeded
+  if (!monto || !SLUG_HUB.test(slug) || !(await hubExiste(slug))) {
+    return res.status(200).json({ ok: true, ignorado: true, motivo: 'pago que no corresponde a un paquete de un hub' });
+  }
+  try {
+    const ahora = new Date().toISOString();
+    const doc = await saldo.cargar(slug, kvLeer, ahora);
+    const nuevo = saldo.agregarPaquete(doc, sesion.id, ahora, 'stripe');
+    if (nuevo) await kvEscribir(`${slug}:saldo`, doc);
+    return res.status(200).json({ ok: true, acreditado: nuevo, hub: slug });
+  } catch (err) {
+    return res.status(500).json({ error: 'No se pudo acreditar el paquete.' }); // Stripe reintenta
+  }
+}
+
+// ─── Zoom (Meeting SDK) para la clase del taller: GET zoom-firma?mn=<número de reunión> ───
+// Firma (JWT HS256) que el navegador necesita para entrar a la reunión dentro de la plataforma.
+// La clave secreta (ZOOM_SDK_SECRET) vive solo en Vercel: nunca sale de aquí.
+// La firma no da acceso por sí sola: entrar a la reunión sigue pidiendo el número y la contraseña.
+function firmaZoom(mn) {
+  const key = process.env.ZOOM_SDK_KEY, secret = process.env.ZOOM_SDK_SECRET;
+  if (!key || !secret) throw new Error('Zoom no está configurado (faltan ZOOM_SDK_KEY o ZOOM_SDK_SECRET).');
+  const iat = Math.floor(Date.now() / 1000) - 30, exp = iat + 2 * 60 * 60; // válida 2 horas
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const cuerpo = b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ appKey: key, sdkKey: key, mn: String(mn), role: 0, iat, exp, tokenExp: exp });
+  return cuerpo + '.' + crypto.createHmac('sha256', secret).update(cuerpo).digest('base64url');
+}
+
+function manejarZoomFirma(req, res) {
+  if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return res.status(405).json({ error: 'Method not allowed' }); }
+  const mn = String(req.query.mn || '').replace(/\D/g, '');
+  if (!mn || mn.length < 9 || mn.length > 11) return res.status(400).json({ error: 'Número de reunión inválido.' });
+  try {
+    return res.status(200).json({ signature: firmaZoom(mn), sdkKey: process.env.ZOOM_SDK_KEY });
+  } catch (e) {
+    return res.status(500).json({ error: 'Zoom no está configurado todavía.' });
+  }
+}
+
 module.exports = async function handler(req, res) {
   // Los datos cambian por dispositivo en cualquier momento: nunca cachear
   // esta respuesta (ni en el browser ni en el edge de Vercel), o un refresh
@@ -516,9 +914,10 @@ module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store, max-age=0');
   // jefeshub.com (GitHub Pages) vive en otro origen que agentes.jefeshub.com
   // (Vercel) — sin esto el navegador bloquea el fetch desde /davilada o el diagnóstico.
-  res.setHeader('Access-Control-Allow-Origin', 'https://jefeshub.com');
+  const origenPermitido = ['https://jefeshub.com', 'https://clase.jefeshub.com'].includes(req.headers.origin) ? req.headers.origin : 'https://jefeshub.com';
+  res.setHeader('Access-Control-Allow-Origin', origenPermitido);
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Storage-Token, X-Leads-Token');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Storage-Token, X-Hub-Codigo, X-Leads-Token, X-Evento-Codigo, Authorization');
   if (req.method === 'OPTIONS') {
     return res.status(204).end();
   }
@@ -531,12 +930,51 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ error: 'Key inválida.' });
   }
 
+  if (key === 'zoom-firma') {
+    return manejarZoomFirma(req, res);
+  }
+
   if (key === 'leads') {
     return manejarLeads(req, res);
   }
 
   if (key === 'adn-previo') {
     return manejarAdnPrevio(req, res);
+  }
+
+  if (key === 'registros-evento') {
+    return manejarRegistrosEvento(req, res);
+  }
+
+  if (key === 'saldo') {
+    return manejarSaldo(req, res);
+  }
+
+  if (key === 'stripe-webhook') {
+    return manejarStripeWebhook(req, res);
+  }
+
+  // Pago en la landing de GoHighLevel → acceso al taller (api/_lib/taller-pago.js).
+  if (key === 'ghl-pago') {
+    return tallerPago.manejarPagoGhl(req, res);
+  }
+  // La página de gracias de GHL revisa que el correo ya haya pagado antes de crear la contraseña.
+  if (key === 'verificar-pago') {
+    return tallerPago.manejarVerificarPago(req, res);
+  }
+
+  if (key === 'acceso-hub') {
+    return manejarAccesoHub(req, res);
+  }
+
+  if (key === 'respaldo-hub') {
+    return manejarRespaldoHub(req, res);
+  }
+
+  // El saldo y los registros de uso de cada hub solo los escribe el servidor: el token
+  // compartido también lo usan los clientes para guardar su ADN, así que no basta.
+  if (req.method === 'POST' && LLAVES_SOLO_SERVIDOR.test(key)) {
+    return res.status(403).json({ error: 'Esta información solo la actualiza el sistema.' });
   }
 
   try {
@@ -565,8 +1003,12 @@ module.exports = async function handler(req, res) {
       // vuelva a pedirlo en cada guardado.
       const token = (req.headers['x-storage-token'] || '').toString().trim();
       const expected = (process.env.STORAGE_WRITE_TOKEN || '').trim();
-      if (!token || !expected || token !== expected) {
-        return res.status(401).json({ error: 'No autorizado.' });
+      // Token maestro (dueña / equipo) o la llave de acceso del hub dueño de esta key (clientes).
+      if (!(token && expected && token === expected) && !accesoHubValido(req, key)) {
+        // Estado de la clase en vivo: también lo puede guardar ponente o soporte con su sesión (entra con correo y contraseña)
+        if (!(key === CLASE_VIVO_KEY && (await sesionEquipoValida(req)))) {
+          return res.status(401).json({ error: 'No autorizado.' });
+        }
       }
     }
     const body = req.body || {};

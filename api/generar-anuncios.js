@@ -14,6 +14,10 @@
 const fs = require('fs');
 const path = require('path');
 const { sql } = require('@vercel/postgres');
+const { sumarAlMes } = require('./_lib/uso-mensual');
+const { revisar: revisarSaldo, cobrar: cobrarSaldo } = require('./_lib/saldo');
+const { systemConCache, historialConCache, camposUso } = require('./_lib/cache-claude');
+const { formatearCampanaSeleccionada, contextoCampanaModo } = require('./_lib/campana-temporada');
 
 const DEFAULT_CLIENTE = 'jefeshub';
 const PROMPT_PATH_IDEAS = path.join(__dirname, '..', 'prompts', 'system-prompt-ideas-anuncios.md');
@@ -21,7 +25,9 @@ const PROMPT_PATH_DETALLE = path.join(__dirname, '..', 'prompts', 'system-prompt
 const PROMPT_PATH_TARGETING = path.join(__dirname, '..', 'prompts', 'system-prompt-targeting-anuncios.md');
 const PROMPT_PATH_CAMPOS_META = path.join(__dirname, '..', 'prompts', 'system-prompt-campos-meta.md');
 const PROMPT_PATH_CHAT = path.join(__dirname, '..', 'prompts', 'system-prompt-chat-anuncios.md');
-const CHAT_MAX_MESSAGES = 40;
+const PROMPT_PATH_PIEZA = path.join(__dirname, '..', 'prompts', 'system-prompt-pieza-anuncio.md');
+const PROMPT_PATH_ESTILO = path.join(__dirname, '..', 'prompts', 'system-prompt-estilo-referencia.md');
+const CHAT_MAX_MESSAGES = 16;
 // 10000 se quedaba corto para negocios con ADN/audiencias/catálogo detallados (ej. Rancho Seco,
 // donde solo el bloque de Audiencias ya mide ~55000 caracteres y las 4 Notas 366 ~85000): el
 // corte caía a mitad de "CONTEXTO DEL NEGOCIO", tumbando por completo Redes/Contacto, Identidad
@@ -49,10 +55,17 @@ function validarCta(valor) {
   return encontrado || '';
 }
 
+// Reglas de calidad compartidas (texto que suena a persona, carruseles virales, imágenes de nivel):
+// se agregan a los prompts que escriben copy o describen piezas.
+const PROMPT_PATH_REGLAS = path.join(__dirname, '..', 'prompts', 'reglas-calidad-contenido.md');
+const PROMPTS_CON_REGLAS = [PROMPT_PATH_DETALLE, PROMPT_PATH_PIEZA, PROMPT_PATH_CHAT];
+
 const promptCache = {};
 function cargarPrompt(rutaAbsoluta) {
   if (promptCache[rutaAbsoluta]) return promptCache[rutaAbsoluta];
-  promptCache[rutaAbsoluta] = fs.readFileSync(rutaAbsoluta, 'utf-8');
+  let texto = fs.readFileSync(rutaAbsoluta, 'utf-8');
+  if (PROMPTS_CON_REGLAS.includes(rutaAbsoluta)) texto += `\n\n${fs.readFileSync(PROMPT_PATH_REGLAS, 'utf-8')}`;
+  promptCache[rutaAbsoluta] = texto;
   return promptCache[rutaAbsoluta];
 }
 
@@ -105,8 +118,13 @@ async function registrarUsoTokens(clienteId, endpoint, usage) {
   try {
     const key = `${clienteId}:uso-tokens-log`;
     const items = (await leerJSON(key)) || [];
-    items.push({ date: new Date().toISOString(), endpoint, inputTokens: usage?.input_tokens || 0, outputTokens: usage?.output_tokens || 0 });
+    items.push({ date: new Date().toISOString(), endpoint, ...camposUso(usage) });
     await escribirJSON(key, items.slice(-500));
+    // Resumen mensual permanente (el registro de arriba solo guarda los últimos 500 usos).
+    const keyMes = `${clienteId}:uso-tokens-mensual`;
+    await escribirJSON(keyMes, sumarAlMes(await leerJSON(keyMes).catch(() => null), items[items.length - 1]));
+    // Descuenta el costo real de esta llamada del tope del hub (api/_lib/saldo.js).
+    await cobrarSaldo(clienteId, items[items.length - 1], leerJSON, escribirJSON);
   } catch (err) {
     // No bloquear la respuesta al usuario si falla el registro de uso.
   }
@@ -133,14 +151,15 @@ function formatearIdentidad(d) {
 // se agrega una combinación nueva ahí, agregarla aquí también para que los prompts de imagen/video
 // puedan describirla en vez de inventar una tipografía genérica.
 const FONT_COMBOS_AI = {
-  'bold-impact': { nombre: 'Bold Impact', fuente: 'Bebas Neue' },
-  'modern-clean': { nombre: 'Modern Clean', fuente: 'Montserrat' },
-  'elegant-luxury': { nombre: 'Elegant Luxury', fuente: 'Playfair Display' },
-  'sporty-dynamic': { nombre: 'Sporty Dynamic', fuente: 'Oswald' },
-  'varsity-sport': { nombre: 'Varsity Sport', fuente: 'Anton' },
-  'western-rustic': { nombre: 'Western Rustic', fuente: 'Rye' },
-  'friendly-rounded': { nombre: 'Friendly Rounded', fuente: 'Quicksand' },
-  'tech-digital': { nombre: 'Tech Digital', fuente: 'Space Grotesk' },
+  'bold-impact': { nombre: 'Bold Impact', fuente: 'Bebas Neue', texto: 'Inter' },
+  'modern-clean': { nombre: 'Modern Clean', fuente: 'Montserrat', texto: 'Lato' },
+  'elegant-luxury': { nombre: 'Elegant Luxury', fuente: 'Playfair Display', texto: 'Raleway' },
+  'sporty-dynamic': { nombre: 'Sporty Dynamic', fuente: 'Oswald', texto: 'Roboto' },
+  'varsity-sport': { nombre: 'Varsity Sport', fuente: 'Anton', texto: 'Barlow' },
+  'western-rustic': { nombre: 'Western Rustic', fuente: 'Rye', texto: 'Roboto Slab' },
+  'friendly-rounded': { nombre: 'Friendly Rounded', fuente: 'Quicksand', texto: 'Nunito' },
+  'tech-digital': { nombre: 'Tech Digital', fuente: 'Space Grotesk', texto: 'Inter' },
+  'warm-editorial': { nombre: 'Warm Editorial', fuente: 'DM Serif Display', texto: 'DM Sans' },
 };
 
 // Datos reales del paso "Logo y Colores" del ADN (brand-book.visual) -- sin esto los prompts de
@@ -154,7 +173,7 @@ function formatearVisual(d) {
   }
   const combo = d.tipografia_combo && FONT_COMBOS_AI[d.tipografia_combo];
   if (combo) {
-    lineas.push(`Tipografía real de la marca: ${combo.fuente} (estilo "${combo.nombre}") -- si prompt_imagen describe texto en pantalla, pide que se vea en esta tipografía.`);
+    lineas.push(`Tipografía real de la marca: títulos en ${combo.fuente} y textos en ${combo.texto} (estilo "${combo.nombre}") -- si prompt_imagen describe texto en pantalla, pide los títulos en ${combo.fuente} y el texto chico en ${combo.texto}.`);
   }
   if (d.logo) {
     lineas.push('La marca YA tiene un logo real definido -- en prompt_imagen y prompt_video nunca describas ni inventes un logo, símbolo o ícono de marca nuevo; en vez de eso, si el anuncio lo pide, indica dejar un espacio limpio para pegar el logo real después.');
@@ -272,6 +291,7 @@ function formatearCatalogo(items, grupos, grupoId) {
   const lineas = filtrados.map((p) => {
     const partes = [p.nombre];
     if (p.tipo) partes.push(p.tipo);
+    if (p.precio) partes.push(`precio: ${p.precio}`);
     if (p.grupo_id && nombrePorGrupo[p.grupo_id]) partes.push(`grupo: ${nombrePorGrupo[p.grupo_id]}`);
     if (p.notas) partes.push(`notas: ${p.notas}`);
     return '- ' + partes.join(' · ');
@@ -508,23 +528,53 @@ async function construirContexto366Notas(clienteId, numeroWhatsappGeneral) {
   return { texto: bloques.length ? bloques.join('\n\n') : null, comunicaciones };
 }
 
-function formatearRadar(historial) {
-  if (!Array.isArray(historial) || historial.length === 0) return null;
-  const ultimo = historial[historial.length - 1];
-  if (!ultimo) return null;
-  const insights = Array.isArray(ultimo.insights) ? ultimo.insights : [];
-  if (insights.length === 0) return null;
-  const lineas = insights.slice(0, 8).map((ins) => {
-    const esObjeto = ins && typeof ins === 'object';
-    const texto = esObjeto ? ins.insight : ins;
-    if (!texto) return null;
-    const partes = [texto];
-    if (esObjeto && ins.uso) partes.push(`uso: ${ins.uso}`);
-    if (esObjeto && ins.prioridad) partes.push(`prioridad: ${ins.prioridad}`);
-    return '- ' + partes.join(' · ');
-  }).filter(Boolean);
-  if (lineas.length === 0) return null;
-  return `RADAR DE MERCADO (corrida más reciente${ultimo.date ? ', ' + ultimo.date : ''}):\n` + lineas.join('\n');
+// Estilo de referentes: brief que arma el Jefe del Faro (paso 6) en <hub>:radar-estilo. "para" = lo que
+// le toca a este Jefe ('contenido' | 'anuncios'). Inspiración para adaptar, nunca para copiar.
+function formatearEstiloReferentes(estilos, para) {
+  const lista = Array.isArray(estilos) ? estilos.filter((e) => e && e.brief) : [];
+  if (lista.length === 0) return null;
+  const ultimo = lista[lista.length - 1];
+  const b = ultimo.brief || {};
+  const puntos = (titulo, arr) => {
+    const a = (Array.isArray(arr) ? arr : []).filter((x) => typeof x === 'string' && x.trim()).slice(0, 5);
+    return a.length ? `${titulo}\n${a.map((x) => `- ${x}`).join('\n')}` : null;
+  };
+  const partes = [
+    b.resumen ? `Resumen: ${b.resumen}` : null,
+    puntos('Voz y tono a tomar:', b.voz_y_tono_a_tomar),
+    puntos('Hooks que funcionan:', b.hooks_que_funcionan),
+    puntos('Qué NO copiar:', b.que_no_copiar),
+    b.como_mezclarlo_con_la_marca ? `Cómo mezclarlo con la marca: ${b.como_mezclarlo_con_la_marca}` : null,
+    puntos(para === 'anuncios' ? 'Para los anuncios:' : 'Para el contenido:', para === 'anuncios' ? b.para_anuncios : b.para_contenido),
+  ].filter(Boolean);
+  if (partes.length === 0) return null;
+  const foco = ultimo.foco && ultimo.foco.nombre ? ` · enfocado en ${ultimo.foco.nombre}` : '';
+  return `ESTILO DE REFERENTES (brief del Jefe del Faro${ultimo.date ? ', ' + ultimo.date : ''}${foco}) — úsalo como inspiración para darle estilo mezclado con la voz de la marca; nunca copies frases, guiones ni identidad visual de nadie:\n` + partes.join('\n');
+}
+
+function formatearRadar(historial, estilos, para) {
+  const items = Array.isArray(historial) ? historial : [];
+  // Última corrida CON insights: un diagnóstico más reciente (que no trae insights) no debe esconder el radar.
+  let ultimo = null;
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (items[i] && Array.isArray(items[i].insights) && items[i].insights.length > 0) { ultimo = items[i]; break; }
+  }
+  const bloques = [];
+  if (ultimo) {
+    const lineas = ultimo.insights.slice(0, 8).map((ins) => {
+      const esObjeto = ins && typeof ins === 'object';
+      const texto = esObjeto ? ins.insight : ins;
+      if (!texto) return null;
+      const partes = [texto];
+      if (esObjeto && ins.uso) partes.push(`uso: ${ins.uso}`);
+      if (esObjeto && ins.prioridad) partes.push(`prioridad: ${ins.prioridad}`);
+      return '- ' + partes.join(' · ');
+    }).filter(Boolean);
+    if (lineas.length > 0) bloques.push(`RADAR DE MERCADO (corrida más reciente${ultimo.date ? ', ' + ultimo.date : ''}):\n` + lineas.join('\n'));
+  }
+  const estilo = formatearEstiloReferentes(estilos, para);
+  if (estilo) bloques.push(estilo);
+  return bloques.length > 0 ? bloques.join('\n\n') : null;
 }
 
 function formatearProducto(items, productoId, etiqueta) {
@@ -533,8 +583,29 @@ function formatearProducto(items, productoId, etiqueta) {
   if (!p) return null;
   const partes = [p.nombre];
   if (p.tipo) partes.push(p.tipo);
+  if (p.precio) partes.push(`precio: ${p.precio}`);
   if (p.notas) partes.push(`notas: ${p.notas}`);
-  return `PRODUCTO ESPECÍFICO A ENFOCAR (${etiqueta}):\n- ` + partes.join(' · ');
+  return `PRODUCTO ESPECÍFICO A ENFOCAR (${etiqueta}). Todo lo que generes debe servir para VENDER este producto o servicio (su precio, a quién le sirve, qué problema resuelve); no mezcles otros productos del catálogo:\n- ` + partes.join(' · ');
+}
+
+// Campaña de Jefe de Temporada del producto en foco (la más reciente): los anuncios nacen ya alineados a su oferta,
+// fechas, ángulos y frases, sin volver a explicarlos. Sin campaña para ese producto, devuelve el bloque tal cual.
+async function conCampanaTemporada(clienteId, productoId, bloque, campanaId) {
+  // Con una campaña elegida en la pastilla: estrategia completa + guía paso a paso (modo campaña).
+  if (campanaId) {
+    const modo = await contextoCampanaModo(leerJSON, clienteId, campanaId, 'anuncios').catch(() => null);
+    if (modo) return bloque ? bloque + '\n\n' + modo : modo;
+  }
+  if (!productoId) return bloque;
+  const campanas = await leerJSON(`${clienteId}:temporada-campanas`).catch(() => null);
+  const delProducto = (Array.isArray(campanas) ? campanas : []).filter((c) => c && c.producto_id === productoId);
+  if (!delProducto.length) return bloque;
+  const clave = (c) => String(c.fecha_fin_activa || c.fecha_inicio_activa || '');
+  const camp = delProducto.slice().sort((a, b) => clave(b).localeCompare(clave(a)))[0];
+  const texto = formatearCampanaSeleccionada(camp);
+  if (!texto) return bloque;
+  const extra = 'CAMPAÑA DE TEMPORADA DE ESTE PRODUCTO (úsala si el anuncio es de esa temporada; respeta su oferta, fechas, ángulos y frases):\n' + truncar(texto, 3500);
+  return bloque ? bloque + '\n\n' + extra : extra;
 }
 
 // Datos del producto que se venía trabajando en Jefe 366 (llegan en modo guiado, aunque el producto
@@ -592,8 +663,13 @@ async function formatearBancoConversacionesWhatsApp(clienteId) {
   return 'BANCO DE CONVERSACIONES REALES DE WHATSAPP (guardadas por el usuario en Jefe WhatsApp y Ventas -- son transcripciones reales de clientes, úsalas para frases reales, objeciones y tono; no las inventes ni las repitas tal cual):\n\n' + recortado;
 }
 
+// Slug del nombre de una oferta de Producto 366 (igual al que arma la pastilla de foco en el navegador).
+function slugOferta366(nombre) {
+  return (nombre || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
 async function construirContexto(clienteId, grupoId) {
-  const [identidad, tono, audiencia, catalogo, grupos, contexto366, radarHistorial, conversacionReciente, bloqueRetroalimentacion, bancoConversaciones, redes, visual] = await Promise.all([
+  const [identidad, tono, audiencia, catalogo, grupos, contexto366, radarHistorial, radarEstilo, conversacionReciente, bloqueRetroalimentacion, bancoConversaciones, redes, visual, ofertas366] = await Promise.all([
     leerJSON(`${clienteId}:brand-book.identidad`).catch(() => null),
     leerJSON(`${clienteId}:brand-book.tono`).catch(() => null),
     leerAudiencias(clienteId).catch(() => []),
@@ -601,11 +677,13 @@ async function construirContexto(clienteId, grupoId) {
     leerJSON(`${clienteId}:grupos-negocio`).catch(() => null),
     construirContexto366Notas(clienteId).catch(() => ({ texto: null, comunicaciones: [] })),
     leerJSON(`${clienteId}:radar-historial`).catch(() => null),
+    leerJSON(`${clienteId}:radar-estilo`).catch(() => null),
     formatearConversacion366NoGuardada(clienteId).catch(() => null),
     formatearRetroalimentacion(clienteId).catch(() => null),
     formatearBancoConversacionesWhatsApp(clienteId).catch(() => null),
     leerJSON(`${clienteId}:brand-book.redes`).catch(() => null),
     leerJSON(`${clienteId}:brand-book.visual`).catch(() => null),
+    leerProductos366(clienteId).catch(() => []),
   ]);
 
   const bloque366 = contexto366 ? contexto366.texto : null;
@@ -620,7 +698,7 @@ async function construirContexto(clienteId, grupoId) {
     formatearVisual(visual),
   ].filter(Boolean);
 
-  const bloqueRadar = formatearRadar(radarHistorial);
+  const bloqueRadar = formatearRadar(radarHistorial, radarEstilo, 'anuncios');
 
   const partes = [];
   partes.push(bloquesNegocio.length
@@ -636,7 +714,15 @@ async function construirContexto(clienteId, grupoId) {
   if (bloqueRetroalimentacion) partes.push(bloqueRetroalimentacion);
   if (bancoConversaciones) partes.push(bancoConversaciones);
 
-  return { contexto: truncar(partes.join('\n\n---\n\n'), CONTEXT_CHAR_LIMIT), catalogo, linkContacto };
+  // Para ubicar el producto elegido: catálogo del ADN + ofertas de Producto 366 que no estén en él (id '366-<slug>').
+  const catalogoConOfertas = Array.isArray(catalogo) ? catalogo.slice() : [];
+  (ofertas366 || []).forEach((o) => {
+    const nombre = ((o && o.nombre) || '').toString().trim();
+    if (!nombre || catalogoConOfertas.some((p) => p && p.nombre && p.nombre.toString().trim().toLowerCase() === nombre.toLowerCase())) return;
+    const notas = [o.que_vendemos, o.oferta_irresistible && `Oferta irresistible: ${o.oferta_irresistible}`].filter(Boolean).join(' | ');
+    catalogoConOfertas.push({ id: '366-' + slugOferta366(nombre), nombre, tipo: 'Oferta 366', grupo_id: o.grupo_id || '', notas: truncar(notas, 700) });
+  });
+  return { contexto: truncar(partes.join('\n\n---\n\n'), CONTEXT_CHAR_LIMIT), catalogo: catalogoConOfertas, linkContacto };
 }
 
 function extractJson(text) {
@@ -725,7 +811,7 @@ async function manejarModoIdeas(body, res) {
 
   const promptFijo = cargarPrompt(PROMPT_PATH_IDEAS);
   const { contexto, catalogo } = await construirContexto(clienteId, grupoId);
-  const bloqueProducto = formatearProducto(catalogo, productoId, 'las ideas deben girar en torno a este producto puntual, no al grupo completo');
+  const bloqueProducto = await conCampanaTemporada(clienteId, productoId, formatearProducto(catalogo, productoId, 'las ideas deben girar en torno a este producto puntual, no al grupo completo'), body.campanaId);
   const bloqueTexto = formatearProductoTexto(body, 'las ideas deben girar en torno a este producto');
 
   const instruccion = 'INSTRUCCIÓN DE ESTA GENERACIÓN:\n' +
@@ -736,7 +822,8 @@ async function manejarModoIdeas(body, res) {
     (bloqueProducto ? '\n\n' + bloqueProducto : '') +
     (bloqueTexto ? '\n\n' + bloqueTexto : '');
 
-  const system = [promptFijo, contexto, instruccion].join('\n\n');
+  const yaCreado = await formatearTrabajoPrevioAnuncios(clienteId, grupoId, productoId, { soloAnuncios: true }).catch(() => null);
+  const system = systemConCache(promptFijo, contexto, [instruccion, yaCreado ? yaCreado + '\nLas ideas nuevas deben ser distintas a esos anuncios.' : ''].filter(Boolean).join('\n\n'));
   const { ok, status, data } = await llamarClaude(
     system,
     `Genera las ${cantidadPorEtapa * 3} ideas de anuncios pedidas, en el formato JSON indicado. Sé breve por campo -- son ideas de referencia para elegir, no el anuncio terminado.`,
@@ -758,7 +845,7 @@ async function manejarModoIdeas(body, res) {
   });
 
   await registrarUsoTokens(clienteId, 'generar-anuncios-ideas', data.usage);
-  return res.status(200).json({ ideas, usage: { inputTokens: data.usage?.input_tokens || 0, outputTokens: data.usage?.output_tokens || 0 } });
+  return res.status(200).json({ ideas, usage: camposUso(data.usage) });
 }
 
 // ---------- modo: detalle (guion + copy + prompts de un lote aprobado) ----------
@@ -790,7 +877,7 @@ async function manejarModoDetalle(body, res) {
 
   const promptFijo = cargarPrompt(PROMPT_PATH_DETALLE);
   const { contexto, catalogo, linkContacto } = await construirContexto(clienteId, grupoId);
-  const bloqueProducto = formatearProducto(catalogo, productoId, 'el detalle debe girar en torno a este producto puntual');
+  const bloqueProducto = await conCampanaTemporada(clienteId, productoId, formatearProducto(catalogo, productoId, 'el detalle debe girar en torno a este producto puntual'), body.campanaId);
   const bloqueTexto = formatearProductoTexto(body, 'el detalle debe girar en torno a este producto');
 
   const listaIdeas = ideas.map((idea, i) =>
@@ -803,11 +890,11 @@ async function manejarModoDetalle(body, res) {
     (bloqueProducto ? '\n\n' + bloqueProducto : '') +
     (bloqueTexto ? '\n\n' + bloqueTexto : '');
 
-  const system = [promptFijo, contexto, instruccion].join('\n\n');
+  const system = systemConCache(promptFijo, contexto, instruccion);
   const { ok, status, data } = await llamarClaude(
     system,
     'Desarrolla el detalle completo de cada idea del lote, en el formato JSON (array) indicado, en el mismo orden y con el mismo "id" que recibiste.',
-    Math.min(8000, 1000 + ideas.length * 1800)
+    Math.min(6000, 800 + ideas.length * 800)
   );
   if (!ok) {
     return res.status(status).json({ error: data?.error?.message || 'Error al llamar a la API.' });
@@ -828,22 +915,17 @@ async function manejarModoDetalle(body, res) {
       objetivo: (d && d.objetivo) || '',
       angulo: (d && d.angulo) || '',
       audiencia: AUDIENCIA_POR_ETAPA[etapaIdea] || '',
-      guion: (d && d.guion && typeof d.guion === 'object') ? {
-        hook: d.guion.hook || '',
-        problema: d.guion.problema || '',
-        solucion: d.guion.solucion || '',
-        prueba: d.guion.prueba || '',
-        costo_inaccion: d.guion.costo_inaccion || '',
-        cta: d.guion.cta || '',
-      } : { hook: '', problema: '', solucion: '', prueba: '', costo_inaccion: '', cta: '' },
-      version_15s: (d && d.version_15s) || '',
-      hooks_alternativos: Array.isArray(d && d.hooks_alternativos) ? d.hooks_alternativos.filter(Boolean).map((h) => h.toString()) : [],
+      // El guion, la versión de 15 s, los hooks alternativos, los prompts de imagen/video y el caption de
+      // WhatsApp ya no se generan aquí (ahorro de tokens): se piden uno por uno con modo "pieza".
+      guion: { hook: '', problema: '', solucion: '', prueba: '', costo_inaccion: '', cta: '' },
+      version_15s: '',
+      hooks_alternativos: [],
       visual_sugerido: (d && d.visual_sugerido) || '',
       duracion_sugerida: (d && d.duracion_sugerida) || '',
       copy_publicacion: (d && d.copy_publicacion) || '',
-      prompt_imagen: (d && d.prompt_imagen) || '',
-      prompt_video: (d && d.prompt_video) || '',
-      caption_whatsapp: (d && d.caption_whatsapp) || '',
+      prompt_imagen: '',
+      prompt_video: '',
+      caption_whatsapp: '',
       titulo_anuncio: (d && d.titulo_anuncio) || '',
       descripcion_anuncio: (d && d.descripcion_anuncio) || '',
       cta_boton: validarCta(d && d.cta_boton) || 'Más información',
@@ -852,7 +934,7 @@ async function manejarModoDetalle(body, res) {
   });
 
   await registrarUsoTokens(clienteId, 'generar-anuncios-detalle', data.usage);
-  return res.status(200).json({ detalles, formato, usage: { inputTokens: data.usage?.input_tokens || 0, outputTokens: data.usage?.output_tokens || 0 } });
+  return res.status(200).json({ detalles, formato, usage: camposUso(data.usage) });
 }
 
 // ---------- modo: targeting (perfil de segmentación sugerido para un Conjunto de Anuncios) ----------
@@ -864,13 +946,28 @@ async function manejarModoTargeting(body, res) {
 
   const promptFijo = cargarPrompt(PROMPT_PATH_TARGETING);
   const { contexto, catalogo } = await construirContexto(clienteId, grupoId);
-  const bloqueProducto = formatearProducto(catalogo, productoId, 'el perfil de targeting debe pensarse para este producto puntual');
+  const bloqueProducto = await conCampanaTemporada(clienteId, productoId, formatearProducto(catalogo, productoId, 'el perfil de targeting debe pensarse para este producto puntual'), body.campanaId);
+
+  // El usuario puede partir de un perfil de cliente que ya trabajó en Jefe 366 (por su nombre). Si elige una campaña de
+  // Jefe de Temporada llega como campanaId y ya la usa conCampanaTemporada; "solo IA" no agrega nada.
+  let bloquePerfil = null;
+  if (body.fuente === '366' && body.perfil_366) {
+    const nombre = body.perfil_366.toString().trim().slice(0, 200);
+    const audiencias = await leerAudiencias(clienteId).catch(() => []);
+    const elegido = (Array.isArray(audiencias) ? audiencias : []).find((a) => a && String(a.nombre || '').trim() === nombre);
+    const texto = elegido ? formatearAudiencias([elegido]) : null;
+    if (texto) {
+      bloquePerfil = 'PERFIL DE CLIENTE ELEGIDO POR EL USUARIO PARA ESTE CONJUNTO (parte de ESTE perfil para decidir ubicación, edad, género e intereses; lo que no diga, infiérelo con prudencia del resto del contexto):\n' +
+        texto.replace(/^PERFILES DE CLIENTE[^\n]*\n/, '');
+    }
+  }
 
   const instruccion = 'INSTRUCCIÓN DE ESTA GENERACIÓN:\n' +
     'Sugiere el perfil de targeting (ubicación, edad, género, intereses) para un Conjunto de Anuncios de Meta Ads, en el formato JSON indicado.' +
-    (bloqueProducto ? '\n\n' + bloqueProducto : '');
+    (bloqueProducto ? '\n\n' + bloqueProducto : '') +
+    (bloquePerfil ? '\n\n' + bloquePerfil : '');
 
-  const system = [promptFijo, contexto, instruccion].join('\n\n');
+  const system = systemConCache(promptFijo, contexto, instruccion);
   const { ok, status, data } = await llamarClaude(
     system,
     'Sugiere el perfil de targeting pedido, en el formato JSON indicado. Sé breve y concreto en cada campo.',
@@ -894,7 +991,7 @@ async function manejarModoTargeting(body, res) {
   };
 
   await registrarUsoTokens(clienteId, 'generar-anuncios-targeting', data.usage);
-  return res.status(200).json({ perfil, usage: { inputTokens: data.usage?.input_tokens || 0, outputTokens: data.usage?.output_tokens || 0 } });
+  return res.status(200).json({ perfil, usage: camposUso(data.usage) });
 }
 
 // ---------- modo: completar_meta (rellena Título/Descripción/CTA de anuncios ya desarrollados) ----------
@@ -932,7 +1029,7 @@ async function manejarModoCompletarMeta(body, res) {
   const instruccion = 'INSTRUCCIÓN DE ESTA GENERACIÓN:\n' +
     `ANUNCIOS YA DESARROLLADOS A COMPLETAR (${tarjetas.length}):\n${listaAnuncios}`;
 
-  const system = [promptFijo, contexto, instruccion].join('\n\n');
+  const system = systemConCache(promptFijo, contexto, instruccion);
   const { ok, status, data } = await llamarClaude(
     system,
     'Completa titulo_anuncio, descripcion_anuncio y cta_boton de cada anuncio del lote, en el formato JSON (array) indicado, en el mismo orden y con el mismo "id" que recibiste.',
@@ -957,7 +1054,7 @@ async function manejarModoCompletarMeta(body, res) {
   }));
 
   await registrarUsoTokens(clienteId, 'generar-anuncios-completar-meta', data.usage);
-  return res.status(200).json({ campos, usage: { inputTokens: data.usage?.input_tokens || 0, outputTokens: data.usage?.output_tokens || 0 } });
+  return res.status(200).json({ campos, usage: camposUso(data.usage) });
 }
 
 // ---------- modo: chat (Consulta en vivo, multi-turno -- desarrolla anuncios conversando) ----------
@@ -988,15 +1085,62 @@ function sanitizarContenidoChat(content) {
   return bloques.length ? bloques : null;
 }
 
+// Trabajo que el usuario ya hizo en este Jefe para el foco elegido (anuncios guardados + Estructura de Ads).
+// Es lo que le da continuidad a la estrategia: el chat sabe qué ya existe, en qué estado está y cómo se agrupa
+// en campañas, en lugar de partir de cero en cada conversación. Todo sale del storage del hub (nada de marca aquí).
+const ETAPA_NOMBRE = { adquisicion: 'Adquisición', consideracion: 'Consideración', conversion: 'Conversión' };
+async function formatearTrabajoPrevioAnuncios(clienteId, grupoId, productoId, opciones) {
+  const soloAnuncios = !!(opciones && opciones.soloAnuncios);
+  const [cardsRaw, estrRaw] = await Promise.all([
+    leerJSON(`${clienteId}:agente-anuncios`).catch(() => null),
+    soloAnuncios ? Promise.resolve(null) : leerJSON(`${clienteId}:anuncios-estructura`).catch(() => null),
+  ]);
+  const delFoco = (x) => (productoId ? x && x.producto_id === productoId : grupoId ? x && x.grupo_id === grupoId : !!x);
+  const cards = (Array.isArray(cardsRaw) ? cardsRaw : []).filter(delFoco);
+  const estructuras = (Array.isArray(estrRaw) ? estrRaw : []).filter(delFoco);
+  const partes = [];
+
+  if (cards.length) {
+    const lineas = cards.slice(0, 25).map((c) => {
+      const etapa = ETAPA_NOMBRE[c.etapa] || c.etapa || '';
+      const estado = c.estado || 'idea';
+      const hook = truncar((c.hook || '').toString().replace(/\s+/g, ' '), 140);
+      return `- [${etapa} · ${estado}] ${truncar((c.titulo || '(sin título)').toString(), 120)}${hook ? ' — ' + hook : ''}`;
+    });
+    partes.push(`ANUNCIOS YA CREADOS POR EL USUARIO (${cards.length}${cards.length > 25 ? ', se muestran 25' : ''}; no los repitas, construye sobre ellos):\n` + lineas.join('\n'));
+  }
+
+  if (estructuras.length) {
+    const porId = {};
+    cards.forEach((c) => { porId[c.id] = c; });
+    const bloques = estructuras.slice(0, 10).map((camp, i) => {
+      const l = [`Campaña ${i + 1}${camp.guardada ? ' (guardada)' : ' (en armado)'}`];
+      if (camp.objetivo) l.push(`  Objetivo: ${camp.objetivo}${camp.tipo ? ' · ' + camp.tipo : ''}`);
+      if (camp.resultado_esperado) l.push(`  Resultado esperado: ${truncar(camp.resultado_esperado.toString(), 160)}`);
+      if (camp.fecha_inicio) l.push(`  Inicio: ${camp.fecha_inicio}`);
+      (Array.isArray(camp.conjuntos) ? camp.conjuntos : []).slice(0, 6).forEach((cj, j) => {
+        const datos = [cj.ubicacion, cj.edad && `edad ${cj.edad}`, cj.genero, cj.intereses && truncar(cj.intereses.toString(), 100), cj.presupuesto_diario && `presupuesto ${cj.presupuesto_diario}`].filter(Boolean).join(' · ');
+        const anuncios = (Array.isArray(cj.anuncios_ids) ? cj.anuncios_ids : []).map((id) => porId[id] && porId[id].titulo).filter(Boolean).slice(0, 8);
+        l.push(`  Conjunto ${j + 1}: ${datos || 'sin público definido'}${anuncios.length ? ' | anuncios: ' + anuncios.join(' ; ') : ' | sin anuncios vinculados'}`);
+      });
+      return l.join('\n');
+    });
+    partes.push('ESTRUCTURA DE ADS YA ARMADA (campañas y conjuntos; cuando propongas algo, encájalo aquí o dilo si falta una campaña):\n' + bloques.join('\n\n'));
+  }
+
+  if (!partes.length) return null;
+  return truncar('TRABAJO PREVIO DE ESTE JEFE PARA EL FOCO ACTUAL (da continuidad a la estrategia: retoma lo ya decidido, señala qué falta y propone el siguiente paso, sin repetir lo hecho):\n\n' + partes.join('\n\n'), 6000);
+}
+
 async function manejarModoChat(body, res) {
   const clienteId = (body.cliente || DEFAULT_CLIENTE).toString();
   const grupoId = body.grupo_id ? body.grupo_id.toString() : '';
   const productoId = body.producto_id ? body.producto_id.toString() : '';
   const messagesRaw = Array.isArray(body.messages) ? body.messages : [];
-  const historial = messagesRaw
+  const validos = messagesRaw
     .map((m) => (m && (m.role === 'user' || m.role === 'assistant')) ? { role: m.role, content: sanitizarContenidoChat(m.content) } : null)
-    .filter((m) => m && m.content)
-    .slice(-CHAT_MAX_MESSAGES);
+    .filter((m) => m && m.content);
+  const historial = validos.slice(-CHAT_MAX_MESSAGES);
 
   if (!historial.length || historial[historial.length - 1].role !== 'user') {
     return res.status(400).json({ error: 'Falta el mensaje del usuario.' });
@@ -1004,10 +1148,11 @@ async function manejarModoChat(body, res) {
 
   const promptFijo = cargarPromptChat();
   const { contexto, catalogo } = await construirContexto(clienteId, grupoId);
-  const bloqueProducto = formatearProducto(catalogo, productoId, 'si aplica al anuncio que se está desarrollando en esta conversación');
-  const system = [promptFijo, contexto, bloqueProducto].filter(Boolean).join('\n\n');
+  const bloqueProducto = await conCampanaTemporada(clienteId, productoId, formatearProducto(catalogo, productoId, 'si aplica al anuncio que se está desarrollando en esta conversación'), body.campanaId);
+  const trabajoPrevio = await formatearTrabajoPrevioAnuncios(clienteId, grupoId, productoId).catch(() => null);
+  const system = systemConCache(promptFijo, contexto, [bloqueProducto, trabajoPrevio].filter(Boolean).join('\n\n'));
 
-  const { ok, status, data } = await llamarClaudeConHistorial(system, historial, 1500);
+  const { ok, status, data } = await llamarClaudeConHistorial(system, historialConCache(historial, { total: validos.length, max: CHAT_MAX_MESSAGES }), 1500);
   if (!ok) {
     return res.status(status).json({ error: data?.error?.message || 'Error al llamar a la API.' });
   }
@@ -1018,7 +1163,119 @@ async function manejarModoChat(body, res) {
   }
 
   await registrarUsoTokens(clienteId, 'generar-anuncios-chat', data.usage);
-  return res.status(200).json({ text, usage: { inputTokens: data.usage?.input_tokens || 0, outputTokens: data.usage?.output_tokens || 0 } });
+  return res.status(200).json({ text, usage: camposUso(data.usage) });
+}
+
+// ---------- modo: pieza (una sola pieza bajo demanda: guion | whatsapp | imagen | video) ----------
+// El detalle base ya no trae estas piezas; el usuario las pide con su botón y solo entonces se gastan
+// los tokens. Recibe la tarjeta (lo ya desarrollado) y, para imagen/video, material real opcional.
+const PIEZAS_VALIDAS = ['guion', 'whatsapp', 'imagen', 'video'];
+const PIEZA_MAX_TOKENS = { guion: 1400, whatsapp: 350, imagen: 900, video: 1400 };
+
+function formatearEstiloReferencia(estilo) {
+  const g = estilo && typeof estilo.guia === 'string' ? estilo.guia.trim() : '';
+  if (!g) return null;
+  return 'ESTILO DE REFERENCIA DEL USUARIO (destilado de sus propios diseños favoritos; es la base de la dirección de arte, con un concepto NUEVO para esta pieza, sin copiar una imagen concreta):\n' + g.slice(0, 2500);
+}
+
+// ---------- modo: estilo (guía de estilo visual a partir de 3 a 10 imágenes de referencia del usuario) ----------
+// El cliente guarda la guía en <hub>:anuncios-estilo; después cada prompt de imagen/video se apoya en ella sin tener que
+// volver a mandar las imágenes (una sola llamada de análisis, luego solo texto).
+async function manejarModoEstilo(body, res) {
+  const clienteId = (body.cliente || DEFAULT_CLIENTE).toString();
+  const imagenes = Array.isArray(body.imagenes)
+    ? body.imagenes.filter((img) => img && MEDIA_TYPES_IMAGEN_VALIDOS.includes(img.mediaType) && typeof img.data === 'string' && img.data.length > 0 && img.data.length <= MAX_IMAGEN_BASE64_CHARS).slice(0, 10)
+    : [];
+  if (imagenes.length < 3) return res.status(400).json({ error: 'Sube al menos 3 imágenes (hasta 10) para poder ver tu estilo.' });
+  const partes = imagenes.map((img) => ({ type: 'image', source: { type: 'base64', media_type: img.mediaType, data: img.data } }));
+  partes.push({ type: 'text', text: `Son ${imagenes.length} imágenes de referencia. Escribe la guía de estilo visual en el formato indicado.` });
+  const system = systemConCache(cargarPrompt(PROMPT_PATH_ESTILO), null);
+  const { ok, status, data } = await llamarClaudeConHistorial(system, [{ role: 'user', content: partes }], 900);
+  if (!ok) return res.status(status).json({ error: data?.error?.message || 'Error al llamar a la API.' });
+  const guia = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
+  if (!guia) return res.status(502).json({ error: 'No se pudo analizar el estilo. Intenta de nuevo.' });
+  await registrarUsoTokens(clienteId, 'generar-anuncios-estilo', data.usage);
+  return res.status(200).json({ guia, usage: camposUso(data.usage) });
+}
+
+async function manejarModoPieza(body, res) {
+  const clienteId = (body.cliente || DEFAULT_CLIENTE).toString();
+  const grupoId = body.grupo_id ? body.grupo_id.toString() : '';
+  const productoId = body.producto_id ? body.producto_id.toString() : '';
+  const tipo = PIEZAS_VALIDAS.includes(body.tipo) ? body.tipo : '';
+  if (!tipo) return res.status(400).json({ error: 'Falta el tipo de pieza (guion, whatsapp, imagen o video).' });
+  const c = body.card && typeof body.card === 'object' ? body.card : {};
+  const campo = (v, n) => (v == null ? '' : String(v)).trim().slice(0, n);
+
+  const lineas = [`TIPO DE PIEZA A CREAR AHORA: ${tipo}`, '', 'ANUNCIO:'];
+  const datos = [
+    ['Título', c.titulo, 300], ['Hook de la idea', c.hook, 300], ['Etapa', c.etapa, 40], ['Formato', c.formato, 40],
+    ['Objetivo', c.objetivo, 300], ['Ángulo', c.angulo, 80], ['Audiencia', c.audiencia, 40],
+    ['Copy de publicación', c.copy_publicacion, 2500], ['Visual sugerido', c.visual_sugerido, 600],
+    ['Duración sugerida', c.duracion_sugerida, 80], ['Botón (CTA)', c.cta_boton, 60], ['Link de destino', c.link_destino, 300],
+    ['Retroalimentación del usuario', c.retroalimentacion, 1200],
+  ];
+  datos.forEach(([k, v, n]) => { const t = campo(v, n); if (t) lineas.push(`${k}: ${t}`); });
+  if ((tipo === 'imagen' || tipo === 'video') && c.guion && typeof c.guion === 'object') {
+    const g = ['hook', 'problema', 'solucion', 'prueba', 'costo_inaccion', 'cta'].map((k) => campo(c.guion[k], 400)).filter(Boolean).join(' / ');
+    if (g) lineas.push(`Guion ya escrito: ${g}`);
+  }
+  const material = campo(body.texto, 1500);
+  const promptActual = (tipo === 'imagen' || tipo === 'video') ? campo(body.prompt_actual, 3000) : '';
+  if (promptActual) {
+    // Actualizar: partir del prompt que ya existe y aplicar solo los cambios pedidos.
+    lineas.push('', 'PROMPT ACTUAL (la persona ya lo tiene; ACTUALÍZALO y devuélvelo completo, conservando todo lo que no pidió cambiar):', promptActual);
+    lineas.push('', material ? 'CAMBIOS QUE PIDE LA PERSONA: ' + material : 'La persona no escribió cambios: mejora el prompt manteniendo su idea.');
+  } else if (material) lineas.push('', 'MATERIAL REAL (lo que la persona cuenta que tiene o cómo lo imagina):', material);
+  const imagenes = (tipo === 'imagen' || tipo === 'video') && Array.isArray(body.imagenes)
+    ? body.imagenes.filter((img) => img && img.mediaType && img.data && MEDIA_TYPES_IMAGEN_VALIDOS.includes(img.mediaType) && img.data.length <= MAX_IMAGEN_BASE64_CHARS).slice(0, 4)
+    : [];
+  if (imagenes.length) lineas.push('', 'Las imágenes adjuntas son el MATERIAL REAL (si vienen de un video, son cuadros de ese video).');
+  lineas.push('', `Crea ahora la pieza "${tipo}".`);
+
+  const promptFijo = cargarPrompt(PROMPT_PATH_PIEZA);
+  const { contexto, catalogo } = await construirContexto(clienteId, grupoId);
+  const bloqueProducto = await conCampanaTemporada(clienteId, productoId, formatearProducto(catalogo, productoId, 'la pieza debe girar en torno a este producto puntual'), body.campanaId);
+  const bloqueTexto = formatearProductoTexto(body, 'la pieza debe girar en torno a este producto');
+  // Estilo de referencia del usuario (guía destilada de sus imágenes): solo para imagen y video, y si no lo apagó.
+  const estiloRef = (tipo === 'imagen' || tipo === 'video') && body.usar_estilo !== false
+    ? formatearEstiloReferencia(await leerJSON(`${clienteId}:anuncios-estilo`).catch(() => null)) : null;
+  const system = systemConCache(promptFijo, contexto, bloqueProducto, bloqueTexto, estiloRef);
+
+  const partes = imagenes.map((img) => ({ type: 'image', source: { type: 'base64', media_type: img.mediaType, data: img.data } }));
+  partes.push({ type: 'text', text: lineas.join('\n') });
+  const { ok, status, data } = await llamarClaudeConHistorial(system, [{ role: 'user', content: partes }], PIEZA_MAX_TOKENS[tipo]);
+  if (!ok) {
+    return res.status(status).json({ error: data?.error?.message || 'Error al llamar a la API.' });
+  }
+  const text = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
+  if (!text) return res.status(502).json({ error: 'No se pudo crear la pieza. Intenta de nuevo.' });
+
+  let pieza;
+  if (tipo === 'guion') {
+    const j = extractJson(text);
+    const g = j && j.guion && typeof j.guion === 'object' ? j.guion : null;
+    if (!g) {
+      return res.status(502).json({ error: data.stop_reason === 'max_tokens' ? 'El guion quedó incompleto. Intenta de nuevo.' : 'No se pudo interpretar el guion.' });
+    }
+    pieza = {
+      guion: {
+        hook: (g.hook || '').toString(), problema: (g.problema || '').toString(), solucion: (g.solucion || '').toString(),
+        prueba: (g.prueba || '').toString(), costo_inaccion: (g.costo_inaccion || '').toString(), cta: (g.cta || '').toString(),
+      },
+      version_15s: (j.version_15s || '').toString(),
+      hooks_alternativos: Array.isArray(j.hooks_alternativos) ? j.hooks_alternativos.filter(Boolean).map((h) => h.toString()) : [],
+    };
+  } else if (tipo === 'whatsapp') {
+    pieza = { caption_whatsapp: text };
+  } else if (tipo === 'imagen') {
+    pieza = { prompt_imagen: text };
+  } else {
+    pieza = { prompt_video: text };
+  }
+
+  await registrarUsoTokens(clienteId, 'generar-anuncios-pieza-' + tipo, data.usage);
+  return res.status(200).json({ tipo, pieza, usage: camposUso(data.usage) });
 }
 
 module.exports = async function handler(req, res) {
@@ -1028,6 +1285,11 @@ module.exports = async function handler(req, res) {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed' });
   }
+
+  // Tope de uso de IA del hub (api/_lib/saldo.js): al llegar al tope los Jefes no usan la IA hasta
+  // que se renueva el ciclo o se compra un paquete. La interfaz sigue funcionando.
+  const bloqueoSaldo = await revisarSaldo((((req.body || {}).cliente) || DEFAULT_CLIENTE).toString(), leerJSON);
+  if (bloqueoSaldo) return res.status(bloqueoSaldo.status).json(bloqueoSaldo.cuerpo);
 
   const ip = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown')
     .toString()
@@ -1050,6 +1312,8 @@ module.exports = async function handler(req, res) {
     if (modo === 'targeting') return await manejarModoTargeting(body, res);
     if (modo === 'completar_meta') return await manejarModoCompletarMeta(body, res);
     if (modo === 'chat') return await manejarModoChat(body, res);
+    if (modo === 'pieza') return await manejarModoPieza(body, res);
+    if (modo === 'estilo') return await manejarModoEstilo(body, res);
     return res.status(400).json({ error: 'Falta o es inválido el campo "modo" (usa "ideas", "detalle", "targeting", "completar_meta" o "chat").' });
   } catch (err) {
     return res.status(500).json({ error: 'Error de conexión con el Agente.' });

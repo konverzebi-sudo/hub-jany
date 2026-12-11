@@ -7,24 +7,70 @@
 const fs = require('fs');
 const path = require('path');
 const { sql } = require('@vercel/postgres');
+const { sumarAlMes } = require('./_lib/uso-mensual');
+const { revisar: revisarSaldo, cobrar: cobrarSaldo } = require('./_lib/saldo');
+const { formatearCampanaSeleccionada, contextoCampanaModo } = require('./_lib/campana-temporada');
+const { systemConCache, historialConCache, camposUso } = require('./_lib/cache-claude');
 
 const DEFAULT_CLIENTE = 'jefeshub';
 const PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-guion-organico.md');
 const PREGUNTAS_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-post-ia-preguntas.md');
-const CONTEXT_CHAR_LIMIT = 10000;
+const ARRANQUE_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-post-ia-arranque.md');
+const MEDIOS_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-prompt-medios.md');
+const ARMAR_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-post-ia-armar.md');
+const METODO_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-contenido-metodo.md');
+// Reglas de calidad compartidas (texto que suena a persona, carruseles virales, imágenes de nivel).
+const REGLAS_CALIDAD_PATH = path.join(__dirname, '..', 'prompts', 'reglas-calidad-contenido.md');
+function conReglasCalidad(texto) {
+  return `${texto}\n\n${fs.readFileSync(REGLAS_CALIDAD_PATH, 'utf-8')}`;
+}
+const CONTEXT_CHAR_LIMIT = 24000; // tope de seguridad: cada bloque ya trae el suyo
 
 let fixedPromptCache = null;
 function cargarPromptFijo() {
   if (fixedPromptCache) return fixedPromptCache;
-  fixedPromptCache = fs.readFileSync(PROMPT_PATH, 'utf-8');
+  fixedPromptCache = conReglasCalidad(fs.readFileSync(PROMPT_PATH, 'utf-8'));
   return fixedPromptCache;
 }
 
 let preguntasPromptCache = null;
 function cargarPromptPreguntas() {
   if (preguntasPromptCache) return preguntasPromptCache;
-  preguntasPromptCache = fs.readFileSync(PREGUNTAS_PROMPT_PATH, 'utf-8');
+  preguntasPromptCache = conReglasCalidad(fs.readFileSync(PREGUNTAS_PROMPT_PATH, 'utf-8'));
   return preguntasPromptCache;
+}
+
+// Guía de la primera conversación (¿ya publicas?, capturas de su estilo, 5 ideas, primer post).
+// Se agrega al prompt de preguntas solo cuando el cliente manda fase 'arranque'.
+// Prompt para crear el prompt de imagen o de video de un post (modo 'prompt-medio').
+// Guía para armar un post con preguntas en el chat (fase 'armar'): link o idea, objetivo y algo más.
+// Método de contenido (etapas del cliente, máquina de ideas, auditoría, variaciones, calendario y rutina semanal).
+let metodoPromptCache = null;
+function cargarPromptMetodo() {
+  if (metodoPromptCache) return metodoPromptCache;
+  metodoPromptCache = fs.readFileSync(METODO_PROMPT_PATH, 'utf-8');
+  return metodoPromptCache;
+}
+
+let armarPromptCache = null;
+function cargarPromptArmar() {
+  if (armarPromptCache) return armarPromptCache;
+  armarPromptCache = fs.readFileSync(ARMAR_PROMPT_PATH, 'utf-8');
+  return armarPromptCache;
+}
+
+let mediosPromptCache = null;
+function cargarPromptMedios() {
+  if (mediosPromptCache) return mediosPromptCache;
+  mediosPromptCache = conReglasCalidad(fs.readFileSync(MEDIOS_PROMPT_PATH, 'utf-8'));
+  return mediosPromptCache;
+}
+
+let arranquePromptCache = null;
+function cargarPromptArranque() {
+  if (arranquePromptCache) return arranquePromptCache;
+  arranquePromptCache = fs.readFileSync(ARRANQUE_PROMPT_PATH, 'utf-8');
+  return arranquePromptCache;
 }
 
 const WINDOW_MS = 10 * 60 * 1000;
@@ -76,8 +122,13 @@ async function registrarUsoTokens(clienteId, endpoint, usage) {
   try {
     const key = `${clienteId}:uso-tokens-log`;
     const items = (await leerJSON(key)) || [];
-    items.push({ date: new Date().toISOString(), endpoint, inputTokens: usage?.input_tokens || 0, outputTokens: usage?.output_tokens || 0 });
+    items.push({ date: new Date().toISOString(), endpoint, ...camposUso(usage) });
     await escribirJSON(key, items.slice(-500));
+    // Resumen mensual permanente (el registro de arriba solo guarda los últimos 500 usos).
+    const keyMes = `${clienteId}:uso-tokens-mensual`;
+    await escribirJSON(keyMes, sumarAlMes(await leerJSON(keyMes).catch(() => null), items[items.length - 1]));
+    // Descuenta el costo real de esta llamada del tope del hub (api/_lib/saldo.js).
+    await cobrarSaldo(clienteId, items[items.length - 1], leerJSON, escribirJSON);
   } catch (err) {
     // No bloquear la respuesta al usuario si falla el registro de uso.
   }
@@ -256,23 +307,53 @@ function formatearComunicacion366(d) {
   return finales.join('\n\n');
 }
 
-function formatearRadar(historial) {
-  if (!Array.isArray(historial) || historial.length === 0) return null;
-  const ultimo = historial[historial.length - 1];
-  if (!ultimo) return null;
-  const insights = Array.isArray(ultimo.insights) ? ultimo.insights : [];
-  if (insights.length === 0) return null;
-  const lineas = insights.slice(0, 8).map((ins) => {
-    const esObjeto = ins && typeof ins === 'object';
-    const texto = esObjeto ? ins.insight : ins;
-    if (!texto) return null;
-    const partes = [texto];
-    if (esObjeto && ins.uso) partes.push(`uso: ${ins.uso}`);
-    if (esObjeto && ins.prioridad) partes.push(`prioridad: ${ins.prioridad}`);
-    return '- ' + partes.join(' · ');
-  }).filter(Boolean);
-  if (lineas.length === 0) return null;
-  return `RADAR DE MERCADO (corrida más reciente${ultimo.date ? ', ' + ultimo.date : ''}):\n` + lineas.join('\n');
+// Estilo de referentes: brief que arma el Jefe del Faro (paso 6) en <hub>:radar-estilo. "para" = lo que
+// le toca a este Jefe ('contenido' | 'anuncios'). Inspiración para adaptar, nunca para copiar.
+function formatearEstiloReferentes(estilos, para) {
+  const lista = Array.isArray(estilos) ? estilos.filter((e) => e && e.brief) : [];
+  if (lista.length === 0) return null;
+  const ultimo = lista[lista.length - 1];
+  const b = ultimo.brief || {};
+  const puntos = (titulo, arr) => {
+    const a = (Array.isArray(arr) ? arr : []).filter((x) => typeof x === 'string' && x.trim()).slice(0, 5);
+    return a.length ? `${titulo}\n${a.map((x) => `- ${x}`).join('\n')}` : null;
+  };
+  const partes = [
+    b.resumen ? `Resumen: ${b.resumen}` : null,
+    puntos('Voz y tono a tomar:', b.voz_y_tono_a_tomar),
+    puntos('Hooks que funcionan:', b.hooks_que_funcionan),
+    puntos('Qué NO copiar:', b.que_no_copiar),
+    b.como_mezclarlo_con_la_marca ? `Cómo mezclarlo con la marca: ${b.como_mezclarlo_con_la_marca}` : null,
+    puntos(para === 'anuncios' ? 'Para los anuncios:' : 'Para el contenido:', para === 'anuncios' ? b.para_anuncios : b.para_contenido),
+  ].filter(Boolean);
+  if (partes.length === 0) return null;
+  const foco = ultimo.foco && ultimo.foco.nombre ? ` · enfocado en ${ultimo.foco.nombre}` : '';
+  return `ESTILO DE REFERENTES (brief del Jefe del Faro${ultimo.date ? ', ' + ultimo.date : ''}${foco}) — úsalo como inspiración para darle estilo mezclado con la voz de la marca; nunca copies frases, guiones ni identidad visual de nadie:\n` + partes.join('\n');
+}
+
+function formatearRadar(historial, estilos, para) {
+  const items = Array.isArray(historial) ? historial : [];
+  // Última corrida CON insights: un diagnóstico más reciente (que no trae insights) no debe esconder el radar.
+  let ultimo = null;
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (items[i] && Array.isArray(items[i].insights) && items[i].insights.length > 0) { ultimo = items[i]; break; }
+  }
+  const bloques = [];
+  if (ultimo) {
+    const lineas = ultimo.insights.slice(0, 8).map((ins) => {
+      const esObjeto = ins && typeof ins === 'object';
+      const texto = esObjeto ? ins.insight : ins;
+      if (!texto) return null;
+      const partes = [texto];
+      if (esObjeto && ins.uso) partes.push(`uso: ${ins.uso}`);
+      if (esObjeto && ins.prioridad) partes.push(`prioridad: ${ins.prioridad}`);
+      return '- ' + partes.join(' · ');
+    }).filter(Boolean);
+    if (lineas.length > 0) bloques.push(`RADAR DE MERCADO (corrida más reciente${ultimo.date ? ', ' + ultimo.date : ''}):\n` + lineas.join('\n'));
+  }
+  const estilo = formatearEstiloReferentes(estilos, para);
+  if (estilo) bloques.push(estilo);
+  return bloques.length > 0 ? bloques.join('\n\n') : null;
 }
 
 function formatearProducto(items, productoId) {
@@ -322,8 +403,107 @@ async function leerComunicacion366(clienteId) {
   return await leerJSON(`${clienteId}:brand-book.evergreen-comunicacion`).catch(() => null);
 }
 
+// ─── ENFOQUE POR PRODUCTO ──────────────────────────────────────────────────────────────────
+// Cuando la pastilla de arriba tiene un producto o servicio, el chat responde solo sobre él: su ficha del
+// catálogo del ADN, su oferta de Producto 366 (si existe) y su campaña de temporada más reciente (si existe).
+// Lectura y formato de las fichas del Jefe 366: viven en api/_lib/memoria-366.js (compartido con las ideas).
+const { slugOferta, resumenComunicaciones366, conLector: lectorMemoria366 } = require('./_lib/memoria-366');
+const { leerOfertas366, construirDetalle366 } = lectorMemoria366(leerJSON);
+
+// Etiquetas @ del mensaje del chat: productos o campañas que la persona señala a propósito. Para ESE mensaje mandan sobre la
+// pastilla de arriba, y el chat ya no le pregunta de cuál habla.
+async function construirEnfoqueMenciones(clienteId, catalogo, menciones) {
+  const partes = [];
+  let campanaId = '';
+  for (const m of (Array.isArray(menciones) ? menciones : []).slice(0, 3)) {
+    if (!m || typeof m !== 'object') continue;
+    const id = String(m.id || '').slice(0, 120);
+    const nombre = String(m.nombre || '').trim().slice(0, 120);
+    if (!id) continue;
+    if (m.tipo === 'campana') { if (!campanaId) campanaId = id; continue; }
+    if (m.tipo !== 'producto') continue;
+    const ficha = (await construirEnfoqueProducto(clienteId, catalogo, id).catch(() => null)) || formatearProducto(catalogo, id);
+    partes.push(ficha || ('PRODUCTO O SERVICIO ETIQUETADO: «' + nombre + '» (su ficha completa viene en el contexto del negocio y del 366).'));
+  }
+  if (!partes.length && !campanaId) return { texto: null, campanaId: '', soloCampana: false };
+  const aviso = 'ETIQUETAS @ DE ESTE MENSAJE: la persona etiquetó con @ ' + (partes.length ? 'el producto o servicio de abajo' : 'una campaña de temporada') +
+    '. En este mensaje habla de ESO (manda sobre el filtro de arriba) y NO le preguntes de qué producto, servicio o campaña habla: ya lo sabes. Usa su ficha y su 366 como base de lo que armen.';
+  return { texto: partes.length ? aviso + '\n\n' + partes.join('\n\n') : null, campanaId, soloCampana: !partes.length };
+}
+
+async function construirEnfoqueProducto(clienteId, catalogo, productoId) {
+  if (!productoId) return null;
+  const ficha = Array.isArray(catalogo) ? catalogo.find((it) => it && it.id === productoId) : null;
+  const ofertas = await leerOfertas366(clienteId).catch(() => []);
+  let oferta = null;
+  let nombre = ficha ? ficha.nombre : '';
+  if (productoId.indexOf('366-') === 0) {
+    oferta = ofertas.find((o) => o && '366-' + slugOferta(o.nombre) === productoId) || null;
+    if (oferta) nombre = oferta.nombre;
+  } else if (nombre) {
+    oferta = ofertas.find((o) => o && slugOferta(o.nombre) === slugOferta(nombre)) || null;
+  }
+  if (!nombre) return null;
+
+  const lineas = [`PRODUCTO ESPECÍFICO A ENFOCAR: ${nombre}`];
+  if (ficha) {
+    if (ficha.tipo) lineas.push(`Tipo: ${ficha.tipo}`);
+    if (ficha.precio) lineas.push(`Precio: ${ficha.precio}`);
+    if (ficha.notas) lineas.push(`Notas: ${truncar(ficha.notas, 700)}`);
+  }
+  if (oferta) {
+    if (oferta.que_vendemos) lineas.push(`Qué vendemos: ${truncar(oferta.que_vendemos, 500)}`);
+    if (oferta.por_que_potencial) lineas.push(`Por qué tiene potencial 366: ${truncar(oferta.por_que_potencial, 500)}`);
+    if (oferta.oferta_irresistible) lineas.push(`Oferta irresistible 366: ${truncar(oferta.oferta_irresistible, 500)}`);
+    if (oferta.insight_estrategico) lineas.push(`Insight estratégico: ${truncar(oferta.insight_estrategico, 500)}`);
+  }
+  lineas.push('Todo lo que respondas debe servir para este producto o servicio; no mezcles otros del catálogo ni inventes precios o promociones que no estén aquí o en el ADN.');
+  const detalle366 = await construirDetalle366(clienteId, nombre, (ficha && ficha.uid) || (oferta && oferta.uid) || '').catch(() => null);
+  if (detalle366) lineas.push('', detalle366);
+
+  const campanas = await leerJSON(`${clienteId}:temporada-campanas`).catch(() => null);
+  const delProducto = (Array.isArray(campanas) ? campanas : []).filter((c) => c && c.producto_id === productoId);
+  if (delProducto.length) {
+    const clave = (c) => String(c.fecha_fin_activa || c.fecha_inicio_activa || '');
+    const camp = delProducto.slice().sort((a, b) => clave(b).localeCompare(clave(a)))[0];
+    const texto = formatearCampanaSeleccionada(camp);
+    if (texto) lineas.push('', 'CAMPAÑA DE TEMPORADA DE ESTE PRODUCTO (úsala si la conversación es de esa temporada):', truncar(texto, 3500));
+  }
+  return lineas.join('\n');
+}
+
+// Ecosistema completo (o un grupo): la lista de productos y servicios 366 y la de productos y servicios de temporada.
+// Sirve para que las ideas se repartan entre todo lo que se vende, sin quedarse en un solo producto.
+async function construirEcosistema(clienteId, catalogo, grupoId, paraIdeas) {
+  const prods = (Array.isArray(catalogo) ? catalogo : []).filter((p) => p && p.nombre && (!grupoId || p.grupo_id === grupoId));
+  const ofertas = await leerOfertas366(clienteId).catch(() => []);
+  const nombres366 = [];
+  prods.forEach((p) => { if (!nombres366.includes(p.nombre)) nombres366.push(p.nombre); });
+  ofertas.forEach((o) => { if (o && o.nombre && !grupoId && !nombres366.some((n) => slugOferta(n) === slugOferta(o.nombre))) nombres366.push(o.nombre); });
+
+  const campanas = await leerJSON(`${clienteId}:temporada-campanas`).catch(() => null);
+  const hoy = new Date().toISOString().slice(0, 10);
+  const vigentes = (Array.isArray(campanas) ? campanas : []).filter((c) => c && (!c.fecha_fin_activa || c.fecha_fin_activa >= hoy) && (!grupoId || !c.grupo_id || c.grupo_id === grupoId));
+  const deTemporada = vigentes.map((c) => {
+    const prod = c.producto_origen === 'nuevo' ? c.producto_nuevo : c.producto_nombre;
+    const extra = [c.objetivo_principal ? 'objetivo: ' + truncar(String(c.objetivo_principal), 140) : '', c.incentivo ? 'incentivo: ' + truncar(String(c.incentivo), 140) : '', c.fecha_inicio_activa || c.fecha_fin_activa ? `vigencia: ${c.fecha_inicio_activa || '?'} a ${c.fecha_fin_activa || '?'}` : ''].filter(Boolean).join(' · ');
+    return `- ${String(prod || '').split('\n')[0].trim() || '(producto de la campaña)'} — campaña "${c.nombre || 'sin nombre'}"${c.temporada ? ' (' + c.temporada + ')' : ''}${extra ? ': ' + extra : ''}`;
+  });
+
+  const partes = [paraIdeas === false ? 'ENFOQUE: ' + (grupoId ? 'GRUPO DE NEGOCIO COMPLETO' : 'ECOSISTEMA COMPLETO') + ' (no hay un producto elegido). Tienes la lista de todos los productos y servicios 366 y de temporada: si la persona nombra uno, responde sobre ese; si no, escoge el que mejor encaje y dilo.' : 'ENFOQUE: ' + (grupoId ? 'GRUPO DE NEGOCIO COMPLETO' : 'ECOSISTEMA COMPLETO') + ' (no hay un producto en particular). Reparte las ideas entre los productos y servicios de abajo, sin quedarte en uno solo, y en cada idea agrega el campo "producto" con el nombre EXACTO del producto o servicio de la lista al que pertenece (déjalo vacío si es de la marca en general).'];
+  partes.push('Productos y servicios 366:\n' + (nombres366.length ? nombres366.map((n) => '- ' + n).join('\n') : '(todavía no hay en el ADN)'));
+  partes.push('Productos y servicios de temporada:\n' + (deTemporada.length ? deTemporada.join('\n') : '(no hay campañas de temporada vigentes)'));
+  return partes.join('\n\n');
+}
+
+// Sin la fecha de hoy el Jefe hablaba de campañas ya terminadas como si fueran futuras.
+function textoFechaHoy() {
+  const hoy = new Date().toLocaleDateString('es-MX', { timeZone: 'America/Mexico_City', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  return 'FECHA DE HOY: ' + hoy + '. Úsala para saber si una campaña o fecha ya pasó, está vigente o viene: nunca presentes como futuro algo que ya pasó, ni hables de una temporada o promoción cuyas fechas ya terminaron.';
+}
+
 async function construirContexto(clienteId, grupoId) {
-  const [identidad, tono, audiencia, catalogo, grupos, comunicacion, radarHistorial, conversacionReciente, bancoConversaciones, redes] = await Promise.all([
+  const [identidad, tono, audiencia, catalogo, grupos, comunicacion, radarHistorial, radarEstilo, conversacionReciente, bancoConversaciones, redes] = await Promise.all([
     leerJSON(`${clienteId}:brand-book.identidad`).catch(() => null),
     leerJSON(`${clienteId}:brand-book.tono`).catch(() => null),
     leerAudiencias(clienteId).catch(() => []),
@@ -331,22 +511,27 @@ async function construirContexto(clienteId, grupoId) {
     leerJSON(`${clienteId}:grupos-negocio`).catch(() => null),
     leerComunicacion366(clienteId),
     leerJSON(`${clienteId}:radar-historial`).catch(() => null),
+    leerJSON(`${clienteId}:radar-estilo`).catch(() => null),
     formatearConversacion366NoGuardada(clienteId).catch(() => null),
     formatearBancoConversacionesWhatsApp(clienteId).catch(() => null),
     leerJSON(`${clienteId}:brand-book.redes`).catch(() => null),
   ]);
 
+  const tope = (txt, n) => (txt ? truncar(txt, n) : null);
   const bloquesNegocio = [
-    formatearIdentidad(identidad),
-    formatearTono(tono),
-    formatearAudiencias(audiencia),
-    formatearCatalogo(catalogo, grupos, grupoId),
-    formatearRedes(redes),
-    formatearHistorialContenido(redes),
+    tope(formatearIdentidad(identidad), 1500),
+    tope(formatearTono(tono), 1500),
+    tope(formatearAudiencias(audiencia), 3500),
+    tope(formatearCatalogo(catalogo, grupos, grupoId), 3000),
+    tope(formatearRedes(redes), 1500),
+    tope(formatearHistorialContenido(redes), 800),
   ].filter(Boolean);
 
-  const bloque366 = formatearComunicacion366(comunicacion);
-  const bloqueRadar = formatearRadar(radarHistorial);
+  // Formato nuevo: una comunicación 366 por producto ({lista}); formato viejo: una sola ficha.
+  const bloque366 = tope((comunicacion && Array.isArray(comunicacion.lista))
+    ? resumenComunicaciones366(comunicacion.lista, grupoId)
+    : formatearComunicacion366(comunicacion), 3500);
+  const bloqueRadar = tope(formatearRadar(radarHistorial, radarEstilo, 'contenido'), 2000);
 
   const partes = [];
   partes.push(bloquesNegocio.length
@@ -358,8 +543,8 @@ async function construirContexto(clienteId, grupoId) {
   partes.push(bloqueRadar
     ? bloqueRadar
     : 'RADAR DE MERCADO: todavía no hay corridas guardadas -- ignora esta sección.');
-  if (conversacionReciente) partes.push(conversacionReciente);
-  if (bancoConversaciones) partes.push(bancoConversaciones);
+  if (conversacionReciente) partes.push(truncar(conversacionReciente, 2500));
+  if (bancoConversaciones) partes.push(truncar(bancoConversaciones, 1500));
 
   return { contexto: truncar(partes.join('\n\n---\n\n'), CONTEXT_CHAR_LIMIT), catalogo };
 }
@@ -428,7 +613,7 @@ async function llamarClaude({ system, mensaje, maxTokens, conBusqueda }) {
   return { parsed, usage: data.usage };
 }
 
-const PREGUNTA_MAX_MESSAGES = 40;
+const PREGUNTA_MAX_MESSAGES = 16;
 
 async function llamarClaudeTexto({ system, mensaje, messages, maxTokens, conBusqueda }) {
   const msgs = Array.isArray(messages) && messages.length ? messages : [{ role: 'user', content: mensaje }];
@@ -468,6 +653,11 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  // Tope de uso de IA del hub (api/_lib/saldo.js): al llegar al tope los Jefes no usan la IA hasta
+  // que se renueva el ciclo o se compra un paquete. La interfaz sigue funcionando.
+  const bloqueoSaldo = await revisarSaldo((((req.body || {}).cliente) || DEFAULT_CLIENTE).toString(), leerJSON);
+  if (bloqueoSaldo) return res.status(bloqueoSaldo.status).json(bloqueoSaldo.cuerpo);
+
   const ip = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown')
     .toString()
     .split(',')[0]
@@ -484,17 +674,54 @@ module.exports = async function handler(req, res) {
   const clienteId = (body.cliente || DEFAULT_CLIENTE).toString();
   const grupoId = body.grupo_id ? body.grupo_id.toString() : '';
   const productoId = body.producto_id ? body.producto_id.toString() : '';
-  const modo = body.modo === 'contenido' ? 'contenido' : body.modo === 'pregunta' ? 'pregunta' : 'ideas';
+  const modo = body.modo === 'contenido' ? 'contenido' : body.modo === 'pregunta' ? 'pregunta' : body.modo === 'prompt-medio' ? 'prompt-medio' : 'ideas';
   const objetivo = OBJETIVOS_VALIDOS.includes(body.objetivo) ? body.objetivo : 'alcance';
   const esTendencia = objetivo === 'tendencia';
 
   try {
+    if (modo === 'prompt-medio') {
+      const tipo = body.tipo === 'video' ? 'video' : 'imagen';
+      const post = body.post && typeof body.post === 'object' ? body.post : {};
+      const campo = (v, n) => (v == null ? '' : String(v)).trim().slice(0, n);
+      const lineas = ['TIPO DE PROMPT: ' + tipo, '', 'POST:'];
+      if (campo(post.gancho, 300)) lineas.push('Título: ' + campo(post.gancho, 300));
+      if (campo(post.formato, 40)) lineas.push('Formato: ' + campo(post.formato, 40));
+      if (campo(post.caption, 2500)) lineas.push('Caption: ' + campo(post.caption, 2500));
+      if (campo(post.guion, 2500)) lineas.push('Guion: ' + campo(post.guion, 2500));
+      if (campo(post.notas, 1200)) lineas.push('Notas: ' + campo(post.notas, 1200));
+      const material = campo(body.texto, 1500);
+      const promptActual = campo(body.prompt_actual, 3000);
+      if (promptActual) {
+        // Actualizar: partir del prompt que ya existe y aplicar solo los cambios pedidos.
+        lineas.push('', 'PROMPT ACTUAL (la persona ya lo tiene; ACTUALÍZALO y devuélvelo completo, conservando todo lo que no pidió cambiar):', promptActual);
+        lineas.push('', material ? 'CAMBIOS QUE PIDE LA PERSONA: ' + material : 'La persona no escribió cambios: mejora el prompt manteniendo su idea.');
+      } else if (material) lineas.push('', 'MATERIAL REAL (lo que la persona cuenta que tiene o cómo lo imagina):', material);
+      const imagenes = Array.isArray(body.imagenes)
+        ? body.imagenes.filter((img) => img && img.mediaType && img.data).slice(0, 4)
+        : [];
+      if (imagenes.length) lineas.push('', 'Las imágenes adjuntas son el MATERIAL REAL (si vienen de un video, son cuadros de ese video).');
+      lineas.push('', 'Escribe ahora el prompt de ' + tipo + '.');
+      const partes = imagenes.map((img) => ({ type: 'image', source: { type: 'base64', media_type: img.mediaType, data: img.data } }));
+      partes.push({ type: 'text', text: lineas.join('\n') });
+      const { contexto } = await construirContexto(clienteId, grupoId);
+      // Estilo de referencia del usuario (lo crea el Jefe de Anuncios con sus imágenes): base de la dirección de arte.
+      const estilo = body.usar_estilo !== false ? await leerJSON(`${clienteId}:anuncios-estilo`).catch(() => null) : null;
+      const guiaEstilo = estilo && typeof estilo.guia === 'string' ? estilo.guia.trim() : '';
+      const system = systemConCache(cargarPromptMedios(), contexto, guiaEstilo ? 'ESTILO DE REFERENCIA DEL USUARIO (destilado de sus propios diseños favoritos; es la base de la dirección de arte, con un concepto NUEVO para esta pieza, sin copiar una imagen concreta):\n' + guiaEstilo.slice(0, 2500) : '');
+      const { texto, usage } = await llamarClaudeTexto({ system, messages: [{ role: 'user', content: partes }], maxTokens: 1400, conBusqueda: false });
+      if (!texto) {
+        return res.status(502).json({ error: 'No se pudo crear el prompt. Intenta de nuevo.' });
+      }
+      await registrarUsoTokens(clienteId, 'generar-guion-organico-prompt-medio', usage);
+      return res.status(200).json({ text: texto });
+    }
+
     if (modo === 'pregunta') {
       const mensajeSuelto = (body.mensaje || '').toString().trim();
       const messagesRaw = Array.isArray(body.messages) ? body.messages : null;
+      const validos = messagesRaw ? messagesRaw.filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim()) : [];
       const historial = messagesRaw
-        ? messagesRaw
-            .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+        ? validos
             .slice(-PREGUNTA_MAX_MESSAGES)
             .map((m) => ({ role: m.role, content: m.content }))
         : mensajeSuelto
@@ -504,8 +731,9 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: 'Falta la pregunta.' });
       }
 
+      // Hasta 12: un video del chat llega como 4 fotos, así caben varias imágenes o videos en un mensaje.
       const imagenes = Array.isArray(body.imagenes)
-        ? body.imagenes.filter((img) => img && img.mediaType && img.data).slice(0, 4)
+        ? body.imagenes.filter((img) => img && img.mediaType && img.data).slice(0, 12)
         : [];
       if (imagenes.length) {
         const ultimo = historial[historial.length - 1];
@@ -515,10 +743,21 @@ module.exports = async function handler(req, res) {
       }
 
       const promptPreguntas = cargarPromptPreguntas();
-      const { contexto } = await construirContexto(clienteId, grupoId);
-      const system = promptPreguntas + '\n\n' + contexto;
+      const { contexto, catalogo } = await construirContexto(clienteId, grupoId);
+      const arranque = body.fase === 'arranque' ? '\n\n' + cargarPromptArranque() : '';
+      const armar = body.fase === 'armar' ? '\n\n' + cargarPromptArmar() : '';
+      const etiquetas = await construirEnfoqueMenciones(clienteId, catalogo, body.menciones);
+      const enfoqueBase = etiquetas.texto
+        ? etiquetas.texto
+        : productoId
+        ? await construirEnfoqueProducto(clienteId, catalogo, productoId).catch(() => null)
+        : await construirEcosistema(clienteId, catalogo, grupoId, false).catch(() => null);
+      // Con una campaña de temporada elegida: estrategia completa + guía paso a paso (modo campaña)
+      const modoCampana = await contextoCampanaModo(leerJSON, clienteId, etiquetas.campanaId || body.campanaId, 'contenido').catch(() => null);
+      const enfoque = [textoFechaHoy(), enfoqueBase, modoCampana].filter(Boolean).join('\n\n') || null;
+      const system = systemConCache(promptPreguntas + '\n\n' + cargarPromptMetodo() + arranque + armar, contexto, enfoque);
 
-      const { texto, usage } = await llamarClaudeTexto({ system, messages: historial, maxTokens: 1100, conBusqueda: true });
+      const { texto, usage } = await llamarClaudeTexto({ system, messages: historialConCache(historial, { noReutilizable: imagenes.length > 0, total: validos.length, max: PREGUNTA_MAX_MESSAGES }), maxTokens: 2200, conBusqueda: true });
       if (!texto) {
         return res.status(502).json({ error: 'El Agente no devolvió respuesta. Intenta de nuevo.' });
       }
@@ -528,24 +767,47 @@ module.exports = async function handler(req, res) {
 
     const promptFijo = cargarPromptFijo();
     const { contexto, catalogo } = await construirContexto(clienteId, grupoId);
-    const bloqueProducto = formatearProducto(catalogo, productoId);
+    const modoCampanaIdeas = await contextoCampanaModo(leerJSON, clienteId, body.campanaId, 'contenido').catch(() => null);
+    const bloqueProducto = [formatearProducto(catalogo, productoId), modoCampanaIdeas].filter(Boolean).join('\n\n') || null;
 
     if (modo === 'ideas') {
       const tema = (body.tema || '').toString().trim();
       const cantidad = Math.min(Math.max(parseInt(body.cantidad, 10) || 6, 1), 10);
 
-      const instruccion = 'INSTRUCCIÓN DE ESTA GENERACIÓN — MODO "ideas":\n' +
+      // Con un producto elegido arriba, las ideas son solo de él; sin producto, de todo el ecosistema (o del grupo).
+      const enfoqueIdeas = productoId
+        ? (await construirEnfoqueProducto(clienteId, catalogo, productoId).catch(() => null)) || formatearProducto(catalogo, productoId)
+        : await construirEcosistema(clienteId, catalogo, grupoId, true).catch(() => null);
+      const bloqueEnfoqueIdeas = [enfoqueIdeas, modoCampanaIdeas].filter(Boolean).join('\n\n') || null;
+      const anguloTexto = (body.angulo_texto || '').toString().replace(/\s+/g, ' ').trim().slice(0, 700);
+      const existentes = (Array.isArray(body.existentes) ? body.existentes : []).map((x) => String(x || '').trim().slice(0, 160)).filter(Boolean).slice(0, 25);
+      const ideaExacta = body.ideaExacta === true && !!tema;
+      const paraHoy = body.paraHoy === true;
+      // Estructuras del banco de ganchos (las elige la pantalla al azar en cada juego) para que las ideas de hoy no suenen a IA.
+      const ganchosBase = paraHoy && Array.isArray(body.ganchosBase)
+        ? body.ganchosBase.map((g) => String(g || '').replace(/\s+/g, ' ').trim().slice(0, 200)).filter(Boolean).slice(0, 8)
+        : [];
+
+      const instruccion = textoFechaHoy() + '\n\n' + 'INSTRUCCIÓN DE ESTA GENERACIÓN — MODO "ideas":\n' +
         `OBJETIVO: ${objetivo}\n` +
-        `CANTIDAD DE IDEAS: ${cantidad}` +
-        (tema ? `\nTEMA / CONTEXTO SEMILLA (opcional, úsalo como punto de partida): ${tema}` : '') +
-        (bloqueProducto ? '\n\n' + bloqueProducto : '') +
+        `CANTIDAD DE IDEAS: ${ideaExacta ? 1 : cantidad}` +
+        (ideaExacta
+          ? `\nIDEA DE LA PERSONA (úsala tal cual en el campo "idea", sin cambiarla, y construye sus 7 ángulos): ${tema}`
+          : (tema ? `\nTEMA / CONTEXTO SEMILLA (opcional, úsalo como punto de partida): ${tema}` : '')) +
+        (anguloTexto ? `\n\nÁNGULO 366 ELEGIDO (enfoca las ideas SOLO en este ángulo, no lo mezcles con otros): ${anguloTexto}` : '') +
+        (existentes.length ? '\n\nIDEAS YA REGISTRADAS (no las repitas ni las parafrasees):\n' + existentes.map((x) => '- ' + x).join('\n') : '') +
+        (bloqueEnfoqueIdeas ? '\n\n' + bloqueEnfoqueIdeas : '') +
+        (ganchosBase.length ? '\n\nGANCHOS DE PARTIDA (del banco de ganchos del Jefe: estructuras que ya funcionan en video corto):\n' + ganchosBase.map((g) => '- ' + g).join('\n') +
+          '\nCada una de las 3 ideas abre con un gancho que parte de UNO distinto de esta lista: conserva su estructura y su tensión, pero escríbelo como lo diría una persona en voz alta, con una situación concreta del negocio o del cliente (nunca dejes corchetes ni copies el ejemplo tal cual). Si ninguno encaja con una idea, inventa uno igual de directo. Prohibido sonar a publicidad o a IA: nada de «descubre cómo», «transforma tu», «el secreto de», «potencia tu» ni signos de exclamación de más. La "idea" es una escena corta (qué grabas, dónde y qué dices en la primera frase), no la explicación del tema ni frases de manual como «explica los 3 errores». En cada idea agrega el campo "gancho_base" con la estructura del banco que usaste.' : '') +
+        (paraHoy ? '\n\nSON LAS IDEAS PARA HOY: pocas, frescas y listas para grabar hoy con un celular y lo que el negocio ya tiene a la mano. Una debe ser viral o de entretenimiento (alcance), otra educativa o de consideración y otra de venta o prueba, cada una con su gancho creativo y una escena concreta. Piensa en la fecha de hoy: si hay una campaña vigente o una fecha cercana, aprovéchala; si no, no la inventes.' : '') +
+        (productoId ? '\n\nEn cada idea agrega el campo "producto" con el nombre del producto enfocado.' : '') +
         (esTendencia ? '\n\nEl objetivo es "tendencia": usa la herramienta de búsqueda web para encontrar qué está pasando AHORA antes de responder. Basa las ideas en hallazgos reales, no en suposiciones.' : '');
 
-      const system = [promptFijo, contexto, instruccion].join('\n\n');
+      const system = systemConCache(promptFijo + '\n\n' + cargarPromptMetodo(), contexto, instruccion);
       const { parsed, usage } = await llamarClaude({
         system,
         mensaje: 'Genera las ideas de contenido orgánico pedidas, siguiendo el formato JSON obligatorio del MODO "ideas" al pie de la letra.',
-        maxTokens: esTendencia ? 4000 : 3000,
+        maxTokens: esTendencia ? 5000 : 4200,
         conBusqueda: esTendencia,
       });
 
@@ -554,7 +816,7 @@ module.exports = async function handler(req, res) {
         return res.status(502).json({ error: 'El modelo no devolvió ideas. Intenta de nuevo.' });
       }
       await registrarUsoTokens(clienteId, 'generar-guion-organico-ideas', usage);
-      return res.status(200).json({ ideas, usage: { inputTokens: usage?.input_tokens || 0, outputTokens: usage?.output_tokens || 0 } });
+      return res.status(200).json({ ideas, usage: camposUso(usage) });
     }
 
     // modo === 'contenido'
@@ -571,7 +833,7 @@ module.exports = async function handler(req, res) {
       (bloqueProducto ? '\n\n' + bloqueProducto : '') +
       (esTendencia ? '\n\nEl objetivo es "tendencia": si es útil, usa la herramienta de búsqueda web para confirmar el hallazgo antes de escribir el contenido.' : '');
 
-    const system = [promptFijo, contexto, instruccion].join('\n\n');
+    const system = systemConCache(promptFijo + '\n\n' + cargarPromptMetodo(), contexto, instruccion);
     const { parsed, usage } = await llamarClaude({
       system,
       mensaje: 'Genera el caption y el guion pedidos para la idea elegida, siguiendo el formato JSON obligatorio del MODO "contenido" al pie de la letra.',
@@ -588,7 +850,7 @@ module.exports = async function handler(req, res) {
       guion: parsed.guion || '',
       notas_grabacion: parsed.notas_grabacion || '',
       duracion_aproximada: parsed.duracion_aproximada || '',
-      usage: { inputTokens: usage?.input_tokens || 0, outputTokens: usage?.output_tokens || 0 },
+      usage: camposUso(usage),
     });
   } catch (err) {
     return res.status(err.status || 500).json({ error: err.status ? err.message : 'Error de conexión con el Agente.' });

@@ -5,6 +5,9 @@
 const params=new URLSearchParams(location.search);
 const PREVIEW=params.has('preview');
 const TABLE=(()=>{const m=location.pathname.match(/\/mesa\/(\d+)/);return parseInt(m?m[1]:params.get('mesa'),10)||0;})();
+/* Sin número de mesa (portada): se puede ver el menú y armar el pedido; para enviarlo se escanea el QR */
+const BROWSE=!PREVIEW&&!TABLE;
+const HAS_DEMO=!PREVIEW&&demoBar('cliente');
 const sb=makeClient({auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
 
 /* Identificador anónimo de este celular: con él consulta el estado de SUS pedidos */
@@ -18,8 +21,16 @@ let token=store.get('mesalista-device',null);
 if(!token){token=newUUID();store.set('mesalista-device',token);}
 
 const state={settings:settingsFromRow(null),products:[],orders:[]};
-const ui={loaded:false,started:PREVIEW,accType:store.get('mesalista-acc','mesa'),guest:PREVIEW?'Ana':store.get('mesalista-guest',''),
+const LAYOUTS=['lista','iconos','tarjetas'];
+const ui={loaded:false,started:true,toGo:false,layout:LAYOUTS.includes(store.get('mesalista-layout'))?store.get('mesalista-layout'):'lista',accType:store.get('mesalista-acc','mesa'),guest:PREVIEW?'Ana':store.get('mesalista-guest',''),
   cat:"Todo",q:"",cart:[],pay:"terminal",gnote:"",sheet:null,ptab:"menu",sending:false};
+/* El carrito se guarda en el celular: sobrevive al pasar de la portada a la mesa */
+const CART_KEY='mesalista-cart',CART_TTL=3*3600e3;
+(()=>{if(PREVIEW)return;const c=store.get(CART_KEY,null);
+  if(c&&Array.isArray(c.cart)&&c.cart.length&&Date.now()-c.t<CART_TTL){
+    ui.cart=c.cart;ui.toGo=!!c.toGo;ui.pay=c.pay||ui.pay;ui.gnote=c.gnote||'';
+    if(!BROWSE){ui.sheet={type:'cart'};ui.fromScan=true;}}})();
+function saveCart(){if(!PREVIEW)store.set(CART_KEY,{t:Date.now(),cart:ui.cart,toGo:ui.toGo,pay:ui.pay,gnote:ui.gnote});}
 const prod=id=>state.products.find(p=>p.id===id);
 const pBody=document.getElementById('pBody');
 
@@ -83,6 +94,7 @@ window.addEventListener('message',e=>{
 
 /* ---------- Pantalla ---------- */
 const validTable=()=>TABLE>=1&&TABLE<=state.settings.tables;
+const canUse=()=>BROWSE||validTable();
 function applyTheme(){
   const s=state.settings,t=s.theme;
   document.getElementById('phone').setAttribute('style',themeVars(t));
@@ -91,6 +103,7 @@ function applyTheme(){
   document.getElementById('pLogo').innerHTML=s.logo?`<img src="${esc(s.logo)}" alt="">`:`<span style="font-size:20px">🍽️</span>`;
   document.getElementById('pName').textContent=s.name;
   document.getElementById('pTable').classList.toggle('hidden',!validTable());
+  document.getElementById('pStaff').classList.toggle('hidden',!BROWSE||HAS_DEMO);
   document.getElementById('pTableN').textContent=TABLE;
   document.title=validTable()?`${s.name} · Mesa ${TABLE}`:s.name;
 }
@@ -100,46 +113,24 @@ document.querySelectorAll('[data-ptab]').forEach(b=>b.onclick=()=>{ui.ptab=b.dat
 
 function renderClient(){
   if(!ui.loaded) return;
-  if(!validTable()){
+  if(!canUse()){
     document.getElementById('pNav').classList.add('hidden');
     pBody.innerHTML=`<div class="p-msg"><b>Este código no corresponde a una mesa</b><span>Pide ayuda al personal del restaurante.</span></div>`;
     return;
   }
   document.querySelectorAll('[data-ptab]').forEach(b=>b.setAttribute('aria-current',b.dataset.ptab===ui.ptab));
-  document.getElementById('pNav').classList.toggle('hidden',!ui.started);
+  document.getElementById('pNav').classList.toggle('hidden',!ui.started||BROWSE);
   const mine=state.orders;
   const activeN=mine.filter(o=>!['entregado','rechazado'].includes(o.status)).length;
   const on=document.getElementById('ordN'); on.textContent=activeN; on.classList.toggle('hidden',!activeN);
-  if(!ui.started) renderWelcome();
-  else if(ui.ptab==='menu') renderMenu();
+  if(ui.ptab==='menu') renderMenu();
   else renderOrders(mine);
   renderCartBar();
   renderSheet();
+  saveCart();
+  if(ui.fromScan&&ui.sheet&&ui.sheet.type==='cart'){ui.fromScan=false;toast(`Ya estás en la mesa ${TABLE}. Revisa tu pedido y envíalo.`);}
 }
 
-function renderWelcome(){
-  pBody.innerHTML=`<div class="welcome">
-    <div class="hello">Hola, bienvenido a la mesa ${TABLE}</div>
-    <p>Pide desde tu celular. Tu pedido llega directo al restaurante.</p>
-    <label class="field"><span>¿Cómo te llamas?</span><input class="c-input" id="guestName" placeholder="Tu nombre" maxlength="24" autocomplete="given-name" value="${esc(ui.guest)}"></label>
-    <div class="field"><span>¿Cómo quieres tu cuenta?</span>
-      <div class="c-seg" role="group" aria-label="Tipo de cuenta">
-        <button data-acc="mesa" aria-pressed="${ui.accType==='mesa'}"><b>Compartida</b><span>Una cuenta para toda la mesa</span></button>
-        <button data-acc="individual" aria-pressed="${ui.accType==='individual'}"><b>Solo la mía</b><span>Pagas solo lo que pides</span></button>
-      </div></div>
-    <button class="c-cta" id="startBtn" ${ui.guest?'':'disabled'}><span>Ver el menú</span></button>
-  </div>`;
-  const nameIn=document.getElementById('guestName');
-  nameIn.oninput=()=>{ui.guest=nameIn.value.trim();document.getElementById('startBtn').disabled=!ui.guest;};
-  nameIn.onkeydown=e=>{if(e.key==='Enter'&&ui.guest) start();};
-  pBody.querySelectorAll('[data-acc]').forEach(b=>b.onclick=()=>{ui.accType=b.dataset.acc;pBody.querySelectorAll('[data-acc]').forEach(x=>x.setAttribute('aria-pressed',x===b));});
-  document.getElementById('startBtn').onclick=start;
-  function start(){
-    if(!ui.guest)return;
-    store.set('mesalista-guest',ui.guest);store.set('mesalista-acc',ui.accType);
-    ui.started=true;ui.ptab='menu';renderClient();
-  }
-}
 
 function renderMenu(){
   const q=ui.q.trim().toLowerCase();
@@ -149,25 +140,50 @@ function renderMenu(){
   const groups=all.filter(([c])=>ui.cat==="Todo"||c===ui.cat)
     .map(([c,ps])=>[c,ps.filter(p=>!q||(p.name+" "+p.desc).toLowerCase().includes(q))]).filter(([,ps])=>ps.length);
   pBody.innerHTML=`
-    <div class="hi-bar"><span>Hola, <b>${esc(ui.guest)}</b>, ${ui.accType==='mesa'?'cuenta compartida':'cuenta propia'}</span>${PREVIEW?'':'<button id="changeMe">Cambiar</button>'}</div>
+    <div class="hi-bar"><span>${BROWSE?'Elige lo que se te antoje. Para enviar tu pedido escaneas el QR de tu mesa.'
+      :ui.guest?`Hola, <b>${esc(ui.guest)}</b>. Estás en la mesa ${TABLE}.`:`Estás en la mesa ${TABLE}. Elige lo que se te antoje.`}</span></div>
     <div class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="search" placeholder="Buscar platillo" value="${esc(ui.q)}" aria-label="Buscar platillo"></div>
+    <div class="c-views" role="group" aria-label="Forma de ver el menú">${[
+      ['lista','Lista','<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>'],
+      ['iconos','Íconos','<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>'],
+      ['tarjetas','Tarjetas','<rect x="3.5" y="3.5" width="17" height="11" rx="2"/><path d="M4 18.5h16"/>']
+    ].map(([k,l,ic])=>`<button data-layout="${k}" aria-pressed="${ui.layout===k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg>${l}</button>`).join('')}</div>
     <div class="c-cats" role="group" aria-label="Categorías">${cats.map(c=>`<button data-cat="${esc(c)}" aria-pressed="${c===ui.cat}">${esc(c)}</button>`).join('')}</div>
-    <div class="c-list">${!state.products.length?`<p style="color:var(--c-muted);text-align:center;padding:20px 0">El menú todavía no está disponible.</p>`
-      :groups.length?groups.map(([c,ps])=>`${ui.cat==='Todo'?`<div class="c-sec">${esc(c)}</div>`:''}${ps.map(itemHTML).join('')}`).join('')
+    <div class="c-list v-${ui.layout}">${!state.products.length?`<p style="color:var(--c-muted);text-align:center;padding:20px 0">El menú todavía no está disponible.</p>`
+      :groups.length?groups.map(([c,ps])=>`${ui.cat==='Todo'?`<div class="c-sec">${esc(c)}</div>`:''}${ps.map(ITEM[ui.layout]).join('')}`).join('')
       :`<p style="color:var(--c-muted);text-align:center;padding:20px 0">No encontramos platillos con “${esc(ui.q)}”.</p>`}</div>`;
-  const ch=document.getElementById('changeMe'); if(ch) ch.onclick=()=>{ui.started=false;renderClient();};
   document.getElementById('search').oninput=e=>{ui.q=e.target.value;const pos=e.target.selectionStart;renderMenu();const s=document.getElementById('search');s.focus();try{s.setSelectionRange(pos,pos);}catch(_){}};
   pBody.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{ui.cat=b.dataset.cat;renderMenu();});
+  pBody.querySelectorAll('[data-layout]').forEach(b=>b.onclick=()=>{ui.layout=b.dataset.layout;store.set('mesalista-layout',ui.layout);renderMenu();});
   pBody.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openProduct(b.dataset.open));
 }
 function itemHTML(p){
-  const n=ui.cart.filter(l=>l.pid===p.id).reduce((s,l)=>s+l.q,0);
+  const n=inCart(p);
   return `<button class="c-item" data-open="${esc(p.id)}" ${p.available?'':'disabled'} aria-label="${esc(p.name)}">
-    <div class="tile" aria-hidden="true">${esc(p.emoji)}</div>
+    ${photoTag(p)}
     <div><h4>${esc(p.name)}</h4><p>${esc(p.desc)}</p><div class="c-price">${money(p.price)}${p.options.length?'<span class="c-tag">Personalizable</span>':''}</div></div>
     ${p.available?`<span class="c-add" aria-hidden="true">+${n?`<span class="n">${n}</span>`:''}</span>`:'<span class="c-out">Agotado</span>'}
   </button>`;
 }
+const inCart=p=>ui.cart.filter(l=>l.pid===p.id).reduce((s,l)=>s+l.q,0);
+/* Vista 2: íconos tipo app, con el nombre abajo */
+function iconHTML(p){
+  const n=inCart(p);
+  return `<button class="c-ico" data-open="${esc(p.id)}" ${p.available?'':'disabled'} aria-label="${esc(p.name)}, ${money(p.price)}">
+    <span class="ico-wrap">${photoTag(p,'ico-tile')}${videoBadge(p)}</span>${n?`<span class="n">${n}</span>`:''}
+    <span class="nm">${esc(p.name)}</span><span class="pr">${p.available?money(p.price):'Agotado'}</span>
+  </button>`;
+}
+/* Vista 3: tarjetas con la imagen grande */
+function cardHTML(p){
+  const n=inCart(p);
+  return `<button class="c-card" data-open="${esc(p.id)}" ${p.available?'':'disabled'} aria-label="${esc(p.name)}">
+    <div class="card-media">${p.photo?`<img src="${esc(p.photo)}" alt="" loading="lazy">`:`<span aria-hidden="true">${esc(p.emoji)}</span>`}<span class="card-tag">${esc(p.cat)}</span>${videoBadge(p)}</div>
+    <div class="card-body"><h4>${esc(p.name)}</h4><p>${esc(p.desc)}</p>
+      <div class="card-foot"><b>${money(p.price)}</b>${p.available?`<span class="c-add" aria-hidden="true">+${n?`<span class="n">${n}</span>`:''}</span>`:'<span class="c-out">Agotado</span>'}</div></div>
+  </button>`;
+}
+const ITEM={lista:itemHTML,iconos:iconHTML,tarjetas:cardHTML};
 function renderCartBar(){
   const bar=document.getElementById('cartBar');
   const show=ui.started&&ui.ptab==='menu'&&ui.cart.length&&!ui.sheet;
@@ -206,17 +222,27 @@ function renderSheet(){
   if(!s||!ui.started){el.classList.add('hidden');el.innerHTML='';return;}
   if(s.type==='product') return productSheet(el,s);
   if(s.type==='cart') return cartSheet(el);
+  if(s.type==='scan') return scanSheet(el);
 }
-function closeSheet(){if(ui.sending)return;ui.sheet=null;renderClient();}
+function closeSheet(){if(ui.sending)return;stopScan();document.getElementById('sheet').dataset.kind='';ui.sheet=null;renderClient();}
 function productSheet(el,s){
   const p=prod(s.pid);
   if(!p||!p.available){ui.sheet=null;el.classList.add('hidden');return;}
   el.classList.remove('hidden');
   const unit=unitOf(p,s),ok=validOf(p,s);
+  const post=ui.layout!=='lista',biz=state.settings;
+  const vt=el.querySelector('video')?.currentTime||0; // el video sigue donde iba al elegir opciones
   el.innerHTML=`<div class="sheet-back" data-close></div>
-  <div class="sheet-panel" role="dialog" aria-modal="true" aria-label="Personalizar ${esc(p.name)}"><div class="grab"></div>
+  <div class="sheet-panel${post?' post':''}" role="dialog" aria-modal="true" aria-label="Personalizar ${esc(p.name)}">${post
+    ?`<div class="post-head"><div class="p-logo">${biz.logo?`<img src="${esc(biz.logo)}" alt="">`:'<span aria-hidden="true">🍽️</span>'}</div>
+       <div><b>${esc(biz.name)}</b><small>${esc(p.cat)}</small></div><button class="x" data-close aria-label="Cerrar">✕</button></div>`
+    :'<div class="grab"></div>'}
     <div class="sheet-body">
-      <div class="s-head"><div class="tile" aria-hidden="true">${esc(p.emoji)}</div><div><h3>${esc(p.name)}</h3><p>${esc(p.desc)}</p><b>${money(p.price)}</b></div><button class="x" data-close aria-label="Cerrar">✕</button></div>
+      ${post?`<div class="post-media">${mediaInner(p)}</div>
+      <div class="post-title"><h3>${esc(p.name)}</h3><b>${money(p.price)}</b></div>
+      ${p.desc?`<p class="post-desc">${esc(p.desc)}</p>`:''}`
+      :`${p.photo||p.video?`<div class="s-photo">${mediaInner(p)}</div>`:''}
+      <div class="s-head">${photoTag(p)}<div><h3>${esc(p.name)}</h3><p>${esc(p.desc)}</p><b>${money(p.price)}</b></div><button class="x" data-close aria-label="Cerrar">✕</button></div>`}
       ${p.options.map(g=>{const has=(s.sel[g.id]||[]).length>0;
         return `<fieldset class="og"><legend>${esc(g.name)} ${g.required?`<span class="req ${has?'ok':''}">${has?'Listo':'Obligatorio'}</span>`:`<span class="optl">Opcional${g.multi?', elige varias':''}</span>`}</legend>
           <div class="chips">${g.choices.map((c,ci)=>`<button data-g="${esc(g.id)}" data-c="${ci}" aria-pressed="${(s.sel[g.id]||[]).includes(ci)}">${esc(c.name)}${+c.price?`<small>+${money(c.price)}</small>`:''}</button>`).join('')}</div></fieldset>`;}).join('')}
@@ -226,6 +252,7 @@ function productSheet(el,s){
       <div class="stepper"><button data-sq="-1" aria-label="Menos">−</button><span>${s.q}</span><button data-sq="1" aria-label="Más">+</button></div>
       <button class="c-cta" id="addLine" ${ok?'':'disabled'}><span>${ok?'Agregar':'Elige lo obligatorio'}</span><span>${money(unit*s.q)}</span></button>
     </div></div>`;
+  const nv=el.querySelector('video'); if(nv&&vt){try{nv.currentTime=vt;}catch(e){}}
   el.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeSheet);
   el.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{
     const g=p.options.find(x=>x.id===b.dataset.g),ci=+b.dataset.c,cur=s.sel[g.id]||[];
@@ -253,37 +280,133 @@ function cartSheet(el){
   el.innerHTML=`<div class="sheet-back" data-close></div>
   <div class="sheet-panel" role="dialog" aria-modal="true" aria-label="Tu pedido"><div class="grab"></div>
     <div class="sheet-body">
-      <div class="s-head" style="grid-template-columns:1fr auto"><div><h3>Tu pedido</h3><p>Mesa ${TABLE}, ${ui.accType==='mesa'?'cuenta compartida':'cuenta de '+esc(ui.guest)}</p></div><button class="x" data-close aria-label="Cerrar">✕</button></div>
+      <div class="s-head" style="grid-template-columns:1fr auto"><div><h3>Tu pedido</h3><p>${BROWSE?'Todavía sin mesa':`Mesa ${TABLE}`}</p></div><button class="x" data-close aria-label="Cerrar">✕</button></div>
       <div>${ui.cart.map((l,i)=>`<div class="cl"><div><b>${esc(l.name)}</b><div style="font-size:12.5px;color:var(--c-muted)">${money(l.unit)} c/u</div></div>
         <div class="stepper"><button data-cdec="${i}" aria-label="Quitar uno">−</button><span>${l.q}</span><button data-cinc="${i}" aria-label="Agregar uno">+</button></div>
         ${(l.opts.length||l.note)?`<div class="opts">${esc(l.opts.join(' · '))}${l.note?`${l.opts.length?' · ':''}<em>${esc(l.note)}</em>`:''}</div>`:''}</div>`).join('')}</div>
+      <label class="field"><span>¿Cómo te llamas?</span><input class="c-input" id="cName" placeholder="Tu nombre" maxlength="24" autocomplete="given-name" value="${esc(ui.guest)}"></label>
+      <div class="field"><span>¿Cómo quieres tu cuenta?</span><div class="c-seg" role="group" aria-label="Tipo de cuenta">
+        <button data-acc="mesa" aria-pressed="${ui.accType==='mesa'}"><b>Compartida</b><span>Una cuenta para toda la mesa</span></button>
+        <button data-acc="individual" aria-pressed="${ui.accType==='individual'}"><b>Solo la mía</b><span>Pagas solo lo que pides</span></button>
+      </div></div>
+      <div class="field"><span>¿Comes aquí o es para llevar?</span><div class="c-seg" role="group" aria-label="Comer aquí o para llevar">
+        <button data-togo="0" aria-pressed="${!ui.toGo}"><b>Comer aquí</b><span>Te lo llevamos a la mesa</span></button>
+        <button data-togo="1" aria-pressed="${ui.toGo}"><b>🥡 Para llevar</b><span>Te lo entregamos empacado</span></button>
+      </div></div>
       <label class="field"><span>Comentario para el restaurante (opcional)</span><textarea class="c-text" rows="2" id="gnote" maxlength="200" placeholder="Ej. traer todo junto, es cumpleaños">${esc(ui.gnote)}</textarea></label>
       <div class="field"><span>¿Cómo vas a pagar?</span><div class="pay2" role="group" aria-label="Forma de pago">
         ${[['terminal','📟','Tarjeta (terminal)'],['efectivo','💵','Efectivo']].map(([k,e,t])=>`<button data-pay="${k}" aria-pressed="${ui.pay===k}"><span>${e}</span>${t}</button>`).join('')}
       </div></div>
     </div>
-    <div class="s-foot"><button class="c-cta" id="sendBtn" ${ui.sending?'disabled':''}><span>${PREVIEW?'Vista previa':ui.sending?'Enviando…':'Enviar pedido'}</span><span>${money(total)}</span></button></div>
+    <div class="s-foot"><button class="c-cta" id="sendBtn" ${ui.sending||(!ui.guest&&!PREVIEW)?'disabled':''}><span>${PREVIEW?'Vista previa':BROWSE?'Escanear el QR de mi mesa':ui.sending?'Enviando…':'Enviar pedido'}</span><span>${money(total)}</span></button>
+      <p class="s-hint" id="sendHint">${!ui.guest&&!PREVIEW?'Escribe tu nombre para continuar.':BROWSE?'Tu pedido queda guardado. Al escanear el QR de tu mesa lo envías.':''}</p></div>
   </div>`;
   el.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeSheet);
   el.querySelectorAll('[data-cinc]').forEach(b=>b.onclick=()=>{const l=ui.cart[+b.dataset.cinc];l.q=Math.min(50,l.q+1);cartSheet(el);renderCartBar();});
   el.querySelectorAll('[data-cdec]').forEach(b=>b.onclick=()=>{const i=+b.dataset.cdec;if(--ui.cart[i].q<=0)ui.cart.splice(i,1);if(!ui.cart.length){closeSheet();return;}cartSheet(el);});
+  const nameIn=document.getElementById('cName');
+  nameIn.oninput=()=>{ui.guest=nameIn.value.trim();store.set('mesalista-guest',ui.guest);
+    document.getElementById('sendBtn').disabled=!ui.guest&&!PREVIEW;
+    document.getElementById('sendHint').textContent=!ui.guest&&!PREVIEW?'Escribe tu nombre para continuar.':BROWSE?'Tu pedido queda guardado. Al escanear el QR de tu mesa lo envías.':'';};
+  el.querySelectorAll('[data-acc]').forEach(b=>b.onclick=()=>{ui.accType=b.dataset.acc;store.set('mesalista-acc',ui.accType);el.querySelectorAll('[data-acc]').forEach(x=>x.setAttribute('aria-pressed',x===b));});
+  el.querySelectorAll('[data-togo]').forEach(b=>b.onclick=()=>{ui.toGo=b.dataset.togo==='1';saveCart();el.querySelectorAll('[data-togo]').forEach(x=>x.setAttribute('aria-pressed',x===b));});
   el.querySelectorAll('[data-pay]').forEach(b=>b.onclick=()=>{ui.pay=b.dataset.pay;el.querySelectorAll('[data-pay]').forEach(x=>x.setAttribute('aria-pressed',x===b));});
   document.getElementById('gnote').oninput=e=>ui.gnote=e.target.value;
-  document.getElementById('sendBtn').onclick=sendOrder;
+  document.getElementById('sendBtn').onclick=BROWSE?()=>{ui.sheet={type:'scan'};renderClient();}:sendOrder;
   el.onkeydown=e=>{if(e.key==='Escape')closeSheet();};
 }
 async function sendOrder(){
   if(!ui.cart.length||ui.sending) return;
+  if(!ui.guest&&!PREVIEW){toast('Escribe tu nombre para enviar el pedido');document.getElementById('cName')?.focus();return;}
   if(PREVIEW){toast('Es una vista previa: aquí no se envían pedidos.');return;}
   ui.sending=true;renderSheet();
   const {data,error}=await sb.rpc('place_order',{
     p_table:TABLE,p_guest:ui.guest,p_individual:ui.accType==='individual',
     p_items:ui.cart.map(l=>({pid:l.pid,q:l.q,sel:l.sel,note:l.note})),
-    p_note:ui.gnote.trim(),p_pay:ui.pay,p_token:token
+    p_note:(ui.toGo?TOGO_MARK+(ui.gnote.trim()?' · ':''):'')+ui.gnote.trim(),p_pay:ui.pay,p_token:token
   });
   ui.sending=false;
   if(error){toast(errText(error));try{await loadMenu();}catch(e){}render();return;}
-  ui.cart=[];ui.gnote='';ui.sheet=null;ui.ptab='orders';
+  ui.cart=[];ui.gnote='';ui.toGo=false;ui.sheet=null;ui.ptab='orders';
   toast(`Pedido #${data} enviado. Te avisamos cuando el restaurante lo confirme.`);
   await refreshOrders();renderClient();
+}
+
+/* ---------- Escanear el QR de la mesa (desde la portada) ---------- */
+let scan=null;
+function stopScan(){
+  if(!scan) return;
+  scan.stop=true;cancelAnimationFrame(scan.raf);
+  if(scan.stream) scan.stream.getTracks().forEach(t=>t.stop());
+  scan=null;
+}
+function tableUrl(text){
+  try{
+    const u=new URL(text,location.href),m=u.pathname.match(/\/mesa\/(\d+)/);
+    if(u.host!==location.host||!m) return null;
+    return u.href;
+  }catch(e){return null;}
+}
+function loadJsQR(){
+  if(window.jsQR) return Promise.resolve();
+  return new Promise((ok,ko)=>{const sc=document.createElement('script');
+    sc.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';sc.onload=ok;sc.onerror=ko;document.head.appendChild(sc);});
+}
+function scanSheet(el){
+  if(el.dataset.kind==='scan') return; // la cámara ya está abierta
+  el.dataset.kind='scan';el.classList.remove('hidden');
+  el.innerHTML=`<div class="sheet-back" data-close></div>
+  <div class="sheet-panel" role="dialog" aria-modal="true" aria-label="Escanear el QR de tu mesa"><div class="grab"></div>
+    <div class="sheet-body">
+      <div class="s-head" style="grid-template-columns:1fr auto"><div><h3>Escanea el QR de tu mesa</h3><p>Apunta la cámara al código pegado en tu mesa.</p></div><button class="x" data-close aria-label="Cerrar">✕</button></div>
+      <div class="scan-box"><video id="scanVideo" playsinline muted></video><div class="scan-frame" aria-hidden="true"></div></div>
+      <p class="s-hint" id="scanMsg">Abriendo la cámara…</p>
+    </div></div>`;
+  el.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeSheet);
+  el.onkeydown=e=>{if(e.key==='Escape')closeSheet();};
+  startScan();
+}
+async function startScan(){
+  stopScan();
+  const me=scan={stop:false};
+  const msg=t=>{const m=document.getElementById('scanMsg');if(m)m.textContent=t;};
+  const video=document.getElementById('scanVideo');
+  const fallback='No pudimos abrir la cámara. Usa la cámara de tu celular para escanear el QR de tu mesa: tu pedido sigue guardado.';
+  try{
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia) throw new Error('sin cámara');
+    me.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+    if(me.stop){me.stream.getTracks().forEach(t=>t.stop());return;}
+    video.srcObject=me.stream;await video.play();
+  }catch(e){msg(fallback);return;}
+  let detect;
+  if('BarcodeDetector' in window){
+    try{const bd=new BarcodeDetector({formats:['qr_code']});detect=async()=>{const r=await bd.detect(video);return r[0]&&r[0].rawValue;};}catch(e){}
+  }
+  if(!detect){
+    try{await loadJsQR();}catch(e){msg(fallback);return;}
+    const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+    detect=async()=>{const w=video.videoWidth,h=video.videoHeight;if(!w)return null;
+      const k=Math.min(1,640/Math.max(w,h));cv.width=w*k|0;cv.height=h*k|0;cx.drawImage(video,0,0,cv.width,cv.height);
+      const r=jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height);return r&&r.data;};
+  }
+  if(me.stop) return;
+  msg('Buscando el código…');
+  let busy=false,warned=false;
+  const tick=async()=>{
+    if(me.stop) return;
+    if(!busy&&video.readyState>=2){
+      busy=true;
+      try{
+        const text=await detect();
+        if(text&&!me.stop){
+          const url=tableUrl(text);
+          if(url){saveCart();msg('¡Listo! Abriendo tu mesa…');stopScan();location.href=url;return;}
+          if(!warned){warned=true;msg('Ese código no es de una mesa de este restaurante. Busca el QR pegado en tu mesa.');}
+        }
+      }catch(e){}
+      busy=false;
+    }
+    me.raf=requestAnimationFrame(tick);
+  };
+  tick();
 }

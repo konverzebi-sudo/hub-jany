@@ -8,6 +8,9 @@
 const fs = require('fs');
 const path = require('path');
 const { sql } = require('@vercel/postgres');
+const { sumarAlMes } = require('./_lib/uso-mensual');
+const { revisar: revisarSaldo, cobrar: cobrarSaldo } = require('./_lib/saldo');
+const { systemConCache, historialConCache, camposUso } = require('./_lib/cache-claude');
 
 const DEFAULT_CLIENTE = 'rancho-seco'; // no rompe la ruta actual, que todavia no manda `cliente`
 
@@ -108,7 +111,11 @@ function cargarPromptTemporada() {
 }
 const BUILDER_CONTEXT_CHAR_LIMIT = 6000;
 const BUILDER_NOTAS_CHAR_LIMIT = 6000;
-const BUILDER_MAX_MESSAGES = 40;
+const TEMPORADA_CAMPANA_CHAR_LIMIT = 40000; // el Documento completo de una campaña de temporada
+// Historial que se reenvía en cada turno (Builder del 366 y chat de Temporada). Con 40 mensajes la
+// entrada crece sin tope y, al pasar de ~38, la caché del historial deja de reutilizarse. La campaña
+// y el contexto del negocio van en el system, así que el historial solo lleva la conversación reciente.
+const BUILDER_MAX_MESSAGES = 16;
 
 const builderPromptCache = new Map();
 function cargarPromptBuilder(modo) {
@@ -137,10 +144,14 @@ async function registrarUsoTokens(clienteId, endpoint, usage) {
     items.push({
       date: new Date().toISOString(),
       endpoint,
-      inputTokens: usage?.input_tokens || 0,
-      outputTokens: usage?.output_tokens || 0,
+      ...camposUso(usage),
     });
     await escribirJSON(key, items.slice(-500));
+    // Resumen mensual permanente (el registro de arriba solo guarda los últimos 500 usos).
+    const keyMes = `${clienteId}:uso-tokens-mensual`;
+    await escribirJSON(keyMes, sumarAlMes(await leerJSON(keyMes).catch(() => null), items[items.length - 1]));
+    // Descuenta el costo real de esta llamada del tope del hub (api/_lib/saldo.js).
+    await cobrarSaldo(clienteId, items[items.length - 1], leerJSON, escribirJSON);
   } catch (err) {
     // No bloquear la respuesta al usuario si falla el registro de uso.
   }
@@ -527,10 +538,14 @@ async function manejarChatGuiado(req, res) {
   if (!messages || messages.length === 0) {
     return res.status(400).json({ error: 'Falta el historial de la conversación (messages).' });
   }
-  const limpio = messages
-    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+  const validos = messages
+    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim());
+  const limpio = validos
     .slice(-BUILDER_MAX_MESSAGES)
     .map((m) => ({ role: m.role, content: m.content }));
+  // La app escribe sola unos primeros mensajes (bienvenida y prueba de conexión) como del asistente: la API
+  // exige que la conversación empiece con un mensaje de la usuaria, así que esos se descartan al inicio.
+  while (limpio.length && limpio[0].role === 'assistant') limpio.shift();
   if (limpio.length === 0 || limpio[limpio.length - 1].role !== 'user') {
     return res.status(400).json({ error: 'El último mensaje debe ser del usuario.' });
   }
@@ -551,19 +566,67 @@ async function manejarChatGuiado(req, res) {
   try {
     const promptFijo = cargarPromptBuilder(modo);
     const contexto = await builderConstruirContextoNegocio(clienteId);
-    const partesSystem = [promptFijo, contexto];
+    const partesContexto = [contexto];
     const bancoConversaciones = await formatearBancoConversacionesWhatsApp(clienteId).catch(() => null);
-    if (bancoConversaciones) partesSystem.push(bancoConversaciones);
+    if (bancoConversaciones) partesContexto.push(bancoConversaciones);
     // Se inyecta siempre (no solo en modo documento-maestro) para que el chat guiado normal
     // también sepa qué ya está guardado y pueda comparar en vez de proponer siempre desde cero.
-    partesSystem.push(await builderFormatearNotasGuardadas(clienteId));
-    const system = partesSystem.join('\n\n');
+    partesContexto.push(await builderFormatearNotasGuardadas(clienteId));
+    const campsCtx = await builderFormatearCampanasTemporada(clienteId).catch(() => '');
+    if (campsCtx) partesContexto.push(campsCtx);
+    // Lo que cambia según el turno (activado, foco, primera vez) va aparte y al final para no romper la caché.
+    const partesSystem = [];
+    // Primera vez de la usuaria en este chat (todavia no hay ninguna respuesta tuya): la bienvenida es lo primero,
+    // y debe explicar quien es el Jefe y que van a hacer ahora. Se refuerza aqui para que no se la salte
+    // aunque su primer mensaje sea una peticion concreta ("quiero empezar a construir mi oferta...").
+    const yaHuboRespuesta = messages.some((m) => m && m.role === 'assistant' && typeof m.content === 'string' && m.content.trim());
+    const activado = modo === 'normal' && body.onboarding === 'activado';
+    const primeraVez = modo === 'normal' && !yaHuboRespuesta && !activado;
+    if (activado) {
+      partesSystem.push(
+        'LA USUARIA YA ACTIVÓ SU JEFE: en la pantalla ya hizo el paso 1 (vio de qué trata el Jefe 366, comprobó el chat y confirmó con CONFIRMO JEFE el mensaje de prueba «Arranquemos Jefe»). NO te presentes de nuevo, NO repitas la bienvenida ni el mini-diagnóstico. Su mensaje (por ejemplo "seguimos") es la señal para arrancar: entra directo al PASO PREVIO — TU PRODUCTO, con UNA sola pregunta. Si su mensaje trae una pregunta concreta, respóndela en 1-2 líneas y enseguida arranca el PASO PREVIO.'
+      );
+    }
+    const foco = body.foco && typeof body.foco === 'object' && typeof body.foco.nombre === 'string' && body.foco.nombre.trim() ? body.foco : null;
+    if (foco) {
+      partesSystem.push(
+        'FOCO ELEGIDO ARRIBA: la usuaria eligió en la pastilla de la parte de arriba ' + (foco.esGrupo ? 'el GRUPO "' : 'el PRODUCTO O SERVICIO "') + String(foco.nombre).trim().slice(0, 120) + '". Es con ' + (foco.esGrupo ? 'ese grupo' : 'ese producto') + ' con lo que se trabaja ahora: no le preguntes cuál es, y todo lo que se guarde es de ' + (foco.esGrupo ? 'ese grupo' : 'ese producto') + '. Recuérdale, cuando toque, que arriba puede cambiar de producto para llenar las fichas de los demás.'
+      );
+    }
+    const mencionesCtx = modo === 'normal' ? await builderFormatearMenciones(clienteId, body.menciones).catch(() => '') : '';
+    if (mencionesCtx) partesSystem.push(mencionesCtx);
+    const em = modo === 'normal' && body.estadoMapa && typeof body.estadoMapa === 'object' ? body.estadoMapa : null;
+    if (em && Array.isArray(em.partes) && em.partes.length) {
+      const partes = em.partes.slice(0, 6).map((p) => ({ paso: Number(p.paso), pantalla: String(p.pantalla || '').slice(0, 60), completo: !!p.completo })).sort((a, b) => a.paso - b.paso);
+      const lineas = partes.map((p) => '- Paso ' + p.paso + ' — ' + p.pantalla + ': ' + (p.completo ? 'COMPLETO' : 'INCOMPLETO'));
+      const primero = partes.find((p) => !p.completo);
+      const NL = String.fromCharCode(10);
+      partesSystem.push(
+        'ESTADO REAL DEL MAPA PARA «' + String(em.producto || '').slice(0, 120) + '» (lo calcula la pantalla, igual que el tablero que ve la usuaria; es la verdad, no lo que recuerdes de la conversación):' + NL + lineas.join(NL) + NL +
+        (primero ? 'Lo que toca ahora es el Paso ' + primero.paso + ' — ' + primero.pantalla + '. ' : 'Los cuatro pasos están completos. ') +
+        'REGLA DURA: el orden es el del mapa en pantalla (paso 2 → 3 → 4 → 5), el mismo que ve la usuaria. Cuando diga que quiere continuar o seguir, entra al PRIMER paso INCOMPLETO de esta lista. NUNCA entres a un paso posterior mientras uno anterior esté INCOMPLETO. Si ella te pide expresamente saltar, avísale en una línea cuál paso anterior sigue vacío y pregúntale si prefiere cerrarlo primero. Háblale siempre con "Paso N — Nombre" (como en el tablero), nunca con "Módulo N", y dile cuántos de los 4 pasos lleva completos.'
+      );
+    }
+
+    if (modo === 'normal' && body.confirmoSinBloque === true) {
+      partesSystem.push(
+        'AVISO DEL SISTEMA (obligatorio): la usuaria acaba de escribir CONFIRMO JEFE, pero en tu mensaje anterior NO venía ningún bloque entre ⚠️INICIO y ⚠️GUARDAR, así que la pantalla NO guardó NADA. Tienes PROHIBIDO decir que algo quedó guardado, listo o confirmado. Discúlpate en UNA línea, vuelve a entregar ahora mismo el bloque completo con sus marcadores ⚠️INICIO / ⚠️GUARDAR: [nombre exacto] y pídele de nuevo que escriba CONFIRMO JEFE. No avances a otro tema todavía.'
+      );
+    }
+    if (primeraVez) {
+      partesSystem.push(
+        'ES LA PRIMERA VEZ QUE LA USUARIA TE ESCRIBE (no hay ninguna respuesta tuya antes en esta conversación). Tu mensaje DEBE EMPEZAR con la bienvenida de "Al iniciar la conversación", completa y en este orden: (1) saludo cálido, quién eres y para qué existes, (2) que aquí puede preguntarte lo que sea y que ya vienes preparado con su ADN y la estrategia 366, (3) QUÉ VAN A HACER AHORA JUNTOS y cómo funciona, (4) el mini-diagnóstico, (5) "arrancamos" con UNA sola pregunta. NO empieces con el mini-diagnóstico ni con una pregunta: primero la bienvenida y la explicación. Háblale en primera persona y con frases cortas, fáciles de leer.'
+      );
+    }
+    const system = systemConCache(promptFijo, partesContexto.join('\n\n'), ...partesSystem);
+    // Con adjuntos el siguiente turno ya no los vuelve a mandar: ese mensaje no se cachea.
+    const conAdjuntos = imagenes.length > 0 || !!txtConversacion.trim();
 
     const { ok, status, data } = await llamarClaude(system, {
       model: 'claude-sonnet-4-6',
-      max_tokens: modo === 'documento-maestro' ? 3000 : 2200,
+      max_tokens: modo === 'documento-maestro' ? 3000 : (primeraVez ? 2800 : 2200),
       system,
-      messages: limpio,
+      messages: historialConCache(limpio, { noReutilizable: conAdjuntos, total: validos.length, max: BUILDER_MAX_MESSAGES }),
     });
     if (!ok) {
       return res.status(status).json({ error: data?.error?.message || 'Error al llamar a la API.' });
@@ -576,7 +639,7 @@ async function manejarChatGuiado(req, res) {
     await registrarUsoTokens(clienteId, 'consultor-366-builder', data.usage);
     return res.status(200).json({
       text,
-      usage: { inputTokens: data.usage?.input_tokens || 0, outputTokens: data.usage?.output_tokens || 0 },
+      usage: camposUso(data.usage),
     });
   } catch (err) {
     return res.status(500).json({ error: 'Error de conexión con el Agente.' });
@@ -584,6 +647,68 @@ async function manejarChatGuiado(req, res) {
 }
 
 // =============================================================================================
+// Las campañas de temporada ya planeadas (viven en Jefe de Temporada) también se le muestran al chat del Jefe 366, en resumen, para que
+// no pregunte lo que ya está definido allá y sepa a qué campaña se refiere la usuaria cuando habla de un taller, evento o lanzamiento.
+function builderResumenCampana(c, largo) {
+  const lim = largo ? 420 : 220;
+  const prod = ((c.producto_origen === 'nuevo' ? c.producto_nuevo : c.producto_nombre) || '').toString().trim();
+  const partes = ['«' + (c.nombre || '(sin nombre)') + '»', c.estado || 'borrador'];
+  if (prod) partes.push('producto o servicio: ' + prod);
+  if (c.temporada) partes.push('qué es: ' + truncar(c.temporada, lim));
+  if (c.fecha_inicio_activa || c.fecha_fin_activa) partes.push('fechas ' + (c.fecha_inicio_activa || '?') + ' a ' + (c.fecha_fin_activa || '?'));
+  if (c.objetivo_principal) partes.push('objetivo: ' + truncar(c.objetivo_principal, lim));
+  if (c.incentivo) partes.push('incentivo o urgencia: ' + truncar(c.incentivo, lim));
+  if (c.dm_oferta) partes.push('oferta: ' + truncar(c.dm_oferta, lim));
+  if (largo && c.prod_por_que) partes.push('por qué este producto en esta temporada: ' + truncar(c.prod_por_que, lim));
+  if (largo && c.ticket_promedio) partes.push('ticket promedio: ' + c.ticket_promedio);
+  return '- ' + partes.join(' · ');
+}
+
+async function builderFormatearCampanasTemporada(clienteId) {
+  const camps = (await leerJSON(`${clienteId}:temporada-campanas`).catch(() => null)) || [];
+  if (!Array.isArray(camps) || !camps.length) return '';
+  const lineas = camps.filter((c) => c && c.id).slice(0, 8).map((c) => {
+    const prod = ((c.producto_origen === 'nuevo' ? c.producto_nuevo : c.producto_nombre) || '').toString().trim();
+    const partes = ['«' + (c.nombre || '(sin nombre)') + '»', c.estado || 'borrador'];
+    if (prod) partes.push('producto: ' + prod);
+    if (c.temporada) partes.push('qué es: ' + truncar(c.temporada, 220));
+    if (c.fecha_inicio_activa || c.fecha_fin_activa) partes.push('campaña activa ' + (c.fecha_inicio_activa || '?') + ' a ' + (c.fecha_fin_activa || '?'));
+    if (c.objetivo_principal) partes.push('objetivo: ' + truncar(c.objetivo_principal, 200));
+    if (c.incentivo) partes.push('incentivo o urgencia: ' + truncar(c.incentivo, 200));
+    if (c.dm_oferta) partes.push('oferta: ' + truncar(c.dm_oferta, 220));
+    return '- ' + partes.join(' · ');
+  });
+  if (!lineas.length) return '';
+  return 'CAMPAÑAS DE TEMPORADA YA PLANEADAS (viven en el Jefe de Temporada; aquí son solo contexto, para que no le preguntes a la usuaria lo que ya está definido allá). Si menciona un taller, evento, lanzamiento o promoción con fecha, búscalo aquí primero y úsalo (por ejemplo como gancho en el Sistema de Productos). Aquí SOLO usas esa información como contexto de ese producto o servicio dentro del sistema 366 (nunca trabajes la campaña como si fueras el Jefe de Temporada: no recorras sus módulos, no la replanees ni se la sugieras); no guardes los detalles de la campaña en las Notas 366.\n' + lineas.join('\n');
+}
+
+// Etiquetas @ del mensaje (productos o campañas que la usuaria señala a propósito): se le da a la IA el detalle de lo etiquetado.
+async function builderFormatearMenciones(clienteId, menciones) {
+  if (!Array.isArray(menciones) || !menciones.length) return '';
+  const [campsRaw, catalogoRaw, grupos] = await Promise.all([
+    leerJSON(`${clienteId}:temporada-campanas`).catch(() => null),
+    leerJSON(`${clienteId}:catalogo-productos`).catch(() => null),
+    leerJSON(`${clienteId}:grupos-negocio`).catch(() => null),
+  ]);
+  const camps = Array.isArray(campsRaw) ? campsRaw : [];
+  const catalogo = Array.isArray(catalogoRaw) ? catalogoRaw : [];
+  const partes = [];
+  for (const m of menciones.slice(0, 3)) {
+    if (!m || typeof m !== 'object') continue;
+    if (m.tipo === 'campana') {
+      const c = camps.find((x) => x && x.id === String(m.id));
+      if (c) partes.push('PRODUCTO O SERVICIO ETIQUETADO (viene de una campaña de temporada):' + String.fromCharCode(10) + builderResumenCampana(c, true));
+    } else if (m.tipo === 'producto') {
+      const nombre = String(m.nombre || '').trim().slice(0, 120);
+      if (!nombre) continue;
+      const prod = catalogo.find((p) => p && (p.id === m.id || String(p.nombre || '').trim().toLowerCase() === nombre.toLowerCase()));
+      partes.push('PRODUCTO ETIQUETADO «' + nombre + '»' + (prod ? ':' + String.fromCharCode(10) + temporadaLineaProducto(prod, grupos) : '. Sus fichas del 366 vienen en NOTAS 366 YA GUARDADAS (busca las de ese producto).'));
+    }
+  }
+  if (!partes.length) return '';
+  return 'ETIQUETAS @ DE ESTE MENSAJE: la usuaria etiquetó con @ lo siguiente. Para ESTE mensaje usa lo etiquetado SOLO como contexto de ese producto, servicio o sistema (qué es, precio, qué incluye, fechas) para lo que están armando AQUÍ en el Jefe 366 (por ejemplo su lugar en el Sistema de Productos: gancho, downsell, upsell...). NUNCA trabajes una campaña como si fueras el Jefe de Temporada: no recorras sus módulos, no la replanees y no se la sugieras. Si es un producto distinto al del foco de arriba, NO guardes nada en las fichas del foco como si fuera de ese otro producto: dilo en una línea y pregúntale si quiere cambiar el producto de arriba.' + String.fromCharCode(10, 10) + partes.join(String.fromCharCode(10, 10));
+}
+
 // RAMA "temporada" (Jefe de Temporada) -- chat guiado multi-turno, igual forma que el builder
 // (body.messages) pero con su propio prompt y su propio contexto: la campaña de temporada en
 // curso, además del contexto de negocio y las Notas Evergreen que ya construye este archivo.
@@ -630,17 +755,42 @@ const TABLAS_TEMPORADA_366 = {
   com_objeciones: [['objecion', 'Objeción'], ['que_piensa', 'Qué está pensando'], ['que_necesita', 'Qué necesita escuchar'], ['respuesta', 'Respuesta corta'], ['como_usarlo', 'Cómo usarlo en contenido']],
   com_angulos: [['angulo', 'Ángulo'], ['enfoque', 'Enfoque'], ['emocion', 'Emoción'], ['idea_principal', 'Idea principal'], ['hook', 'Ejemplo de hook']],
   com_ctas: [['momento', 'Momento'], ['suave', 'CTA suave'], ['directo', 'CTA directo'], ['urgente', 'CTA urgente']],
-  pre_calentamiento: [['dia', 'Día'], ['canal', 'Canal'], ['contenido', 'Tipo de contenido'], ['mensaje', 'Mensaje clave'], ['objetivo', 'Objetivo']],
+  pre_calentamiento: [['fecha', 'Fecha'], ['dia', 'Día'], ['canal', 'Canal'], ['contenido', 'Tipo de contenido'], ['mensaje', 'Mensaje clave'], ['objetivo', 'Objetivo']],
   activa_fases: [['fase', 'Fase'], ['objetivo', 'Objetivo'], ['contenido_organico', 'Contenido orgánico'], ['ads', 'Ads'], ['base_datos', 'Base de datos'], ['mensaje_urgencia', 'Mensaje de urgencia'], ['cta', 'CTA']],
   bd_segmentos: [['publico', 'Público'], ['de_donde_sale', 'De dónde sale'], ['mensaje', 'Qué mensaje recibirá'], ['cuando_contactar', 'Cuándo contactarlo'], ['objetivo', 'Objetivo']],
-  post_acciones: [['accion', 'Acción'], ['estrategia', 'Estrategia'], ['mensaje', 'Mensaje sugerido'], ['momento', 'Momento']],
+  post_acciones: [['fecha', 'Fecha'], ['accion', 'Acción'], ['estrategia', 'Estrategia'], ['mensaje', 'Mensaje sugerido'], ['momento', 'Momento']],
   ads_creativos: [['creativo', 'Creativo'], ['tipo', 'Tipo'], ['que_mostrar', 'Qué mostrar'], ['hook', 'Hook primeros 3 segundos'], ['etapa', 'Etapa']],
   calendario: [['fecha', 'Fecha'], ['fase', 'Fase'], ['accion', 'Acción']],
 };
 
-function temporadaFormatearProducto(camp) {
+// Una línea con los datos del catálogo del ADN de un producto (tipo, precio, notas, grupo).
+function temporadaLineaProducto(p, grupos) {
+  const g = (Array.isArray(grupos) ? grupos : []).find((x) => x && x.id === p.grupo_id);
+  const partes = [p.nombre];
+  if (p.tipo) partes.push(p.tipo);
+  if (p.precio) partes.push(`precio: ${p.precio}`);
+  if (g && g.nombre) partes.push(`grupo: ${g.nombre}`);
+  if (p.notas) partes.push(`notas: ${p.notas}`);
+  return '- ' + partes.join(' · ');
+}
+
+// Producto o grupo en que se enfoca la campaña. Se lee del catálogo en vivo (precio, tipo, notas) y la
+// regla es que TODO el Documento sirva para vender ESO, sin mezclar otros productos del negocio.
+function temporadaFormatearProducto(camp, catalogo, grupos) {
+  const cat = Array.isArray(catalogo) ? catalogo.filter((p) => p && p.nombre) : [];
   if (camp.producto_origen === 'nuevo' && camp.producto_nuevo) return `Producto/oferta NUEVO de esta temporada (no está en Evergreen): ${camp.producto_nuevo}`;
+  const regla = 'Todo lo que armes en esta campaña (mensajes, ángulos, ofertas, ads, calendario) debe servir para VENDER esto; no mezcles otros productos del catálogo.';
+  const prod = camp.producto_id ? cat.find((p) => p.id === camp.producto_id) : null;
+  if (prod) return `PRODUCTO EN EL QUE SE ENFOCA LA CAMPAÑA (del catálogo del ADN). ${regla}\n${temporadaLineaProducto(prod, grupos)}`;
   if (camp.producto_origen === 'evergreen' && camp.producto_nombre) return `Producto evergreen elegido como base: ${camp.producto_nombre}`;
+  if (camp.grupo_id) {
+    const g = (Array.isArray(grupos) ? grupos : []).find((x) => x && x.id === camp.grupo_id);
+    const delGrupo = cat.filter((p) => p.grupo_id === camp.grupo_id);
+    if (g || delGrupo.length) {
+      return `GRUPO DE PRODUCTOS EN EL QUE SE ENFOCA LA CAMPAÑA: ${g && g.nombre ? g.nombre : camp.grupo_id}. La campaña es para este grupo completo, no para otros grupos del negocio. Todo lo que armes en esta campaña (mensajes, ángulos, ofertas, ads, calendario) debe servir para VENDER los productos y servicios de este grupo; no mezcles los de otros grupos.\n` +
+        (delGrupo.length ? 'Productos y servicios del grupo:\n' + delGrupo.map((p) => temporadaLineaProducto(p, grupos)).join('\n') : '');
+    }
+  }
   return null;
 }
 
@@ -679,10 +829,10 @@ function temporadaFormatearOtrasCampanas(campanas, campanaActualId) {
   return 'OTRAS CAMPAÑAS DE TEMPORADA DE ESTE NEGOCIO (ya guardadas -- no las repitas ni las contradigas, es solo para que tengas contexto de qué más ha hecho el negocio):\n' + lineas.join('\n');
 }
 
-function temporadaFormatearCampana(camp) {
+function temporadaFormatearCampana(camp, catalogo, grupos) {
   if (!camp) return 'CAMPAÑA DE TEMPORADA EN CURSO: todavía no hay campaña seleccionada -- si el usuario no ha dicho qué campaña quiere trabajar, pregúntaselo primero.';
   const lineas = [`Nombre de campaña: ${camp.nombre || '(sin nombre todavía)'}`, `Estado: ${camp.estado || 'borrador'}`];
-  const prod = temporadaFormatearProducto(camp);
+  const prod = temporadaFormatearProducto(camp, catalogo, grupos);
   if (prod) lineas.push(prod);
   if (camp.fecha_inicio_activa || camp.fecha_fin_activa) lineas.push(`Fecha de campaña activa: ${camp.fecha_inicio_activa || '?'} a ${camp.fecha_fin_activa || '?'}`);
   Object.keys(TEMPORADA_CAMPO_LABEL).forEach((campo) => {
@@ -690,8 +840,17 @@ function temporadaFormatearCampana(camp) {
     const formateado = columnas ? builderFormatearFilasConLabel(camp[campo], columnas) : builderFormatearValorNota(camp[campo]);
     if (formateado) lineas.push(`${TEMPORADA_CAMPO_LABEL[campo]}:\n${formateado}`);
   });
-  return 'CAMPAÑA DE TEMPORADA EN CURSO (esto es lo real, ya guardado por el usuario en el Documento de esta campaña -- tu trabajo es completar lo que falte, no repetir lo que ya está):\n\n' + truncar(lineas.join('\n'), BUILDER_NOTAS_CHAR_LIMIT);
+  // Una campaña completa (12 módulos con sus tablas) pasa de 20,000 caracteres: con el límite general de notas (6,000) el Jefe solo veía
+  // los primeros módulos y creía que el resto estaba vacío. Aquí se deja pasar todo el Documento.
+  return 'CAMPAÑA DE TEMPORADA EN CURSO (esto es lo real, ya guardado por el usuario en el Documento de esta campaña -- tu trabajo es completar lo que falte, no repetir lo que ya está):\n\n' + truncar(lineas.join('\n'), TEMPORADA_CAMPANA_CHAR_LIMIT);
 }
+
+const TEMPORADA_INSTRUCCION_EXTRAER = [
+  'INSTRUCCIÓN DEL SISTEMA (no es un mensaje del usuario): EXTRAE AHORA, de TODO lo conversado, lo que ya quedó acordado para llenar los cuadros del Documento.',
+  'Entrega SOLO bloques ⚠️INICIO / ⚠️GUARDAR con los nombres exactos de CAMPOS REALES DEL DOCUMENTO (nombre pelado, tablas fila por fila con "Columna: valor").',
+  'Incluye únicamente lo que el usuario ya aceptó o que tú entregaste como definitivo; si hubo varias versiones, la última aceptada. NO inventes ni rellenes lo que no se acordó.',
+  'Las fechas de la campaña activa NO van por chat; el producto solo si se acordó por chat al arrancar la campaña (campo "Producto de la campaña"). Sin texto antes, entre ni después de los bloques. Si no hay nada acordado, responde exactamente: SIN_CAMBIOS',
+].join(' ');
 
 async function manejarChatTemporada(req, res) {
   const ip = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').toString().split(',')[0].trim();
@@ -708,10 +867,22 @@ async function manejarChatTemporada(req, res) {
   if (!messages || messages.length === 0) {
     return res.status(400).json({ error: 'Falta el historial de la conversación (messages).' });
   }
-  const limpio = messages
-    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+  const validos = messages
+    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim());
+  const limpio = validos
     .slice(-BUILDER_MAX_MESSAGES)
     .map((m) => ({ role: m.role, content: m.content }));
+  // accion "extraer": la página pide sacar de TODA la conversación lo ya acordado, en bloques ⚠️INICIO/⚠️GUARDAR, para
+  // llenar los cuadros del Documento (cuando el Jefe no los entregó, o al pulsar "Llenar cuadros con lo platicado").
+  const extraer = body.accion === 'extraer';
+  if (extraer) {
+    const ultimoMsg = limpio[limpio.length - 1];
+    if (ultimoMsg && ultimoMsg.role === 'user') {
+      ultimoMsg.content += '\n\n' + TEMPORADA_INSTRUCCION_EXTRAER;
+    } else {
+      limpio.push({ role: 'user', content: TEMPORADA_INSTRUCCION_EXTRAER });
+    }
+  }
   if (limpio.length === 0 || limpio[limpio.length - 1].role !== 'user') {
     return res.status(400).json({ error: 'El último mensaje debe ser del usuario.' });
   }
@@ -732,7 +903,32 @@ async function manejarChatTemporada(req, res) {
   try {
     const campanas = (await leerJSON(`${clienteId}:temporada-campanas`).catch(() => null)) || [];
     const campanaId = (body.campanaId || '').toString();
-    const campana = campanaId ? campanas.find((c) => c && c.id === campanaId) : null;
+    const campanaGuardada = campanaId ? campanas.find((c) => c && c.id === campanaId) : null;
+    // El navegador manda el producto/grupo vigente (puede que aún no se haya guardado en storage);
+    // si viene, manda sobre lo guardado.
+    const campana = campanaGuardada ? { ...campanaGuardada } : null;
+    if (campana) {
+      ['producto_origen', 'producto_id', 'producto_nombre', 'grupo_id'].forEach((k) => {
+        if (typeof body[k] === 'string') campana[k] = body[k];
+      });
+    }
+    const [catalogoBase, gruposNegocio, ofertas366] = await Promise.all([
+      leerJSON(`${clienteId}:catalogo-productos`).catch(() => null),
+      leerJSON(`${clienteId}:grupos-negocio`).catch(() => null),
+      leerJSON(`${clienteId}:brand-book.366-producto`).catch(() => null),
+    ]);
+    // Catálogo del ADN + ofertas de Producto 366 que no estén en él (id '366-<slug>', como en la pastilla de foco).
+    const catalogoProd = Array.isArray(catalogoBase) ? catalogoBase.slice() : [];
+    (ofertas366 && Array.isArray(ofertas366.lista) ? ofertas366.lista : []).forEach((o) => {
+      const nombre = ((o && o.nombre) || '').toString().trim();
+      if (!nombre || catalogoProd.some((p) => p && p.nombre && p.nombre.toString().trim().toLowerCase() === nombre.toLowerCase())) return;
+      const slug = nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+      const notas = [o.que_vendemos, o.oferta_irresistible && `Oferta irresistible: ${o.oferta_irresistible}`].filter(Boolean).join(' | ');
+      catalogoProd.push({ id: '366-' + slug, nombre, tipo: 'Oferta 366', grupo_id: o.grupo_id || '', notas: truncar(notas, 700) });
+    });
+    const productoDeCatalogo = campana && campana.producto_id && Array.isArray(catalogoProd)
+      ? catalogoProd.find((p) => p && p.id === campana.producto_id) : null;
+    if (campana && productoDeCatalogo && productoDeCatalogo.nombre) campana.producto_nombre = productoDeCatalogo.nombre;
 
     // clienteRecurrente se manda siempre (no solo para un modulo puntual): el chat único ahora
     // cubre Producto/Perfil de Cliente/Comunicación dentro de la misma conversación (PASO 2A/2B/2C
@@ -747,18 +943,19 @@ async function manejarChatTemporada(req, res) {
     // fase. Se manda como fecha real del servidor, no la que diga el navegador del usuario.
     const hoyISO = new Date().toISOString().slice(0, 10);
     const fechaHoyContexto = `FECHA DE HOY: ${hoyISO} (fecha real, no la calcules ni la asumas de otra forma). Usa esto como referencia para TODAS las fechas: si vas a proponer o calcular una fecha, nunca propongas una que ya sea anterior a hoy. Si alguna fecha ya guardada en CAMPAÑA DE TEMPORADA EN CURSO (fecha de campaña activa, del calendario final, de precampaña, etc.) ya pasó y no hay indicio de que esa fase ya se ejecutó, dilo explícito ANTES de seguir (ej. "la fecha de precampaña que tenías ya pasó, ¿quieres recalcular las fechas o ya arrancaste?") en vez de asumir que sigue vigente o de ignorarlo.`;
-    const partesSystem = [cargarPromptTemporada(), fechaHoyContexto, contextoNegocio, notasEvergreen];
-    if (clienteRecurrente) partesSystem.push(clienteRecurrente);
+    const partesContexto = [fechaHoyContexto, contextoNegocio, notasEvergreen];
+    if (clienteRecurrente) partesContexto.push(clienteRecurrente);
     const otrasCampanas = temporadaFormatearOtrasCampanas(campanas, campanaId);
-    if (otrasCampanas) partesSystem.push(otrasCampanas);
-    partesSystem.push(temporadaFormatearCampana(campana));
-    const system = partesSystem.join('\n\n');
+    if (otrasCampanas) partesContexto.push(otrasCampanas);
+    // La campaña en curso se edita durante el chat: va al final, fuera de la caché.
+    const system = systemConCache(cargarPromptTemporada(), partesContexto.join('\n\n'), temporadaFormatearCampana(campana, catalogoProd, gruposNegocio) + (typeof body.estadoDocumento === 'string' && body.estadoDocumento.trim() ? '\n\nESTADO REAL DE LLENADO DEL DOCUMENTO (lo calcula la página, es la verdad; si un módulo dice INCOMPLETO la campaña NO está completa):\n' + body.estadoDocumento.trim().slice(0, 3000) : ''));
+    const conAdjuntos = imagenes.length > 0 || !!txtConversacion.trim();
 
     const { ok, status, data } = await llamarClaude(system, {
       model: 'claude-sonnet-4-6',
-      max_tokens: 3200,
+      max_tokens: extraer ? 8000 : 3200,
       system,
-      messages: limpio,
+      messages: historialConCache(limpio, { noReutilizable: conAdjuntos || extraer, total: validos.length, max: BUILDER_MAX_MESSAGES }),
     });
     if (!ok) {
       return res.status(status).json({ error: data?.error?.message || 'Error al llamar a la API.' });
@@ -771,7 +968,7 @@ async function manejarChatTemporada(req, res) {
     await registrarUsoTokens(clienteId, 'consultor-temporada-chat', data.usage);
     return res.status(200).json({
       text,
-      usage: { inputTokens: data.usage?.input_tokens || 0, outputTokens: data.usage?.output_tokens || 0 },
+      usage: camposUso(data.usage),
     });
   } catch (err) {
     return res.status(500).json({ error: 'Error de conexión con el Agente.' });
@@ -790,6 +987,11 @@ module.exports = async function handler(req, res) {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed' });
   }
+
+  // Tope de uso de IA del hub (api/_lib/saldo.js): al llegar al tope los Jefes no usan la IA hasta
+  // que se renueva el ciclo o se compra un paquete. La interfaz sigue funcionando.
+  const bloqueoSaldo = await revisarSaldo((((req.body || {}).cliente) || DEFAULT_CLIENTE).toString(), leerJSON);
+  if (bloqueoSaldo) return res.status(bloqueoSaldo.status).json(bloqueoSaldo.cuerpo);
 
   const body = req.body || {};
   if (Array.isArray(body.messages)) {

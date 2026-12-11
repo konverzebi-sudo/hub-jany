@@ -8,7 +8,10 @@
 const fs = require('fs');
 const path = require('path');
 const { sql } = require('@vercel/postgres');
+const { sumarAlMes } = require('./_lib/uso-mensual');
+const { revisar: revisarSaldo, cobrar: cobrarSaldo } = require('./_lib/saldo');
 const { formatearCampanaSeleccionada } = require('./_lib/campana-temporada');
+const { camposUso } = require('./_lib/cache-claude');
 
 const DEFAULT_CLIENTE = 'rancho-seco';
 const PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-jefe-estrategia-whatsapp.md');
@@ -104,10 +107,14 @@ async function registrarUsoTokens(clienteId, endpoint, usage) {
   try {
     const key = `${clienteId}:uso-tokens-log`;
     const items = (await leerJSON(key)) || [];
-    // inputTokens = TODA la entrada (nueva + escrita en caché + leída de caché); cacheReadTokens es lo que salió barato.
-    const entrada = (usage?.input_tokens || 0) + (usage?.cache_creation_input_tokens || 0) + (usage?.cache_read_input_tokens || 0);
-    items.push({ date: new Date().toISOString(), endpoint, inputTokens: entrada, outputTokens: usage?.output_tokens || 0, cacheReadTokens: usage?.cache_read_input_tokens || 0 });
+    // inputTokens = TODA la entrada (nueva + escrita en caché + leída de caché), más cacheReadTokens y cacheWriteTokens.
+    items.push({ date: new Date().toISOString(), endpoint, ...camposUso(usage) });
     await escribirJSON(key, items.slice(-500));
+    // Resumen mensual permanente (el registro de arriba solo guarda los últimos 500 usos).
+    const keyMes = `${clienteId}:uso-tokens-mensual`;
+    await escribirJSON(keyMes, sumarAlMes(await leerJSON(keyMes).catch(() => null), items[items.length - 1]));
+    // Descuenta el costo real de esta llamada del tope del hub (api/_lib/saldo.js).
+    await cobrarSaldo(clienteId, items[items.length - 1], leerJSON, escribirJSON);
   } catch (err) {
     // No bloquear la respuesta al usuario si falla el registro de uso.
   }
@@ -227,7 +234,7 @@ function filtrarProducto(items, nombre) {
   return sel.length ? sel : items;
 }
 
-async function construirContextoNegocio(clienteId, { soloAdnBasico = false, grupoId = '' } = {}) {
+async function construirContextoNegocio(clienteId, { soloAdnBasico = false, grupoId = '', productoNombre = '' } = {}) {
   const [identidad, tono, audiencia, catalogo, grupos] = await Promise.all([
     leerJSON(`${clienteId}:brand-book.identidad`).catch(() => null),
     leerJSON(`${clienteId}:brand-book.tono`).catch(() => null),
@@ -241,7 +248,7 @@ async function construirContextoNegocio(clienteId, { soloAdnBasico = false, grup
     formatearTono(tono),
     soloAdnBasico ? null : formatearGrupos(grupos),
     soloAdnBasico ? null : formatearAudiencias(filtrarPorGrupo(audiencia, grupoId), grupos),
-    formatearCatalogo(filtrarPorGrupo(catalogo, grupoId), grupos),
+    formatearCatalogo(filtrarProducto(filtrarPorGrupo(catalogo, grupoId), productoNombre), grupos),
   ].filter(Boolean);
 
   if (bloques.length === 0) {
@@ -548,6 +555,11 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  // Tope de uso de IA del hub (api/_lib/saldo.js): al llegar al tope los Jefes no usan la IA hasta
+  // que se renueva el ciclo o se compra un paquete. La interfaz sigue funcionando.
+  const bloqueoSaldo = await revisarSaldo((((req.body || {}).cliente) || DEFAULT_CLIENTE).toString(), leerJSON);
+  if (bloqueoSaldo) return res.status(bloqueoSaldo.status).json(bloqueoSaldo.cuerpo);
+
   const ip = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown')
     .toString()
     .split(',')[0]
@@ -579,10 +591,10 @@ module.exports = async function handler(req, res) {
     const campanaSel = Array.isArray(campanasTemporada) ? campanasTemporada.find((c) => c && c.id === campanaId) : null;
     const campanaBloque = formatearCampanaSeleccionada(campanaSel);
     const [contextoNegocio, contexto366] = await Promise.all([
-      construirContextoNegocio(clienteId, { soloAdnBasico: !!campanaBloque, grupoId: !campanaBloque && grupo ? grupo.id : '' }),
+      construirContextoNegocio(clienteId, { soloAdnBasico: !!campanaBloque, grupoId: !campanaBloque && grupo ? grupo.id : '', productoNombre: !campanaBloque && producto366 ? producto366.nombre : '' }),
       // Con campaña seleccionada, el contexto es ADN básico + Jefe de Temporada: no se carga Jefe 366
       // (menos tokens, más rápido y sin mezclar la venta de todo el año con la campaña).
-      campanaBloque ? Promise.resolve('') : construirContexto366(clienteId, { grupoId: grupo ? grupo.id : '', productoNombre: producto366 ? producto366.nombre : '' }),
+      campanaBloque ? formatearBancoConversacionesWhatsApp(clienteId).then((b) => b || '').catch(() => '') : construirContexto366(clienteId, { grupoId: grupo ? grupo.id : '', productoNombre: producto366 ? producto366.nombre : '' }),
     ]);
     // Dos bloques con caché: el prompt fijo (igual para todos) y el contexto del negocio. Las llamadas
     // en paralelo y las regeneraciones en los siguientes 5 minutos lo leen a 10% del costo.
@@ -595,12 +607,12 @@ module.exports = async function handler(req, res) {
     const partesUsuario = [];
     if (grupo) {
       partesUsuario.push(
-        `GRUPO DE NEGOCIO SELECCIONADO POR EL USUARIO (desde las pestañas de arriba): "${grupo.nombre}". Usa ÚNICAMENTE la información etiquetada [Grupo: ${grupo.nombre}] (o sin etiqueta de grupo, si aplica al negocio en general) -- NO uses información de otros grupos, y NO preguntes cuál grupo es, ya se te dijo explícitamente.`
+        `GRUPO DE NEGOCIO SELECCIONADO POR EL USUARIO (desde el filtro de arriba): "${grupo.nombre}". Usa ÚNICAMENTE la información etiquetada [Grupo: ${grupo.nombre}] (o sin etiqueta de grupo, si aplica al negocio en general) -- NO uses información de otros grupos, y NO preguntes cuál grupo es, ya se te dijo explícitamente.`
       );
     }
     if (producto366 && !campanaBloque) {
       partesUsuario.push(
-        `PRODUCTO 366 SELECCIONADO POR EL USUARIO (pestaña de arriba): "${producto366.nombre}". Este manual es SOLO de ese producto/servicio: usa únicamente su oferta (el bloque "Oferta 366" con ese nombre), su precio del catálogo y, de los perfiles de cliente, los de su grupo cuyo "producto relacionado" lo incluya (si hay varios, prioriza esos). NO mezcles datos de otros productos aunque sean del mismo grupo, y usa a fondo los deseos, dolores, miedos, motivaciones y la forma de hablar (frases) de ese producto y su cliente. NO preguntes cuál producto es, ya se te dijo.`
+        `PRODUCTO 366 SELECCIONADO POR EL USUARIO (filtro de arriba): "${producto366.nombre}". Este manual es SOLO de ese producto/servicio: usa únicamente su oferta (el bloque "Oferta 366" con ese nombre, si existe), su precio del catálogo y, de los perfiles de cliente, los de su grupo cuyo "producto relacionado" lo incluya (si hay varios, prioriza esos). NO mezcles datos de otros productos aunque sean del mismo grupo, y usa a fondo los deseos, dolores, miedos, motivaciones y la forma de hablar (frases) de ese producto y su cliente. NO preguntes cuál producto es, ya se te dijo.`
       );
     }
     if (!campanaBloque) {
@@ -614,10 +626,10 @@ module.exports = async function handler(req, res) {
       );
     }
     if (txtConversacion) {
-      partesUsuario.push('CONVERSACIÓN REAL DE WHATSAPP EXPORTADA (usar solo para tono/vocabulario/objeciones reales, nunca para precios):\n' + txtConversacion);
+      partesUsuario.push('CONVERSACIÓN REAL DE WHATSAPP EXPORTADA (analízala: qué preguntan los clientes, cómo se les contestó y el lenguaje y registro que se usa; adapta las respuestas a esa voz. Nunca copies precios ni datos personales de terceros como nombres o teléfonos):\n' + txtConversacion);
     }
     if (imagenes.length) {
-      partesUsuario.push('Se adjuntan capturas de conversaciones reales como contexto adicional.');
+      partesUsuario.push('Se adjuntan capturas de conversaciones reales con clientes: analízalas igual que un chat exportado (preguntas reales, cómo se contestó, lenguaje y registro) y no copies nombres, teléfonos ni precios que aparezcan en ellas.');
     }
     if (partesUsuario.length === 0) {
       partesUsuario.push('Genera la estrategia de WhatsApp por temperatura para este negocio.');
@@ -754,10 +766,9 @@ module.exports = async function handler(req, res) {
         tarjetas[campo] = origen ? origen.tarjetas[campo] : '';
       });
     });
-    const entradaTotal = (uso.input_tokens || 0) + (uso.cache_creation_input_tokens || 0) + (uso.cache_read_input_tokens || 0);
     return res.status(200).json({
       tarjetas,
-      usage: { inputTokens: entradaTotal, outputTokens: uso.output_tokens || 0, cacheReadTokens: uso.cache_read_input_tokens || 0 },
+      usage: camposUso(uso),
     });
   } catch (err) {
     return res.status(500).json({ error: 'Error de conexión con el Agente.' });

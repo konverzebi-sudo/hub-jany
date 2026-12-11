@@ -4,11 +4,11 @@
 <script src="/js/hub-tenant.js"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Jefe de Conversión</title>
-<link rel="icon" type="image/png" href="/img/favicon-32.png">
+  <title>Jefe de Resultados</title>
+<link rel="icon" type="image/png" href="/img/fav/jefe-cierre.png">
 <link rel="apple-touch-icon" href="/img/favicon-180.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800;900&family=Bebas+Neue&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
       --bg: #0F0B16;
@@ -24,15 +24,21 @@
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
     html { -webkit-text-size-adjust: 100%; }
-    body { margin: 0; background: radial-gradient(1400px 700px at 50% -10%, #241733 0%, var(--bg) 55%); color: var(--text); font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; min-height: 100vh; min-height: 100dvh; }
-    h1, h2, h3 { font-family: Sora, sans-serif; }
+    body { margin: 0; background: radial-gradient(1400px 700px at 50% -10%, #241733 0%, var(--bg) 55%); color: var(--text); font-family: Barlow, sans-serif; -webkit-font-smoothing: antialiased; min-height: 100vh; min-height: 100dvh; }
+    h1, h2, h3 { font-family: Inter Tight, sans-serif; }
 
     /* ── BARRA SUPERIOR ── */
     .topbar { position: fixed; top: 0; left: 0; right: 0; height: var(--topbar-h); z-index: 60; display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 10px; padding: 0 20px; background: rgba(24,17,32,.94); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
     .topbar h1 { justify-self: center; margin: 0; font-size: clamp(17px, 2.2vw, 24px); font-weight: 800; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-    .back-link { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: "JetBrains Mono", monospace; font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--text-dim); text-decoration: none; display: inline-flex; align-items: center; gap: 8px; padding: 6px 16px; border: 1px solid rgba(255,255,255,.14); border-radius: 100px; background: rgba(255,255,255,.03); transition: .15s; }
-    .back-link:hover { color: var(--accent); border-color: var(--accent); }
+    .back-link { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: "Barlow", monospace; font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--text-dim); text-decoration: none; display: inline-flex; align-items: center; gap: 8px; padding: 6px 16px; border: 1px solid rgba(255,255,255,.14); border-radius: 100px; background: rgba(255,255,255,.03); transition: .15s; }
+    .back-link:hover { color: var(--accent-texto, var(--accent)); border-color: var(--accent); }
     .lbl-s { display: none; }
+    .topbar-izq { justify-self: start; display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; }
+    /* Si falta espacio se recorta primero el nombre de la marca y no la pastilla de foco */
+    .topbar-izq .back-link { flex: 0 5 auto; min-width: 0; }
+    .topbar-izq #foco-slot { flex: 0 0 auto; }
+    /* Meta Ads analiza un reporte con varias campañas: el filtro de producto no aplica ahí */
+    body.ruta-campanas #foco-slot { display: none; }
 
     * { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.18) transparent; }
     *::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -43,24 +49,74 @@
     /* ── ENCABEZADO (solo en la pantalla de elegir ruta) ── */
     header { padding: calc(var(--topbar-h) + 34px) 20px 6px; text-align: center; max-width: 1100px; margin: 0 auto; }
     header p { color: var(--text-dim); font-size: 16px; line-height: 1.55; max-width: 780px; margin: 0 auto 10px; }
-    body.route-active header { display: none; }
+    header .jefe-logo { margin-bottom: 14px; }
+    /* Al elegir un módulo el Jefe sigue arriba: solo el logo, más chico, para dejarle altura al chat */
+    body.route-active header { position: relative; width: 100%; max-width: none; padding: calc(var(--topbar-h) + 10px) 20px 0; }
+    .corner-btn { position: absolute; left: 20px; top: calc(var(--topbar-h) + 14px); z-index: 5; padding: 8px 14px; background: var(--surface); }
+    .rail.sin-pasos { display: none !important; }
+    /* Logo grande y chat redondo arriba (como Jefe 366 / Finanzas) */
+    body.route-active header .jefe-logo { width: 120px; margin: 0 auto 12px; }
+    .chat-hero { max-width: 900px; margin: 6px auto 4px; text-align: left; }
+    .chat-hero[hidden] { display: none; }
+    .chat-card { display: flex; flex-direction: column; }
+    .chat-card.abierto { background: var(--surface-2); border: 1px solid var(--line); border-radius: 28px; padding: 14px 14px 8px; }
+    .chat-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 4px 8px; }
+    .chat-head[hidden], .chat-hero .agent-chat[hidden] { display: none; }
+    .chat-head .agent-suggestions { margin: 0; }
+    .chat-ocultar { margin-left: auto; }
+    .chat-hero .agent-chat { flex: none; min-height: 0; max-height: clamp(260px, 52vh, 560px); margin: 4px 0 12px; padding: 4px 8px 4px 4px; }
+    .hero-search { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 14px 8px 18px; min-height: 64px; background: #fff; border: 1px solid #E5E7EB; border-radius: 34px; box-shadow: 0 8px 30px rgba(0,0,0,.10); transition: border-color .18s, box-shadow .18s; cursor: text; }
+    .hero-search:focus-within { border-color: var(--accent); box-shadow: 0 8px 30px rgba(0,0,0,.10), 0 0 0 4px rgba(192,248,0,.28); }
+    .chat-card.abierto .hero-search { box-shadow: none; border-color: #D1D5DB; }
+    .hero-lupa { flex: 0 0 auto; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-dim); }
+    .hero-lupa svg { width: 23px; height: 23px; }
+    .hero-search-sep { flex: 0 0 1px; align-self: stretch; margin: 12px 0; background: var(--line); }
+    .hero-search textarea { flex: 1 1 auto; min-width: 0; background: transparent; border: none; outline: none; resize: none; color: var(--text); font-family: Barlow, sans-serif; font-size: 17px; line-height: 1.45; padding: 11px 0; max-height: 200px; overflow-y: auto; }
+    .hero-search textarea::placeholder { color: var(--text-dim); opacity: .85; }
+    .hero-search-send { flex: 0 0 auto; width: 52px; height: 52px; border: none; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: transform .15s; }
+    .hero-search-send img { width: 44px; height: auto; max-height: 44px; object-fit: contain; display: block; }
+    .hero-search-send:hover { transform: scale(1.08); }
+    .hero-search-send:disabled { opacity: .5; cursor: wait; }
+    .hero-meta { display: flex; justify-content: center; gap: 12px; margin: 4px 0 0; }
+    .hero-meta .link-btn[hidden] { display: none; }
+    .link-btn { background: none; border: none; color: var(--text-dim); font: 600 14px Barlow, sans-serif; cursor: pointer; text-decoration: underline; padding: 2px 4px; }
+    .link-btn:hover { color: var(--accent-texto, #4E7A00); }
+    /* Diagnóstico numérico: título como la carátula */
+    .diag-titulo { font-size: clamp(22px, 2.6vw, 30px); font-weight: 800; margin: 0 0 4px; }
+    .diag-titulo span { margin-left: .35em; }
+    #panel-diagnostico { max-width: 1240px; width: 100%; margin: 0 auto; }
+    .chat-card .whatsapp-banner { margin: 12px 0 4px; }
+    /* Chip que dice con qué proyecto se está trabajando */
+    .foco-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 99px; background: var(--accent-soft); color: var(--accent-texto, #4E7A00); font: 700 13px Inter, sans-serif; vertical-align: middle; }
+    .foco-chip:empty { display: none; }
+    .diag-titulo .foco-chip { margin-left: 10px; font-size: 14px; }
+    .hero-hint { font-size: 13.5px; color: var(--text-dim); }
+    /* @ para etiquetar un producto o campaña */
+    .menu-mencion { position: fixed; z-index: 120; max-height: 260px; overflow-y: auto; background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.18); padding: 6px; display: flex; flex-direction: column; }
+    .menu-mencion button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; background: transparent; border: none; border-radius: 10px; padding: 9px 10px; font: 600 15px Inter, sans-serif; color: #111827; cursor: pointer; }
+    .menu-mencion button:hover { background: #F1FFC2; }
+    .menu-mencion small { font: 500 13px Inter, sans-serif; color: #6B7280; }
+    .aviso-mencion { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; background: #F1FFC2; border: 1.5px solid #C0F800; border-radius: 12px; padding: 8px 10px; margin: 0 0 8px; font-size: 14px; line-height: 1.4; color: #111827; text-align: left; }
+    .aviso-mencion[hidden] { display: none; }
+    .aviso-mencion button { background: #FFFFFF; border: 1px solid #C0F800; border-radius: 8px; padding: 5px 10px; font: 700 13px Inter, sans-serif; color: #111827; cursor: pointer; }
+    body.route-active header .pb-eyebrow, body.route-active header .pb-titulo, body.route-active header p { display: none; }
 
     /* ── CONTENEDOR PRINCIPAL: ancho tipo app (como henry.cm, hasta ~1480px) ── */
     main { max-width: 1480px; margin: 0 auto; padding: 8px 20px 60px; display: flex; flex-direction: column; gap: 22px; }
-    body.route-active main { padding-top: calc(var(--topbar-h) + 16px); }
+    body.route-active main { padding-top: 8px; }
     /* Chat a pantalla completa: la pagina no hace scroll, el chat sí (como una app) */
-    body.chat-fullscreen { overflow: hidden; }
-    body.chat-fullscreen main { height: 100vh; height: 100dvh; padding-bottom: 16px; gap: 0; }
+    body.chat-fullscreen { overflow: hidden; display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+    body.chat-fullscreen main { flex: 1; min-height: 0; width: 100%; padding-bottom: 16px; gap: 0; }
     body.chat-fullscreen footer { display: none; }
 
     /* ── SELECTOR DE RUTA ── */
-    .route-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; max-width: 1100px; margin: 0 auto; }
+    .route-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; max-width: 1240px; margin: 0 auto; }
     .route-tile { background: var(--surface); border: 1.5px solid var(--line); border-radius: 18px; padding: 26px 22px; text-align: left; cursor: pointer; transition: all 0.15s; color: var(--text); font-family: inherit; }
     .route-tile:hover { border-color: var(--accent); transform: translateY(-2px); }
     .route-tile .route-emoji { font-size: 30px; margin-bottom: 10px; display: block; }
     .route-tile h3 { font-size: 19px; margin: 0 0 8px; }
     .route-tile p { font-size: 14.5px; color: var(--text-dim); margin: 0; line-height: 1.55; }
-    @media (max-width: 860px) { .route-grid { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 1100px) { .route-grid { grid-template-columns: 1fr 1fr; } }
     @media (max-width: 560px) { .route-grid { grid-template-columns: 1fr; } }
 
     .whatsapp-banner { background: var(--accent-soft); border: 1.5px solid var(--accent); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
@@ -74,12 +130,12 @@
     .rail-note { display: none; margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--text-dim); border: 1px dashed var(--line); border-radius: 12px; padding: 10px 12px; }
     .workspace { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 
-    .route-switch { font-family: "JetBrains Mono", monospace; font-size: 12px; color: var(--text-dim); background: transparent; border: 1px solid var(--line); border-radius: 20px; padding: 8px 14px; cursor: pointer; }
-    .route-switch:hover { border-color: var(--accent); color: var(--accent); }
+    .route-switch { font-family: "Barlow", monospace; font-size: 12px; color: var(--text-dim); background: transparent; border: 1px solid var(--line); border-radius: 20px; padding: 8px 14px; cursor: pointer; }
+    .route-switch:hover { border-color: var(--accent); color: var(--accent-texto, var(--accent)); }
 
     .calc-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
-    .calc-tab { font-family: "JetBrains Mono", monospace; font-size: 12px; padding: 9px 16px; border-radius: 20px; border: 1.5px solid var(--line); background: transparent; color: var(--text-dim); cursor: pointer; transition: all 0.15s; }
-    .calc-tab.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+    .calc-tab { font-family: "Barlow", monospace; font-size: 12px; padding: 9px 16px; border-radius: 20px; border: 1.5px solid var(--line); background: transparent; color: var(--text-dim); cursor: pointer; transition: all 0.15s; }
+    .calc-tab.active { border-color: var(--accent); color: var(--accent-texto, var(--accent)); background: var(--accent-soft); font-weight: 700; }
     .calc-tab:not(.active):hover { border-color: var(--text-dim); color: var(--text); }
 
     @media (min-width: 960px) {
@@ -93,14 +149,15 @@
 
     .panel { display: none; flex-direction: column; gap: 14px; }
     .panel.active { display: flex; }
-    body.chat-fullscreen #panel-chat.active { flex: 1; min-height: 0; }
     .panel-intro h2 { font-size: 20px; margin: 0 0 4px; }
     .panel-intro p { font-size: 14px; color: var(--text-dim); margin: 0; line-height: 1.5; }
-    #panel-chat.has-messages .panel-intro p { display: none; }
-    #panel-diagnostico { max-width: 1180px; }
+    /* Módulo Resultados en Campañas: el analizador de Meta Ads va dentro de la misma pantalla */
+    #panel-campanas.active { flex: none; }
+    /* Sin caja: el módulo se funde con la página y crece a su alto real (un solo scroll, el de la página) */
+    #campanasFrame { display: block; flex: none; width: 100%; height: 70vh; min-height: 520px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 
     .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
-    .card-label { font-family: "JetBrains Mono", monospace; font-size: 11.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); margin-bottom: 12px; }
+    .card-label { font-family: "Barlow", monospace; font-size: 11.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent-texto, var(--accent)); margin-bottom: 12px; }
     .card-label.results { color: #38bdf8; }
 
     .fields-grid { display: grid; grid-template-columns: 1fr; column-gap: 36px; }
@@ -108,14 +165,14 @@
     .field-row { display: grid; grid-template-columns: 1fr 160px; gap: 12px; align-items: start; padding: 11px 0; border-bottom: 1px solid var(--line); }
     .field-label { font-size: 14.5px; font-weight: 500; line-height: 1.4; }
     .field-hint { font-size: 12px; color: var(--text-dim); margin-top: 4px; line-height: 1.4; }
-    .field-input { background: var(--surface-2); border: 1.5px solid var(--line); border-radius: 9px; color: var(--text); padding: 10px 12px; font-family: Inter, sans-serif; font-size: 16px; width: 100%; transition: border-color 0.15s; text-align: right; }
+    .field-input { background: var(--surface-2); border: 1.5px solid var(--line); border-radius: 9px; color: var(--text); padding: 10px 12px; font-family: Barlow, sans-serif; font-size: 16px; width: 100%; transition: border-color 0.15s; text-align: right; }
     .field-input:focus { outline: none; border-color: var(--accent); }
     .field-input.text-input { text-align: left; }
 
     .result-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid var(--line); }
     .result-row:last-child { border-bottom: none; }
     .result-label { font-size: 14.5px; font-weight: 500; }
-    .result-value { font-family: Sora, sans-serif; font-size: 17px; font-weight: 800; color: #38bdf8; white-space: nowrap; text-align: right; }
+    .result-value { font-family: Inter Tight, sans-serif; font-size: 17px; font-weight: 800; color: #38bdf8; white-space: nowrap; text-align: right; }
 
     .calc-btn { background: var(--accent); border: none; color: #0F0B16; font-weight: 700; font-size: 14.5px; padding: 12px 20px; border-radius: 10px; cursor: pointer; transition: 0.15s; align-self: flex-start; }
     .calc-btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
@@ -133,25 +190,24 @@
     body.chat-fullscreen .agent-box { flex: 1; }
     .agent-title { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
     .agent-sub { font-size: 13.5px; color: var(--text-dim); margin: 0 0 12px; line-height: 1.5; }
-    #panel-chat.has-messages .agent-sub { display: none; }
     .chat-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 2px 0 6px; }
-    .mode-label { display: inline-block; font-family: "JetBrains Mono", monospace; font-size: 11.5px; color: var(--accent); background: var(--accent-soft); border-radius: 20px; padding: 5px 12px; margin: 0; }
+    .mode-label { display: inline-block; font-family: "Barlow", monospace; font-size: 11.5px; color: var(--accent-texto, var(--accent)); background: var(--accent-soft); border-radius: 20px; padding: 5px 12px; margin: 0; }
     .agent-suggestions { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; }
-    .agent-suggestion { font-family: "JetBrains Mono", monospace; font-size: 12px; padding: 7px 13px; border-radius: 20px; border: 1px solid var(--line); background: transparent; color: var(--text-dim); cursor: pointer; transition: 0.15s; }
-    .agent-suggestion:hover { border-color: var(--accent); color: var(--accent); }
-    .agent-suggestion.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+    .agent-suggestion { font-family: "Barlow", monospace; font-size: 12px; padding: 7px 13px; border-radius: 20px; border: 1px solid var(--line); background: transparent; color: var(--text-dim); cursor: pointer; transition: 0.15s; }
+    .agent-suggestion:hover { border-color: var(--accent); color: var(--accent-texto, var(--accent)); }
+    .agent-suggestion.active { border-color: var(--accent); color: var(--accent-texto, var(--accent)); background: var(--accent-soft); font-weight: 700; }
 
     .agent-chat { position: relative; display: flex; flex-direction: column; gap: 14px; flex: 1 1 auto; min-height: 200px; max-height: none; overflow-y: auto; padding: 6px 8px 6px 0; margin: 6px 0 14px; }
     .agent-chat:empty::before { content: 'La conversación aparecerá aquí.'; color: var(--text-dim); font-size: 14px; opacity: .7; margin: auto; }
     .bubble { max-width: min(94%, 940px); padding: 14px 17px; border-radius: 14px; font-size: 16px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
     .bubble.user { max-width: min(86%, 720px); align-self: flex-end; background: var(--accent); color: #0F0B16; font-weight: 500; border-bottom-right-radius: 4px; }
     .bubble.assistant { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
-    .copy-btn { align-self: flex-start; margin-top: -8px; background: var(--accent-soft); border: 1px solid var(--accent); color: var(--accent); font-family: Inter, sans-serif; font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 8px; cursor: pointer; transition: 0.15s; }
+    .copy-btn { align-self: flex-start; margin-top: -8px; background: var(--accent-soft); border: 1px solid var(--accent); color: var(--accent-texto, var(--accent)); font-family: Barlow, sans-serif; font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 8px; cursor: pointer; transition: 0.15s; }
     .copy-btn:hover { background: var(--accent); color: #0F0B16; }
     .copy-btn.copied { background: var(--accent); color: #0F0B16; }
 
     .agent-controls { display: flex; align-items: flex-end; gap: 10px; padding-bottom: env(safe-area-inset-bottom); }
-    .agent-input-line { flex: 1; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; color: var(--text); padding: 12px 14px; font-family: Inter, sans-serif; font-size: 16px; outline: none; }
+    .agent-input-line { flex: 1; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; color: var(--text); padding: 12px 14px; font-family: Barlow, sans-serif; font-size: 16px; outline: none; }
     textarea.agent-input-line { resize: none; min-height: 46px; max-height: 160px; overflow-y: auto; line-height: 1.4; }
     .agent-input-line:focus { border-color: var(--accent); }
     .ask-btn { background: var(--accent); border: none; color: #0F0B16; font-weight: 700; font-size: 14.5px; padding: 12px 20px; border-radius: 10px; cursor: pointer; transition: 0.15s; white-space: nowrap; }
@@ -160,9 +216,20 @@
     .agent-reset { background: transparent; border: 1px solid var(--line); color: var(--text-dim); font-size: 12.5px; padding: 12px 14px; border-radius: 10px; cursor: pointer; white-space: nowrap; }
     .agent-reset:hover { border-color: #EF4444; color: #EF4444; }
 
-    footer { text-align: center; padding: 24px 20px; font-size: 12px; color: var(--text-dim); font-family: "JetBrains Mono", monospace; border-top: 1px solid var(--line); margin-top: 20px; }
+    footer { text-align: center; padding: 24px 20px; font-size: 12px; color: var(--text-dim); font-family: "Barlow", monospace; border-top: 1px solid var(--line); margin-top: 20px; }
 
     /* ── CELULAR / PANTALLAS ANGOSTAS (o con mucho zoom) ── */
+    @media (max-width: 900px) {
+      /* En pantallas angostas la pastilla de foco baja a una segunda fila de la barra fija */
+      :root { --topbar-h: 104px; }
+      body .topbar { height: auto; min-height: 56px; padding: 8px 10px; grid-template-columns: auto minmax(0,1fr); grid-template-areas: "back titulo" "foco foco"; row-gap: 8px; }
+      .topbar-izq { display: contents; }
+      .topbar-izq .back-link { grid-area: back; }
+      .topbar-izq #foco-slot { grid-area: foco; }
+      .topbar h1 { grid-area: titulo; }
+      body.ruta-campanas .topbar { grid-template-areas: "back titulo"; }
+      body.ruta-campanas { --topbar-h: 60px; }
+    }
     @media (max-width: 720px) {
       :root { --topbar-h: 56px; }
       .topbar { padding: 0 12px; }
@@ -178,10 +245,17 @@
       .chat-toolbar { gap: 6px 8px; }
       .mode-label { font-size: 11px; padding: 4px 10px; }
       .agent-suggestion { font-size: 11.5px; padding: 6px 11px; }
-      #panel-chat.has-messages .panel-intro { display: none; }
-      #panel-chat .agent-title { display: none; }
       .agent-chat { margin: 4px 0 10px; }
       header { padding-top: calc(var(--topbar-h) + 22px); }
+      body.route-active header { padding-top: calc(var(--topbar-h) + 6px); }
+      :root { --topbar-h: 104px; }
+      body.ruta-campanas { --topbar-h: 60px; }
+      .corner-btn { left: 12px; top: calc(var(--topbar-h) + 8px); padding: 6px 11px; font-size: 11px; }
+      body.route-active header .jefe-logo { width: 72px; margin-bottom: 8px; }
+      .hero-lupa, .hero-search-sep { display: none; }
+      .hero-search { min-height: 56px; padding: 6px 8px 6px 16px; }
+      .hero-search textarea { font-size: 16px; padding: 8px 0; }
+      .chat-card.abierto { border-radius: 22px; padding: 10px 10px 6px; }
       header p { font-size: 15px; }
       main { padding-left: 12px; padding-right: 12px; }
       .panel-intro p, .agent-sub { display: none; }
@@ -197,15 +271,25 @@
       .agent-reset { padding: 12px 10px; }
     }
   </style>
+<link rel="stylesheet" href="/css/jefes-piel-blanca.css">
 </head>
-<body>
+<body class="piel-blanca">
 
 <div class="topbar">
-  <a id="cierre-back-hub" href="/" class="back-link"><span class="lbl-l">&lt;&lt; Hub de Jefes</span><span class="lbl-s">‹ Hub</span> <span class="sep" style="opacity:.4;">//</span> <span id="brand-marca-label">—</span></a>
-  <h1>🎯 Jefe de Conversión</h1>
+  <div class="topbar-izq">
+    <a id="cierre-back-hub" href="/" class="back-link"><span class="lbl-l">&lt;&lt; Hub de Jefes</span><span class="lbl-s">‹ Hub</span> <span class="sep" style="opacity:.4;">//</span> <span id="brand-marca-label">—</span></a>
+    <div id="foco-slot"></div>
+  </div>
+  <h1>Jefe de Resultados</h1>
 </div>
 
 <script src="/js/storage-client.js"></script>
+<script>
+  // Filtro de arriba (js/jefes-foco.js): con qué producto, servicio, grupo o CAMPAÑA DE TEMPORADA se trabaja. Al elegir una
+  // campaña el Jefe se queda aquí y recibe toda su estrategia; el chat, el diagnóstico y las etiquetas @ usan ese enfoque.
+  window.__focoConfig = { grupos: true, productos366: true, campanaLocal: true, marcarDesglose: true, pagina: 'resultados' };
+</script>
+<script src="/js/jefes-foco.js"></script>
 <script>
   // Multi-tenant: detectado por pathname — Vercel no expone ?cliente= al browser (mismo
   // patron que consultor-financiero.html / consultor-radar-mercado.html).
@@ -223,12 +307,56 @@
   bar.style.borderColor=b.color.replace('#','rgba(').slice(0,-1)+',0.3)';
   var el=document.getElementById('brand-marca-label');
   el.textContent=b.fallback;
-  document.title='Jefe de Conversión — '+b.fallback;
-  try{var r=await window.storage.get(CLIENTE_ID+':brand-book.identidad');if(r&&r.value){var d=JSON.parse(r.value);if(d.nombre){el.textContent=d.nombre;document.title='Jefe de Conversión — '+d.nombre;}}}catch(e){}
+  document.title='Jefe de Resultados — '+b.fallback;
+  try{var r=await window.storage.get(CLIENTE_ID+':brand-book.identidad');if(r&&r.value){var d=JSON.parse(r.value);if(d.nombre){el.textContent=d.nombre;document.title='Jefe de Resultados — '+d.nombre;}}}catch(e){}
 })();</script>
 
 <header>
-  <p>Audita tu ruta de conversión, mide tus tasas reales y construye el manual para mejorarla — tienda online o cita, llamada, masterclass, webinar y eventos. No cubre WhatsApp/DM: eso lo hace Jefe WhatsApp y Ventas.</p>
+  <button class="route-switch corner-btn" id="routeSwitch" onclick="volverASelectorRuta()" hidden><span class="lbl-l">← Cambiar de ruta</span><span class="lbl-s">← Ruta</span></button>
+  <img class="jefe-logo" src="/img/jefe-resultados-logo-lima.webp" alt="Jefe de Resultados">
+  <div class="pb-eyebrow">Jefe de Resultados</div>
+  <h2 class="pb-titulo">¿Por qué canal cierras ventas?</h2>
+  <p>Aquí hacemos una auditoría de los resultados de cada canal por el que estás cerrando ventas: mide tus tasas reales, encuentra dónde se te fuga la venta y construye el manual para mejorarla. Elige tu canal y se abre el Jefe, con su chat y sus campos en la misma pantalla.</p>
+
+  <!-- Chat del Jefe arriba (mismo formato que Jefe 366 y Finanzas): cerrado al entrar; se abre al hacer clic, escribir o enviar -->
+  <div class="chat-hero" id="chatHero" hidden>
+    <div class="chat-card" id="chatCard">
+      <div class="chat-head" id="chatHead" hidden>
+        <span class="mode-label" id="modeLabel">Modo: Auditoría</span>
+        <span class="foco-chip" id="focoChip"></span>
+        <div id="eventoSubmodoRow" style="display:none;" class="agent-suggestions">
+          <button class="agent-suggestion" id="btnSubmodoPropio" onclick="elegirSubmodoEvento('propio')">🎤 Auditar mi evento</button>
+          <button class="agent-suggestion" id="btnSubmodoReferencia" onclick="elegirSubmodoEvento('referencia')">📺 Analizar evento de referencia</button>
+        </div>
+        <div class="agent-suggestions" id="agentSuggestions">
+          <button class="agent-suggestion" onclick="pedirManual()">✅ <span class="lbl-l">Construir mi manual optimizado</span><span class="lbl-s">Manual optimizado</span></button>
+          <button class="agent-suggestion" onclick="volverAAuditoria()">🔎 <span class="lbl-l">Volver a la auditoría</span><span class="lbl-s">Auditoría</span></button>
+        </div>
+        <button class="link-btn chat-ocultar" type="button" onclick="cerrarChat()">Ocultar ▴</button>
+      </div>
+      <div class="agent-chat" id="agentChat" hidden></div>
+      <div class="aviso-mencion" id="avisoMencion" hidden></div>
+      <div class="hero-search" onclick="if(!event.target.closest('button')){document.getElementById('agentInput').focus();abrirChat();}">
+        <span class="hero-lupa" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        </span>
+        <span class="hero-search-sep"></span>
+        <textarea rows="1" id="agentInput" autocomplete="off" placeholder="Soy tu Jefe de Resultados…" onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();abrirChat();enviarMensajeAgente();}" oninput="abrirChat();autoAlturaAgentInput(this)"></textarea>
+        <button class="hero-search-send" id="agentSendBtn" type="button" aria-label="Enviar" title="Enviar" onclick="abrirChat();enviarMensajeAgente()">
+          <img src="/img/jefe-resultados-logo-lima.webp" alt="" aria-hidden="true">
+        </button>
+      </div>
+      <div class="whatsapp-banner" id="whatsappBanner" style="display:none;">
+          <p>Este diagnóstico es solo el ejercicio numérico. Para auditar tus conversaciones reales, guiones y objeciones de WhatsApp, usa Jefe WhatsApp y Ventas.</p>
+          <a class="cta-whatsapp" id="whatsappCtaLink" href="#" target="_blank" rel="noopener">💬 Explorar a fondo con el Jefe de WhatsApp →</a>
+        </div>
+      <div class="hero-meta">
+        <span class="hero-hint">Escribe @ para etiquetar un producto, una campaña o conectar un Jefe</span>
+        <button class="link-btn" id="chatRetomar" type="button" hidden onclick="abrirChat()">Continuar mi conversación</button>
+        <button class="link-btn" id="agentResetBtn" type="button" hidden onclick="reiniciarAgente()">Nueva conversación</button>
+      </div>
+    </div>
+  </div>
 </header>
 
 <main>
@@ -251,61 +379,24 @@
         <h3>WhatsApp / Mensajes</h3>
         <p>Vendes por WhatsApp, Instagram DM o chat. Aquí solo mides tus tasas — para auditar conversaciones o guiones, usa Jefe WhatsApp y Ventas.</p>
       </button>
+      <button class="route-tile" onclick="seleccionarRuta('campanas')">
+        <span class="route-emoji">📈</span>
+        <h3>Meta Ads</h3>
+        <p>Pagas anuncios en Meta. Sube tu reporte de Ads Manager y recibe qué anuncio escalar, cuál apagar y qué producir.</p>
+      </button>
     </div>
   </section>
 
   <!-- ═══ RUTA ACTIVA ═══ -->
   <section id="rutaActiva" class="ruta-activa" style="display:none;">
 
-    <aside class="rail">
-      <button class="route-switch" onclick="volverASelectorRuta()"><span class="lbl-l">← Cambiar de ruta</span><span class="lbl-s">← Ruta</span></button>
-      <div class="calc-tabs" id="stepTabs"></div>
-      <p class="rail-note">Usa el contexto de tu ADN, Jefe 366 y Jefe de Temporada cuando existe — no tienes que repetirlo.</p>
-    </aside>
-
     <div class="workspace">
-
-      <!-- PASO: AUDITORÍA + MANUAL (un solo hilo de chat) -->
-      <div class="panel" id="panel-chat">
-        <div class="panel-intro">
-          <h2 id="chatTitle">Auditoría</h2>
-          <p id="chatSub">Primero auditamos lo que ya tienes hoy. Cuando termines, puedes pedirle que construya tu manual optimizado usando esta misma auditoría.</p>
-        </div>
-
-        <div id="eventoSubmodoRow" style="display:none;" class="agent-suggestions">
-          <button class="agent-suggestion" id="btnSubmodoPropio" onclick="elegirSubmodoEvento('propio')">🎤 Auditar mi evento</button>
-          <button class="agent-suggestion" id="btnSubmodoReferencia" onclick="elegirSubmodoEvento('referencia')">📺 Analizar evento de referencia</button>
-        </div>
-
-        <div class="agent-box">
-          <p class="agent-title">Chat con el Jefe de Conversión</p>
-          <p class="agent-sub">Chat con memoria: ya lee el ADN de tu marca. Comparte tu tienda/landing o tu evento y te doy la auditoría; después dime "construye mi manual optimizado" para pasar al siguiente paso.</p>
-          <div class="chat-toolbar">
-            <span class="mode-label" id="modeLabel">Modo: Auditoría</span>
-            <div class="agent-suggestions" id="agentSuggestions">
-              <button class="agent-suggestion" onclick="pedirManual()">✅ <span class="lbl-l">Construir mi manual optimizado</span><span class="lbl-s">Manual optimizado</span></button>
-              <button class="agent-suggestion" onclick="volverAAuditoria()">🔎 <span class="lbl-l">Volver a la auditoría</span><span class="lbl-s">Auditoría</span></button>
-            </div>
-          </div>
-          <div class="agent-chat" id="agentChat"></div>
-          <div class="agent-controls">
-            <textarea rows="1" class="agent-input-line" id="agentInput" placeholder="Escribe aquí... (Shift+Enter para salto de línea)" onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();enviarMensajeAgente();}" oninput="autoAlturaAgentInput(this)"></textarea>
-            <button class="ask-btn" id="agentSendBtn" onclick="enviarMensajeAgente()">Enviar</button>
-            <button class="agent-reset" onclick="reiniciarAgente()" title="Reiniciar conversación" aria-label="Reiniciar conversación"><span class="lbl-l">Reiniciar</span><span class="lbl-s">↺</span></button>
-          </div>
-        </div>
-      </div>
 
       <!-- PASO: DIAGNÓSTICO NUMÉRICO -->
       <div class="panel" id="panel-diagnostico">
         <div class="panel-intro">
-          <h2>Diagnóstico numérico</h2>
+          <h2 class="diag-titulo">Diagnóstico numérico <span id="diagRutaNombre"></span><span class="foco-chip" id="diagFoco"></span></h2>
           <p>Mete tus conteos agregados de los últimos días (no nombres ni datos por persona) y te calculo tus tasas y dónde está la fuga.</p>
-        </div>
-
-        <div class="whatsapp-banner" id="whatsappBanner" style="display:none;">
-          <p>Este diagnóstico es solo el ejercicio numérico. Para auditar tus conversaciones reales, guiones y objeciones de WhatsApp, usa Jefe WhatsApp y Ventas.</p>
-          <a class="cta-whatsapp" id="whatsappCtaLink" href="#" target="_blank" rel="noopener">💬 Explorar a fondo con el Jefe de WhatsApp →</a>
         </div>
 
         <div class="card" id="camposMensaje" style="display:none;">
@@ -358,10 +449,17 @@
           </div>
 
           <div class="agent-box" id="diagTextBox" style="display:none;">
-            <p class="agent-title">Lectura del Jefe de Conversión</p>
+            <p class="agent-title">Lectura del Jefe de Resultados</p>
             <div class="agent-chat" id="diagChat"></div>
           </div>
         </div>
+
+
+      </div>
+
+      <!-- MÓDULO: RESULTADOS EN CAMPAÑAS (analizador de Meta Ads, misma pantalla) -->
+      <div class="panel" id="panel-campanas">
+        <iframe id="campanasFrame" title="Resultados en campañas" allow="clipboard-write"></iframe>
       </div>
 
     </div>
@@ -369,71 +467,65 @@
 
 </main>
 
-<footer>Jefe de Conversión</footer>
+<footer>Jefe de Resultados</footer>
 
 <script>
 /* ─── RUTA ─── */
-let rutaActual = null; // 'tienda' | 'evento' | 'mensaje'
-let stepActual = 'chat'; // 'chat' | 'diagnostico'
-let modoActivo = 'audit'; // 'audit' | 'manual' (dentro del paso chat)
+let rutaActual = null; // 'tienda' | 'evento' | 'mensaje' | 'campanas'
+let modoActivo = 'audit'; // 'audit' | 'manual' (tienda / evento)
 let eventoSubmodo = null; // 'propio' | 'referencia'
+let chatAbierto = false;
 
-const STEPS = [
-  { id: 'chat', label: '1-2. Auditoría / Manual', corto: 'Auditoría / Manual' },
-  { id: 'diagnostico', label: '3. Diagnóstico numérico', corto: 'Diagnóstico' },
-];
+const NOMBRE_RUTA = { tienda: 'Tienda Online / Landing', evento: 'Cita, Llamada o Evento', mensaje: 'WhatsApp / Mensajes' };
+const PLACEHOLDER_RUTA = {
+  tienda: 'Soy tu Jefe de Resultados: pega el link de tu tienda o landing y la audito contigo…',
+  evento: 'Soy tu Jefe de Resultados: cuéntame de tu evento, cita o llamada de venta y lo auditamos…',
+  mensaje: 'Soy tu Jefe de Resultados: cuéntame cómo te llegan y cómo cierras tus mensajes…',
+};
+const esCelular = () => window.matchMedia('(max-width: 720px)').matches;
 
-// Clases en <body> que controlan el layout: chat a pantalla completa solo en el paso del chat
-// (en el diagnóstico la página hace scroll normal).
+// Clases en <body>: solo Meta Ads usa pantalla completa (el módulo incrustado llena el alto); los demás hacen scroll normal.
 function syncLayoutClasses() {
   const activa = !!rutaActual;
-  const chat = activa && rutaActual !== 'mensaje' && stepActual === 'chat';
   document.body.classList.toggle('route-active', activa);
-  document.body.classList.toggle('chat-fullscreen', chat);
-}
-
-function renderStepTabs() {
-  const wrap = document.getElementById('stepTabs');
-  wrap.innerHTML = STEPS.map((s, i) => `<button class="calc-tab${i === 0 ? ' active' : ''}" data-step="${s.id}"><span class="lbl-l">${s.label}</span><span class="lbl-s">${s.corto}</span></button>`).join('');
-  wrap.querySelectorAll('.calc-tab').forEach((btn) => {
-    btn.addEventListener('click', () => switchStep(btn.dataset.step));
-  });
-}
-
-function switchStep(stepId) {
-  stepActual = stepId;
-  document.querySelectorAll('.calc-tab').forEach((b) => b.classList.toggle('active', b.dataset.step === stepId));
-  document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'panel-' + stepId));
-  syncLayoutClasses();
+  ['tienda', 'evento', 'mensaje', 'campanas'].forEach((r) => document.body.classList.toggle('ruta-' + r, rutaActual === r));
+  document.getElementById('routeSwitch').hidden = !activa;
+  document.getElementById('chatHero').hidden = !(activa && rutaActual !== 'campanas');
 }
 
 function seleccionarRuta(ruta) {
+  // El botón Atrás del navegador regresa al selector de canal (no sale de la página)
+  if (!rutaActual && !window.__rutaInicial) { try { history.pushState({ ruta }, ''); } catch (e) {} }
   rutaActual = ruta;
   modoActivo = 'audit';
+  chatAbierto = false;
   document.getElementById('routePicker').style.display = 'none';
   document.getElementById('rutaActiva').style.display = 'flex';
-  document.getElementById('eventoSubmodoRow').style.display = ruta === 'evento' ? 'flex' : 'none';
+
+  if (ruta === 'campanas') {
+    // Meta Ads: el analizador (consultor-optimizacion.html) va incrustado, sin su propia barra.
+    document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'panel-campanas'));
+    const frame = document.getElementById('campanasFrame');
+    if (!frame.getAttribute('src')) frame.setAttribute('src', window.__hub.prefijo() + '/jefe-optimizacion?embed=1');
+    syncLayoutClasses();
+    window.scrollTo(0, 0);
+    return;
+  }
+
+  // Tienda / Evento / WhatsApp: chat redondo arriba + diagnóstico numérico debajo, en la misma pantalla.
   document.getElementById('camposTienda').style.display = ruta === 'tienda' ? 'block' : 'none';
   document.getElementById('camposEvento').style.display = ruta === 'evento' ? 'block' : 'none';
   document.getElementById('camposMensaje').style.display = ruta === 'mensaje' ? 'block' : 'none';
   document.getElementById('whatsappBanner').style.display = ruta === 'mensaje' ? 'flex' : 'none';
-
-  if (ruta === 'mensaje') {
-    // Ruta mensaje/WhatsApp: solo diagnóstico numérico, sin auditoría ni manual (eso vive en Jefe WhatsApp y Ventas).
-    document.getElementById('whatsappCtaLink').href = WHATSAPP_POR_CLIENTE[CLIENTE_ID];
-    document.getElementById('stepTabs').style.display = 'none';
-    document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'panel-diagnostico'));
-    syncLayoutClasses();
-    window.scrollTo(0, 0);
-    cargarDiagnosticoGuardado();
-    return;
-  }
-
-  document.getElementById('stepTabs').style.display = 'flex';
-  document.getElementById('chatTitle').textContent = ruta === 'tienda' ? 'Auditoría de tienda online' : 'Auditoría de evento';
+  if (ruta === 'mensaje') document.getElementById('whatsappCtaLink').href = WHATSAPP_POR_CLIENTE[CLIENTE_ID];
+  document.getElementById('eventoSubmodoRow').style.display = ruta === 'evento' ? 'flex' : 'none';
+  document.getElementById('agentSuggestions').style.display = ruta === 'mensaje' ? 'none' : 'flex';
+  document.getElementById('diagRutaNombre').textContent = NOMBRE_RUTA[ruta];
+  document.getElementById('agentInput').placeholder = esCelular() ? 'Escribe aquí…' : PLACEHOLDER_RUTA[ruta];
+  document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'panel-diagnostico'));
   actualizarModeLabel();
-  renderStepTabs();
-  switchStep('chat');
+  syncLayoutClasses();
+  window.scrollTo(0, 0);
   agentMessages = [];
   renderAgentChat();
   cargarHiloRuta();
@@ -442,9 +534,21 @@ function seleccionarRuta(ruta) {
 
 function volverASelectorRuta() {
   rutaActual = null;
+  chatAbierto = false;
   document.getElementById('routePicker').style.display = 'block';
   document.getElementById('rutaActiva').style.display = 'none';
   syncLayoutClasses();
+}
+
+// La conversación NO sale abierta: se abre al hacer clic en la caja, escribir o enviar; "Ocultar ▴" la cierra.
+function abrirChat() {
+  if (chatAbierto) return;
+  chatAbierto = true;
+  renderAgentChat();
+}
+function cerrarChat() {
+  chatAbierto = false;
+  renderAgentChat();
 }
 
 function elegirSubmodoEvento(submodo) {
@@ -455,6 +559,7 @@ function elegirSubmodoEvento(submodo) {
 
 function pedirManual() {
   modoActivo = 'manual';
+  abrirChat();
   actualizarModeLabel();
   enviarSugerenciaAgente('Ya terminamos la auditoría. Ahora ayúdame a construir mi manual optimizado con lo que encontramos.');
 }
@@ -466,6 +571,7 @@ function volverAAuditoria() {
 
 function actualizarModeLabel() {
   const label = document.getElementById('modeLabel');
+  if (rutaActual === 'mensaje') { label.textContent = 'Modo: Asesor de tus tasas (WhatsApp / Mensajes)'; return; }
   if (modoActivo === 'manual') {
     label.textContent = rutaActual === 'tienda' ? 'Modo: Manual optimizado (tienda)' : 'Modo: Manual optimizado (evento)';
   } else {
@@ -474,6 +580,7 @@ function actualizarModeLabel() {
 }
 
 function modoActualParaApi() {
+  if (rutaActual === 'mensaje') return 'chat-mensaje';
   if (rutaActual === 'tienda') return modoActivo === 'manual' ? 'manual-tienda' : 'audit-tienda';
   // evento
   if (modoActivo === 'manual') return 'manual-evento';
@@ -515,8 +622,34 @@ function copyText(btn, text) {
 let agentMessages = [];
 let agentBusy = false;
 
+/* ─── FOCO: con qué producto, grupo o campaña se trabaja (pastilla de arriba, js/jefes-foco.js) ─── */
+function focoActual() { try { return window.__foco ? window.__foco.get() : null; } catch (e) { return null; } }
+// Cada enfoque guarda su propio hilo y su propio diagnóstico (con "ecosistema completo" se usan las llaves de siempre)
+function sufijoFoco() {
+  const f = focoActual();
+  return f && !f.esTodo && f.id ? '-' + String(f.id).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80) : '';
+}
+function focoPayload() {
+  const f = focoActual();
+  if (!f || f.esTodo) return null;
+  return { id: f.id, nombre: f.nombre, esGrupo: !!f.esGrupo, esCampana: !!f.esCampana, campanaId: f.campanaId || '', productoId: f.productoId || '', grupoId: f.grupoId || '' };
+}
+function etiquetaFoco() {
+  const f = focoActual();
+  if (!f || f.esTodo) return 'Todo tu ecosistema';
+  return (f.esCampana ? '🗓️ Campaña: ' : f.esGrupo ? 'Grupo: ' : 'Producto: ') + f.nombre;
+}
+function actualizarFocoChips() {
+  const f = focoActual();
+  const t = etiquetaFoco();
+  const c1 = document.getElementById('focoChip'), c2 = document.getElementById('diagFoco');
+  if (c1) c1.textContent = t;
+  if (c2) c2.textContent = f && !f.esTodo ? t : '';
+}
+async function esperarFoco() { try { if (window.__foco && window.__foco.ready) await window.__foco.ready; } catch (e) {} }
+
 function conversacionKey() {
-  return CLIENTE_ID + ':conversion-cierre-' + rutaActual + '-conversacion';
+  return CLIENTE_ID + ':conversion-cierre-' + rutaActual + '-conversacion' + sufijoFoco();
 }
 
 function renderAgentChat() {
@@ -535,7 +668,13 @@ function renderAgentChat() {
       if (m) copyText(btn, m.content);
     });
   });
-  document.getElementById('panel-chat').classList.toggle('has-messages', agentMessages.length > 0);
+  // El hilo se ve solo con el chat abierto; cerrado queda únicamente la caja redonda.
+  const hayMensajes = agentMessages.length > 0;
+  chat.hidden = !(chatAbierto && hayMensajes);
+  document.getElementById('chatCard').classList.toggle('abierto', chatAbierto);
+  document.getElementById('chatHead').hidden = !chatAbierto;
+  document.getElementById('agentResetBtn').hidden = !hayMensajes;
+  document.getElementById('chatRetomar').hidden = chatAbierto || !hayMensajes;
   // Respuesta nueva del Jefe: se muestra desde su inicio (para leerla de arriba hacia abajo); mensaje del usuario: al final.
   const ultimo = agentMessages[agentMessages.length - 1];
   if (ultimo && ultimo.role === 'assistant') {
@@ -552,6 +691,8 @@ function persistirAgente() {
 }
 
 async function cargarHiloRuta() {
+  await esperarFoco();
+  actualizarFocoChips();
   try {
     const r = await window.storage.get(conversacionKey());
     const guardado = r && r.value ? JSON.parse(r.value) : [];
@@ -576,7 +717,7 @@ async function llamarAgente(modo) {
     const response = await fetch('/api/consultor-cierre', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ modo, cliente: CLIENTE_ID, messages: agentMessages }),
+      body: JSON.stringify({ modo, cliente: CLIENTE_ID, messages: agentMessages, foco: focoPayload(), menciones: mencionesActivas() }),
     });
     const data = await response.json();
     if (!response.ok) {
@@ -705,11 +846,22 @@ function pintarDatosDiagnostico(datos) {
   }
 }
 
+// Cada enfoque tiene sus propios números: al cambiar de producto o campaña se limpian los campos y se cargan los suyos
+function limpiarCamposDiagnostico() {
+  document.querySelectorAll('#panel-diagnostico .card input').forEach((i) => { i.value = ''; });
+  const rc = document.getElementById('diagResultCard'), tb = document.getElementById('diagTextBox');
+  if (rc) rc.style.display = 'none';
+  if (tb) tb.style.display = 'none';
+}
+
 async function cargarDiagnosticoGuardado() {
+  await esperarFoco();
+  limpiarCamposDiagnostico();
+  const ruta = rutaActual;
   try {
-    const key = CLIENTE_ID + ':conversion-cierre-diagnostico-' + rutaActual;
+    const key = CLIENTE_ID + ':conversion-cierre-diagnostico-' + ruta + sufijoFoco();
     const r = await window.storage.get(key);
-    if (r && r.value) pintarDatosDiagnostico(JSON.parse(r.value));
+    if (ruta === rutaActual && r && r.value) pintarDatosDiagnostico(JSON.parse(r.value));
   } catch (e) {}
 }
 
@@ -765,11 +917,11 @@ async function calcularDiagnostico() {
   const datos = leerDatosDiagnostico();
   const modo = MODO_DIAGNOSTICO_POR_RUTA[rutaActual];
   try {
-    window.storage.set(CLIENTE_ID + ':conversion-cierre-diagnostico-' + rutaActual, JSON.stringify(datos)).catch(() => {});
+    window.storage.set(CLIENTE_ID + ':conversion-cierre-diagnostico-' + rutaActual + sufijoFoco(), JSON.stringify(datos)).catch(() => {});
     const response = await fetch('/api/consultor-cierre', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ modo, cliente: CLIENTE_ID, datos }),
+      body: JSON.stringify({ modo, cliente: CLIENTE_ID, datos, foco: focoPayload() }),
     });
     const data = await response.json();
     if (!response.ok) {
@@ -790,11 +942,176 @@ async function calcularDiagnostico() {
   }
 }
 
-// En celular el placeholder largo se recorta y Shift+Enter no aplica con teclado táctil.
-if (window.matchMedia('(max-width: 720px)').matches) {
-  document.getElementById('agentInput').placeholder = 'Escribe aquí...';
+// Enlace directo a un módulo: /jefe-cierre?ruta=campanas
+(function () {
+  const ruta = new URLSearchParams(location.search).get('ruta');
+  if (['tienda', 'evento', 'mensaje', 'campanas'].indexOf(ruta) >= 0) { window.__rutaInicial = true; seleccionarRuta(ruta); window.__rutaInicial = false; }
+})();
+window.addEventListener('popstate', () => { if (rutaActual) volverASelectorRuta(); });
+
+/* ─── @ para etiquetar un producto o una campaña de temporada ───
+   Al escribir @ sale la lista; lo etiquetado manda en ESE mensaje (el Jefe recibe su contexto en vez del filtro de arriba).
+   Un aviso deja cambiar el filtro de una vez para que todo quede unificado. */
+let menciones = [];
+let menuMenciones = null;
+const normTxt = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+function cerrarMenuMenciones() { if (menuMenciones) { menuMenciones.remove(); menuMenciones = null; } }
+// Jefes que se pueden conectar con @ (mismos ids que api/_lib/enfoque.js): traen a este mensaje lo que guardaste en ese Jefe
+const JEFES_AT = [
+  { id: 'jefe-366', nombre: 'Jefe 366', slug: 'jefe-366' },
+  { id: 'jefe-temporada', nombre: 'Jefe de Temporada', slug: 'jefe-temporada' },
+  { id: 'jefe-contenido', nombre: 'Jefe de Contenido', slug: 'jefe-contenido' },
+  { id: 'jefe-anuncios', nombre: 'Jefe de Anuncios', slug: 'jefe-anuncios' },
+  { id: 'jefe-financiero', nombre: 'Jefe de Finanzas', slug: 'jefe-financiero' },
+  { id: 'jefe-radar', nombre: 'Jefe del Faro', slug: 'jefe-radar' },
+  { id: 'jefe-whatsapp', nombre: 'WhatsApp y Ventas', slug: 'jefe-whatsapp' },
+];
+const SUB_JEFE = { 'jefe-366': 'Jefe · su oferta, cliente y comunicación completos', 'jefe-temporada': 'Jefe · todas tus campañas', 'jefe-contenido': 'Jefe · tu contenido guardado', 'jefe-anuncios': 'Jefe · tus anuncios y estructura', 'jefe-financiero': 'Jefe · tus números y calculadora', 'jefe-radar': 'Jefe · tus números y referentes', 'jefe-whatsapp': 'Jefe · tus guiones y conversaciones' };
+function opcionesMencion(q) {
+  const foco = window.__foco;
+  const n = normTxt(q);
+  const coincide = (nombre) => !n || normTxt(nombre).indexOf(n) !== -1;
+  const productos = [], campanas = [], jefes = [];
+  if (foco) {
+    foco.lista().forEach((p) => { if (p && p.nombre && coincide(p.nombre)) productos.push({ tipo: 'producto', id: p.id, nombre: String(p.nombre).trim(), sub: 'Producto' }); });
+    (foco.campanasTodas ? foco.campanasTodas() : []).forEach((c) => { if (c.nombre && coincide(c.nombre)) campanas.push({ tipo: 'campana', id: c.id, nombre: String(c.nombre).trim(), sub: 'Campaña de temporada' }); });
+  }
+  JEFES_AT.forEach((j) => { if (coincide(j.nombre)) jefes.push({ tipo: 'jefe', id: j.id, nombre: j.nombre, sub: SUB_JEFE[j.id] }); });
+  // Un cupo por grupo para que siempre salgan productos, campañas y Jefes
+  return [...productos.slice(0, 4), ...campanas.slice(0, 3), ...jefes.slice(0, 7)];
 }
+function revisarMencion(ta) {
+  const antes = ta.value.slice(0, ta.selectionStart);
+  const m = antes.match(/(^|\s)@([^\s@]*)$/);
+  cerrarMenuMenciones();
+  if (!m) return;
+  const opts = opcionesMencion(m[2]);
+  if (!opts.length) return;
+  const box = document.createElement('div');
+  box.className = 'menu-mencion';
+  opts.forEach((o) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.innerHTML = '<span>' + (o.tipo === 'campana' ? '🗓️ ' : o.tipo === 'jefe' ? '🔗 ' : '') + escaparHtmlCierre(o.nombre) + '</span><small>' + escaparHtmlCierre(o.sub) + '</small>';
+    b.onmousedown = (e) => { e.preventDefault(); elegirMencion(ta, m[2], o); };
+    box.appendChild(b);
+  });
+  document.body.appendChild(box);
+  const r = ta.getBoundingClientRect();
+  box.style.left = Math.max(8, r.left) + 'px';
+  box.style.width = Math.min(380, window.innerWidth - 16) + 'px';
+  box.style.top = (r.bottom + 6) + 'px';
+  menuMenciones = box;
+}
+function elegirMencion(ta, consulta, o) {
+  const pos = ta.selectionStart;
+  const inicio = pos - consulta.length - 1;
+  ta.value = ta.value.slice(0, inicio) + '@' + o.nombre + ' ' + ta.value.slice(pos);
+  const nueva = inicio + o.nombre.length + 2;
+  try { ta.setSelectionRange(nueva, nueva); } catch (e) {}
+  if (!menciones.some((x) => x.id === o.id && x.tipo === o.tipo)) menciones.push(o);
+  cerrarMenuMenciones();
+  autoAlturaAgentInput(ta);
+  ta.focus();
+  avisoMencion(o);
+}
+function avisoMencion(o) {
+  const av = document.getElementById('avisoMencion');
+  if (!av) return;
+  if (o.tipo === 'jefe') {
+    const j = JEFES_AT.find((x) => x.id === o.id);
+    av.innerHTML = '';
+    const t = document.createElement('span');
+    t.textContent = 'Conectaste con «' + o.nombre + '»: en este mensaje el Jefe de Resultados lee lo que tienes guardado ahí.';
+    av.appendChild(t);
+    if (j) {
+      const a = document.createElement('a');
+      a.href = (window.__hub ? window.__hub.prefijo() : '') + '/' + j.slug;
+      a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Abrir ' + o.nombre + ' ↗';
+      a.style.cssText = 'background:#fff;border:1px solid #C0F800;border-radius:8px;padding:5px 10px;font:700 13px Inter,sans-serif;color:#111827;text-decoration:none;';
+      av.appendChild(a);
+    }
+    const x = document.createElement('button');
+    x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Cerrar'); x.onclick = () => { av.hidden = true; av.innerHTML = ''; };
+    av.appendChild(x);
+    av.hidden = false;
+    return;
+  }
+  const foco = focoActual();
+  const yaEsElFiltro = foco && !foco.esTodo && (o.tipo === 'campana' ? foco.campanaId === o.id : foco.id === o.id);
+  av.innerHTML = '';
+  const cerrar = () => { av.hidden = true; av.innerHTML = ''; };
+  if (yaEsElFiltro) { cerrar(); return; }
+  const txt = document.createElement('span');
+  txt.textContent = 'Etiquetaste «' + o.nombre + '»: en este mensaje el Jefe trabaja con ' + (o.tipo === 'campana' ? 'esa campaña' : 'ese producto') + '.';
+  av.appendChild(txt);
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = 'Cambiar el filtro de arriba a «' + o.nombre + '»';
+  b.onclick = () => { menciones = menciones.filter((x) => x.id !== o.id); if (window.__foco) window.__foco.set(o.tipo === 'campana' ? 'c:' + o.id : o.id); cerrar(); };
+  av.appendChild(b);
+  const x = document.createElement('button');
+  x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Cerrar'); x.onclick = cerrar;
+  av.appendChild(x);
+  av.hidden = false;
+}
+// Solo cuentan las etiquetas que siguen escritas en el último mensaje
+function mencionesActivas() {
+  const ult = agentMessages[agentMessages.length - 1];
+  const texto = ult && ult.role === 'user' && typeof ult.content === 'string' ? ult.content : '';
+  const vivas = menciones.filter((m) => texto.indexOf('@' + m.nombre) !== -1).map((m) => ({ tipo: m.tipo, id: m.id, nombre: m.nombre }));
+  menciones = [];
+  return vivas;
+}
+(function () {
+  const ta = document.getElementById('agentInput');
+  if (!ta) return;
+  ta.addEventListener('input', () => revisarMencion(ta));
+  ta.addEventListener('keyup', (e) => { if (e.key !== 'Escape') revisarMencion(ta); });
+  ta.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarMenuMenciones(); });
+  ta.addEventListener('blur', () => setTimeout(cerrarMenuMenciones, 150));
+})();
+
+// Al cambiar el filtro de arriba, el chat y el diagnóstico pasan a los de ese producto o campaña
+if (window.__foco) {
+  window.__foco.onChange(() => {
+    actualizarFocoChips();
+    if (rutaActual && rutaActual !== 'campanas') {
+      agentMessages = [];
+      renderAgentChat();
+      cargarHiloRuta();
+      cargarDiagnosticoGuardado();
+    }
+  });
+}
+actualizarFocoChips();
+// Meta Ads avisa su alto real para que la página lo muestre completo, sin scroll interno ni "cajita"
+window.addEventListener('message', (e) => {
+  const frame = document.getElementById('campanasFrame');
+  if (!frame || e.source !== frame.contentWindow || !e.data || e.data.tipo !== 'alto-meta') return;
+  frame.style.height = Math.max(520, Math.ceil(e.data.h)) + 'px';
+});
+
+</script>
+<script src="/js/guia-jefe.js"></script>
+<script>
+GuiaJefe.registrar({
+  id: 'resultados', nombre: 'Recorrido del Jefe de Resultados',
+  pasos: [
+    { selector: '#routePicker .route-grid', titulo: 'Elige por dónde cierras ventas',
+      texto: 'Cada canal abre su propio Jefe, con su chat y sus campos en la misma pantalla. Puedes cambiar de canal cuando quieras con el botón “Cambiar de ruta”.' },
+    { selector: '#routePicker .route-tile:nth-child(1)', titulo: 'Tienda Online / Landing',
+      texto: 'Auditamos tu página (pega el link), medimos tus tasas de visita a compra y armamos el manual para mejorarla.' },
+    { selector: '#routePicker .route-tile:nth-child(2)', titulo: 'Cita, Llamada o Evento',
+      texto: 'Auditamos tu evento o llamada de venta (o uno de referencia) y armamos el manual de cierre paso por paso.' },
+    { selector: '#routePicker .route-tile:nth-child(3)', titulo: 'WhatsApp / Mensajes',
+      texto: 'Aquí solo mides tus tasas (leads, respuesta, cierre). Para revisar conversaciones y guiones, el botón te lleva a Jefe WhatsApp y Ventas.' },
+    { selector: '#routePicker .route-tile:nth-child(4)', titulo: 'Meta Ads',
+      texto: 'Subes el reporte de Meta Ads Manager y recibes un tablero con qué anuncio escalar, cuál apagar y qué producir. Dentro hay un tutorial para bajar tu reporte.' }
+  ],
+});
+setTimeout(() => { if (!rutaActual && !GuiaJefe.vista('resultados')) GuiaJefe.iniciar('resultados'); }, 2600);
 </script>
 <script src="/js/jefes-nav.js" defer></script>
+<script src="/js/dictado.js" defer></script>
 </body>
 </html>
