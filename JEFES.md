@@ -209,7 +209,14 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
   secuencia de etapas (Define, Estrategia, Graba, Edita, WhatsApp, Arma campaña, Arranque, Revisa, Optimiza) donde si se atrasa una se
   recorren las siguientes; **línea de tiempo con círculos**: los días se editan solo al tocar una etapa (#365); alargar/acortar un día;
   "Tu contenido esta semana" (en el buscador).
+- **Miniaturas y publicar desde la Agenda** (PR `feat/agenda-miniaturas-hoy`, sin mergear): cada post/historia del día sale como
+  miniatura (imagen del Jefe de Contenido, color por estado); al tocarla se abre vista previa con gancho, texto, copiar texto,
+  descargar imagen, marcar publicado y guardar. Guardar escribe en el Jefe de Contenido (`agente-contenido`) y en el espejo de la Agenda.
+- **Pendientes de hoy:** campaña en curso con "Ver cómo va" (Jefe de Resultados); post de hoy como "Hacer la publicación de hoy";
+  bloque "Lo que viene" (mañana y en 2 días); "Se quedaron atrás" como antes.
 - **Archivos:** `consultor-agenda.html`, `js/agenda-proceso.js`.
+- **Pendiente:** el texto editado no llega solo a Jefe de Temporada ni a Anuncios (no guardan el texto del post). Si Jefe de Contenido
+  está abierto al guardar desde la Agenda, puede pisar el cambio (guarda todo su estado). "Según el 366" no se leyó directo.
 - **Rama/PR:** en `main` (#359 y #365, 2 nov). Conversación: `3d46c475` (agentes).
 - **Pendiente:** no tiene sugerencias al picar el chat. Cambiar "Token incorrecto".
 
