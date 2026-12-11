@@ -677,6 +677,20 @@
   .alc-card.abierto .alc-x{display:block;}
   .cx-hoy{margin:0 0 26px;}
   .cx-hoy[hidden]{display:none;}
+  .ideas-tools{margin:4px 0 16px;}
+  .ideas-tools .group-tabs{justify-content:flex-start;margin:0 0 10px;}
+  .iaid-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;}
+  .iaid-de{font:600 14px 'Barlow',sans-serif;color:var(--text-dim);}
+  .iaid-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;counter-reset:iaid;}
+  .iaid-it{border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden;}
+  .iaid-it.on{border-color:#C9F507;box-shadow:0 0 0 2px #EEFBB8;}
+  .iaid-gancho{width:100%;text-align:left;background:none;border:none;padding:12px 14px;cursor:pointer;display:flex;flex-direction:column;gap:6px;font:600 15px/1.35 'Barlow',sans-serif;color:var(--text);counter-increment:iaid;}
+  .iaid-gancho b::before{content:counter(iaid) '. ';color:var(--text-dim);}
+  .iaid-gancho b{font:700 15.5px/1.35 'Inter Tight',sans-serif;}
+  .iaid-chips{display:flex;gap:6px;}
+  .iaid-mas{padding:0 14px 14px;}
+  .iaid-acc{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+  .iaid-nota{font-size:12.5px;color:var(--text-dim);margin:8px 0 0;}
   .hoy-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;}
   .hoy-head h2{margin:0;font:800 clamp(20px,2.6vw,26px) 'Inter Tight',sans-serif;}
   .hoy-de{font:600 14px 'Barlow',sans-serif;color:var(--text-dim);margin-left:6px;}
@@ -1546,6 +1560,13 @@ function render(){
     head.className='section-head '+sec.cls;
     head.innerHTML=`${sec.emoji} ${sec.label} <span class="scount">${secRows.length}</span>`;
     section.appendChild(head);
+    if(sec.key==='idea'){
+      const caja=document.createElement('div');
+      caja.className='ideas-tools';
+      caja.appendChild(AGENT_TABS_EL); caja.appendChild(TOOLS_HOST_EL);
+      pintarBotonesAgente(); // el nombre del producto elegido arriba va en "IA para …"
+      section.appendChild(caja);
+    }
     if(secRows.length===0){
       const empty=document.createElement('div');
       empty.className='empty-row';
@@ -2137,13 +2158,16 @@ function irACalendarioItem(tab,id,gancho){
 
 // ─── AGENTE TAB ───────────────────────────────────────────────────────────────
 const AGENTE_MODES = [
-  {key:'ideas',  label:'Estrategia 366',  desc:'Banco de ideas por categoría (viral, educativo, venta, entretenimiento, testimonio) listo para mandar a Historias/Contenido.',
+  {key:'ideasia', label:'Ideas con IA', desc:'5 ganchos para hoy con tu ADN, tu 366 y tu temporada. Elige uno y desarróllalo o dale más contexto.',
+   custom:'ideas-ia'
+  },
+  {key:'ideas',  label:'IA para tu producto',  desc:'Banco de ideas por categoría (viral, educativo, venta, entretenimiento, testimonio) listo para mandar a Historias/Contenido.',
    custom:'evergreen-ideas'
   },
-  {key:'ganchos',label:'Banco de ganchos',desc:'Todos los ganchos para consultar y copiar. El chat los usa y te sugiere otros.',
+  {key:'ganchos',label:'Usa este gancho…',desc:'Todos los ganchos para consultar y copiar. El chat los usa y te sugiere otros.',
    custom:'ganchos'
   },
-  {key:'banco',label:'Ideas por ángulo',desc:'Escribe una idea y la IA arma su tabla de 7 ángulos (problema, error, deseo, historia, descubrimiento, objeción y comparación) para mandarla a Historias o Contenido.',
+  {key:'banco',label:'IA por ángulos',desc:'Escribe una idea y la IA arma su tabla de 7 ángulos (problema, error, deseo, historia, descubrimiento, objeción y comparación) para mandarla a Historias o Contenido.',
    custom:'banco-angulos'
   },
 ];
@@ -2153,9 +2177,14 @@ let agenteOutput='';
 let agenteStatus='';
 let agenteAngulos=null;
 
+// Los botones de herramientas y su panel van dentro de la sección IDEAS del tablero; el tablero se repinta seguido,
+// así que se guardan aquí y se vuelven a meter en cada repintado (sin perder lo que estaba abierto).
+const AGENT_TABS_EL=document.getElementById('agent-tabs');
+const TOOLS_HOST_EL=document.getElementById('tools-host');
+const TOOLS_INNER_EL=document.getElementById('tools-inner');
 function renderAgente(){
-  const unfold=document.getElementById('tools-host');
-  const host=document.getElementById('tools-inner');
+  const unfold=TOOLS_HOST_EL;
+  const host=TOOLS_INNER_EL;
   pintarBotonesAgente();
   if(!agenteMode){ cerrarUnfold(unfold); return; }
   host.innerHTML='';
@@ -2170,6 +2199,15 @@ function renderAgente(){
   wrap.appendChild(cab);
   cab.querySelector('#tool-close').addEventListener('click',()=>{ agenteMode=null; renderAgente(); });
   abrirUnfold(unfold);
+
+  if(mode.custom==='ideas-ia'){
+    host.appendChild(wrap);
+    const hostIa=document.createElement('div');
+    hostIa.id='agente-ideasia-host';
+    wrap.appendChild(hostIa);
+    pintarIdeasHoy();
+    return;
+  }
 
   if(mode.custom==='evergreen-ideas'){
     host.appendChild(wrap);
@@ -3655,8 +3693,10 @@ function initHeroChat(){
 }
 
 function pintarBotonesAgente(){
-  const box=document.getElementById('agent-tabs');
-  box.innerHTML=AGENTE_MODES.map(m=>`<button type="button" class="group-tab${m.key===agenteMode?' active':''}" data-modo="${m.key}" role="tab" aria-selected="${m.key===agenteMode}">${m.label}</button>`).join('');
+  const box=AGENT_TABS_EL;
+  const f=window.__foco?window.__foco.get():null;
+  const etiqueta=m=>m.key==='ideas' ? 'IA para '+(f && !f.esTodo && f.nombre ? f.nombre : 'tu producto') : m.label;
+  box.innerHTML=AGENTE_MODES.map(m=>`<button type="button" class="group-tab${m.key===agenteMode?' active':''}" data-modo="${m.key}" role="tab" aria-selected="${m.key===agenteMode}">${escHtml(etiqueta(m))}</button>`).join('');
   box.querySelectorAll('.group-tab').forEach(b=>b.addEventListener('click',()=>elegirHerramienta(b.dataset.modo)));
 }
 // Clic en el botón activo = se pliega; en otro = cambia de herramienta.
@@ -3665,7 +3705,7 @@ function elegirHerramienta(key){
   else { agenteMode=key; agenteOutput=''; agenteStatus=''; agenteAngulos=null; }
   renderAgente();
   if(agenteMode){
-    setTimeout(()=>document.getElementById('tools-host').scrollIntoView({behavior:'smooth',block:'start'}),80);
+    setTimeout(()=>{ if(TOOLS_HOST_EL.isConnected) TOOLS_HOST_EL.scrollIntoView({behavior:'smooth',block:'start'}); },80);
   }
 }
 
@@ -3811,10 +3851,47 @@ function focoIdeasHoy(){
   return { clave:(f&&f.id)||'all', producto_id:(f&&f.productoId)||'', grupo_id:(f&&f.grupoId)||'', campanaId:(f&&f.campanaId)||'' };
 }
 function pintarIdeasHoy(){
+  const viejo=document.getElementById('ideas-hoy'); if(viejo) viejo.hidden=true; // la sección suelta de arriba ya no se usa
+  const host = document.getElementById('agente-ideasia-host');
+  if(!host) return;
+  pintarIdeasIA(host);
+}
+// Lista de 5 ganchos: al tocar uno se abre con "Desarrollar" (el chat arma el post) o "Retroalimentar" (le das contexto o fotos).
+let ideaIaAbierta=-1;
+function pintarIdeasIA(host){
+  const { clave } = focoIdeasHoy();
+  const lista = ideasHoyStore.porFoco[clave] || [];
+  let h='<div class="iaid-head"><span class="iaid-de">Ideas para hoy '+escHtml(textoFocoBanco())+'</span>'
+    + (lista.length && !ideasHoyCargando ? '<button type="button" class="link-btn" data-iaid-otras>🔄 Otras 5</button>' : '') + '</div>';
+  if(ideasHoyCargando) h+='<p class="hoy-msg">⏳ Buscando lo que te conviene publicar hoy con tu ADN, tu 366 y tu temporada…</p>';
+  else if(lista.length){
+    h+='<ol class="iaid-lista">'+lista.map((it,i)=>{
+      const ab=i===ideaIaAbierta;
+      return '<li class="iaid-it'+(ab?' on':'')+'"><button type="button" class="iaid-gancho" data-iaid-abrir="'+i+'" aria-expanded="'+ab+'"><b>«'+escHtml(it.gancho||it.idea)+'»</b>'
+        +(it.tipo||it.etapa?'<span class="iaid-chips">'+(it.tipo?'<span class="hoy-chip">'+escHtml(it.tipo)+'</span>':'')+(it.etapa?'<span class="hoy-chip alt">'+escHtml(it.etapa)+'</span>':'')+'</span>':'')+'</button>'
+        +(ab?'<div class="iaid-mas"><p class="hoy-idea">'+escHtml(it.idea)+'</p><div class="iaid-acc"><button type="button" class="btn btn-solid" data-iaid-des="'+i+'">✨ Desarrollar</button><button type="button" class="btn" data-iaid-ret="'+i+'">💬 Retroalimentar</button></div><p class="iaid-nota">Retroalimentar: le cuentas más (contexto, foros, fotos con 📎) y luego arma el post.</p></div>':'')
+        +'</li>';
+    }).join('')+'</ol>';
+  } else h+='<p class="hoy-msg">'+(ideasHoyError?escHtml(ideasHoyError)+' ':'')+'<button type="button" class="btn btn-solid" data-iaid-gen>'+(ideasHoyError?'Reintentar':'✨ Buscar 5 ideas para hoy')+'</button></p>';
+  host.innerHTML=h;
+  host.querySelectorAll('[data-iaid-gen],[data-iaid-otras]').forEach(b=>b.addEventListener('click',()=>{ ideaIaAbierta=-1; generarIdeasHoy(); }));
+  host.querySelectorAll('[data-iaid-abrir]').forEach(b=>b.addEventListener('click',()=>{ const i=+b.dataset.iaidAbrir; ideaIaAbierta = ideaIaAbierta===i ? -1 : i; pintarIdeasIA(host); }));
+  host.querySelectorAll('[data-iaid-des]').forEach(b=>b.addEventListener('click',()=>hacerPostDeIdeaHoy(+b.dataset.iaidDes)));
+  host.querySelectorAll('[data-iaid-ret]').forEach(b=>b.addEventListener('click',()=>retroalimentarIdeaHoy(+b.dataset.iaidRet)));
+}
+// Retroalimentar: la idea va al cuadro del chat para que agregues contexto (o fotos con 📎) antes de mandarla.
+function retroalimentarIdeaHoy(i){
+  const it = (ideasHoyStore.porFoco[focoIdeasHoy().clave]||[])[i];
+  const ta = document.getElementById('go-pregunta');
+  if(!it || !ta) return;
+  guionOrgPreguntaDraft = 'Quiero hacer un post con esta idea: «'+it.idea+'».'+(it.gancho?' Gancho: «'+it.gancho+'».':'')+' Te doy más contexto: ';
+  ta.value = guionOrgPreguntaDraft; autoAlturaHero(ta);
+  ta.scrollIntoView({block:'center', behavior:'smooth'});
+  setTimeout(()=>{ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 350);
+}
+function pintarIdeasHoyViejo(){
   const host = document.getElementById('ideas-hoy');
   if(!host) return;
-  if(!arranqueHecho){ host.hidden = true; return; } // quien apenas empieza ve primero la bienvenida
-  host.hidden = false;
   const { clave } = focoIdeasHoy();
   const lista = ideasHoyStore.porFoco[clave] || [];
   const cabeza = `<div class="hoy-head"><h2>💡 Ideas para hoy <span class="hoy-de">${escHtml(textoFocoBanco())}</span></h2>`
@@ -3847,13 +3924,13 @@ async function generarIdeasHoy(){
     const historial = (ideasHoyStore.historial||[]).slice(-25);
     const resp = await fetch('/api/generar-guion-organico',{
       method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({cliente:CLIENTE_ID, modo:'ideas', objetivo:'alcance', cantidad:3, paraHoy:true, ganchosBase:ganchosParaHoy(), existentes:historial,
+      body:JSON.stringify({cliente:CLIENTE_ID, modo:'ideas', objetivo:'alcance', cantidad:5, paraHoy:true, ganchosBase:ganchosParaHoy(), existentes:historial,
         producto_id:f.producto_id, grupo_id:f.grupo_id, campanaId:f.campanaId}),
     });
     const crudo = await resp.text();
     let data = null; try{ data = JSON.parse(crudo); }catch(e){}
     if(!resp.ok || !data) throw new Error((data&&data.error)||'No se pudieron armar las ideas de hoy.');
-    const ideas = (Array.isArray(data.ideas)?data.ideas:[]).slice(0,3).map(i=>({idea:i.idea||'', gancho:i.gancho||'', tipo:i.tipo||'', etapa:i.etapa||''})).filter(i=>i.idea);
+    const ideas = (Array.isArray(data.ideas)?data.ideas:[]).slice(0,5).map(i=>({idea:i.idea||'', gancho:i.gancho||'', tipo:i.tipo||'', etapa:i.etapa||''})).filter(i=>i.idea);
     if(!ideas.length) throw new Error('No salieron ideas. Intenta de nuevo.');
     ideasHoyStore.porFoco[f.clave] = ideas;
     ideasHoyStore.historial = [...historial, ...ideas.map(i=>i.idea)].slice(-40);
@@ -3879,7 +3956,7 @@ async function cargarIdeasHoy(){
   const nuevoDia = ideasHoyStore.fecha !== hoy;
   ideasHoyStore = { fecha:hoy, porFoco: nuevoDia ? {} : (ideasHoyStore.porFoco||{}), historial: ideasHoyStore.historial||[] };
   pintarIdeasHoy();
-  if(nuevoDia && arranqueHecho) generarIdeasHoy(); // la primera vez del día se arman solas
+  // Ya no se arman solas: se piden con el botón "Ideas con IA" (así no se gasta IA si no se usan).
 }
 
 // ─── BANCO DE GANCHOS (solo para ver y copiar; el chat los usa y sugiere otros) ───────────────
