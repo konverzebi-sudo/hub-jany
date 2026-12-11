@@ -22,7 +22,7 @@ Antes de entregar cualquier texto (caption, guion, copy, lámina, titular), rev�
   No cierres cada párrafo con una frase "de póster".
 - **Sin raya larga (—).** Usa coma o punto.
 - **Confía en quien lee.** No expliques de más ni pidas permiso ("y está bien", "no pasa nada").
-- **Pocos emojis**, solo donde ayuden a leer; nunca uno por línea.
+- **Emojis para leer fácil en el copy de publicación (caption).** Úsalos como pausas visuales: uno al inicio de cada bloque o idea, separando los bloques con una línea en blanco, y numera con 1️⃣ 2️⃣ 3️⃣ cuando haya pasos, puntos o beneficios; 👉 o 👇 para dirigir a la acción. Que cada uno cumpla una función (ordenar, destacar, guiar), sin repetir el mismo en todas las líneas. En textos hablados, guiones y conversación, máximo 1 y solo si ayuda.
 
 Prueba final: si una frase podría estar en cualquier cuenta de cualquier negocio, reescríbela con algo que solo
 esta marca diría (su producto, su cliente, su forma de hablar del CONTEXTO).
