@@ -107,6 +107,12 @@
   .cards-grid.tira{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;}
   .cards-grid .wcard{cursor:grab;}
   .cards-grid .wcard.arrastrando{opacity:.45;cursor:grabbing;}
+  .cards-grid .wcard.seleccionada{outline:3px solid #C8FF00;outline-offset:2px;box-shadow:0 0 0 6px rgba(200,255,0,.25);}
+  #sel-bar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:71;display:none;align-items:center;gap:12px;background:#0F0F0F;color:#fff;border-radius:100px;padding:10px 12px 10px 20px;font:700 14px 'Barlow',sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.25);}
+  #sel-bar.visible{display:flex;}
+  #sel-bar button{border:none;border-radius:100px;padding:8px 16px;font:800 13px 'Barlow',sans-serif;cursor:pointer;}
+  #sel-bar .sb-eliminar{background:#D32F2F;color:#fff;}
+  #sel-bar .sb-quitar{background:#333;color:#fff;}
   .arrastrando-tarjeta .section[data-estado]{transition:outline-color .15s;outline:2px dashed transparent;outline-offset:6px;border-radius:14px;}
   .arrastrando-tarjeta .section.soltar{outline-color:#C9F507;background:rgba(201,245,7,.06);}
   .item-card{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--horizon,var(--t1));border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:12px;touch-action:pan-y;box-shadow:var(--shadow-card);transition:transform .2s ease,box-shadow .2s ease;}
@@ -1411,6 +1417,7 @@ if(window.__foco){
 function refrescarVistas(){
   renderWidget();
   if(dashHostEl.classList.contains('open')) render();
+  if(typeof pintarSeleccion==='function') pintarSeleccion();
 }
 
 document.querySelectorAll('#dash-seg .seg-btn').forEach(b=>{
@@ -1445,14 +1452,44 @@ function buildProductoFilter(){
   filterProductoEl.value=filterProducto;
 }
 
+let abrirPend=null;
 contentEl.addEventListener('click',e=>{
-  const c=e.target.closest('.wcard'); if(c) abrirEditor(c.dataset.tab,c.dataset.id);
+  const c=e.target.closest('.wcard'); if(!c) return;
+  clearTimeout(abrirPend);
+  abrirPend=setTimeout(()=>abrirEditor(c.dataset.tab,c.dataset.id),260); // espera por si viene un doble clic
+});
+contentEl.addEventListener('dblclick',e=>{
+  const c=e.target.closest('.wcard'); if(!c) return;
+  clearTimeout(abrirPend);
+  const k=c.dataset.tab+':'+c.dataset.id;
+  if(seleccion.has(k)) seleccion.delete(k); else seleccion.add(k);
+  window.getSelection && window.getSelection().removeAllRanges();
+  pintarSeleccion();
 });
 // Al arrastrar una tarjeta aparece un bote de basura: soltarla ahí la elimina (pide confirmar).
 const zonaBasura=document.createElement('div');
 zonaBasura.className='zona-basura'; zonaBasura.setAttribute('aria-hidden','true');
 zonaBasura.innerHTML='<span class="zb-ico">🗑</span><span>Suelta aquí para eliminar</span>';
 document.body.appendChild(zonaBasura);
+// Selección de varios posts: doble clic en una tarjeta la marca o desmarca.
+const seleccion = new Set(); // claves "tab:id"
+const barraSel=document.createElement('div');
+barraSel.id='sel-bar';
+barraSel.innerHTML='<span id="sel-texto"></span><button type="button" class="sb-eliminar">Eliminar</button><button type="button" class="sb-quitar">Quitar selección</button>';
+document.body.appendChild(barraSel);
+function pintarSeleccion(){
+  const n=seleccion.size;
+  barraSel.classList.toggle('visible', n>0);
+  barraSel.querySelector('#sel-texto').textContent = n+' seleccionado'+(n===1?'':'s');
+  document.querySelectorAll('.cards-grid .wcard').forEach(c=>c.classList.toggle('seleccionada', seleccion.has(c.dataset.tab+':'+c.dataset.id)));
+}
+barraSel.querySelector('.sb-quitar').addEventListener('click',()=>{ seleccion.clear(); pintarSeleccion(); });
+barraSel.querySelector('.sb-eliminar').addEventListener('click',()=>{
+  const n=seleccion.size; if(!n) return;
+  if(!confirm('¿Eliminar '+n+' publicación'+(n===1?'':'es')+'? No se puede deshacer.')) return;
+  seleccion.forEach(k=>{ const [tab,id]=k.split(':'); if(state[tab]) state[tab]=state[tab].filter(r=>r.id!==id); });
+  seleccion.clear(); actualizarContadores(); scheduleSave(); refrescarVistas(); pintarSeleccion();
+});
 zonaBasura.addEventListener('dragover',e=>{ e.preventDefault(); e.dataTransfer.dropEffect='move'; zonaBasura.classList.add('sobre'); });
 zonaBasura.addEventListener('dragleave',()=>zonaBasura.classList.remove('sobre'));
 zonaBasura.addEventListener('drop',e=>{
