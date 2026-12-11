@@ -117,6 +117,12 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
 - **Herramientas en IDEAS** (#1134): `#agent-tabs` y `#tools-host` se meten en la sección IDEAS del tablero en cada `render()`
   (refs `AGENT_TABS_EL`/`TOOLS_HOST_EL`). Botones: Ideas con IA (5 ganchos a pedido, Desarrollar/Retroalimentar; ya no se arman solas),
   IA para <producto> (366), Usa este gancho… (banco), IA por ángulos. La sección suelta "Ideas para hoy" quedó oculta.
+- **Sin franja de links arriba** (#1136): `pintarIconos()` ya no pinta `#cx-icons` (se asomaba vacío al abrir); carpeta, Business Manager
+  e Inspiración viven solo en "Links de trabajo" de la barra de la izquierda (`js/jefes-nav.js`).
+- **Pendientes (solo si Jany los pide):** guardar las láminas del carrusel en Drive (hoy solo viven en la sesión) para verlas en el tablero;
+  carrusel en 3 tamaños también en el Jefe de Diseño con IA; arrastrar tarjetas entre etapas en celular (hoy solo con mouse).
+- **Cómo probar en local:** `.claude/launch.json` → "video-chat-wt" apunta a la carpeta del worktree en turno (cámbiala antes de
+  `preview_start`). Los datos reales se pueden ver solo leyendo en agentes.jefeshub.com (`state.contenido`); en local no hay API.
 
 ## Jefe Productor IA — `/jefe-produccion-video`
 
