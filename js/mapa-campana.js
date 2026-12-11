@@ -12,9 +12,9 @@
   var TIPOS = {
     contenido: { t: 'Campaña de contenido', hijos: ['anuncios'] },
     anuncios:  { t: 'Campaña de anuncios', hijos: ['objetivo'] },
-    objetivo:  { t: 'Objetivo de Meta Ads', hijos: ['whatsapp', 'landing'] },
+    objetivo:  { t: 'Objetivo de Meta Ads', hijos: ['whatsapp', 'landing', 'pixel', 'inversion'] },
     whatsapp:  { t: 'WhatsApp', hijos: ['seg_wa'] },
-    landing:   { t: 'Landing page', hijos: ['seg_correo', 'seg_wa'] },
+    landing:   { t: 'Landing page', hijos: ['seg_correo', 'seg_wa', 'pixel', 'inversion'] },
     pago:      { t: 'Página de pago', hijos: ['seg_correo', 'seg_wa'] },
     gracias:   { t: 'Página de gracias', hijos: ['seg_correo', 'seg_wa'] },
     acceso:    { t: 'Acceso de compra', hijos: ['seg_correo', 'seg_wa'] },
@@ -24,8 +24,9 @@
     camp_correo:{ t: 'Campaña de correo', hijos: [] },
     pixel:     { t: 'Pixel', hijos: [] },
     metodo_pago:{ t: 'Método de pago', hijos: [] },
-    // Lo que cuelga del producto (los "+" de la tarjeta raíz). La Landing trae su secuencia sola: landing → pago → gracias → acceso.
-    producto:  { t: 'Producto', hijos: ['contenido', 'anuncios', 'landing', 'camp_wa', 'camp_correo', 'pixel', 'metodo_pago'] }
+    inversion: { t: 'Inversión', hijos: [] },
+    // Lo que cuelga del producto (el menú del "+" de la tarjeta raíz). La Landing trae su secuencia sola: landing → pago → gracias → acceso.
+    producto:  { t: 'Producto', hijos: ['anuncios', 'contenido', 'landing', 'camp_wa', 'camp_correo', 'metodo_pago'] }
   };
   // Mismas 3 etapas del Jefe de Anuncios (ETAPA_AYUDA en jefe-anuncios.html): frío, tibio, caliente.
   var FASES = [
@@ -58,6 +59,9 @@
     var permitidos = (TIPOS[padre.tipo] || {}).hijos || [];
     if (permitidos.indexOf(tipo) < 0) return null;
     var x = padre.x + SEPX, y = yLibre(mapa, x, padre.y);
+    // Pixel e Inversión son círculos chiquitos justo arriba de su tarjeta (Objetivo o Landing).
+    // Pixel a la izquierda e Inversión a la derecha, uno al lado del otro.
+    if (MINI[tipo]) { x = padre.x + Math.round((ANCHO - 64) / 2) + (tipo === 'pixel' ? -40 : 40); y = padre.y - 92; }
     if (tipo === 'landing') {
       // La landing y sus 3 páginas van en una sola fila: se busca una fila libre para las 4.
       var filaLibre = function (yy) { for (var i = 0; i < 4; i++) { if (yLibre(mapa, x + i * SEPX, yy) !== yy) return false; } return true; };
@@ -167,10 +171,21 @@
     '.mc-panel .mc-pz-tag{flex:0 0 auto;width:44px;height:44px;border-radius:10px;background:#0F0E0C;color:#C9F507;font:800 11px "Inter Tight",sans-serif;display:flex;align-items:center;justify-content:center;letter-spacing:.04em}' +
     '.mc-panel .mc-pz-txt{display:grid;gap:2px;min-width:0}' +
     '.mc-panel .mc-pz-txt b{font:800 14px "Inter Tight",sans-serif;word-break:break-word}' +
-    '.mc-panel .mc-pz-txt small{color:#5D6055;font-size:12.5px}';
+    '.mc-panel .mc-pz-txt small{color:#5D6055;font-size:12.5px}' +
+    '.mc-plus{position:absolute;right:-14px;top:-14px;width:38px;height:38px;border-radius:50%;border:none;background:#0F0E0C;color:#C9F507;font:800 24px/1 Barlow,sans-serif;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;padding:0}' +
+    '.mc-pop{position:fixed;inset:0;background:rgba(15,14,12,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px}' +
+    '.mc-pop[hidden]{display:none}' +
+    '.mc-pop-box{background:#fff;border-radius:18px;padding:18px;width:min(380px,100%);display:grid;gap:8px;box-shadow:0 10px 40px rgba(0,0,0,.25);font-family:Barlow,sans-serif}' +
+    '.mc-pop-box h4{font:800 18px "Inter Tight",sans-serif;margin:0 0 4px;color:#0F0E0C}' +
+    '.mc-pop-op{font:700 14px Barlow,sans-serif;text-align:left;padding:11px 14px;border-radius:12px;border:1.5px solid #E4E6DB;background:#EEEFEA;color:#0F0E0C;cursor:pointer}' +
+    '.mc-pop-op:hover{border-color:#0F0E0C;background:#C9F507}' +
+    '.mc-card.mini{width:64px;min-height:64px;height:64px;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;background:#E4E6DB}' +
+    '.mc-card.mini .mc-tipo,.mc-card.mini .mc-tit,.mc-card.mini .mc-sub,.mc-card.mini .mc-cuenta,.mc-card.mini .mc-mas{display:none}' +
+    '.mc-card.mini .mc-cab{margin:0}';
   var cssPuesto = false;
   function ponerCss() { if (cssPuesto || typeof document === 'undefined') return; cssPuesto = true; var s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); }
   var PAGINAS = { landing: 1, pago: 1, gracias: 1, acceso: 1 };
+  var MINI = { pixel: 1, inversion: 1 };
   var P = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
   var MUNDO = P + '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9S14.5 18.4 12 21M12 3C9.5 5.6 8.2 8.6 8.2 12s1.3 6.4 3.8 9"/></svg>';
   var WA = P + '<path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z"/><path d="M9.2 8.8c.2 2.6 2.4 4.8 5 5l1.1-1.1-1.6-.9-.8.6c-.9-.4-1.6-1.1-2-2l.6-.8-.9-1.6z"/></svg>';
@@ -184,7 +199,8 @@
     landing: MUNDO, pago: MUNDO, gracias: MUNDO, acceso: MUNDO,
     camp_wa: WA, camp_correo: CORREO,
     pixel: P + '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>',
-    metodo_pago: P + '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/></svg>'
+    metodo_pago: P + '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/></svg>',
+    inversion: P + '<path d="M3 17l5.5-5.5 4 4L21 7"/><path d="M15 7h6v6"/></svg>'
   };
 
   // opts: { key, titulo, storage, campanas:[{id,label}], objetivos:[{key,label}],
@@ -199,6 +215,7 @@
       '<button type="button" class="mc-btn lima" data-mc="nueva-anuncios">+ Campaña de anuncios</button>' +
       '<button type="button" class="mc-btn" data-mc="traer">Traer lo que ya hicimos</button></div>' +
       '<div class="mc-grupo"><button type="button" class="mc-btn" data-mc="menos" aria-label="Alejar">−</button>' +
+      '<div class="mc-pop" data-mc="pop" hidden></div>' +
       '<span class="mc-ayuda" data-mc="porc">100%</span><button type="button" class="mc-btn" data-mc="mas" aria-label="Acercar">+</button>' +
       '<button type="button" class="mc-btn" data-mc="ajustar">Ver todo</button></div></div>' +
       '<div class="mc-lienzo" data-mc="lienzo"><div class="mc-mundo" data-mc="mundo"><svg class="mc-svg" width="4000" height="3000" data-mc="svg"></svg><div data-mc="tarjetas"></div></div></div>' +
@@ -206,6 +223,22 @@
       '<p class="mc-ayuda">Arrastra el fondo para moverte y las tarjetas para acomodarlas. Ctrl + rueda del ratón para acercar o alejar. Cada tarjeta tiene botones para agregar lo que sigue.</p></div>';
     var $ = function (s) { return host.querySelector('[data-mc="' + s + '"]'); };
     var lienzo = $('lienzo'), mundo = $('mundo'), svg = $('svg'), tarj = $('tarjetas'), panel = $('panel');
+    // Menú del "+": muestra solo lo que cuelga de esa tarjeta.
+    var popEl = $('pop');
+    function abrirPop(id) {
+      var n = nodo(id); if (!n) return;
+      var hijos = (TIPOS[n.tipo] || { hijos: [] }).hijos;
+      // Pixel e Inversión siempre van juntos: en el menú aparecen como una sola opción.
+      var ops = hijos.filter(function (h) { return h !== 'inversion'; }).map(function (h) {
+        if (h === 'pixel') return { tipo: 'par', t: 'Pixel e Inversión' };
+        return { tipo: h, t: TIPOS[h].t };
+      });
+      popEl.innerHTML = '<div class="mc-pop-box"><h4>¿Qué quieres agregar?</h4>' +
+        ops.map(function (o) { return '<button type="button" class="mc-pop-op" data-add="' + n.id + '" data-tipo="' + o.tipo + '">' + esc(o.t) + '</button>'; }).join('') +
+        '<button type="button" class="mc-btn" data-mc="cerrar-pop">Cancelar</button></div>';
+      popEl.hidden = false;
+    }
+    function cerrarPop() { popEl.hidden = true; popEl.innerHTML = ''; }
     function nodo(id) { return st.mapa.nodos.find(function (x) { return x.id === id; }); }
     var PZ = opts.piezas || {};
     function listaDe(tipo) { return tipo === 'anuncios' ? (PZ.anuncios || []) : tipo === 'contenido' ? (PZ.contenido || []) : []; }
@@ -240,15 +273,14 @@
       tarj.innerHTML = st.mapa.nodos.map(function (n) {
         var tipo = TIPOS[n.tipo] || { t: n.tipo, hijos: [] };
         var sub = subtitulo(n);
-        var botones = tipo.hijos.map(function (h) {
-          return '<button type="button" data-add="' + n.id + '" data-tipo="' + h + '">+ ' + esc(TIPOS[h].t) + '</button>';
-        }).join('');
-        var cls = 'mc-card' + (n.tipo === 'producto' ? ' raiz' : '') + (PAGINAS[n.tipo] ? ' pagina' : '') + (st.sel === n.id ? ' sel' : '');
+        // Un solo "+" por tarjeta: abre un menú con lo que se puede agregar (no se ven todas las opciones juntas).
+        var botones = tipo.hijos.length ? '<button type="button" class="mc-plus" data-plus="' + n.id + '" aria-label="Agregar a esta tarjeta" title="Agregar">+</button>' : '';
+        var cls = 'mc-card' + (n.tipo === 'producto' ? ' raiz' : '') + (PAGINAS[n.tipo] ? ' pagina' : '') + (MINI[n.tipo] ? ' mini' : '') + (st.sel === n.id ? ' sel' : '');
         return '<div class="' + cls + '" data-id="' + n.id + '" style="left:' + n.x + 'px;top:' + n.y + 'px">' +
           '<div class="mc-cab"><span class="mc-ico">' + (ICONOS[n.tipo] || '') + '</span><div class="mc-tipo">' + esc(tipo.t) + '</div></div><div class="mc-tit">' + esc(n.titulo) + '</div>' +
           (sub ? '<div class="mc-sub">' + esc(sub) + '</div>' : '') +
           ((n.tipo === 'anuncios' || n.tipo === 'contenido') && cuentaPiezas(n) ? '<span class="mc-cuenta">' + cuentaPiezas(n) + (n.tipo === 'anuncios' ? ' anuncio' : ' pieza') + (cuentaPiezas(n) === 1 ? '' : 's') + ' conectad' + (n.tipo === 'anuncios' ? 'o' : 'a') + (cuentaPiezas(n) === 1 ? '' : 's') + '</span>' : '') +
-          (botones ? '<div class="mc-mas">' + botones + '</div>' : '') + '</div>';
+          botones + '</div>';
       }).join('');
       aplicarVista();
       dibujarPanel();
@@ -365,10 +397,25 @@
     }, { passive: false });
 
     host.addEventListener('click', function (e) {
+      if (e.target === popEl) { cerrarPop(); return; }
+      var plus = e.target.closest('[data-plus]');
+      if (plus) { abrirPop(plus.dataset.plus); return; }
+      if (e.target.closest('[data-mc="cerrar-pop"]')) { cerrarPop(); return; }
       var add = e.target.closest('[data-add]');
+      if (add && add.dataset.tipo === 'par') {
+        var pix = agregarHijo(st.mapa, add.dataset.add, 'pixel', {});
+        agregarHijo(st.mapa, add.dataset.add, 'inversion', {});
+        cerrarPop();
+        if (pix) st.sel = pix.id;
+        dibujar(); guardar();
+        return;
+      }
       if (add) {
         var datos = add.dataset.tipo === 'anuncios' ? { fase: 'adquisicion' } : {};
         var nuevo = agregarHijo(st.mapa, add.dataset.add, add.dataset.tipo, datos);
+        // Una campaña de anuncios siempre trae su Objetivo de Meta Ads.
+        if (nuevo && add.dataset.tipo === 'anuncios') agregarHijo(st.mapa, nuevo.id, 'objetivo', {});
+        cerrarPop();
         if (nuevo) { st.sel = nuevo.id; dibujar(); guardar(); }
         return;
       }
