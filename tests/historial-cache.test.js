@@ -28,14 +28,14 @@ function revisar(cuerpo, { cachea, ultimos }) {
 
 // Cada caso: servicio, cuerpo de la petición y límite de su historial.
 const CASOS = [
-  { nombre: 'Jefe 366', archivo: 'api/consultor-366.js', extra: {}, max: 40 },
-  { nombre: 'Temporada', archivo: 'api/consultor-366.js', extra: { agente: 'temporada' }, max: 40 },
-  { nombre: 'Cierre (chat)', archivo: 'api/consultor-cierre.js', extra: { modo: 'manual-tienda' }, max: 40 },
-  { nombre: 'Finanzas', archivo: 'api/consultor-financiero.js', extra: {}, max: 40 },
-  { nombre: 'Productor IA', archivo: 'api/consultor-financiero.js', extra: { agente: 'diseno' }, max: 40 },
+  { nombre: 'Jefe 366', archivo: 'api/consultor-366.js', extra: {}, max: 16 },
+  { nombre: 'Temporada', archivo: 'api/consultor-366.js', extra: { agente: 'temporada' }, max: 16 },
+  { nombre: 'Cierre (chat)', archivo: 'api/consultor-cierre.js', extra: { modo: 'manual-tienda' }, max: 16 },
+  { nombre: 'Finanzas', archivo: 'api/consultor-financiero.js', extra: {}, max: 16 },
+  { nombre: 'Diseño con IA', archivo: 'api/consultor-financiero.js', extra: { agente: 'diseno' }, max: 16 },
   { nombre: 'Meta Ads', archivo: 'api/consultor-financiero.js', extra: { agente: 'metaads' }, max: 12 },
-  { nombre: 'Anuncios (chat)', archivo: 'api/generar-anuncios.js', extra: { modo: 'chat' }, max: 40 },
-  { nombre: 'Guion orgánico (pregunta)', archivo: 'api/generar-guion-organico.js', extra: { modo: 'pregunta' }, max: 40 },
+  { nombre: 'Anuncios (chat)', archivo: 'api/generar-anuncios.js', extra: { modo: 'chat' }, max: 16 },
+  { nombre: 'Guion orgánico (pregunta)', archivo: 'api/generar-guion-organico.js', extra: { modo: 'pregunta' }, max: 16 },
 ];
 
 for (const c of CASOS) {
