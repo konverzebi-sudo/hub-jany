@@ -42,3 +42,27 @@ test('los nuevos tipos no aceptan hijos que no les toca', () => {
   const px = M.agregarHijo(m, 'raiz', 'metodo_pago');
   assert.equal(M.agregarHijo(m, px.id, 'anuncios'), null);
 });
+
+test('el menú puede agregar cualquier tarjeta debajo de otra (crearNodo no revisa la regla)', () => {
+  const m = M.mapaVacio('Producto');
+  const px = M.crearNodo(m, 'raiz', 'pixel', {});
+  assert.ok(px && px.de === 'raiz');
+  const ob = M.crearNodo(m, px.id, 'objetivo', {});
+  assert.ok(ob && ob.de === px.id);
+});
+
+test('unir tarjetas libremente sin crear ciclos', () => {
+  const m = M.mapaVacio('Producto');
+  const a = M.crearNodo(m, 'raiz', 'anuncios', {});
+  const o = M.crearNodo(m, a.id, 'objetivo', {});
+  const b = M.crearNodo(m, 'raiz', 'anuncios', {});
+  assert.ok(M.puedeUnir(m, o.id, b.id), 'el objetivo puede pasar a otra campaña');
+  assert.equal(M.puedeUnir(m, a.id, o.id), false, 'la campaña no puede colgar de su propio objetivo');
+  assert.equal(M.puedeUnir(m, a.id, a.id), false, 'nada se une a sí mismo');
+});
+
+test('SUGERIDOS: Pixel primero en Landing y WhatsApp ofrece seguimiento', () => {
+  assert.equal(M.SUGERIDOS.landing[0], 'pixel');
+  assert.deepStrictEqual(M.SUGERIDOS.whatsapp, ['seg_wa']);
+  assert.deepStrictEqual(M.SUGERIDOS.objetivo.slice(0, 1), ['pixel']);
+});

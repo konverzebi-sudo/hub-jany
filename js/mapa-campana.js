@@ -1,6 +1,8 @@
 // Mapa de campaña (lienzo tipo N8N) para Estructura de Ads del Jefe de Anuncios.
-// Cada círculo/tarjeta es una pieza del ecosistema: campaña de contenido, campaña de anuncios
-// (fases), objetivo de Meta Ads, destino (WhatsApp o Landing) y seguimiento (correo / WhatsApp).
+// Cada círculo/tarjeta es una pieza del ecosistema: campaña de contenido, campaña de anuncios,
+// objetivo de Meta Ads, WhatsApp, landing, pixel e inversión, correo, método de pago.
+// El "+" de cada tarjeta abre un menú con TODAS las opciones (las sugeridas van primero),
+// y cada tarjeta se puede unir libremente a otra con "Se conecta a".
 // Una Landing agrega sola Página de pago, Página de gracias y Acceso de compra.
 // La parte lógica (sin pantalla) va aparte para poder probarla con node:test.
 (function (root, factory) {
@@ -20,14 +22,26 @@
     acceso:    { t: 'Acceso de compra', hijos: ['seg_correo', 'seg_wa'] },
     seg_correo:{ t: 'Correo de seguimiento', hijos: [] },
     seg_wa:    { t: 'WhatsApp de seguimiento', hijos: [] },
-    camp_wa:   { t: 'Campaña de WhatsApp', hijos: [] },
-    camp_correo:{ t: 'Campaña de correo', hijos: [] },
+    camp_wa:   { t: 'Campaña de WhatsApp', hijos: ['seg_wa'] },
+    camp_correo:{ t: 'Campaña de correo', hijos: ['seg_correo'] },
     pixel:     { t: 'Pixel', hijos: [] },
     metodo_pago:{ t: 'Método de pago', hijos: [] },
     inversion: { t: 'Inversión', hijos: [] },
-    // Lo que cuelga del producto (el menú del "+" de la tarjeta raíz). La Landing trae su secuencia sola: landing → pago → gracias → acceso.
     producto:  { t: 'Producto', hijos: ['anuncios', 'contenido', 'landing', 'camp_wa', 'camp_correo', 'metodo_pago'] }
   };
+  // Lo que el menú del "+" sugiere primero, en cada tarjeta. Lo demás sale después.
+  var SUGERIDOS = {
+    producto: ['anuncios', 'contenido', 'landing', 'camp_wa', 'camp_correo', 'metodo_pago'],
+    anuncios: ['objetivo'],
+    contenido: ['anuncios'],
+    objetivo: ['pixel', 'whatsapp', 'landing'],
+    landing: ['pixel', 'landing'],
+    whatsapp: ['seg_wa'],
+    camp_wa: ['seg_wa'],
+    camp_correo: ['seg_correo']
+  };
+  // Estos no aparecen en el menú: las páginas de la landing van solas y la Inversión va siempre con el Pixel.
+  var NO_EN_MENU = { producto: 1, pago: 1, gracias: 1, acceso: 1, inversion: 1 };
   // Mismas 3 etapas del Jefe de Anuncios (ETAPA_AYUDA en jefe-anuncios.html): frío, tibio, caliente.
   var FASES = [
     { k: 'adquisicion', t: 'Apenas nos conocen · frío' },
@@ -52,15 +66,36 @@
     return y;
   }
 
-  // Agrega un nodo hijo de `padreId`. Si es Landing, agrega sus 4 páginas automáticamente.
+  // ¿`id` cuelga (directa o indirectamente) de `ancestroId`? Sirve para no unir una tarjeta con algo que ella misma contiene.
+  function desciende(mapa, id, ancestroId) {
+    var cur = id, pasos = 0;
+    while (cur && pasos++ < 500) {
+      if (cur === ancestroId) return true;
+      var n = mapa.nodos.find(function (x) { return x.id === cur; });
+      cur = n ? n.de : '';
+    }
+    return false;
+  }
+  // ¿Se puede unir `id` a `nuevoPadreId` sin hacer un ciclo?
+  function puedeUnir(mapa, id, nuevoPadreId) {
+    return id !== nuevoPadreId && !!mapa.nodos.find(function (x) { return x.id === nuevoPadreId; }) && !desciende(mapa, nuevoPadreId, id);
+  }
+
+  // Agrega un nodo hijo de `padreId` respetando la regla general (la que usan las pruebas y las piezas traídas).
   function agregarHijo(mapa, padreId, tipo, datos) {
     var padre = mapa.nodos.find(function (n) { return n.id === padreId; });
     if (!padre) return null;
     var permitidos = (TIPOS[padre.tipo] || {}).hijos || [];
     if (permitidos.indexOf(tipo) < 0) return null;
+    return crearNodo(mapa, padreId, tipo, datos);
+  }
+
+  // Crea la tarjeta debajo de `padreId` sin revisar la regla: el menú del "+" permite cualquier opción.
+  function crearNodo(mapa, padreId, tipo, datos) {
+    var padre = mapa.nodos.find(function (n) { return n.id === padreId; });
+    if (!padre || !TIPOS[tipo]) return null;
     var x = padre.x + SEPX, y = yLibre(mapa, x, padre.y);
-    // Pixel e Inversión son círculos chiquitos justo arriba de su tarjeta (Objetivo o Landing).
-    // Pixel a la izquierda e Inversión a la derecha, uno al lado del otro.
+    // Pixel e Inversión son círculos chiquitos justo arriba de su tarjeta; Pixel a la izquierda e Inversión a la derecha.
     if (MINI[tipo]) { x = padre.x + Math.round((ANCHO - 64) / 2) + (tipo === 'pixel' ? -40 : 40); y = padre.y - 92; }
     if (tipo === 'landing') {
       // La landing y sus 3 páginas van en una sola fila: se busca una fila libre para las 4.
@@ -152,36 +187,35 @@
     '.mc-tipo{font:700 10.5px Barlow,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#5D6055}' +
     '.mc-tit{font:800 15px "Inter Tight",sans-serif;margin:2px 0 4px;word-break:break-word}' +
     '.mc-sub{font-size:12.5px;color:#5D6055}' +
-    '.mc-mas{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}' +
-    '.mc-mas button{font:700 11px Barlow,sans-serif;padding:3px 8px;border-radius:99px;border:1px solid #A4B41C;background:#fff;color:#0F0E0C;cursor:pointer}' +
     '.mc-panel{margin-top:12px;background:#fff;border:1px solid #E4E6DB;border-radius:14px;padding:14px 16px;display:grid;gap:10px}' +
     '.mc-panel-t{font:800 17px "Inter Tight",sans-serif}' +
     '.mc-panel label{font:700 11.5px Barlow,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#5D6055;display:grid;gap:4px}' +
     '.mc-panel input,.mc-panel select,.mc-panel textarea{font:500 14px Barlow,sans-serif;padding:8px 10px;border:1.5px solid #E4E6DB;border-radius:10px;color:#0F0E0C;text-transform:none;letter-spacing:0;background:#fff}' +
     '.mc-ayuda{font-size:12.5px;color:#5D6055}' +
-    '.mc-piezas{display:grid;gap:4px;max-height:240px;overflow:auto;border:1.5px solid #E4E6DB;border-radius:10px;padding:8px 10px}' +
-    '.mc-piezas label{display:flex;gap:8px;align-items:flex-start;font:500 13.5px Barlow,sans-serif;letter-spacing:0;text-transform:none;color:#0F0E0C;cursor:pointer}' +
-    '.mc-piezas small{color:#5D6055}' +
     '.mc-cuenta{display:inline-block;margin-top:4px;font:700 11.5px Barlow,sans-serif;background:#0F0E0C;color:#C9F507;border-radius:99px;padding:2px 8px}' +
-    '.mc-panel .mc-pz-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font:700 11.5px Barlow,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#5D6055;margin-bottom:6px}' +
-    '.mc-panel .mc-pz-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;max-height:320px;overflow:auto;padding:2px}' +
-    '.mc-panel .mc-pz{display:flex;gap:10px;align-items:center;background:#EEEFEA;border:2px solid transparent;border-radius:14px;padding:10px 12px;cursor:pointer;font:500 13.5px Barlow,sans-serif;letter-spacing:0;text-transform:none;color:#0F0E0C}' +
-    '.mc-panel .mc-pz.on{border-color:#0F0E0C;background:#fff}' +
-    '.mc-panel .mc-pz input{display:none}' +
-    '.mc-panel .mc-pz-tag{flex:0 0 auto;width:44px;height:44px;border-radius:10px;background:#0F0E0C;color:#C9F507;font:800 11px "Inter Tight",sans-serif;display:flex;align-items:center;justify-content:center;letter-spacing:.04em}' +
-    '.mc-panel .mc-pz-txt{display:grid;gap:2px;min-width:0}' +
-    '.mc-panel .mc-pz-txt b{font:800 14px "Inter Tight",sans-serif;word-break:break-word}' +
-    '.mc-panel .mc-pz-txt small{color:#5D6055;font-size:12.5px}' +
+    'button.mc-pick{border:none;cursor:pointer;font-family:Barlow,sans-serif}' +
+    '.mc-panel .mc-pz-head,.mc-pop-box .mc-pz-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font:700 11.5px Barlow,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#5D6055;margin-bottom:6px}' +
+    '.mc-pop-box .mc-pz-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;max-height:60vh;overflow:auto;padding:2px}' +
+    '.mc-panel .mc-pz,.mc-pop-box .mc-pz{display:flex;gap:10px;align-items:center;background:#EEEFEA;border:2px solid transparent;border-radius:14px;padding:10px 12px;cursor:pointer;font:500 13.5px Barlow,sans-serif;letter-spacing:0;text-transform:none;color:#0F0E0C}' +
+    '.mc-pop-box .mc-pz.on{border-color:#0F0E0C;background:#fff}' +
+    '.mc-pop-box .mc-pz input{display:none}' +
+    '.mc-pop-box .mc-pz-tag{flex:0 0 auto;width:44px;height:44px;border-radius:10px;background:#0F0E0C;color:#C9F507;font:800 11px "Inter Tight",sans-serif;display:flex;align-items:center;justify-content:center;letter-spacing:.04em}' +
+    '.mc-pop-box .mc-pz-txt{display:grid;gap:2px;min-width:0}' +
+    '.mc-pop-box .mc-pz-txt b{font:800 14px "Inter Tight",sans-serif;word-break:break-word}' +
+    '.mc-pop-box .mc-pz-txt small{color:#5D6055;font-size:12.5px}' +
     '.mc-plus{position:absolute;right:-14px;top:-14px;width:38px;height:38px;border-radius:50%;border:none;background:#0F0E0C;color:#C9F507;font:800 24px/1 Barlow,sans-serif;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;padding:0}' +
     '.mc-pop{position:fixed;inset:0;background:rgba(15,14,12,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px}' +
     '.mc-pop[hidden]{display:none}' +
-    '.mc-pop-box{background:#fff;border-radius:18px;padding:18px;width:min(380px,100%);display:grid;gap:8px;box-shadow:0 10px 40px rgba(0,0,0,.25);font-family:Barlow,sans-serif}' +
+    '.mc-pop-box{background:#fff;border-radius:18px;padding:18px;width:min(380px,100%);display:grid;gap:8px;box-shadow:0 10px 40px rgba(0,0,0,.25);font-family:Barlow,sans-serif;max-height:90vh;overflow:auto}' +
+    '.mc-pop-box.ancho{width:min(780px,100%)}' +
+    '.mc-pop-box.mc-panel{margin:0;border:none;padding:18px}' +
     '.mc-pop-box h4{font:800 18px "Inter Tight",sans-serif;margin:0 0 4px;color:#0F0E0C}' +
     '.mc-pop-op{font:700 14px Barlow,sans-serif;text-align:left;padding:11px 14px;border-radius:12px;border:1.5px solid #E4E6DB;background:#EEEFEA;color:#0F0E0C;cursor:pointer}' +
     '.mc-pop-op:hover{border-color:#0F0E0C;background:#C9F507}' +
     '.mc-card.mini{width:64px;min-height:64px;height:64px;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;background:#E4E6DB}' +
-    '.mc-card.mini .mc-tipo,.mc-card.mini .mc-tit,.mc-card.mini .mc-sub,.mc-card.mini .mc-cuenta,.mc-card.mini .mc-mas{display:none}' +
-    '.mc-card.mini .mc-cab{margin:0}';
+    '.mc-card.mini .mc-tipo,.mc-card.mini .mc-tit,.mc-card.mini .mc-cuenta{display:none}' +
+    '.mc-card.mini .mc-cab{margin:0}' +
+    '.mc-card.mini .mc-sub{position:absolute;top:70px;left:-40px;width:144px;text-align:center;font-weight:700;color:#0F0E0C;font-size:12px}';
   var cssPuesto = false;
   function ponerCss() { if (cssPuesto || typeof document === 'undefined') return; cssPuesto = true; var s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); }
   var PAGINAS = { landing: 1, pago: 1, gracias: 1, acceso: 1 };
@@ -204,7 +238,8 @@
   };
 
   // opts: { key, titulo, storage, campanas:[{id,label}], objetivos:[{key,label}],
-  //   productos:[{id,label,grupo}], productoActual, onProducto(id), piezas:{anuncios:[{id,titulo,fase,extra}], contenido:[{id,titulo,extra}]} }
+  //   productos:[{id,label,grupo}], productoActual, onProducto(id), onEditarPieza(tipo,id,valor),
+  //   piezas:{anuncios:[{id,titulo,fase,extra}], contenido:[{id,titulo,extra}]} }
   function montar(host, opts) {
     ponerCss();
     opts = opts || {};
@@ -215,30 +250,17 @@
       '<button type="button" class="mc-btn lima" data-mc="nueva-anuncios">+ Campaña de anuncios</button>' +
       '<button type="button" class="mc-btn" data-mc="traer">Traer lo que ya hicimos</button></div>' +
       '<div class="mc-grupo"><button type="button" class="mc-btn" data-mc="menos" aria-label="Alejar">−</button>' +
-      '<div class="mc-pop" data-mc="pop" hidden></div>' +
       '<span class="mc-ayuda" data-mc="porc">100%</span><button type="button" class="mc-btn" data-mc="mas" aria-label="Acercar">+</button>' +
       '<button type="button" class="mc-btn" data-mc="ajustar">Ver todo</button></div></div>' +
+      '<div class="mc-pop" data-mc="pop" hidden></div>' +
       '<div class="mc-lienzo" data-mc="lienzo"><div class="mc-mundo" data-mc="mundo"><svg class="mc-svg" width="4000" height="3000" data-mc="svg"></svg><div data-mc="tarjetas"></div></div></div>' +
       '<div data-mc="panel"></div>' +
-      '<p class="mc-ayuda">Arrastra el fondo para moverte y las tarjetas para acomodarlas. Ctrl + rueda del ratón para acercar o alejar. Cada tarjeta tiene botones para agregar lo que sigue.</p></div>';
+      '<p class="mc-ayuda">Arrastra el fondo para moverte y las tarjetas para acomodarlas. Ctrl + rueda del ratón para acercar o alejar. El + de cada tarjeta abre lo que puedes agregar.</p></div>';
     var $ = function (s) { return host.querySelector('[data-mc="' + s + '"]'); };
     var lienzo = $('lienzo'), mundo = $('mundo'), svg = $('svg'), tarj = $('tarjetas'), panel = $('panel');
-    // Menú del "+": muestra solo lo que cuelga de esa tarjeta.
     var popEl = $('pop');
-    function abrirPop(id) {
-      var n = nodo(id); if (!n) return;
-      var hijos = (TIPOS[n.tipo] || { hijos: [] }).hijos;
-      // Pixel e Inversión siempre van juntos: en el menú aparecen como una sola opción.
-      var ops = hijos.filter(function (h) { return h !== 'inversion'; }).map(function (h) {
-        if (h === 'pixel') return { tipo: 'par', t: 'Pixel e Inversión' };
-        return { tipo: h, t: TIPOS[h].t };
-      });
-      popEl.innerHTML = '<div class="mc-pop-box"><h4>¿Qué quieres agregar?</h4>' +
-        ops.map(function (o) { return '<button type="button" class="mc-pop-op" data-add="' + n.id + '" data-tipo="' + o.tipo + '">' + esc(o.t) + '</button>'; }).join('') +
-        '<button type="button" class="mc-btn" data-mc="cerrar-pop">Cancelar</button></div>';
-      popEl.hidden = false;
-    }
-    function cerrarPop() { popEl.hidden = true; popEl.innerHTML = ''; }
+    var popPiezas = null; // id de la campaña cuyo cuadro de piezas está abierto
+
     function nodo(id) { return st.mapa.nodos.find(function (x) { return x.id === id; }); }
     var PZ = opts.piezas || {};
     function listaDe(tipo) { return tipo === 'anuncios' ? (PZ.anuncios || []) : tipo === 'contenido' ? (PZ.contenido || []) : []; }
@@ -246,6 +268,51 @@
       var ids = {}; listaDe(n.tipo).forEach(function (p) { ids[p.id] = true; });
       return (n.piezas || []).filter(function (id) { return ids[id]; }).length;
     }
+    function etapaDe(tipo, p) {
+      if (tipo !== 'anuncios') return '';
+      var f = FASES.find(function (x) { return x.k === p.fase; }); return f ? f.t.split(' · ')[0] : 'Sin etapa';
+    }
+
+    // Menú del "+": todas las opciones; las sugeridas primero. Pixel se ofrece como "Pixel e Inversión" (siempre juntos).
+    function opcionesMenu(tipo) {
+      var orden = (SUGERIDOS[tipo] || []).concat(Object.keys(TIPOS));
+      var vistos = {}, out = [];
+      orden.forEach(function (k) {
+        if (NO_EN_MENU[k] || vistos[k]) return;
+        vistos[k] = true;
+        if (k === 'pixel') out.push({ tipo: 'par', t: 'Pixel e Inversión' });
+        else out.push({ tipo: k, t: TIPOS[k].t });
+      });
+      return out;
+    }
+    function abrirPop(id) {
+      var n = nodo(id); if (!n) return;
+      popPiezas = null;
+      popEl.innerHTML = '<div class="mc-pop-box"><h4>¿Qué quieres agregar?</h4>' +
+        opcionesMenu(n.tipo).map(function (o) { return '<button type="button" class="mc-pop-op" data-add="' + n.id + '" data-tipo="' + o.tipo + '">' + esc(o.t) + '</button>'; }).join('') +
+        '<button type="button" class="mc-btn" data-mc="cerrar-pop">Cancelar</button></div>';
+      popEl.hidden = false;
+    }
+    // Cuadro de piezas (anuncios o contenido) que se abre desde la tarjeta.
+    function abrirPiezas(id) {
+      var n = nodo(id); if (!n || (n.tipo !== 'anuncios' && n.tipo !== 'contenido')) return;
+      st.sel = id; popPiezas = id;
+      var todas = listaDe(n.tipo), mias = n.piezas || [];
+      var elegidas = todas.filter(function (p) { return mias.indexOf(p.id) >= 0; }).length;
+      var cuerpo = todas.length ? '<div class="mc-pz-grid">' + todas.map(function (p) {
+          var on = mias.indexOf(p.id) >= 0;
+          return '<label class="mc-pz' + (on ? ' on' : '') + '"><input type="checkbox" data-pieza="' + esc(p.id) + '"' + (on ? ' checked' : '') + '>' +
+            '<span class="mc-pz-tag">' + (n.tipo === 'anuncios' ? 'AD' : 'POST') + '</span>' +
+            '<span class="mc-pz-txt"><b>' + esc(p.titulo || '(sin título)') + '</b><small>' + esc([etapaDe(n.tipo, p), p.extra].filter(Boolean).join(' · ')) + '</small></span></label>';
+        }).join('') + '</div>'
+        : '<div class="mc-ayuda">' + (n.tipo === 'anuncios' ? 'Todavía no hay anuncios guardados para este producto. Hazlos en el Generador con IA.' : 'Todavía no hay contenido guardado para este producto. Hazlo en el Jefe de Contenido.') + '</div>';
+      popEl.innerHTML = '<div class="mc-pop-box ancho mc-panel"><div class="mc-pz-head"><span>' +
+        (n.tipo === 'anuncios' ? 'Anuncios de este producto (de cualquier etapa)' : 'Contenido de este producto') + '</span><span class="mc-cuenta">' +
+        elegidas + ' elegido' + (elegidas === 1 ? '' : 's') + '</span></div>' + cuerpo +
+        '<div><button type="button" class="mc-btn lima" data-mc="cerrar-pop">Listo</button></div></div>';
+      popEl.hidden = false;
+    }
+    function cerrarPop() { popEl.hidden = true; popEl.innerHTML = ''; popPiezas = null; }
 
     function guardar() {
       clearTimeout(timer);
@@ -266,6 +333,7 @@
     function subtitulo(n) {
       if (n.tipo === 'anuncios') return (FASES.find(function (f) { return f.k === n.fase; }) || { t: 'Fase sin elegir' }).t;
       if (n.tipo === 'objetivo') return ((opts.objetivos || []).find(function (o) { return o.key === n.objetivo; }) || { label: 'Objetivo sin elegir' }).label;
+      if (n.tipo === 'inversion') return n.monto ? '$' + n.monto + ' MXN' : 'Sin monto';
       return n.nota ? n.nota.slice(0, 70) : '';
     }
     function dibujar() {
@@ -273,14 +341,17 @@
       tarj.innerHTML = st.mapa.nodos.map(function (n) {
         var tipo = TIPOS[n.tipo] || { t: n.tipo, hijos: [] };
         var sub = subtitulo(n);
-        // Un solo "+" por tarjeta: abre un menú con lo que se puede agregar (no se ven todas las opciones juntas).
-        var botones = tipo.hijos.length ? '<button type="button" class="mc-plus" data-plus="' + n.id + '" aria-label="Agregar a esta tarjeta" title="Agregar">+</button>' : '';
+        var cuenta = cuentaPiezas(n);
+        var esPiezas = n.tipo === 'anuncios' || n.tipo === 'contenido';
+        // Toca el cuadro de piezas: se abre aquí mismo, con las piezas en cuadros.
+        var badge = esPiezas ? '<button type="button" class="mc-cuenta mc-pick" data-pick="' + n.id + '">' +
+          (cuenta ? cuenta + (n.tipo === 'anuncios' ? ' anuncio' : ' pieza') + (cuenta === 1 ? '' : 's') + ' conectad' + (n.tipo === 'anuncios' ? 'o' : 'a') + (cuenta === 1 ? '' : 's') : 'Elegir piezas') + '</button>' : '';
+        // Cada tarjeta tiene su "+": abre el menú con todas las opciones.
+        var boton = '<button type="button" class="mc-plus" data-plus="' + n.id + '" aria-label="Agregar a esta tarjeta" title="Agregar">+</button>';
         var cls = 'mc-card' + (n.tipo === 'producto' ? ' raiz' : '') + (PAGINAS[n.tipo] ? ' pagina' : '') + (MINI[n.tipo] ? ' mini' : '') + (st.sel === n.id ? ' sel' : '');
         return '<div class="' + cls + '" data-id="' + n.id + '" style="left:' + n.x + 'px;top:' + n.y + 'px">' +
           '<div class="mc-cab"><span class="mc-ico">' + (ICONOS[n.tipo] || '') + '</span><div class="mc-tipo">' + esc(tipo.t) + '</div></div><div class="mc-tit">' + esc(n.titulo) + '</div>' +
-          (sub ? '<div class="mc-sub">' + esc(sub) + '</div>' : '') +
-          ((n.tipo === 'anuncios' || n.tipo === 'contenido') && cuentaPiezas(n) ? '<span class="mc-cuenta">' + cuentaPiezas(n) + (n.tipo === 'anuncios' ? ' anuncio' : ' pieza') + (cuentaPiezas(n) === 1 ? '' : 's') + ' conectad' + (n.tipo === 'anuncios' ? 'o' : 'a') + (cuentaPiezas(n) === 1 ? '' : 's') + '</span>' : '') +
-          botones + '</div>';
+          (sub ? '<div class="mc-sub">' + esc(sub) + '</div>' : '') + badge + boton + '</div>';
       }).join('');
       aplicarVista();
       dibujarPanel();
@@ -308,27 +379,14 @@
         campos += '<label>Nombre<input data-campo="titulo" value="' + esc(n.titulo) + '"></label>';
       }
       if (n.tipo === 'anuncios' || n.tipo === 'contenido') {
-        // Se pueden elegir anuncios de cualquier etapa; cada uno muestra su etapa y su formato.
-        var todas = listaDe(n.tipo), mias = n.piezas || [];
-        var etapaDe = function (p) { if (n.tipo !== 'anuncios') return ''; var f = FASES.find(function (x) { return x.k === p.fase; }); return f ? f.t.split(' · ')[0] : 'Sin etapa'; };
-        var elegidas = todas.filter(function (p) { return mias.indexOf(p.id) >= 0; }).length;
-        campos += '<div class="mc-pz-head"><span>' + (n.tipo === 'anuncios' ? 'Anuncios de este producto (de cualquier etapa)' : 'Contenido de este producto') +
-          '</span><span class="mc-cuenta">' + elegidas + ' elegido' + (elegidas === 1 ? '' : 's') + '</span></div>' +
-          (todas.length ? '<div class="mc-pz-grid">' + todas.map(function (p) {
-            var on = mias.indexOf(p.id) >= 0;
-            return '<label class="mc-pz' + (on ? ' on' : '') + '"><input type="checkbox" data-pieza="' + esc(p.id) + '"' + (on ? ' checked' : '') + '>' +
-              '<span class="mc-pz-tag">' + (n.tipo === 'anuncios' ? 'AD' : 'POST') + '</span>' +
-              '<span class="mc-pz-txt"><b>' + esc(p.titulo || '(sin título)') + '</b><small>' + esc([etapaDe(p), p.extra].filter(Boolean).join(' · ')) + '</small></span></label>';
-          }).join('') + '</div>'
-          : '<div class="mc-ayuda">' + (n.tipo === 'anuncios' ? 'Todavía no hay anuncios guardados para este producto. Hazlos en el Generador con IA.' : 'Todavía no hay contenido guardado para este producto. Hazlo en el Jefe de Contenido.') + '</div>');
-        // Las piezas elegidas se editan aquí mismo: el cambio se escribe en la pieza original (Anuncios o Contenido).
-        var editables = todas.filter(function (p) { return mias.indexOf(p.id) >= 0; });
-        if (editables.length) {
-          campos += '<div class="mc-ayuda">Edita aquí el título: se guarda también en ' + (n.tipo === 'anuncios' ? 'Anuncios' : 'Contenido') + '.</div>' +
-            editables.map(function (p) {
-              return '<label>Título de la pieza<input data-pz-edit="' + esc(p.id) + '" data-pz-tipo="' + n.tipo + '" value="' + esc(p.titulo || '') + '"></label>';
-            }).join('');
-        }
+        // Las piezas elegidas se editan aquí: el cambio se escribe en la pieza original (Anuncios o Contenido).
+        var editables = listaDe(n.tipo).filter(function (p) { return (n.piezas || []).indexOf(p.id) >= 0; });
+        campos += '<div class="mc-ayuda">' + (editables.length
+          ? 'Piezas elegidas. Edita aquí el título: se guarda también en ' + (n.tipo === 'anuncios' ? 'Anuncios' : 'Contenido') + '.'
+          : 'Todavía no hay piezas elegidas. Toca "Elegir piezas" en la tarjeta.') + '</div>' +
+          editables.map(function (p) {
+            return '<label>Título de la pieza<input data-pz-edit="' + esc(p.id) + '" data-pz-tipo="' + n.tipo + '" value="' + esc(p.titulo || '') + '"></label>';
+          }).join('');
       }
       if (n.tipo === 'anuncios') {
         campos += '<label>Fase<select data-campo="fase">' + opciones(FASES, n.fase, 'Elige una fase', 'k', 't') + '</select></label>';
@@ -337,8 +395,18 @@
       if (n.tipo === 'objetivo') {
         campos += '<label>Objetivo de Meta Ads<select data-campo="objetivo">' + opciones(opts.objetivos || [], n.objetivo, 'Elige un objetivo', 'key', 'label') + '</select></label>';
       }
+      if (n.tipo === 'inversion') {
+        campos += '<label>¿Cuánto es la inversión? (MXN)<input type="number" min="0" data-campo="monto" value="' + esc(n.monto || '') + '"></label>';
+      }
       if (PAGINAS[n.tipo]) {
         campos += '<label>Link de la página<input data-campo="link" placeholder="https://" value="' + esc(n.link || '') + '"></label>';
+      }
+      if (n.id !== 'raiz') {
+        // Unión libre: esta tarjeta se puede conectar a cualquier otra (sin hacer ciclos).
+        var posibles = st.mapa.nodos.filter(function (x) { return puedeUnir(st.mapa, n.id, x.id); });
+        campos += '<label>Se conecta a<select data-campo="de">' + posibles.map(function (x) {
+          return '<option value="' + esc(x.id) + '"' + (x.id === n.de ? ' selected' : '') + '>' + esc((TIPOS[x.tipo] || { t: x.tipo }).t + ' · ' + x.titulo) + '</option>';
+        }).join('') + '</select></label>';
       }
       campos += '<label>Nota<textarea rows="3" data-campo="nota">' + esc(n.nota) + '</textarea></label>';
       panel.innerHTML = '<div class="mc-panel">' + campos +
@@ -398,24 +466,27 @@
 
     host.addEventListener('click', function (e) {
       if (e.target === popEl) { cerrarPop(); return; }
+      var pk = e.target.closest('[data-pick]');
+      if (pk) { abrirPiezas(pk.dataset.pick); return; }
       var plus = e.target.closest('[data-plus]');
       if (plus) { abrirPop(plus.dataset.plus); return; }
       if (e.target.closest('[data-mc="cerrar-pop"]')) { cerrarPop(); return; }
       var add = e.target.closest('[data-add]');
-      if (add && add.dataset.tipo === 'par') {
-        var pix = agregarHijo(st.mapa, add.dataset.add, 'pixel', {});
-        agregarHijo(st.mapa, add.dataset.add, 'inversion', {});
-        cerrarPop();
-        if (pix) st.sel = pix.id;
-        dibujar(); guardar();
-        return;
-      }
       if (add) {
-        var datos = add.dataset.tipo === 'anuncios' ? { fase: 'adquisicion' } : {};
-        var nuevo = agregarHijo(st.mapa, add.dataset.add, add.dataset.tipo, datos);
-        // Una campaña de anuncios siempre trae su Objetivo de Meta Ads.
-        if (nuevo && add.dataset.tipo === 'anuncios') agregarHijo(st.mapa, nuevo.id, 'objetivo', {});
+        var padre = add.dataset.add, tipo = add.dataset.tipo;
         cerrarPop();
+        if (tipo === 'par') {
+          // Pixel e Inversión siempre juntos; se selecciona la Inversión para que pida el monto.
+          var pix = crearNodo(st.mapa, padre, 'pixel', {});
+          var inv = crearNodo(st.mapa, padre, 'inversion', {});
+          st.sel = inv ? inv.id : (pix ? pix.id : st.sel);
+          dibujar(); guardar();
+          return;
+        }
+        var datos = tipo === 'anuncios' ? { fase: 'adquisicion' } : {};
+        var nuevo = crearNodo(st.mapa, padre, tipo, datos);
+        // Una campaña de anuncios siempre trae su Objetivo de Meta Ads.
+        if (nuevo && tipo === 'anuncios') crearNodo(st.mapa, nuevo.id, 'objetivo', {});
         if (nuevo) { st.sel = nuevo.id; dibujar(); guardar(); }
         return;
       }
@@ -452,12 +523,13 @@
         var np = nodo(st.sel); if (!np) return;
         var id = e.target.dataset.pieza, lista = (np.piezas || []).filter(function (x) { return x !== id; });
         if (e.target.checked) lista.push(id);
-        np.piezas = lista; dibujar(); guardar(); return;
+        np.piezas = lista; dibujar(); if (popPiezas) abrirPiezas(popPiezas); guardar(); return;
       }
       var campo = e.target.dataset && e.target.dataset.campo;
       if (!campo) return;
       var n = nodo(st.sel);
       if (!n) return;
+      if (campo === 'de' && !puedeUnir(st.mapa, n.id, e.target.value)) return; // evita uniones que harían un ciclo
       n[campo] = e.target.value;
       if (redibujar) dibujar();
       else {
@@ -465,13 +537,17 @@
         var card = tarj.querySelector('[data-id="' + n.id + '"]');
         if (card) {
           var tit = card.querySelector('.mc-tit'); if (tit && campo === 'titulo') tit.textContent = n.titulo;
-          var sub = card.querySelector('.mc-sub'); if (sub && campo === 'nota') sub.textContent = subtitulo(n);
+          var sub = card.querySelector('.mc-sub'); if (sub && (campo === 'nota' || campo === 'monto')) sub.textContent = subtitulo(n);
         }
       }
       guardar();
     }
-    host.addEventListener('input', function (e) { if (e.target.tagName !== 'SELECT' && e.target.type !== 'checkbox') cambiarCampo(e, false); });
-    host.addEventListener('change', function (e) { if (e.target.tagName === 'SELECT' || e.target.type === 'checkbox' || (e.target.dataset && e.target.dataset.pzEdit)) cambiarCampo(e, true); });
+    host.addEventListener('input', function (e) {
+      if (e.target.tagName !== 'SELECT' && e.target.type !== 'checkbox') cambiarCampo(e, false);
+    });
+    host.addEventListener('change', function (e) {
+      if (e.target.tagName === 'SELECT' || e.target.type === 'checkbox' || (e.target.dataset && e.target.dataset.pzEdit)) cambiarCampo(e, true);
+    });
 
     dibujar();
     if (opts.storage && opts.key && opts.storage.get) {
@@ -488,5 +564,9 @@
     }
   }
 
-  return { TIPOS: TIPOS, FASES: FASES, ANCHO: ANCHO, ALTO: ALTO, mapaVacio: mapaVacio, agregarHijo: agregarHijo, traerPiezas: traerPiezas, quitarNodo: quitarNodo, conexiones: conexiones, montar: montar };
+  return {
+    TIPOS: TIPOS, FASES: FASES, ANCHO: ANCHO, ALTO: ALTO, SUGERIDOS: SUGERIDOS,
+    mapaVacio: mapaVacio, agregarHijo: agregarHijo, crearNodo: crearNodo, puedeUnir: puedeUnir, desciende: desciende,
+    traerPiezas: traerPiezas, quitarNodo: quitarNodo, conexiones: conexiones, montar: montar
+  };
 });
