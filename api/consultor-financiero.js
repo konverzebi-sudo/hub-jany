@@ -1084,9 +1084,11 @@ const HIGGS_TIPOS = ['image/jpeg', 'image/png', 'image/webp'];
 const HIGGS_IMAGEN_MAX_B64 = 2500000;
 function higgsModelo() { return (process.env.HIGGS_MODEL || 'bytedance/seedance-2.5').replace(/[^\w./-]/g, ''); }
 
-// La documentación pide «Key ID:SECRET». Se acepta HF_API_KEY_ID + HF_API_KEY_SECRET, o una sola HF_API_KEY ya con el formato ID:SECRET.
+// La documentación pide «Key ID:SECRET». Se acepta: HF_API_KEY_ID + (HF_API_KEY_SECRET o HF_API_KEY como secreto),
+// o una sola HF_API_KEY que ya traiga el formato ID:SECRET.
 function higgsAuth() {
-  const id = (process.env.HF_API_KEY_ID || '').trim(), secreto = (process.env.HF_API_KEY_SECRET || '').trim(), unica = (process.env.HF_API_KEY || '').trim();
+  const id = (process.env.HF_API_KEY_ID || '').trim(), unica = (process.env.HF_API_KEY || '').trim();
+  const secreto = (process.env.HF_API_KEY_SECRET || '').trim() || unica;
   if (id && secreto) return `Key ${id}:${secreto}`;
   return unica ? `Key ${unica}` : null;
 }

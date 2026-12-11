@@ -64,6 +64,16 @@ test('Higgsfield: HF_API_KEY_ID + HF_API_KEY_SECRET arman la llave ID:SECRETO', 
   assert.equal(h.llamadas[0].op.headers.Authorization, 'Key miid:misecreto');
 });
 
+test('Higgsfield: HF_API_KEY_ID + HF_API_KEY como secreto también arman ID:SECRETO', async () => {
+  process.env.HF_API_KEY_ID = 'soloid';
+  S.reiniciar({ datos: {} });
+  const h = conHiggsfield();
+  await pedir({ accion: 'probar' });
+  h.restaurar();
+  delete process.env.HF_API_KEY_ID;
+  assert.equal(h.llamadas[0].op.headers.Authorization, 'Key soloid:idprueba:secretoprueba');
+});
+
 test('Higgsfield: estimar devuelve el costo sin enviar ni contar nada', async () => {
   S.reiniciar({ datos: {} });
   const h = conHiggsfield();
