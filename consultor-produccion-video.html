@@ -572,7 +572,7 @@
   .genera-btn:hover{transform:translateY(-2px);filter:brightness(1.04);}
   .genera-btn:disabled{opacity:.6;cursor:wait;}
   /* Modo Video: sin formato, cantidad, estilo ni material extra; las imágenes de referencia sí. */
-  .paso-2.es-video .fmt-row,.paso-2.es-video .fila-estilo,.paso-2.es-video .extra-box{display:none !important;}
+  .paso-2.es-video .fila-estilo,.paso-2.es-video .extra-box{display:none !important;}
   .pv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;align-items:start;}
   .pv-grid > .pv-fila{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px;}
   .fmt-vid{flex-direction:column;}
@@ -1418,9 +1418,11 @@ function pintarFmt(){
     const sel = itemPx();
     if (!fmtTocado && sel) fmtSuelto = FI.formatoDePost(trabajoPx.tab === 'campanas' ? ((sel.raw || {}).formato || '') : (sel.formato || (trabajoPx.tab === 'historias' ? 'historia' : 'reel')));
   } catch (e) { /* la lista de posts todavía no carga */ }
+  if (tipoCrear === 'video') {
+    row.innerHTML = VID_FMT.map((f) => `<button type="button" class="fmt-b${f.k === formatoVid ? ' on' : ''}" data-vid="${f.k}" role="radio" aria-checked="${f.k === formatoVid}" title="${f.uso}"><i class="pv-forma ${f.forma}"></i>${f.etiq}<small>${f.sub}</small></button>`).join('');
+    return;
+  }
   row.innerHTML = ORDEN_FMT_UI.map((k) => `<button type="button" class="fmt-b${k === fmtSuelto ? ' on' : ''}" data-fmt="${k}" role="radio" aria-checked="${k === fmtSuelto}" title="${FI.FORMATOS[k].w}×${FI.FORMATOS[k].h} · ${FI.FORMATOS[k].uso}">${FI.figura(k)}${ETIQ_FMT_UI[k]}</button>`).join('')
-    + `<button type="button" class="fmt-b fmt-vid" data-vid="9:16" title="Video vertical 9:16 · Reels, TikTok, Historias"><span class="fmt-vid-ico">🎬</span>Reel<small>video 9:16</small></button>`
-    + `<button type="button" class="fmt-b fmt-vid" data-vid="16:9" title="Video horizontal 16:9 · YouTube"><span class="fmt-vid-ico">▶️</span>YouTube<small>video 16:9</small></button>`
     + (fmtSuelto === 'carrusel' ? `<span class="fmt-lam"><button type="button" data-lam="-1" aria-label="Menos láminas">−</button><b>${lamSuelto} láminas</b><button type="button" data-lam="1" aria-label="Más láminas">+</button></span>` : '');
 }
 if (FI) {
@@ -1974,16 +1976,22 @@ function enviarDelBuscador(){ return modo === 'guia' ? enviarMensajeChat() : und
 // mismo con el generador de imágenes del Hub (cuenta contra su tope diario) y se agregan a las referencias.
 var tipoCrear = 'imagen';
 // Formato de video elegido desde la fila de formatos (Reel / YouTube); se aplica al bloque «Hacer el video».
-var formatoVid = '9:16';
+var formatoVid = 'reel';
+const VID_FMT = [
+  { k: '1x1', etiq: '1×1', sub: 'cuadrado', forma: 'c', ar: '1:1', uso: 'Video cuadrado 1:1 · Post' },
+  { k: 'reel', etiq: 'Reel', sub: 'vertical 9:16', forma: 'v', ar: '9:16', uso: 'Video vertical 9:16 · Reels' },
+  { k: 'historia', etiq: 'Historia', sub: 'vertical 9:16', forma: 'v', ar: '9:16', uso: 'Video vertical 9:16 · Historias' },
+  { k: 'youtube', etiq: 'YouTube', sub: 'horizontal 16:9', forma: 'h', ar: '16:9', uso: 'Video horizontal 16:9 · YouTube' },
+];
+function arDeFormato(k){ const f = VID_FMT.find((x) => x.k === k); return f ? f.ar : '9:16'; }
 function irAVideo(f){
   formatoVid = f;
-  cambiarTipo('video');
+  if (tipoCrear !== 'video') cambiarTipo('video'); else pintarFmt();
   sincronizarFormatoVid();
 }
 function sincronizarFormatoVid(){
   const sel = document.getElementById('pv-formato'); if (!sel) return;
-  sel.value = formatoVid;
-  document.querySelectorAll('[data-pv-grupo="formato"] .pv-tile').forEach((x) => x.classList.toggle('on', x.dataset.val === formatoVid));
+  sel.value = arDeFormato(formatoVid);
 }
 function maxRefs(){ return tipoCrear === 'video' ? 6 : 3; }
 var pvBusy = false;
@@ -1998,6 +2006,7 @@ function cambiarTipo(t){
   $('genera-btn').textContent = t === 'video' ? '🎬 ARMAR PROMPT DE VIDEO' : '🪄 GENERA CON IA';
   $('pv-res').hidden = t !== 'video' || !$('pv-res').innerHTML;
   $('caja-ideas').style.display = t === 'video' ? '' : 'none';
+  pintarFmt();
   $('ref-row').style.display = (modo === 'imagen' || t === 'video') ? '' : 'none';
   pintarListaRef();
   setStatus(t === 'video' ? '🎬 Cuéntame qué video quieres y agrega tus imágenes (hasta 6) o videos de referencia. Yo armo el prompt y te digo cuáles usar.' : '');
@@ -2104,7 +2113,6 @@ document.addEventListener('click', (e) => {
   grupo.querySelectorAll('.pv-tile').forEach((x) => x.classList.toggle('on', x === t));
   const sel = document.getElementById(grupo.dataset.pvGrupo === 'formato' ? 'pv-formato' : 'pv-seg');
   if (sel) sel.value = t.dataset.val;
-  if (grupo.dataset.pvGrupo === 'formato') formatoVid = t.dataset.val;
 });
 // ── Referencias de la caja «ideas» (imágenes: solo al chat) y de la caja «salen» (imágenes: a Higgsfield tal cual) ──
 var refIdeas = []; // { mediaType, data, dataUrl, nombre }
