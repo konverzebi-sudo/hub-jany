@@ -259,7 +259,8 @@
     .tarea-quiet { min-height: 46px; padding: 0 6px; border: 0; background: none; color: var(--accent-texto); font: 700 14px Barlow, sans-serif; cursor: pointer; text-decoration: underline; }
     .chk details.et-ajustar { padding: 0 12px; }
     .chk .et-det-item p { font-size: 14px; }
-    .cal-chip.ev-mov { cursor: grab; touch-action: none; user-select: none; }
+    .cal-chip.ev-mov { cursor: grab; user-select: none; -webkit-touch-callout: none; position: relative; }
+    .cal-chip.ev-mov::before, .cal-chip.mk::before { content: ''; position: absolute; inset: -7px -3px; }
     .cal-chip.hecho { opacity: .55; }
     /* casilla y filas tipo lista de pendientes */
     .chk-caja { position: relative; width: 30px; height: 30px; min-width: 30px; padding: 0; border-radius: 50%; border: 2px solid #B4B4B4; background: var(--surface); color: #0F0B16; font: 800 16px/1 Barlow, sans-serif; cursor: pointer; display: grid; place-items: center; transition: .12s; }
@@ -926,11 +927,11 @@ function chipEvento(ev) {
   chip.textContent = (ev.estado === 'publicado' ? '✓ ' : icon + ' ') + tituloCorto(ev);
   chip.title = ev.titulo || '';
   chip.addEventListener('click', (e) => { e.stopPropagation(); if (Date.now() - ultimoArrastre < 400) return; abrirDia(ev.fecha, { tipo: 'ev', clave: ev.id }); });
-  // Se puede arrastrar a otro día: la fecha cambia en la Agenda y en su origen (Contenido, Anuncios o Temporada).
-  if (!esMovil()) {
-    chip.classList.add('ev-mov');
-    chip.addEventListener('pointerdown', (e) => iniciarArrastre(e, { evento: ev, contenedor: $('cal-grid') }));
-  }
+  // Se puede arrastrar a otro día (mouse, o con el dedo manteniendo un momento): la fecha cambia en la Agenda y en su origen.
+  chip.classList.add('ev-mov');
+  const infoEvento = { evento: ev, contenedor: $('cal-grid') };
+  chip.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') iniciarArrastre(e, infoEvento); });
+  arrastreTactil(chip, infoEvento);
   return chip;
 }
 function chipMarca(it) {
@@ -950,8 +951,10 @@ function chipMarca(it) {
   const verDia = () => abrirDia(m.iso, { tipo: 'mk', clave: camp.id + ':' + m.etapa });
   chip.addEventListener('click', (ev) => { ev.stopPropagation(); if (Date.now() - ultimoArrastre < 400) return; verDia(); });
   chip.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); verDia(); } });
+  const infoMover = { campId: camp.id, etapaId: m.etapa, modo: 'mover', iso: m.iso, contenedor: $('cal-grid') };
+  chip.addEventListener('pointerdown', (ev) => { if (ev.pointerType !== 'touch') iniciarArrastre(ev, infoMover); });
+  arrastreTactil(chip, infoMover);
   if (!esMovil()) {
-    chip.addEventListener('pointerdown', (ev) => iniciarArrastre(ev, { campId: camp.id, etapaId: m.etapa, modo: 'mover', iso: m.iso, contenedor: $('cal-grid') }));
     if (m.parte === m.de) {
       const grip = document.createElement('span');
       grip.className = 'mk-grip';
@@ -1343,6 +1346,23 @@ function diaEnPunto(x, y, contenedor) {
   const el = document.elementsFromPoint(x, y).find((n) => n.dataset && n.dataset.iso && contenedor.contains(n));
   return el ? el.dataset.iso : null;
 }
+// Con el dedo: se mantiene un momento sobre la tarjeta (~0.35 s) y ya se puede llevar. Si se mueve antes, es scroll normal.
+function arrastreTactil(chip, info) {
+  let timer = null, x0 = 0, y0 = 0;
+  const cancelar = () => { if (timer) { clearTimeout(timer); timer = null; } };
+  chip.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    x0 = e.clientX; y0 = e.clientY;
+    cancelar();
+    timer = setTimeout(() => { timer = null; iniciarArrastre(e, info); if (arrastre) arrastre.tactil = true; }, 350);
+  });
+  chip.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) cancelar(); });
+  chip.addEventListener('pointerup', cancelar);
+  chip.addEventListener('pointercancel', cancelar);
+}
+// Mientras se arrastra con el dedo, la página no se desplaza con él.
+document.addEventListener('touchmove', (e) => { if (arrastre && arrastre.tactil) e.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', (e) => { if (arrastre) e.preventDefault(); });
 function iniciarArrastre(ev, info) {
   if (ev.button !== undefined && ev.button !== 0) return;
   arrastre = Object.assign({ x0: ev.clientX, y0: ev.clientY, moviendo: false, destino: null }, info);
