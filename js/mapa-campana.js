@@ -775,7 +775,9 @@
         link: n.link, tipo: n.tipo, fase: (TIPOS[n.tipo] || {}).t || n.titulo, titulo: n.titulo, nota: n.nota || '',
         productoId: (prod && prod.id !== 'raiz' ? prod.producto : opts.productoActual) || '',
         producto: prod ? prod.titulo : (opts.titulo || ''),
-        objetivo: mo ? mo.t + (ob.sub ? ' · ' + ob.sub : '') : ''
+        objetivo: mo ? mo.t + (ob.sub ? ' · ' + ob.sub : '') : '',
+        // pasos del mapa de ese producto (para que el Jefe vea toda la cadena)
+        cadena: st.mapa.nodos.filter(function (x) { return x.id !== 'raiz' && x.tipo !== 'anuncios' && x.tipo !== 'contenido'; }).map(function (x) { return (TIPOS[x.tipo] || {}).t || x.titulo; }).filter(function (t, i, a) { return a.indexOf(t) === i; }).slice(0, 20)
       };
       snapEdit = null; cerrarPop();
       clearTimeout(timer);

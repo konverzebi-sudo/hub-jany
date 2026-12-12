@@ -2345,7 +2345,15 @@ function montarMapaEst(host, titulo, piezasCargadas){
     },
     // "+ Nuevo anuncio / post": se abre la ficha vacía ya ligada a este producto; al guardar queda conectada a la tarjeta.
     // "Analizar con Jefe de Resultados": se manda al Jefe de Resultados (ruta Tienda online / Landing) con el producto, la fase y el link.
-    onAnalizar: (d)=>{
+    onAnalizar: async (d)=>{
+      // Se le suman al análisis los anuncios y el contenido de ese producto (resumen corto) para que el Jefe vea la cadena completa.
+      try{
+        const pz = await piezasParaMapa();
+        const delProd = (l)=>l.filter(p=>!d.productoId || !p.producto || p.producto===d.productoId).slice(0,15)
+          .map(p=>[p.titulo||'(sin título)', p.fase, p.extra, p.estado].filter(Boolean).join(' · ').slice(0,140));
+        d.anuncios = delProd(pz.anuncios||[]);
+        d.contenido = delProd(pz.contenido||[]);
+      }catch(e){}
       try{ sessionStorage.setItem('jh-analizar-mapa', JSON.stringify(Object.assign({}, d, { t:Date.now() }))); }catch(e){}
       const pre = (window.__hub && window.__hub.prefijo) ? window.__hub.prefijo() : '';
       location.href = pre + '/jefe-cierre' + (location.search ? location.search + '&' : '?') + 'ruta=tienda&analizar=mapa';
