@@ -463,6 +463,7 @@
   .px-ig-tira figcaption{align-self:flex-start;background:#0F0B16;color:var(--accent);font:800 11px 'Inter Tight',sans-serif;border-radius:100px;padding:2px 8px;white-space:nowrap;}
   .imggen-serie{display:flex;gap:12px;overflow-x:auto;max-width:100%;padding:4px;}
   .imggen-serie .imggen-card,.imggen-serie .imggen-spinner{flex:0 0 240px;}
+  .imggen-serie-pie{margin:10px 0 4px;}
   .px-carga{position:absolute;inset:0;background:linear-gradient(110deg,#1A1626 30%,#2C2640 50%,#1A1626 70%);background-size:220% 100%;animation:pxBrillo 1.4s linear infinite;}
   @keyframes pxBrillo{to{background-position:-120% 0;}}
   @media (prefers-reduced-motion:reduce){.px-carga{animation:none;}}
@@ -915,6 +916,34 @@ async function siguienteNumeroCcPx() {
     await window.storage.set(k, JSON.stringify({ n }));
     return n;
   } catch (e) { return 1; }
+}
+// Guarda todas las láminas de un carrusel en Drive de una vez: una carpeta con el nombre Cc_… y adentro Cc_…_L1, _L2…
+// Van a «Contenido» si son de un post, o a «Creaciones IA sin usar» si son sueltas. Un solo número para todo el carrusel.
+async function guardarLaminasEnDrive(urls, dePost, btn) {
+  const nube = window.JHNube;
+  const lista = (urls || []).filter(Boolean);
+  if (!lista.length) return;
+  if (!nube) { btn.textContent = '⚠️ Drive no disponible'; return; }
+  btn.disabled = true;
+  try {
+    // El permiso de Google se pide primero, mientras el clic sigue vigente.
+    if (!nube.conectadoAhora()) { btn.textContent = 'Conectando con Drive…'; await nube.conectar(); }
+    const num = await siguienteNumeroCcPx();
+    const txtMarca = ((document.getElementById('brand-marca-label') || {}).textContent || '').trim();
+    const marca = txtMarca && txtMarca !== '—' ? txtMarca : CLIENTE_ID;
+    const base = window.NombresDrive ? NombresDrive.nombreContenido({ marca, formato: 'post', numero: num }) : 'Cc_' + String(num).padStart(2, '0');
+    const ruta = (dePost ? nube.CARPETAS.contenido : nube.CARPETAS.ia).concat([base + '_carrusel']);
+    for (let i = 0; i < lista.length; i++) {
+      btn.textContent = 'Guardando ' + (i + 1) + ' de ' + lista.length + '…';
+      const blob = await (await fetch(lista[i])).blob();
+      const nombre = base + '_L' + (i + 1) + '.png';
+      await nube.subir(new File([blob], nombre, { type: blob.type || 'image/png' }), nombre, ruta);
+    }
+    btn.textContent = '✅ ' + lista.length + ' láminas en tu Drive (' + ruta.join(' › ') + ')';
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = /cancel|permiso|popup|access_denied/i.test(String(e && e.message)) ? '⚠️ Falta dar permiso en Google — reintentar' : '⚠️ No se pudieron guardar — reintentar';
+  }
 }
 const CONVERSACION_KEY = CLIENTE_ID + ':jefe-diseno-conversacion';
 const API = '/api/consultor-financiero';
@@ -1888,8 +1917,10 @@ async function generarImagen(){
     if (typeof data.usadasHoy === 'number') { imggenUsadas = data.usadasHoy; imggenLimite = data.limiteDiario || imggenLimite; }
     return data;
   };
+  const laminasHechas = [];
   const tarjeta = (img, i, tipo) => {
     pendientesGen = Math.max(0, pendientesGen - 1);
+    laminasHechas[i] = img;
     mostrarResultadoEjemplo(img, i);
     const card = document.createElement('div');
     card.className = 'imggen-card';
@@ -1970,6 +2001,14 @@ async function generarImagen(){
           .catch((e) => { ultimoError = e.message; fallo(i, e.message || 'No salió esta lámina.'); })));
     }
     $('chat-input').placeholder = placeholderActual();
+    if (esCarrusel && total > 1 && laminasHechas.filter(Boolean).length > 1) {
+      const pie = document.createElement('div');
+      pie.className = 'imggen-serie-pie';
+      pie.innerHTML = '<button type="button" class="imggen-usar imggen-drive-todas">☁ Guardar las ' + laminasHechas.filter(Boolean).length + ' láminas en mi Drive</button>';
+      const bT = pie.querySelector('button');
+      bT.addEventListener('click', () => guardarLaminasEnDrive(laminasHechas, !!sel, bT));
+      serie.after(pie);
+    }
     if (ultimoError) setStatus(ultimoError, true);
     else setStatus(`✅ ${esCarrusel && total > 1 ? 'Carrusel listo' : total > 1 ? total + ' propuestas listas' : 'Imagen lista'}${imggenUsadas != null ? ` · ${imggenUsadas}/${imggenLimite} usadas hoy` : ''}`);
   } catch (err) {
@@ -2919,7 +2958,7 @@ function enlazarImagenPx(m){
     if (st.paso >= 3) {
       if (st.creando) h += `<div class="px-ig-magia" id="px-ig-magia"><div class="px-ig-orbe">${paletaMarcaPx.slice(0, 4).map((c, k) => `<i style="background:${c};animation-delay:${k * .35}s"></i>`).join('') || '<i></i><i></i><i></i>'}</div>
         <div class="px-ig-magia-t" id="px-ig-magia-t">Leyendo los colores y la tipografía de tu marca…</div><div class="px-ig-barra"><span id="px-ig-barra"></span></div><div class="px-ig-nota">Puede tardar hasta un minuto. ¡Ya casi!</div></div>`;
-      else if (st.ultima) h += `<div class="px-ig-res"><img src="${st.ultima}" alt="Imagen creada">${esSerie() ? `<div class="px-ig-tira">${[st.ultima].concat(Array.from({ length: st.laminas - 1 }, (_, i) => st.extras[i])).map((u, i) => `<figure>${u ? `<img src="${u}" alt="Lámina ${i + 1}">` : u === null ? '' : '<div class="px-carga"></div>'}<figcaption>${i + 1}/${st.laminas}${(st.tipos || [])[i] ? ' · ' + escHtml(st.tipos[i]) : ''}</figcaption></figure>`).join('')}</div>` : ''}<div class="px-ig-acc"><button type="button" class="btn btn-solid" data-ig="usar">✅ Usar en el post</button><button type="button" class="btn-guion" data-ig="otra">↻ Otra igual</button><button type="button" class="btn-guion" data-ig="ajustar">✏️ Ajustar la idea</button>${esSerie() && !st.pendientes ? '<button type="button" class="btn-guion" data-ig="bajar-todas">⬇ Descargar todas</button>' : `<a class="btn-guion" href="${st.ultima}" download="imagen-${st.tam}-${Date.now()}.png">⬇ Descargar</a>`}</div>
+      else if (st.ultima) h += `<div class="px-ig-res"><img src="${st.ultima}" alt="Imagen creada">${esSerie() ? `<div class="px-ig-tira">${[st.ultima].concat(Array.from({ length: st.laminas - 1 }, (_, i) => st.extras[i])).map((u, i) => `<figure>${u ? `<img src="${u}" alt="Lámina ${i + 1}">` : u === null ? '' : '<div class="px-carga"></div>'}<figcaption>${i + 1}/${st.laminas}${(st.tipos || [])[i] ? ' · ' + escHtml(st.tipos[i]) : ''}</figcaption></figure>`).join('')}</div>` : ''}<div class="px-ig-acc"><button type="button" class="btn btn-solid" data-ig="usar">✅ Usar en el post</button><button type="button" class="btn-guion" data-ig="otra">↻ Otra igual</button><button type="button" class="btn-guion" data-ig="ajustar">✏️ Ajustar la idea</button>${esSerie() && !st.pendientes ? '<button type="button" class="btn-guion" data-ig="bajar-todas">⬇ Descargar todas</button><button type="button" class="btn-guion" data-ig="drive-todas">☁ Guardar todas en Drive</button>' : `<a class="btn-guion" href="${st.ultima}" download="imagen-${st.tam}-${Date.now()}.png">⬇ Descargar</a>`}</div>
         <div class="px-ig-nota">${st.usadas != null ? st.usadas + ' de ' + st.limite + ' imágenes de hoy' : ''}</div></div>`;
     }
     chat.innerHTML = h;
@@ -3026,6 +3065,7 @@ function enlazarImagenPx(m){
     else if (a === 'tam') { st.tam = b.dataset.v; if (st.tam !== 'carrusel') st.paso = 1; pintar(); }
     else if (a === 'forma') { st.forma = b.dataset.v; pintar(); }
     else if (a === 'lam') { st.laminas = +b.dataset.v; st.paso = 1; pintar(); }
+    else if (a === 'drive-todas') guardarLaminasEnDrive([st.ultima].concat(st.extras), true, b);
     else if (a === 'bajar-todas') [st.ultima].concat(st.extras).filter(Boolean).forEach((u, i) => { const x = document.createElement('a'); x.href = u; x.download = `carrusel-${i + 1}.png`; x.click(); });
     else if (a === 'idea') { const t = chat.querySelector('#px-ig-idea'); st.idea = t ? t.value.trim() : ''; st.paso = 2; pintar(); }
     else if (a === 'idea-post') { st.idea = ''; st.paso = 2; pintar(); }
@@ -3452,6 +3492,7 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(autoAlto);
 </script>
 
 <script src="/js/jefes-nav.js" defer></script>
+<script src="/js/arrastre-tactil.js" defer></script>
 <script src="/js/dictado.js" defer></script>
 </body>
 </html>

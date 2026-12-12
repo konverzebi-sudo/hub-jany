@@ -78,6 +78,8 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
   material final/para editar; links de trabajo (carpeta de Drive); barra con `<<` y filtro de producto. **✨ Producir** (#879): en el
   editor del post se elige Cuadrada / Portada reel / Historia / Carrusel (2–6 láminas) y la imagen se crea ahí con la idea del post
   (ajuste y foto de referencia opcionales); "Usar como miniatura". Mismo generador que el Productor (`api/consultor-financiero.js`).
+- **Arrastrar con el dedo (dic 2026):** `js/arrastre-tactil.js` hace que las tarjetas `draggable="true"` (tablero, calendario, basura)
+  se puedan mover en el celular: dedo quieto ~0.35 s y se arrastra. También cargado en Anuncios y Productor para cuando tengan tarjetas arrastrables.
   #880 y #881 (en línea, 30 nov): la medida exacta va con `IMGGEN_MODEL_MEDIDA` (gpt-image-2; chatgpt-image-latest solo da
   medidas fijas) y si llega otra proporción la imagen entra completa con orilla difuminada (no se corta el texto). Medida exacta 1088×1360 / 1088×1920 para no cortar el texto, muestra de las letras del ADN como imagen
   «letras» y carrusel con receta de láminas (portada, solo texto, dato, persona, producto recortado, cierre).
@@ -133,6 +135,8 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
   checklist antes de grabar y de edición con apps de IA (logos oficiales); **crear imagen** con colores y logo de la marca, en 4 formatos
   (#879: Cuadrada 1080×1080, Portada reel 1080×1920, Historia 1080×1920, Carrusel 1080×1350 por láminas); modo **"Dejar mi foto tal cual"** y
   modo "que la IA la reimagine" (#349); "Usar en el post" / "Guardar en el post"; marca "Hecho con IA" (#826); chat oculto hasta picarle.
+- **Carrusel a Drive (dic 2026):** botón "Guardar las N láminas en mi Drive" (suelto) y "☁ Guardar todas en Drive" (desde un post):
+  carpeta `Cc_…_carrusel` dentro de Contenido o Creaciones IA sin usar, con `Cc_…_L1.png`, `_L2`… (`guardarLaminasEnDrive`).
 - **Paso 2 (PR #882):** al tocar la barrita en Crear imagen, la pantalla baja sola al paso 2.
 - **Diseño nuevo (PRs #884, #886 y el de esta rama):** al abrir solo se ve la caja; al tocarla se despliegan dos columnas: (1) ¿Qué quieres crear? Imagen/Video, Formato (Post, Carrusel, Historia, Portada), **Estilo creativo** (27 estilos de `js/estilos-imagen.js`, tal cual), Cantidad 1/2/4, **Referencias** (hasta 3, arrastrar o clic); (2) Ejemplos de formatos con fotos de producto que sube la persona (por hub) y Tips del Jefe Creativo.
 - **Banco de referencias (PR #883):** cada hub sube una vez hasta 6 imágenes de tipo y estilo (storage `<hub>:productor-banco`); se mandan las primeras 3. **Material extra de la publicación:** una imagen + texto con qué hacer con ella (solo imagen).
@@ -161,7 +165,8 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
 - **Qué hace:** investiga mercado, competencia y referentes, y propone ideas de contenido.
 - **Funciones:** tus referentes y cuentas por plataforma; subir capturas / pegar texto / lectura automática; "Investigar en la web";
   diagnóstico y análisis general; tendencias; "Dame 10 ideas accionables"; **Idea del día** con robot dentro de la tarjeta, post armado
-  en formato Contenido, revisar/corregir/confirmar y botón "Trabajar con el Jefe de Contenido" (#499); **Ficha de audiencia**
+  en formato Contenido, revisar/corregir/confirmar y botón "Trabajar con el Jefe de Contenido" (#499); desde dic 2026 ya **no se genera sola al
+  abrir**: sale con el botón "Generar la idea de hoy" (igual que Ideas con IA en Contenido); **Ficha de audiencia**
   (ADN + Temporada + 366 resumidos, `api/_lib/ficha-audiencia.js`); brief de estilo para Contenido y Anuncios; "Mis números"; historial.
   Reglas en `docs/reglas-consultor-radar.md`.
 - **Archivos:** `consultor-radar-mercado.html`, `js/idea-dia-hub.js`; API `api/consultor-radar.js`.
