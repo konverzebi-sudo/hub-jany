@@ -469,6 +469,8 @@
   .pm-fila-pills{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:flex-end;}
   /* redes: solo el ícono, un clic para elegir en cuáles se publica */
   .pm-redes-ic{display:flex;flex-wrap:wrap;gap:10px;}
+  .pm-copy-redes-box{margin-top:14px;}
+  .pm-copy-redes-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px;}
   .pm-red{width:44px;height:44px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--line);background:#fff;color:var(--text);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background .12s,border-color .12s,color .12s;}
   .pm-red svg{width:24px;height:24px;}
   .pm-red:hover{border-color:#999;}
@@ -4182,6 +4184,78 @@ function cancelarPostModal(){
   cerrarPostModal();
 }
 
+// ─── COPY POR RED: Instagram, TikTok, Facebook y WhatsApp ─────
+// La IA escribe un copy listo para pegar en cada red que marcaste. Solo trabaja cuando pulsas el botón.
+const COPY_RED_CAMPOS = { ig:'copy_ig', tt:'copy_tt', fb:'copy_fb' };
+function copyRedesHtml(item){
+  const redes = redesDe(item).filter(k=>COPY_RED_CAMPOS[k]);
+  const campos = redes.map(k=>({ campo: COPY_RED_CAMPOS[k], nombre: (REDES.find(r=>r[0]===k)||[])[1] || k }));
+  campos.push({ campo:'caption_whatsapp', nombre:'WhatsApp' });
+  const hay = campos.some(c=>item[c.campo]);
+  const aviso = redes.length ? '' : '<p class="pm-hint-inline">Marca arriba en qué redes se publica (Instagram, TikTok o Facebook) para que te escriba un copy para cada una. El de WhatsApp sale siempre.</p>';
+  return `
+    <div class="pm-copy-redes-box">
+      <div class="pm-copy-redes-head">
+        <span class="pm-label">Copy para cada red</span>
+        <button type="button" class="btn btn-outline" data-copy-redes>${hay ? '↻ Rehacer copy por red' : '✨ Crear copy por red'}</button>
+      </div>
+      ${aviso}
+      ${campos.map(c=>`<div class="detail-field">
+        <div class="detail-field-head"><label>${escHtml(c.nombre)}</label><button type="button" class="btn-guion" data-copiar-campo="${c.campo}">📋 Copiar</button></div>
+        <textarea data-campo-redes="${c.campo}">${escHtml(item[c.campo]||'')}</textarea>
+      </div>`).join('')}
+      <div class="mode-status" data-copy-redes-status></div>
+    </div>`;
+}
+function bindCopyRedes(item, el){
+  const box = el.querySelector('#pm-copy-redes'); if(!box) return;
+  box.innerHTML = copyRedesHtml(item);
+  box.querySelectorAll('textarea[data-campo-redes]').forEach(t=>{
+    autoGrow(t);
+    t.addEventListener('input',()=>{ item[t.dataset.campoRedes] = t.value; autoGrow(t); scheduleCardsSave(); });
+  });
+  box.querySelectorAll('[data-copiar-campo]').forEach(b=>b.addEventListener('click',()=>{
+    const txt = item[b.dataset.copiarCampo] || ''; if(!txt) return;
+    const antes = b.textContent;
+    navigator.clipboard.writeText(txt).then(()=>{ b.textContent = '✅ Copiado'; setTimeout(()=>{ b.textContent = antes; },1500); });
+  }));
+  box.querySelector('[data-copy-redes]').addEventListener('click',()=>generarCopyRedes(item, el));
+}
+async function generarCopyRedes(item, el){
+  const box = el.querySelector('#pm-copy-redes'); if(!box) return;
+  const btn = box.querySelector('[data-copy-redes]');
+  const st = box.querySelector('[data-copy-redes-status]');
+  const hayAntes = Object.values(COPY_RED_CAMPOS).concat('caption_whatsapp').some(c=>item[c]);
+  if(hayAntes && !confirm('Se reemplazan los copies por red que ya tienes. ¿Continuar?')) return;
+  btn.disabled = true;
+  st.textContent = '⏳ Escribiendo el copy de cada red…';
+  try{
+    const res = await fetch('/api/generar-anuncios', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        modo:'pieza', cliente: CLIENTE_ID, tipo:'copy_redes',
+        grupo_id: item.grupo_id || grupoId || '', producto_id: item.producto_id || productoId || '',
+        card: {
+          titulo:item.titulo, hook:item.hook, etapa:item.etapa, formato:item.formato, objetivo:item.objetivo, angulo:item.angulo,
+          audiencia:item.audiencia, copy_publicacion:item.copy_publicacion, visual_sugerido:item.visual_sugerido,
+          cta_boton:item.cta_boton, link_destino:item.link_destino, retroalimentacion:item.retroalimentacion,
+          redes: redesDe(item),
+        },
+        texto: '', usar_estilo: false, prompt_actual: '', imagenes: [],
+      }),
+    });
+    const raw = await res.text(); let data = null; try{ data = JSON.parse(raw); }catch(e){}
+    if(!res.ok || !data || !data.pieza) throw new Error((data && data.error) || 'No se pudo crear el copy.');
+    Object.assign(item, data.pieza);
+    scheduleCardsSave();
+    bindCopyRedes(item, el);
+    el.querySelector('[data-copy-redes-status]').textContent = '✅ Listo. Revisa cada texto antes de pegarlo.';
+  }catch(err){
+    btn.disabled = false;
+    st.textContent = '⚠️ ' + (err.message || 'No se pudo crear el copy.');
+  }
+}
+
 function abrirPostModal(id){
   const item = cards.find(c=>c.id===id);
   if(!item) return;
@@ -4229,6 +4303,7 @@ function abrirPostModal(id){
             <div class="pm-copy-grid">
               <div class="pm-copy-izq">
                 ${promptFieldHtml(item,'copy_publicacion','Copy para publicar (puedes editarlo aquí)')}
+                <div id="pm-copy-redes"></div>
                 ${visualFieldsHtml(item)}
                 ${metaFieldsHtml(item)}
                 <div class="meta-wrap" id="pm-campana"></div>
@@ -4298,8 +4373,9 @@ function abrirPostModal(id){
     item.redes = REDES.map(r=>r[0]).filter(k=>set.has(k));
     b.classList.toggle('on', set.has(b.dataset.red));
     b.setAttribute('aria-pressed', set.has(b.dataset.red) ? 'true' : 'false');
-    scheduleCardsSave(); pintarPreviewPost(item);
+    scheduleCardsSave(); pintarPreviewPost(item); bindCopyRedes(item, el);
   }));
+  bindCopyRedes(item, el);
   el.querySelector('.pm-alcance').addEventListener('change',(e)=>{
     const a = alcanceDesdeValor(e.target.value);
     item.producto_id = a.producto_id; item.grupo_id = a.grupo_id;
