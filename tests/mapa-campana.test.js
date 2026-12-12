@@ -57,7 +57,7 @@ test('Mapa de campaña: las tarjetas nuevas no se enciman', () => {
   M.agregarHijo(m, g.id, 'seg_correo');
   for (let i = 0; i < m.nodos.length; i++) for (let j = i + 1; j < m.nodos.length; j++) {
     const a = m.nodos[i], b = m.nodos[j];
-    const encima = Math.abs(a.x - b.x) < M.ANCHO && Math.abs(a.y - b.y) < M.ALTO;
+    const encima = a.x < b.x + M.anchoDe(b) && b.x < a.x + M.anchoDe(a) && a.y < b.y + M.altoDe(b) && b.y < a.y + M.altoDe(a);
     assert.ok(!encima, `${a.tipo} y ${b.tipo} se enciman`);
   }
 });

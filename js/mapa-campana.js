@@ -54,15 +54,20 @@
   var PAGINAS = { landing: 1, pago: 1, gracias: 1, acceso: 1 };
   var MINI = { pixel: 1, inversion: 1 };
   var RICOS = { contenido: 1, anuncios: 1 }; // tarjetas grandes tipo Jefe
+  // Nodos redondos / cuadrados con icono (como el diseño del mapa): objetivo, WhatsApp, landing y sus páginas, seguimientos.
+  var DISCOS = { objetivo: 1, whatsapp: 1, landing: 1, pago: 1, gracias: 1, acceso: 1, seg_correo: 1, seg_wa: 1 };
+  var CON_PILDORA = { objetivo: 1, seg_correo: 1, seg_wa: 1 };
+  var PASO_DISCO = 130; // separación de la landing y sus 3 páginas, en una fila
+  var TAM_DISCO = function (t) { return (t === 'seg_correo' || t === 'seg_wa') ? 58 : 88; };
 
   // Tamaño (estimado) de una tarjeta. En pantalla se usa el tamaño real medido; esto sirve para acomodar sin pantalla.
-  function anchoDe(n) { return RICOS[n.tipo] ? ANCHO_RICO : (MINI[n.tipo] ? 64 : ANCHO); }
+  function anchoDe(n) { return RICOS[n.tipo] ? ANCHO_RICO : (MINI[n.tipo] ? 64 : (DISCOS[n.tipo] ? Math.max(TAM_DISCO(n.tipo), CON_PILDORA[n.tipo] ? 150 : 0) : ANCHO)); }
   function altoDe(n) {
     if (RICOS[n.tipo]) {
       var c = (n.piezas || []).length;
       return 170 + (c ? Math.min(c * 58 + (n.tipo === 'anuncios' ? 84 : 0), 260) : 44);
     }
-    return MINI[n.tipo] ? 64 : ALTO;
+    return MINI[n.tipo] ? 64 : (DISCOS[n.tipo] ? TAM_DISCO(n.tipo) + (CON_PILDORA[n.tipo] ? 34 : 0) : ALTO);
   }
 
   function nuevoId() { return 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
@@ -118,7 +123,7 @@
     if (MINI[tipo]) { x = padre.x + Math.round((anchoDe(padre) - 64) / 2) + (tipo === 'pixel' ? -40 : 40); y = padre.y - 92; }
     if (tipo === 'landing') {
       // La landing y sus 3 páginas van en una sola fila: se busca una fila libre para las 4.
-      var filaLibre = function (yy) { for (var i = 0; i < 4; i++) { if (yLibre(mapa, x + i * SEPX, yy) !== yy) return false; } return true; };
+      var filaLibre = function (yy) { for (var i = 0; i < 4; i++) { if (yLibre(mapa, x + i * PASO_DISCO, yy, 88, 88) !== yy) return false; } return true; };
       while (!filaLibre(y)) y += SEPY;
     }
     var nodo = { id: nuevoId(), tipo: tipo, de: padreId, x: x, y: y,
@@ -130,7 +135,7 @@
     if (tipo === 'landing') {
       ['pago', 'gracias', 'acceso'].forEach(function (t, i) {
         var prev = i === 0 ? nodo : mapa.nodos[mapa.nodos.length - 1];
-        mapa.nodos.push({ id: nuevoId(), tipo: t, de: prev.id, x: prev.x + SEPX, y: nodo.y, titulo: TIPOS[t].t, nota: '' });
+        mapa.nodos.push({ id: nuevoId(), tipo: t, de: prev.id, x: prev.x + PASO_DISCO, y: nodo.y, titulo: TIPOS[t].t, nota: '' });
       });
     }
     return nodo;
@@ -203,11 +208,13 @@
     var pos = {};
     mapa.nodos.forEach(function (n) { pos[n.id] = n; });
     var tam = function (n) { return (med && med[n.id]) || { w: anchoDe(n), h: altoDe(n) }; };
+    // Los nodos redondos se conectan por el centro del círculo (no del conjunto círculo + etiqueta).
+    var cy = function (n, t) { return t.cy != null ? t.cy : (DISCOS[n.tipo] ? TAM_DISCO(n.tipo) / 2 : t.h / 2); };
     return mapa.nodos.filter(function (n) { return n.de && pos[n.de]; }).map(function (n) {
       var p = pos[n.de], tp = tam(p), tn = tam(n);
       // Los círculos chicos (Pixel / Inversión) se conectan por arriba de su tarjeta.
       if (MINI[n.tipo]) return { x1: n.x + tn.w / 2, y1: n.y + tn.h, x2: p.x + tp.w / 2, y2: p.y };
-      return { x1: p.x + tp.w, y1: p.y + tp.h / 2, x2: n.x, y2: n.y + tn.h / 2 };
+      return { x1: p.x + tp.w, y1: p.y + cy(p, tp), x2: n.x, y2: n.y + cy(n, tn) };
     });
   }
 
@@ -335,6 +342,17 @@
     '.mc-sub-op.on{background:#C9F507}' +
     '.mc-pop-op{font:700 14px Barlow,sans-serif;text-align:left;padding:11px 14px;border-radius:12px;border:1.5px solid #E4E6DB;background:#EEEFEA;color:#0F0E0C;cursor:pointer}' +
     '.mc-pop-op:hover{border-color:#0F0E0C;background:#C9F507}' +
+    '.mc-card.nodo{width:auto;min-height:0;padding:0;border:none;background:none;box-shadow:none;border-radius:0;display:flex;flex-direction:column;align-items:center;gap:8px}' +
+    '.mc-card.nodo.sel{box-shadow:none}.mc-card.nodo.sel .mc-disc{box-shadow:0 0 0 3px #C9F507}' +
+    '.mc-disc{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#0F0E0C;text-align:center;font:800 12px/1.1 "Inter Tight",sans-serif;text-transform:uppercase;letter-spacing:.02em}' +
+    '.mc-disc svg{width:34px;height:34px}' +
+    '.mc-disc.gris{border-radius:50%;background:#D5D9E0}.mc-disc.gris svg{width:48px;height:48px}' +
+    '.mc-disc.chico{border-radius:50%;background:#D5D9E0}.mc-disc.chico svg{width:26px;height:26px}' +
+    '.mc-disc.punteado{background:#fff;border:2.5px dotted #C9F507}.mc-disc.redondo{border-radius:50%}.mc-disc.cuadro{border-radius:20px}' +
+    '.mc-disc.pagina{background:#E7E9EC;border:2px dotted #9AA0A6;border-radius:14px}' +
+    '.mc-pildora{background:#C9F507;color:#0F0E0C;border-radius:99px;padding:3px 10px;font:800 10px "Inter Tight",sans-serif;text-transform:uppercase;letter-spacing:.02em;white-space:nowrap}' +
+    '.mc-plus.fin{right:auto;left:calc(100% + 40px);top:calc(var(--dh,88px) / 2 - 19px);width:40px;height:40px;font-size:26px}' +
+    '.mc-plus.fin::before{content:"";position:absolute;right:100%;top:50%;width:38px;border-top:3px dotted #0F0E0C}' +
     '.mc-card.mini{width:64px;min-height:64px;height:64px;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;background:#E4E6DB}' +
     '.mc-card.mini .mc-tipo,.mc-card.mini .mc-tit{display:none}' +
     '.mc-card.mini .mc-cab{margin:0}' +
@@ -562,6 +580,21 @@
         '<button type="button" class="mc-rs" data-rs="' + n.id + '" title="Arrastra para cambiar el tamaño. Doble clic: ver todo" aria-label="Cambiar tamaño"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>';
     }
 
+    // Nodo redondo / cuadrado con icono (objetivo, WhatsApp, landing, páginas, seguimientos). El "+" grande va al final de la cadena.
+    var CORTO = { whatsapp: 'WHATS', landing: 'LANDING', pago: 'PÁGINA DE PAGO', gracias: 'PÁGINA GRACIAS', acceso: 'ACCESO COMPRA' };
+    function htmlDisco(n, cls, pos) {
+      var tp = n.tipo, d = TAM_DISCO(tp), tiene = st.mapa.nodos.some(function (x) { return x.de === n.id && !MINI[x.tipo]; });
+      var clase = tp === 'objetivo' ? 'gris' : (tp === 'seg_correo' || tp === 'seg_wa') ? 'chico' : tp === 'whatsapp' ? 'punteado redondo' : tp === 'landing' ? 'punteado cuadro' : 'pagina';
+      var texto = CORTO[tp] ? ((n.titulo && n.titulo !== TIPOS[tp].t) ? n.titulo : CORTO[tp]) : '';
+      var pild = '';
+      if (tp === 'objetivo') { var mo = META_OBJ.find(function (o) { return o.k === n.objetivo; }); pild = 'Campaña de: ' + (mo ? mo.t : 'objetivo'); }
+      else if (tp === 'seg_correo') pild = 'Seguimiento correo';
+      else if (tp === 'seg_wa') pild = 'Seguim. WhatsApp';
+      var boton = '<button type="button" class="mc-plus' + (tiene ? '' : ' fin') + '" data-plus="' + n.id + '" aria-label="Agregar a esta tarjeta" title="Agregar">+</button>';
+      return '<div class="' + cls + ' nodo" data-id="' + n.id + '" style="' + pos + ';--dh:' + d + 'px" title="' + esc(n.titulo) + '">' +
+        '<div class="mc-disc ' + clase + '" style="width:' + d + 'px;height:' + d + 'px">' + (ICONOS[tp] || '') + (texto ? '<span>' + esc(texto) + '</span>' : '') + '</div>' +
+        (pild ? '<span class="mc-pildora">' + esc(pild) + '</span>' : '') + boton + '</div>';
+    }
     function dibujar() {
       tarj.innerHTML = st.mapa.nodos.map(function (n) {
         var tipo = TIPOS[n.tipo] || { t: n.tipo, hijos: [] };
@@ -570,6 +603,7 @@
         var cls = 'mc-card' + (RICOS[n.tipo] ? ' rico' + (n.h ? ' fijo' : '') + (n.todo ? ' todo' : '') : '') + (n.tipo === 'producto' ? ' raiz' : '') + (PAGINAS[n.tipo] ? ' pagina' : '') + (MINI[n.tipo] ? ' mini' : '') + (st.sel === n.id ? ' sel' : '');
         var pos = 'left:' + n.x + 'px;top:' + n.y + 'px' + (RICOS[n.tipo] ? (n.w ? ';width:' + n.w + 'px' : '') + (n.h ? ';height:' + n.h + 'px' : '') : '');
         if (RICOS[n.tipo]) return '<div class="' + cls + '" data-id="' + n.id + '" style="' + pos + '">' + htmlRico(n) + boton + '</div>';
+        if (DISCOS[n.tipo]) return htmlDisco(n, cls, pos);
         var sub = subtitulo(n);
         return '<div class="' + cls + '" data-id="' + n.id + '" style="' + pos + '">' +
           '<div class="mc-cab"><span class="mc-ico">' + (ICONOS[n.tipo] || '') + '</span><div class="mc-tipo">' + esc(tipo.t) + '</div></div><div class="mc-tit">' + esc(n.titulo) + '</div>' +
@@ -581,7 +615,11 @@
       });
       // Se miden las tarjetas reales para que las líneas lleguen al centro de cada una.
       st.med = {};
-      tarj.querySelectorAll('.mc-card').forEach(function (el) { if (el.offsetWidth) st.med[el.dataset.id] = { w: el.offsetWidth, h: el.offsetHeight }; });
+      tarj.querySelectorAll('.mc-card').forEach(function (el) {
+        if (!el.offsetWidth) return;
+        var dsc = el.querySelector('.mc-disc');
+        st.med[el.dataset.id] = { w: el.offsetWidth, h: el.offsetHeight, cy: dsc ? dsc.offsetTop + dsc.offsetHeight / 2 : null };
+      });
       dibujarLineas();
       aplicarVista();
       dibujarPanel();
