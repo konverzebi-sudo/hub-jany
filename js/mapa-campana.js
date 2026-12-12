@@ -374,6 +374,9 @@
     '.mc-pop[hidden]{display:none}' +
     '.mc-pop-box{background:#fff;border-radius:18px;padding:18px;width:min(380px,100%);display:grid;gap:8px;box-shadow:0 10px 40px rgba(0,0,0,.25);font-family:Barlow,sans-serif;max-height:90vh;overflow:auto}' +
     '.mc-pop-box .mc-panel{border:none;padding:0;margin:0}' +
+    '.mc-analizar{display:flex;gap:12px;align-items:center;text-align:left;width:100%;border:1.5px solid #0F0E0C;background:#C9F507;border-radius:14px;padding:10px 14px;cursor:pointer;font:800 15px "Inter Tight",sans-serif;color:#0F0E0C}' +
+    '.mc-analizar img{width:38px;height:38px;object-fit:contain;flex:0 0 auto}' +
+    '.mc-analizar small{display:block;font:500 12px Barlow,sans-serif;margin-top:2px}' +
     '.mc-pop-pie{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}' +
     '.mc-disc.vista{position:relative;overflow:hidden;padding:0;width:140px!important;height:104px!important;justify-content:flex-end;background:#fff}' +
     '.mc-disc.vista iframe{position:absolute;left:0;top:0;width:1120px;height:830px;transform:scale(.125);transform-origin:0 0;border:0;pointer-events:none;background:#fff}' +
@@ -741,6 +744,7 @@
       st.sel = id; popPiezas = null; popObj = ''; popInv = '';
       snapEdit = { id: id, datos: JSON.parse(JSON.stringify(n)) };
       popEl.innerHTML = '<div class="mc-pop-box ancho">' + htmlEdicion(n) +
+        (PAGINAS[n.tipo] ? '<button type="button" class="mc-analizar" data-mc="analizar"><img src="/img/jefe-resultados-logo-negro.webp" alt="" onerror="this.remove()"><span>Analizar con Jefe de Resultados<small>Le digo qué producto y qué fase es, y revisa qué le podría faltar a esta página.</small></span></button>' : '') +
         '<div class="mc-pop-pie"><button type="button" class="mc-btn lima" data-mc="guardar-edicion">Guardar</button>' +
         '<button type="button" class="mc-btn" data-mc="cancelar-edicion">Cancelar</button>' +
         (n.id !== 'raiz' ? '<button type="button" class="mc-btn" data-mc="quitar" style="margin-left:auto">Quitar esta tarjeta y lo que sigue</button>' : '') + '</div></div>';
@@ -750,6 +754,30 @@
       var n = snapEdit && nodo(snapEdit.id);
       if (n && n.link && !/^https?:\/\//i.test(n.link)) n.link = 'https://' + n.link.trim();
       snapEdit = null; cerrarPop(); dibujar(); guardar();
+    }
+    // "Analizar con Jefe de Resultados": se guarda el mapa y se manda a ese Jefe con el producto, la fase y el link.
+    function analizarConResultados() {
+      var n = snapEdit && nodo(snapEdit.id); if (!n) return;
+      if (n.link && !/^https?:\/\//i.test(n.link)) n.link = 'https://' + n.link.trim();
+      if (!n.link) { window.alert('Primero pega el link de la página para poder analizarla.'); return; }
+      // producto: el más cercano hacia arriba (en "Tu ecosistema completo" cada producto tiene su tarjeta)
+      var cur = n, prod = null, ob = null, pasos = 0;
+      while (cur && pasos++ < 200) {
+        if (!ob && cur.tipo === 'objetivo') ob = cur;
+        if (!prod && cur.tipo === 'producto') prod = cur;
+        cur = nodo(cur.de);
+      }
+      var mo = ob && META_OBJ.find(function (o) { return o.k === ob.objetivo; });
+      var datos = {
+        link: n.link, tipo: n.tipo, fase: (TIPOS[n.tipo] || {}).t || n.titulo, titulo: n.titulo, nota: n.nota || '',
+        productoId: (prod && prod.id !== 'raiz' ? prod.producto : opts.productoActual) || '',
+        producto: prod ? prod.titulo : (opts.titulo || ''),
+        objetivo: mo ? mo.t + (ob.sub ? ' · ' + ob.sub : '') : ''
+      };
+      snapEdit = null; cerrarPop();
+      clearTimeout(timer);
+      var listo = (opts.storage && opts.key) ? Promise.resolve(opts.storage.set(opts.key, JSON.stringify(st.mapa))).catch(function () {}) : Promise.resolve();
+      listo.then(function () { if (opts.onAnalizar) opts.onAnalizar(datos); });
     }
     function cancelarEdicion() {
       var n = snapEdit && nodo(snapEdit.id);
@@ -892,6 +920,7 @@
       if (a === 'quitar') { quitarNodo(st.mapa, st.sel); st.sel = 'raiz'; cambia = true; snapEdit = null; cerrarPop(); }
       if (a === 'guardar-edicion') { guardarEdicion(); return; }
       if (a === 'cancelar-edicion') { cancelarEdicion(); return; }
+      if (a === 'analizar') { analizarConResultados(); return; }
       if (a === 'mas-op') { abrirEdicion(popObj || popInv); return; }
       dibujar();
       if (cambia) guardar();
