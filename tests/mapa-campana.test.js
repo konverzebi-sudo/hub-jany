@@ -62,7 +62,7 @@ test('Mapa de campaña: las tarjetas nuevas no se enciman', () => {
   }
 });
 
-test('Mapa: trae los anuncios por fase y el contenido sin repetir', () => {
+test('Mapa: trae todos los anuncios a UNA tarjeta (las etapas van dentro) y el contenido sin repetir', () => {
   const MC = require('../js/mapa-campana.js');
   const mapa = MC.mapaVacio('Producto X');
   const piezas = {
@@ -71,10 +71,38 @@ test('Mapa: trae los anuncios por fase y el contenido sin repetir', () => {
   };
   assert.strictEqual(MC.traerPiezas(mapa, piezas), 5);
   const anuncios = mapa.nodos.filter(n => n.tipo === 'anuncios');
-  assert.strictEqual(anuncios.length, 2);
-  assert.deepStrictEqual(anuncios.find(n => n.fase === 'adquisicion').piezas, ['a1', 'a3']);
+  assert.strictEqual(anuncios.length, 1);
+  assert.deepStrictEqual(anuncios[0].piezas, ['a1', 'a2', 'a3']);
   assert.deepStrictEqual(mapa.nodos.find(n => n.tipo === 'contenido').piezas, ['c-1', 'c-2']);
-  // la segunda vez no repite nada
   assert.strictEqual(MC.traerPiezas(mapa, piezas), 0);
-  assert.strictEqual(mapa.nodos.length, 4);
+  assert.strictEqual(mapa.nodos.length, 3);
+});
+
+test('Mapa: un mapa viejo con 3 tarjetas de anuncios se junta en una sola', () => {
+  const m = MC_mapaViejo();
+  assert.strictEqual(M.migrar(m), true);
+  const an = m.nodos.filter(n => n.tipo === 'anuncios');
+  assert.strictEqual(an.length, 1);
+  assert.deepStrictEqual(an[0].piezas, ['a1', 'a2', 'a3']);
+  assert.strictEqual(m.nodos.find(n => n.tipo === 'objetivo').de, an[0].id);
+  assert.strictEqual(M.migrar(m), false);
+});
+function MC_mapaViejo() {
+  const m = { nodos: [{ id: 'raiz', tipo: 'producto', de: '', x: 0, y: 0, titulo: 'P' }] };
+  ['a1', 'a2', 'a3'].forEach((id, i) => m.nodos.push({ id: 'n' + i, tipo: 'anuncios', de: 'raiz', x: 300, y: i * 100, titulo: 'Anuncios · X', piezas: [id] }));
+  m.nodos.push({ id: 'ob', tipo: 'objetivo', de: 'n2', x: 600, y: 200, titulo: 'Objetivo' });
+  return m;
+}
+
+test('Mapa: acomodar no encima tarjetas y lineaEstado junta estado y fecha', () => {
+  const m = MC_mapaViejo(); M.migrar(m);
+  M.crearNodo(m, 'raiz', 'contenido', { });
+  M.acomodar(m);
+  for (let i = 0; i < m.nodos.length; i++) for (let j = i + 1; j < m.nodos.length; j++) {
+    const a = m.nodos[i], b = m.nodos[j];
+    const encima = a.x < b.x + M.anchoDe(b) && b.x < a.x + M.anchoDe(a) && a.y < b.y + M.altoDe(b) && b.y < a.y + M.altoDe(a);
+    assert.ok(!encima, `${a.tipo} y ${b.tipo} se enciman`);
+  }
+  assert.strictEqual(M.lineaEstado({ estado: 'proceso', fecha: '2026-12-11' }).startsWith('En proceso · '), true);
+  assert.strictEqual(M.lineaEstado({ estado: 'idea', extra: 'Post' }), 'Idea');
 });

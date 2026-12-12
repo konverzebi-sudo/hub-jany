@@ -58,6 +58,7 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
 
 - **Qué hace:** arma campañas de Meta Ads: ideas por ángulo, piezas (guiones, copies, prompts de imagen/video) y estructura de Ads.
 - **Funciones:** campañas guardadas; "Generar ideas" y detalle de seleccionadas; piezas en acordeón; "Completar campos de Meta";
+  **Mapa de campaña, tarjetas tipo Jefe (dic 2026):** Campaña de contenido y Campaña de anuncios son tarjetas grandes con encabezado del Jefe, lista de piezas con miniatura + "En proceso · vie 11 dic" y botón "Trabajar con Jefe de…". Los anuncios de las 3 etapas van en UNA sola tarjeta separados por una línea (mapas viejos se juntan solos con `migrar`). El mapa pasa `estado/fecha/miniatura` de cada pieza desde `piezasParaMapa` y `onIr` navega al Jefe.
   **Estructura de Ads** (campaña → conjunto con Presupuesto y Mercado → anuncios, #350; arriba "+ Nueva campaña" y "Mapa de campaña",
   abajo las campañas creadas en cajas grises; ya no hay pestaña "Lista de campañas"); en el Mapa, la tarjeta del producto
   ofrece "+" para contenido, anuncios (de cualquier etapa), Landing page, WhatsApp, correo, Pixel y Método de pago; el título que se edita en la campaña se guarda en la pieza original (Anuncios o Contenido); nombres de anuncio

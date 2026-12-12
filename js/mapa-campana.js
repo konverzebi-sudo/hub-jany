@@ -1,9 +1,11 @@
 // Mapa de campaña (lienzo tipo N8N) para Estructura de Ads del Jefe de Anuncios.
-// Cada círculo/tarjeta es una pieza del ecosistema: campaña de contenido, campaña de anuncios,
-// objetivo de Meta Ads, WhatsApp, landing, pixel e inversión, correo, método de pago.
-// El "+" de cada tarjeta abre un menú con TODAS las opciones (las sugeridas van primero),
-// y cada tarjeta se puede unir libremente a otra con "Se conecta a".
-// Una Landing agrega sola Página de pago, Página de gracias y Acceso de compra.
+// Cada tarjeta es una pieza del ecosistema: campaña de contenido, campaña de anuncios, objetivo de
+// Meta Ads, WhatsApp, landing, pixel e inversión, correo, método de pago.
+// - Contenido y Anuncios son tarjetas grandes "tipo Jefe": encabezado, lista de piezas con miniatura
+//   (anuncios: las tres etapas en la misma tarjeta, separadas) y botón para trabajar con ese Jefe.
+// - El "+" de cada tarjeta abre un menú con TODAS las opciones (las sugeridas van primero) y cada
+//   tarjeta se puede unir libremente a otra con "Se conecta a".
+// - Una Landing agrega sola Página de pago, Página de gracias y Acceso de compra.
 // La parte lógica (sin pantalla) va aparte para poder probarla con node:test.
 (function (root, factory) {
   var api = factory();
@@ -48,19 +50,35 @@
     { k: 'consideracion', t: 'Ya nos conocen · consideración' },
     { k: 'conversion', t: 'Tomar acción · caliente' }
   ];
-  var ANCHO = 230, ALTO = 96, SEPX = 290, SEPY = 118;
+  var ANCHO = 230, ALTO = 96, SEPX = 290, SEPY = 118, ANCHO_RICO = 480, HUECO = 60;
+  var PAGINAS = { landing: 1, pago: 1, gracias: 1, acceso: 1 };
+  var MINI = { pixel: 1, inversion: 1 };
+  var RICOS = { contenido: 1, anuncios: 1 }; // tarjetas grandes tipo Jefe
+
+  // Tamaño (estimado) de una tarjeta. En pantalla se usa el tamaño real medido; esto sirve para acomodar sin pantalla.
+  function anchoDe(n) { return RICOS[n.tipo] ? ANCHO_RICO : (MINI[n.tipo] ? 64 : ANCHO); }
+  function altoDe(n) {
+    if (RICOS[n.tipo]) {
+      var c = (n.piezas || []).length;
+      return 170 + (c ? Math.min(c * 58 + (n.tipo === 'anuncios' ? 84 : 0), 260) : 44);
+    }
+    return MINI[n.tipo] ? 64 : ALTO;
+  }
 
   function nuevoId() { return 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
-  // Crea un mapa vacío con la raíz del producto.
+  // Crea un mapa vacío con la raíz del producto. v:2 = ya con la tarjeta única de anuncios.
   function mapaVacio(titulo) {
-    return { nodos: [{ id: 'raiz', tipo: 'producto', de: '', x: 40, y: 40, titulo: titulo || 'Producto o servicio', nota: '' }] };
+    return { v: 2, nodos: [{ id: 'raiz', tipo: 'producto', de: '', x: 40, y: 40, titulo: titulo || 'Producto o servicio', nota: '' }] };
   }
 
-  // Baja la tarjeta nueva hasta un lugar donde no se encime con otra.
-  function yLibre(mapa, x, y) {
+  // Baja la tarjeta nueva hasta un lugar donde no se encime con otra (w y h = tamaño de la nueva).
+  function yLibre(mapa, x, y, w, h) {
+    w = w || ANCHO; h = h || ALTO;
     var choca = function (yy) {
-      return mapa.nodos.some(function (n) { return Math.abs(n.x - x) < ANCHO + 20 && Math.abs(n.y - yy) < ALTO + 16; });
+      return mapa.nodos.some(function (n) {
+        return x < n.x + anchoDe(n) + 20 && n.x < x + w + 20 && yy < n.y + altoDe(n) + 16 && n.y < yy + h + 16;
+      });
     };
     while (choca(y)) y += SEPY;
     return y;
@@ -90,13 +108,14 @@
     return crearNodo(mapa, padreId, tipo, datos);
   }
 
-  // Crea la tarjeta debajo de `padreId` sin revisar la regla: el menú del "+" permite cualquier opción.
+  // Crea la tarjeta a la derecha de `padreId` sin revisar la regla: el menú del "+" permite cualquier opción.
   function crearNodo(mapa, padreId, tipo, datos) {
     var padre = mapa.nodos.find(function (n) { return n.id === padreId; });
     if (!padre || !TIPOS[tipo]) return null;
-    var x = padre.x + SEPX, y = yLibre(mapa, x, padre.y);
+    var molde = { tipo: tipo, piezas: [] };
+    var x = padre.x + anchoDe(padre) + HUECO, y = yLibre(mapa, x, padre.y, anchoDe(molde), altoDe(molde));
     // Pixel e Inversión son círculos chiquitos justo arriba de su tarjeta; Pixel a la izquierda e Inversión a la derecha.
-    if (MINI[tipo]) { x = padre.x + Math.round((ANCHO - 64) / 2) + (tipo === 'pixel' ? -40 : 40); y = padre.y - 92; }
+    if (MINI[tipo]) { x = padre.x + Math.round((anchoDe(padre) - 64) / 2) + (tipo === 'pixel' ? -40 : 40); y = padre.y - 92; }
     if (tipo === 'landing') {
       // La landing y sus 3 páginas van en una sola fila: se busca una fila libre para las 4.
       var filaLibre = function (yy) { for (var i = 0; i < 4; i++) { if (yLibre(mapa, x + i * SEPX, yy) !== yy) return false; } return true; };
@@ -117,6 +136,29 @@
     return nodo;
   }
 
+  // Mapas viejos tenían una tarjeta de anuncios por etapa: se juntan en una sola (las etapas se separan dentro de la tarjeta).
+  function fusionarAnuncios(mapa) {
+    var ans = mapa.nodos.filter(function (n) { return n.tipo === 'anuncios'; });
+    if (ans.length < 2) return mapa;
+    var base = ans[0], fuera = {};
+    ans.slice(1).forEach(function (o) {
+      fuera[o.id] = true;
+      base.piezas = base.piezas || [];
+      (o.piezas || []).forEach(function (id) { if (base.piezas.indexOf(id) < 0) base.piezas.push(id); });
+      mapa.nodos.forEach(function (n) { if (n.de === o.id) n.de = base.id; });
+    });
+    mapa.nodos = mapa.nodos.filter(function (n) { return !fuera[n.id]; });
+    if (/^Anuncios ·/.test(base.titulo || '')) base.titulo = 'Anuncios';
+    return mapa;
+  }
+  // Pasa un mapa guardado a la versión actual. Regresa true si cambió algo (para volver a acomodarlo y guardarlo).
+  function migrar(mapa) {
+    if (!mapa || mapa.v === 2) return false;
+    fusionarAnuncios(mapa);
+    mapa.v = 2;
+    return true;
+  }
+
   // Quita un nodo y todo lo que cuelga de él. La raíz no se quita.
   function quitarNodo(mapa, id) {
     if (id === 'raiz') return mapa;
@@ -131,24 +173,23 @@
 
   // Conecta al mapa los anuncios y el contenido que ya se hicieron para este producto.
   // piezas: { anuncios:[{id,titulo,fase}], contenido:[{id,titulo}] }. Lo que ya está conectado en alguna
-  // tarjeta no se repite: los anuncios van a una "Campaña de anuncios" por fase (se reusa si ya existe)
-  // y el contenido a una "Campaña de contenido". Regresa cuántas piezas se conectaron.
+  // tarjeta no se repite: todos los anuncios van a UNA "Campaña de anuncios" (se reusa si ya existe; las
+  // etapas se separan dentro de la tarjeta) y el contenido a una "Campaña de contenido".
+  // Regresa cuántas piezas se conectaron.
   function traerPiezas(mapa, piezas) {
     piezas = piezas || {};
     var usadas = {};
     mapa.nodos.forEach(function (n) { (n.piezas || []).forEach(function (id) { usadas[id] = true; }); });
     var total = 0;
-    function destino(tipo, fase) {
-      var ya = mapa.nodos.find(function (n) { return n.tipo === tipo && n.de === 'raiz' && (tipo !== 'anuncios' || n.fase === fase); });
+    function destino(tipo) {
+      var ya = mapa.nodos.find(function (n) { return n.tipo === tipo && n.de === 'raiz'; });
       if (ya) return ya;
-      var f = FASES.find(function (x) { return x.k === fase; });
-      return agregarHijo(mapa, 'raiz', tipo, tipo === 'anuncios' ? { fase: fase, titulo: 'Anuncios · ' + (f ? f.t.split(' · ')[0] : 'sin fase') } : { titulo: 'Contenido del producto' });
+      return agregarHijo(mapa, 'raiz', tipo, { titulo: tipo === 'anuncios' ? 'Anuncios' : 'Contenido del producto' });
     }
     function conectar(nodo, id) { if (!nodo) return; nodo.piezas = (nodo.piezas || []).concat([id]); usadas[id] = true; total++; }
     (piezas.anuncios || []).forEach(function (p) {
       if (!p || !p.id || usadas[p.id]) return;
-      var fase = FASES.some(function (f) { return f.k === p.fase; }) ? p.fase : 'adquisicion';
-      conectar(destino('anuncios', fase), p.id);
+      conectar(destino('anuncios'), p.id);
     });
     (piezas.contenido || []).forEach(function (p) {
       if (!p || !p.id || usadas[p.id]) return;
@@ -157,14 +198,57 @@
     return total;
   }
 
-  // Líneas entre padre e hijo (coordenadas de la esquina superior izquierda de cada tarjeta).
-  function conexiones(mapa) {
+  // Líneas entre padre e hijo. `med` (opcional) = tamaños reales medidos en pantalla { id:{w,h} }.
+  function conexiones(mapa, med) {
     var pos = {};
     mapa.nodos.forEach(function (n) { pos[n.id] = n; });
+    var tam = function (n) { return (med && med[n.id]) || { w: anchoDe(n), h: altoDe(n) }; };
     return mapa.nodos.filter(function (n) { return n.de && pos[n.de]; }).map(function (n) {
-      var p = pos[n.de];
-      return { x1: p.x + ANCHO, y1: p.y + ALTO / 2, x2: n.x, y2: n.y + ALTO / 2 };
+      var p = pos[n.de], tp = tam(p), tn = tam(n);
+      // Los círculos chicos (Pixel / Inversión) se conectan por arriba de su tarjeta.
+      if (MINI[n.tipo]) return { x1: n.x + tn.w / 2, y1: n.y + tn.h, x2: p.x + tp.w / 2, y2: p.y };
+      return { x1: p.x + tp.w, y1: p.y + tp.h / 2, x2: n.x, y2: n.y + tn.h / 2 };
     });
+  }
+
+  // Acomoda todo el mapa en columnas sin encimar tarjetas: cada hijo a la derecha de su padre.
+  function acomodar(mapa, med) {
+    var tam = function (n) { var m = med && med[n.id]; return m ? { w: m.w, h: m.h } : { w: anchoDe(n), h: altoDe(n) }; };
+    var hijos = {}, vistos = {}, cursor = 40;
+    mapa.nodos.forEach(function (n) { if (n.de && !MINI[n.tipo]) (hijos[n.de] = hijos[n.de] || []).push(n); });
+    function colocar(n, x) {
+      vistos[n.id] = true; n.x = x;
+      var t = tam(n), kids = (hijos[n.id] || []).filter(function (k) { return !vistos[k.id]; });
+      if (!kids.length) { n.y = cursor; cursor += t.h + 30; return; }
+      kids.forEach(function (k) { colocar(k, x + t.w + HUECO); });
+      var a = kids[0], b = kids[kids.length - 1];
+      n.y = Math.max(40, Math.round((a.y + b.y + tam(b).h - t.h) / 2));
+      cursor = Math.max(cursor, n.y + t.h + 30);
+    }
+    var raiz = mapa.nodos.find(function (n) { return n.id === 'raiz'; });
+    if (raiz) colocar(raiz, 40);
+    // Los círculos chicos van arriba de su tarjeta.
+    mapa.nodos.forEach(function (n) {
+      if (!MINI[n.tipo]) return;
+      var p = mapa.nodos.find(function (x) { return x.id === n.de; });
+      if (!p) return;
+      n.x = p.x + Math.round((tam(p).w - 64) / 2) + (n.tipo === 'pixel' ? -40 : 40);
+      n.y = p.y - 92;
+    });
+    return mapa;
+  }
+
+  // ─── Textos de las piezas: "En proceso · vie 11 dic" ───────────────────────
+  var ESTADOS = { idea: 'Idea', proceso: 'En proceso', programado: 'Programado', publicado: 'Publicado' };
+  function fechaCorta(iso) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return '';
+    var d = new Date(iso + 'T12:00:00');
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/[.,]/g, '');
+  }
+  function lineaEstado(p) {
+    var linea = [ESTADOS[p.estado] || '', fechaCorta(p.fecha)].filter(Boolean).join(' · ');
+    return linea || p.extra || '';
   }
 
   // ─── Pantalla: lienzo con zoom, arrastre y tarjetas ───────────────────────
@@ -174,7 +258,7 @@
     '.mc-grupo{display:flex;flex-wrap:wrap;gap:6px;align-items:center}' +
     '.mc-btn{font:700 13px Barlow,sans-serif;min-height:36px;padding:6px 14px;border-radius:10px;border:1.5px solid #0F0E0C;background:#fff;color:#0F0E0C;cursor:pointer}' +
     '.mc-btn.lima{background:#C9F507;border-color:#C9F507}' +
-    '.mc-lienzo{position:relative;height:min(68vh,620px);min-height:420px;overflow:hidden;background:#F6F7F1;border:1px solid #E4E6DB;border-radius:16px;cursor:grab;touch-action:none;' +
+    '.mc-lienzo{position:relative;height:min(72vh,680px);min-height:420px;overflow:hidden;background:#F6F7F1;border:1px solid #E4E6DB;border-radius:16px;cursor:grab;touch-action:none;' +
       'background-image:radial-gradient(#E4E6DB 1px,transparent 1px);background-size:22px 22px}' +
     '.mc-lienzo.arrastrando{cursor:grabbing}' +
     '.mc-mundo{position:absolute;left:0;top:0;transform-origin:0 0}' +
@@ -187,16 +271,40 @@
     '.mc-tipo{font:700 10.5px Barlow,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#5D6055}' +
     '.mc-tit{font:800 15px "Inter Tight",sans-serif;margin:2px 0 4px;word-break:break-word}' +
     '.mc-sub{font-size:12.5px;color:#5D6055}' +
+    // Tarjetas grandes tipo Jefe (Contenido y Anuncios)
+    '.mc-card.rico{width:' + ANCHO_RICO + 'px;min-height:0;padding:0;border:1.5px solid #E4E6DB;border-radius:18px;box-shadow:0 4px 18px rgba(15,14,12,.09)}' +
+    '.mc-card.rico.sel{box-shadow:0 0 0 3px #C9F507,0 4px 18px rgba(15,14,12,.09)}' +
+    '.mc-rc-in{padding:14px 16px 16px}' +
+    '.mc-rc-cab{display:flex;align-items:center;gap:10px;margin-right:34px}' +
+    '.mc-rc-logo{flex:0 0 auto;width:36px;height:36px;border-radius:10px;background:#C9F507;display:flex;align-items:center;justify-content:center;color:#0F0E0C}' +
+    '.mc-rc-t{font:400 22px/1 "Bebas Neue","Inter Tight",sans-serif;letter-spacing:.02em;color:#0F0E0C}' +
+    '.mc-rc-s{font:500 11.5px Barlow,sans-serif;color:#5D6055;margin-top:2px}' +
+    '.mc-rc-n{display:flex;align-items:baseline;gap:8px;margin:10px 0 8px}' +
+    '.mc-rc-num{font:400 32px/1 "Bebas Neue","Inter Tight",sans-serif;color:#0F0E0C}' +
+    '.mc-rc-lbl{flex:1;font:500 12px Barlow,sans-serif;color:#5D6055}' +
+    '.mc-rc-link{border:none;background:none;padding:0;font:700 12px Barlow,sans-serif;color:#0F0E0C;text-decoration:underline;cursor:pointer}' +
+    '.mc-rc-lista{display:grid;gap:6px;max-height:260px;overflow:auto;padding-right:2px;cursor:default}' +
+    '.mc-rc-sec{display:flex;justify-content:space-between;font:700 10.5px Barlow,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#5D6055;padding:10px 2px 2px;border-top:1.5px solid #E4E6DB;margin-top:6px}' +
+    '.mc-rc-sec:first-child{border-top:none;margin-top:0;padding-top:2px}' +
+    '.mc-fila{display:flex;gap:10px;align-items:center;background:#F6F7F1;border-radius:12px;padding:8px 10px}' +
+    '.mc-th{position:relative;flex:0 0 auto;width:38px;height:50px;border-radius:9px;background:#0F0E0C;overflow:hidden;display:flex;align-items:center;justify-content:center}' +
+    '.mc-th img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}' +
+    '.mc-th-tag{position:relative;font:800 9px "Inter Tight",sans-serif;letter-spacing:.04em;color:#C9F507}' +
+    '.mc-th.con-img .mc-th-tag{position:absolute;left:3px;bottom:3px;background:#0F0E0C;border-radius:5px;padding:1px 4px}' +
+    '.mc-fila-txt{display:grid;min-width:0}' +
+    '.mc-fila-txt b{font:800 13px "Inter Tight",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#0F0E0C}' +
+    '.mc-fila-txt small{font:500 11.5px Barlow,sans-serif;color:#5D6055}' +
+    '.mc-rc-vacio{font:500 12.5px Barlow,sans-serif;color:#5D6055;background:#F6F7F1;border-radius:12px;padding:12px}' +
+    '.mc-rc-ir{display:block;width:100%;margin-top:12px;border:none;border-radius:99px;background:#C9F507;color:#0F0E0C;font:800 12.5px Barlow,sans-serif;padding:10px 12px;cursor:pointer}' +
     '.mc-panel{margin-top:12px;background:#fff;border:1px solid #E4E6DB;border-radius:14px;padding:14px 16px;display:grid;gap:10px}' +
     '.mc-panel-t{font:800 17px "Inter Tight",sans-serif}' +
     '.mc-panel label{font:700 11.5px Barlow,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#5D6055;display:grid;gap:4px}' +
     '.mc-panel input,.mc-panel select,.mc-panel textarea{font:500 14px Barlow,sans-serif;padding:8px 10px;border:1.5px solid #E4E6DB;border-radius:10px;color:#0F0E0C;text-transform:none;letter-spacing:0;background:#fff}' +
     '.mc-ayuda{font-size:12.5px;color:#5D6055}' +
     '.mc-cuenta{display:inline-block;margin-top:4px;font:700 11.5px Barlow,sans-serif;background:#0F0E0C;color:#C9F507;border-radius:99px;padding:2px 8px}' +
-    'button.mc-pick{border:none;cursor:pointer;font-family:Barlow,sans-serif}' +
-    '.mc-panel .mc-pz-head,.mc-pop-box .mc-pz-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font:700 11.5px Barlow,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#5D6055;margin-bottom:6px}' +
+    '.mc-pop-box .mc-pz-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font:700 11.5px Barlow,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#5D6055;margin-bottom:6px}' +
     '.mc-pop-box .mc-pz-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;max-height:60vh;overflow:auto;padding:2px}' +
-    '.mc-panel .mc-pz,.mc-pop-box .mc-pz{display:flex;gap:10px;align-items:center;background:#EEEFEA;border:2px solid transparent;border-radius:14px;padding:10px 12px;cursor:pointer;font:500 13.5px Barlow,sans-serif;letter-spacing:0;text-transform:none;color:#0F0E0C}' +
+    '.mc-pop-box .mc-pz{display:flex;gap:10px;align-items:center;background:#EEEFEA;border:2px solid transparent;border-radius:14px;padding:10px 12px;cursor:pointer;font:500 13.5px Barlow,sans-serif;letter-spacing:0;text-transform:none;color:#0F0E0C}' +
     '.mc-pop-box .mc-pz.on{border-color:#0F0E0C;background:#fff}' +
     '.mc-pop-box .mc-pz input{display:none}' +
     '.mc-pop-box .mc-pz-tag{flex:0 0 auto;width:44px;height:44px;border-radius:10px;background:#0F0E0C;color:#C9F507;font:800 11px "Inter Tight",sans-serif;display:flex;align-items:center;justify-content:center;letter-spacing:.04em}' +
@@ -208,18 +316,15 @@
     '.mc-pop[hidden]{display:none}' +
     '.mc-pop-box{background:#fff;border-radius:18px;padding:18px;width:min(380px,100%);display:grid;gap:8px;box-shadow:0 10px 40px rgba(0,0,0,.25);font-family:Barlow,sans-serif;max-height:90vh;overflow:auto}' +
     '.mc-pop-box.ancho{width:min(780px,100%)}' +
-    '.mc-pop-box.mc-panel{margin:0;border:none;padding:18px}' +
     '.mc-pop-box h4{font:800 18px "Inter Tight",sans-serif;margin:0 0 4px;color:#0F0E0C}' +
     '.mc-pop-op{font:700 14px Barlow,sans-serif;text-align:left;padding:11px 14px;border-radius:12px;border:1.5px solid #E4E6DB;background:#EEEFEA;color:#0F0E0C;cursor:pointer}' +
     '.mc-pop-op:hover{border-color:#0F0E0C;background:#C9F507}' +
     '.mc-card.mini{width:64px;min-height:64px;height:64px;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;background:#E4E6DB}' +
-    '.mc-card.mini .mc-tipo,.mc-card.mini .mc-tit,.mc-card.mini .mc-cuenta{display:none}' +
+    '.mc-card.mini .mc-tipo,.mc-card.mini .mc-tit{display:none}' +
     '.mc-card.mini .mc-cab{margin:0}' +
     '.mc-card.mini .mc-sub{position:absolute;top:70px;left:-40px;width:144px;text-align:center;font-weight:700;color:#0F0E0C;font-size:12px}';
   var cssPuesto = false;
   function ponerCss() { if (cssPuesto || typeof document === 'undefined') return; cssPuesto = true; var s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); }
-  var PAGINAS = { landing: 1, pago: 1, gracias: 1, acceso: 1 };
-  var MINI = { pixel: 1, inversion: 1 };
   var P = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
   var MUNDO = P + '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9S14.5 18.4 12 21M12 3C9.5 5.6 8.2 8.6 8.2 12s1.3 6.4 3.8 9"/></svg>';
   var WA = P + '<path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z"/><path d="M9.2 8.8c.2 2.6 2.4 4.8 5 5l1.1-1.1-1.6-.9-.8.6c-.9-.4-1.6-1.1-2-2l.6-.8-.9-1.6z"/></svg>';
@@ -236,19 +341,25 @@
     metodo_pago: P + '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/></svg>',
     inversion: P + '<path d="M3 17l5.5-5.5 4 4L21 7"/><path d="M15 7h6v6"/></svg>'
   };
+  // Encabezado de las tarjetas grandes tipo Jefe.
+  var JEFE = {
+    contenido: { nombre: 'JEFE DE CONTENIDO', sub: 'Posts, reels e historias con tu voz', tag: 'POST', unidad: ['pieza conectada', 'piezas conectadas'], ir: 'Trabajar con Jefe de Contenido ›' },
+    anuncios: { nombre: 'JEFE DE ANUNCIOS', sub: 'Anuncios listos para Meta', tag: 'AD', unidad: ['anuncio conectado', 'anuncios conectados'], ir: 'Trabajar con Jefe de Anuncios ›' }
+  };
 
   // opts: { key, titulo, storage, campanas:[{id,label}], objetivos:[{key,label}],
-  //   productos:[{id,label,grupo}], productoActual, onProducto(id), onEditarPieza(tipo,id,valor),
-  //   piezas:{anuncios:[{id,titulo,fase,extra}], contenido:[{id,titulo,extra}]} }
+  //   productos:[{id,label,grupo}], productoActual, onProducto(id), onEditarPieza(tipo,id,valor), onIr(tipo),
+  //   piezas:{anuncios:[{id,titulo,fase,extra,estado,fecha,miniatura}], contenido:[{id,titulo,extra,estado,fecha,miniatura}]} }
   function montar(host, opts) {
     ponerCss();
     opts = opts || {};
-    var st = { mapa: mapaVacio(opts.titulo), sel: 'raiz', z: 1, px: 30, py: 30 };
+    var st = { mapa: mapaVacio(opts.titulo), sel: 'raiz', z: 1, px: 30, py: 30, med: {} };
     var timer = null;
     host.innerHTML = '<div class="mc"><div class="mc-bar"><div class="mc-grupo">' +
       '<button type="button" class="mc-btn lima" data-mc="nueva-contenido">+ Campaña de contenido</button>' +
       '<button type="button" class="mc-btn lima" data-mc="nueva-anuncios">+ Campaña de anuncios</button>' +
-      '<button type="button" class="mc-btn" data-mc="traer">Traer lo que ya hicimos</button></div>' +
+      '<button type="button" class="mc-btn" data-mc="traer">Traer lo que ya hicimos</button>' +
+      '<button type="button" class="mc-btn" data-mc="acomodar">Acomodar</button></div>' +
       '<div class="mc-grupo"><button type="button" class="mc-btn" data-mc="menos" aria-label="Alejar">−</button>' +
       '<span class="mc-ayuda" data-mc="porc">100%</span><button type="button" class="mc-btn" data-mc="mas" aria-label="Acercar">+</button>' +
       '<button type="button" class="mc-btn" data-mc="ajustar">Ver todo</button></div></div>' +
@@ -264,14 +375,18 @@
     function nodo(id) { return st.mapa.nodos.find(function (x) { return x.id === id; }); }
     var PZ = opts.piezas || {};
     function listaDe(tipo) { return tipo === 'anuncios' ? (PZ.anuncios || []) : tipo === 'contenido' ? (PZ.contenido || []) : []; }
-    function cuentaPiezas(n) {
-      var ids = {}; listaDe(n.tipo).forEach(function (p) { ids[p.id] = true; });
-      return (n.piezas || []).filter(function (id) { return ids[id]; }).length;
+    function piezasDe(n) {
+      var mias = n.piezas || [];
+      return listaDe(n.tipo).filter(function (p) { return mias.indexOf(p.id) >= 0; });
     }
     function etapaDe(tipo, p) {
       if (tipo !== 'anuncios') return '';
       var f = FASES.find(function (x) { return x.k === p.fase; }); return f ? f.t.split(' · ')[0] : 'Sin etapa';
     }
+    function ordenarPorFecha(lista) {
+      return lista.slice().sort(function (a, b) { var fa = a.fecha || '9999', fb = b.fecha || '9999'; return fa < fb ? -1 : fa > fb ? 1 : 0; });
+    }
+    function tam(n) { var m = st.med[n.id]; return m && m.w ? m : { w: anchoDe(n), h: altoDe(n) }; }
 
     // Menú del "+": todas las opciones; las sugeridas primero. Pixel se ofrece como "Pixel e Inversión" (siempre juntos).
     function opcionesMenu(tipo) {
@@ -295,18 +410,18 @@
     }
     // Cuadro de piezas (anuncios o contenido) que se abre desde la tarjeta.
     function abrirPiezas(id) {
-      var n = nodo(id); if (!n || (n.tipo !== 'anuncios' && n.tipo !== 'contenido')) return;
+      var n = nodo(id); if (!n || !RICOS[n.tipo]) return;
       st.sel = id; popPiezas = id;
       var todas = listaDe(n.tipo), mias = n.piezas || [];
       var elegidas = todas.filter(function (p) { return mias.indexOf(p.id) >= 0; }).length;
       var cuerpo = todas.length ? '<div class="mc-pz-grid">' + todas.map(function (p) {
           var on = mias.indexOf(p.id) >= 0;
           return '<label class="mc-pz' + (on ? ' on' : '') + '"><input type="checkbox" data-pieza="' + esc(p.id) + '"' + (on ? ' checked' : '') + '>' +
-            '<span class="mc-pz-tag">' + (n.tipo === 'anuncios' ? 'AD' : 'POST') + '</span>' +
-            '<span class="mc-pz-txt"><b>' + esc(p.titulo || '(sin título)') + '</b><small>' + esc([etapaDe(n.tipo, p), p.extra].filter(Boolean).join(' · ')) + '</small></span></label>';
+            '<span class="mc-pz-tag">' + JEFE[n.tipo].tag + '</span>' +
+            '<span class="mc-pz-txt"><b>' + esc(p.titulo || '(sin título)') + '</b><small>' + esc([etapaDe(n.tipo, p), lineaEstado(p)].filter(Boolean).join(' · ')) + '</small></span></label>';
         }).join('') + '</div>'
         : '<div class="mc-ayuda">' + (n.tipo === 'anuncios' ? 'Todavía no hay anuncios guardados para este producto. Hazlos en el Generador con IA.' : 'Todavía no hay contenido guardado para este producto. Hazlo en el Jefe de Contenido.') + '</div>';
-      popEl.innerHTML = '<div class="mc-pop-box ancho mc-panel"><div class="mc-pz-head"><span>' +
+      popEl.innerHTML = '<div class="mc-pop-box ancho"><div class="mc-pz-head"><span>' +
         (n.tipo === 'anuncios' ? 'Anuncios de este producto (de cualquier etapa)' : 'Contenido de este producto') + '</span><span class="mc-cuenta">' +
         elegidas + ' elegido' + (elegidas === 1 ? '' : 's') + '</span></div>' + cuerpo +
         '<div><button type="button" class="mc-btn lima" data-mc="cerrar-pop">Listo</button></div></div>';
@@ -325,34 +440,68 @@
       $('porc').textContent = Math.round(st.z * 100) + '%';
     }
     function dibujarLineas() {
-      svg.innerHTML = conexiones(st.mapa).map(function (c) {
+      svg.innerHTML = conexiones(st.mapa, st.med).map(function (c) {
         var mx = (c.x1 + c.x2) / 2;
         return '<path d="M' + c.x1 + ',' + c.y1 + ' C' + mx + ',' + c.y1 + ' ' + mx + ',' + c.y2 + ' ' + c.x2 + ',' + c.y2 + '" fill="none" stroke="#0F0E0C" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>';
       }).join('');
     }
     function subtitulo(n) {
-      if (n.tipo === 'anuncios') return (FASES.find(function (f) { return f.k === n.fase; }) || { t: 'Fase sin elegir' }).t;
       if (n.tipo === 'objetivo') return ((opts.objetivos || []).find(function (o) { return o.key === n.objetivo; }) || { label: 'Objetivo sin elegir' }).label;
       if (n.tipo === 'inversion') return n.monto ? '$' + n.monto + ' MXN' : 'Sin monto';
       return n.nota ? n.nota.slice(0, 70) : '';
     }
+
+    // Una fila de la lista: miniatura (cuadro negro con la etiqueta, o la imagen) + título + "En proceso · vie 11 dic".
+    function htmlFila(tipo, p) {
+      var img = p.miniatura ? '<img src="' + esc(p.miniatura) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '';
+      return '<div class="mc-fila"><span class="mc-th' + (img ? ' con-img' : '') + '">' + img + '<span class="mc-th-tag">' + JEFE[tipo].tag + '</span></span>' +
+        '<span class="mc-fila-txt"><b>' + esc(p.titulo || '(sin título)') + '</b><small>' + esc(lineaEstado(p)) + '</small></span></div>';
+    }
+    // Tarjeta grande tipo Jefe. En Anuncios las tres etapas van en la misma tarjeta, separadas por una línea.
+    function htmlRico(n) {
+      var j = JEFE[n.tipo], mias = piezasDe(n), c = mias.length, cuerpo;
+      if (!c) cuerpo = '<div class="mc-rc-vacio">Todavía no hay piezas elegidas. Toca "Elegir piezas".</div>';
+      else if (n.tipo === 'anuncios') {
+        var grupos = FASES.map(function (f) { return { t: f.t, ps: [] }; });
+        grupos.push({ t: 'Sin etapa', ps: [] });
+        mias.forEach(function (p) {
+          var i = FASES.findIndex(function (f) { return f.k === p.fase; });
+          grupos[i < 0 ? grupos.length - 1 : i].ps.push(p);
+        });
+        cuerpo = grupos.filter(function (g) { return g.ps.length; }).map(function (g) {
+          return '<div class="mc-rc-sec"><span>' + esc(g.t) + '</span><span>' + g.ps.length + '</span></div>' +
+            ordenarPorFecha(g.ps).map(function (p) { return htmlFila(n.tipo, p); }).join('');
+        }).join('');
+      } else cuerpo = ordenarPorFecha(mias).map(function (p) { return htmlFila(n.tipo, p); }).join('');
+      return '<div class="mc-rc-in">' +
+        '<div class="mc-rc-cab"><span class="mc-rc-logo">' + ICONOS[n.tipo] + '</span><span><div class="mc-rc-t">' + j.nombre + '</div><div class="mc-rc-s">' + esc(j.sub) + '</div></span></div>' +
+        '<div class="mc-rc-n"><span class="mc-rc-num">' + c + '</span><span class="mc-rc-lbl">' + (c === 1 ? j.unidad[0] : j.unidad[1]) + '</span>' +
+        '<button type="button" class="mc-rc-link" data-pick="' + n.id + '">Elegir piezas</button></div>' +
+        '<div class="mc-rc-lista">' + cuerpo + '</div>' +
+        '<button type="button" class="mc-rc-ir" data-ir="' + n.tipo + '">' + j.ir + '</button></div>';
+    }
+
     function dibujar() {
-      dibujarLineas();
       tarj.innerHTML = st.mapa.nodos.map(function (n) {
         var tipo = TIPOS[n.tipo] || { t: n.tipo, hijos: [] };
-        var sub = subtitulo(n);
-        var cuenta = cuentaPiezas(n);
-        var esPiezas = n.tipo === 'anuncios' || n.tipo === 'contenido';
-        // Toca el cuadro de piezas: se abre aquí mismo, con las piezas en cuadros.
-        var badge = esPiezas ? '<button type="button" class="mc-cuenta mc-pick" data-pick="' + n.id + '">' +
-          (cuenta ? cuenta + (n.tipo === 'anuncios' ? ' anuncio' : ' pieza') + (cuenta === 1 ? '' : 's') + ' conectad' + (n.tipo === 'anuncios' ? 'o' : 'a') + (cuenta === 1 ? '' : 's') : 'Elegir piezas') + '</button>' : '';
         // Cada tarjeta tiene su "+": abre el menú con todas las opciones.
         var boton = '<button type="button" class="mc-plus" data-plus="' + n.id + '" aria-label="Agregar a esta tarjeta" title="Agregar">+</button>';
-        var cls = 'mc-card' + (n.tipo === 'producto' ? ' raiz' : '') + (PAGINAS[n.tipo] ? ' pagina' : '') + (MINI[n.tipo] ? ' mini' : '') + (st.sel === n.id ? ' sel' : '');
-        return '<div class="' + cls + '" data-id="' + n.id + '" style="left:' + n.x + 'px;top:' + n.y + 'px">' +
+        var cls = 'mc-card' + (RICOS[n.tipo] ? ' rico' : '') + (n.tipo === 'producto' ? ' raiz' : '') + (PAGINAS[n.tipo] ? ' pagina' : '') + (MINI[n.tipo] ? ' mini' : '') + (st.sel === n.id ? ' sel' : '');
+        var pos = 'left:' + n.x + 'px;top:' + n.y + 'px';
+        if (RICOS[n.tipo]) return '<div class="' + cls + '" data-id="' + n.id + '" style="' + pos + '">' + htmlRico(n) + boton + '</div>';
+        var sub = subtitulo(n);
+        return '<div class="' + cls + '" data-id="' + n.id + '" style="' + pos + '">' +
           '<div class="mc-cab"><span class="mc-ico">' + (ICONOS[n.tipo] || '') + '</span><div class="mc-tipo">' + esc(tipo.t) + '</div></div><div class="mc-tit">' + esc(n.titulo) + '</div>' +
-          (sub ? '<div class="mc-sub">' + esc(sub) + '</div>' : '') + badge + boton + '</div>';
+          (sub ? '<div class="mc-sub">' + esc(sub) + '</div>' : '') + boton + '</div>';
       }).join('');
+      // Una miniatura que no carga se quita y queda el cuadro negro con la etiqueta.
+      tarj.querySelectorAll('.mc-th img').forEach(function (im) {
+        im.addEventListener('error', function () { if (im.parentNode) im.parentNode.classList.remove('con-img'); im.remove(); });
+      });
+      // Se miden las tarjetas reales para que las líneas lleguen al centro de cada una.
+      st.med = {};
+      tarj.querySelectorAll('.mc-card').forEach(function (el) { if (el.offsetWidth) st.med[el.dataset.id] = { w: el.offsetWidth, h: el.offsetHeight }; });
+      dibujarLineas();
       aplicarVista();
       dibujarPanel();
     }
@@ -378,9 +527,9 @@
       } else {
         campos += '<label>Nombre<input data-campo="titulo" value="' + esc(n.titulo) + '"></label>';
       }
-      if (n.tipo === 'anuncios' || n.tipo === 'contenido') {
+      if (RICOS[n.tipo]) {
         // Las piezas elegidas se editan aquí: el cambio se escribe en la pieza original (Anuncios o Contenido).
-        var editables = listaDe(n.tipo).filter(function (p) { return (n.piezas || []).indexOf(p.id) >= 0; });
+        var editables = piezasDe(n);
         campos += '<div class="mc-ayuda">' + (editables.length
           ? 'Piezas elegidas. Edita aquí el título: se guarda también en ' + (n.tipo === 'anuncios' ? 'Anuncios' : 'Contenido') + '.'
           : 'Todavía no hay piezas elegidas. Toca "Elegir piezas" en la tarjeta.') + '</div>' +
@@ -389,7 +538,6 @@
           }).join('');
       }
       if (n.tipo === 'anuncios') {
-        campos += '<label>Fase<select data-campo="fase">' + opciones(FASES, n.fase, 'Elige una fase', 'k', 't') + '</select></label>';
         campos += '<label>Campaña de Ads (de Estructura de Ads)<select data-campo="campana">' + opciones(opts.campanas || [], n.campana, 'Ninguna todavía', 'id', 'label') + '</select></label>';
       }
       if (n.tipo === 'objetivo') {
@@ -412,15 +560,21 @@
       panel.innerHTML = '<div class="mc-panel">' + campos +
         (n.id !== 'raiz' ? '<div><button type="button" class="mc-btn" data-mc="quitar">Quitar esta tarjeta y lo que sigue</button></div>' : '') + '</div>';
     }
-    function zoom(f) { st.z = Math.min(2, Math.max(0.35, st.z * f)); aplicarVista(); }
+    function zoom(f) { st.z = Math.min(2, Math.max(0.3, st.z * f)); aplicarVista(); }
     function verTodo() {
       var ns = st.mapa.nodos, w = lienzo.clientWidth || 900, h = lienzo.clientHeight || 500;
       var x0 = Math.min.apply(null, ns.map(function (n) { return n.x; })), y0 = Math.min.apply(null, ns.map(function (n) { return n.y; }));
-      var x1 = Math.max.apply(null, ns.map(function (n) { return n.x + ANCHO; })), y1 = Math.max.apply(null, ns.map(function (n) { return n.y + ALTO + 40; }));
-      st.z = Math.min(1, Math.max(0.35, Math.min((w - 60) / (x1 - x0), (h - 60) / (y1 - y0))));
+      var x1 = Math.max.apply(null, ns.map(function (n) { return n.x + tam(n).w; })), y1 = Math.max.apply(null, ns.map(function (n) { return n.y + tam(n).h + 40; }));
+      st.z = Math.min(1, Math.max(0.3, Math.min((w - 60) / (x1 - x0), (h - 60) / (y1 - y0))));
       st.px = Math.round((w - (x1 - x0) * st.z) / 2 - x0 * st.z);
       st.py = Math.round((h - (y1 - y0) * st.z) / 2 - y0 * st.z);
       aplicarVista();
+    }
+    // Acomoda todo sin encimar: se dibuja para medir las tarjetas reales, se acomoda y se vuelve a dibujar.
+    function acomodarUI() {
+      dibujar();
+      acomodar(st.mapa, st.med);
+      dibujar(); verTodo(); guardar();
     }
 
     // Arrastrar: el fondo mueve la vista; una tarjeta se mueve sola. Si casi no se movió, es un clic (elige la tarjeta).
@@ -466,6 +620,8 @@
 
     host.addEventListener('click', function (e) {
       if (e.target === popEl) { cerrarPop(); return; }
+      var ir = e.target.closest('[data-ir]');
+      if (ir) { if (opts.onIr) opts.onIr(ir.dataset.ir); return; }
       var pk = e.target.closest('[data-pick]');
       if (pk) { abrirPiezas(pk.dataset.pick); return; }
       var plus = e.target.closest('[data-plus]');
@@ -483,8 +639,7 @@
           dibujar(); guardar();
           return;
         }
-        var datos = tipo === 'anuncios' ? { fase: 'adquisicion' } : {};
-        var nuevo = crearNodo(st.mapa, padre, tipo, datos);
+        var nuevo = crearNodo(st.mapa, padre, tipo, {});
         // Una campaña de anuncios siempre trae su Objetivo de Meta Ads.
         if (nuevo && tipo === 'anuncios') crearNodo(st.mapa, nuevo.id, 'objetivo', {});
         if (nuevo) { st.sel = nuevo.id; dibujar(); guardar(); }
@@ -494,13 +649,13 @@
       if (!b || b.tagName !== 'BUTTON') return;
       var a = b.dataset.mc, cambia = false;
       if (a === 'nueva-contenido') { var r1 = agregarHijo(st.mapa, 'raiz', 'contenido', {}); if (r1) { st.sel = r1.id; cambia = true; } }
-      if (a === 'nueva-anuncios') { var r2 = agregarHijo(st.mapa, 'raiz', 'anuncios', { fase: 'adquisicion' }); if (r2) { st.sel = r2.id; cambia = true; } }
+      if (a === 'nueva-anuncios') { var r2 = agregarHijo(st.mapa, 'raiz', 'anuncios', {}); if (r2) { st.sel = r2.id; cambia = true; } }
       if (a === 'traer') {
         var cuantas = traerPiezas(st.mapa, PZ);
-        cambia = cuantas > 0;
-        if (!cuantas) window.alert(listaDe('anuncios').length || listaDe('contenido').length ? 'Todo lo que ya hiciste para este producto ya está en el mapa.' : 'Todavía no hay anuncios ni contenido guardados para este producto.');
-        else setTimeout(verTodo, 30);
+        if (cuantas) { acomodarUI(); return; }
+        window.alert(listaDe('anuncios').length || listaDe('contenido').length ? 'Todo lo que ya hiciste para este producto ya está en el mapa.' : 'Todavía no hay anuncios ni contenido guardados para este producto.');
       }
+      if (a === 'acomodar') { acomodarUI(); return; }
       if (a === 'mas') zoom(1.2);
       if (a === 'menos') zoom(1 / 1.2);
       if (a === 'ajustar') verTodo();
@@ -555,18 +710,20 @@
         var previo = null;
         try { previo = r && r.value ? JSON.parse(r.value) : null; } catch (er) { previo = null; }
         if (previo && Array.isArray(previo.nodos) && previo.nodos.length) {
+          var cambio = migrar(previo); // mapas viejos: las 3 tarjetas de anuncios pasan a una sola
           st.mapa = previo;
           var raiz = nodo('raiz');
           if (raiz && opts.titulo) raiz.titulo = opts.titulo;
-          dibujar(); verTodo();
-        } else if (opts.productoActual && traerPiezas(st.mapa, PZ)) { dibujar(); verTodo(); guardar(); }
+          if (cambio) acomodarUI(); else { dibujar(); verTodo(); }
+        } else if (opts.productoActual && traerPiezas(st.mapa, PZ)) { acomodarUI(); }
       }).catch(function () {});
     }
   }
 
   return {
-    TIPOS: TIPOS, FASES: FASES, ANCHO: ANCHO, ALTO: ALTO, SUGERIDOS: SUGERIDOS,
+    TIPOS: TIPOS, FASES: FASES, ANCHO: ANCHO, ALTO: ALTO, ANCHO_RICO: ANCHO_RICO, SUGERIDOS: SUGERIDOS,
     mapaVacio: mapaVacio, agregarHijo: agregarHijo, crearNodo: crearNodo, puedeUnir: puedeUnir, desciende: desciende,
-    traerPiezas: traerPiezas, quitarNodo: quitarNodo, conexiones: conexiones, montar: montar
+    fusionarAnuncios: fusionarAnuncios, migrar: migrar, acomodar: acomodar, anchoDe: anchoDe, altoDe: altoDe,
+    lineaEstado: lineaEstado, traerPiezas: traerPiezas, quitarNodo: quitarNodo, conexiones: conexiones, montar: montar
   };
 });
