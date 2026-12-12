@@ -1552,6 +1552,25 @@ GuiaJefe.registrar({
   await cargarTarjetas();
   if(window.__foco) window.__foco.onChange(alCambiarFoco);
   if(llegada) GuiaJefe.iniciar('whatsapp');
+  // Llegada desde el Mapa de campaña (Jefe de Anuncios) con "Pedir sugerencia": el producto queda en el filtro y el Jefe da su
+  // recomendación según el lugar del paso en la cadena. Los datos vienen por sessionStorage (no por la URL).
+  if(new URLSearchParams(location.search).get('sugerir') === 'mapa'){
+    let p = null;
+    try{ p = JSON.parse(sessionStorage.getItem('jh-sugerir-wa') || 'null'); sessionStorage.removeItem('jh-sugerir-wa'); }catch(e){ p = null; }
+    if(p && Date.now() - (p.t || 0) < 10 * 60 * 1000){
+      if(p.productoId && window.__foco){ try{ window.__foco.set(p.productoId); }catch(e){} await new Promise((r) => setTimeout(r, 700)); }
+      const texto = [
+        'Estoy armando mi mapa de campaña de ' + (p.producto ? 'el producto «' + p.producto + '»' : 'mi producto') + ' y llegué al paso «' + p.fase + '».',
+        'Este paso ' + p.lugar + '.',
+        p.objetivo ? 'Los anuncios tienen el objetivo de Meta Ads: ' + p.objetivo + '.' : '',
+        p.link ? 'La página de la campaña es: ' + p.link : '',
+        p.nota ? 'Nota mía: ' + p.nota : '',
+        'No es un mensaje de un cliente: quiero tu recomendación como Jefe de WhatsApp y Ventas. Dime qué mensaje o secuencia conviene en este punto (cuándo mandarlo, qué decir, qué pedir) y cuál es el error más común aquí. Usa todo lo que sabes de mi negocio, mi producto y mi cliente.'
+      ].filter(Boolean).join('\n');
+      document.getElementById('liveInput').value = texto;
+      askAgent();
+    }
+  }
 })();
 </script>
 <div class="modal-fondo" id="confirmEst" hidden role="dialog" aria-modal="true" aria-labelledby="confirmEstTitulo">
