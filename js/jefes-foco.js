@@ -827,6 +827,17 @@
     refrescar: function () { aplicar(actual.id); guardarLS(); pintar(); },
     altaProducto: altaProducto,
     // qué partes del 366 ya tiene un producto, calculado con lo que la página tiene en memoria (para decirle al chat qué toca)
+    // Qué partes del 366 le faltan a un producto (lee lo guardado ahora mismo; sirve en cualquier página, no solo en la pastilla).
+    // Devuelve la lista de partes que faltan, o null si el producto ni siquiera tiene ficha en Producto 366.
+    faltan366De: async function (nombre) {
+      var prod = (await leer('brand-book.366-producto')) || (await leer('brand-book.evergreen-producto'));
+      var perf = await leer('brand-book.audiencias');
+      if (!aLista(perf).length) perf = (await leer('brand-book.366-perfil-cliente')) || (await leer('brand-book.evergreen-perfil-cliente'));
+      var sis = (await leer('brand-book.366-sistema')) || (await leer('brand-book.evergreen-sistema'));
+      var com = (await leer('brand-book.366-comunicacion')) || (await leer('brand-book.evergreen-comunicacion'));
+      var e = calcular366(aLista(prod), aLista(perf), aLista(sis), aLista(com))[norm(nombre)];
+      return e ? e.faltan.slice() : null;
+    },
     estado366De: function (nombre, prods, perfiles, sistemas, coms) {
       var m = calcular366(prods || [], perfiles || [], sistemas || [], coms || []);
       return m[norm(nombre)] || null;

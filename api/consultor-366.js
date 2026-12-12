@@ -849,6 +849,39 @@ const TEMPORADA_INSTRUCCION_EXTRAER = [
   'Las fechas de la campaña activa NO van por chat; el producto solo si se acordó por chat al arrancar la campaña (campo "Producto de la campaña"). Sin texto antes, entre ni después de los bloques. Si no hay nada acordado, responde exactamente: SIN_CAMBIOS',
 ].join(' ');
 
+// Etiquetas @ de producto en el chat de Temporada: la página calcula qué partes del 366 le faltan a cada producto
+// etiquetado (es la verdad) y aquí solo se arma el texto para el Jefe.
+const ESTADO366_PANTALLA = {
+  'ficha del producto': 'Producto 366 (paso 2)',
+  'cliente ideal': 'Tu cliente ideal (paso 3)',
+  'sistema para vender': 'Sistema para vender 366 (paso 4)',
+  'comunicación': 'Comunicación 366 (paso 5)',
+};
+function temporadaFormatearEtiquetas366(lista) {
+  if (!Array.isArray(lista) || !lista.length) return '';
+  const lineas = [];
+  lista.slice(0, 3).forEach((p) => {
+    if (!p || typeof p !== 'object') return;
+    const nombre = String(p.nombre || '').trim().slice(0, 120);
+    if (!nombre) return;
+    if (!Array.isArray(p.faltan)) {
+      lineas.push('- «' + nombre + '»: todavía no tiene ficha en Producto 366; las cuatro partes del 366 están por llenar (empieza por Producto 366, paso 2).');
+      return;
+    }
+    const faltan = p.faltan.filter((f) => typeof f === 'string' && Object.prototype.hasOwnProperty.call(ESTADO366_PANTALLA, f));
+    if (!faltan.length) {
+      lineas.push('- «' + nombre + '»: 366 COMPLETO (ficha, cliente ideal, sistema y comunicación).');
+      return;
+    }
+    lineas.push('- «' + nombre + '»: FALTAN en el 366 → ' + faltan.map((f) => f + ' (' + ESTADO366_PANTALLA[f] + ')').join('; ') + '.');
+  });
+  if (!lineas.length) return '';
+  return 'ETIQUETAS @ DE PRODUCTO EN ESTE MENSAJE (la página revisó el Jefe 366 de cada uno; es la verdad, no la recalcules):\n' +
+    lineas.join('\n') +
+    '\nSi la usuaria pregunta qué le falta a ese producto, respóndele con esta lista en orden de paso y dile en qué pantalla del Jefe 366 se llena cada parte. ' +
+    'Tú eres el Jefe de Temporada: no llenes ni guardes el 366 de ese producto desde aquí, y no conviertas esta revisión en una campaña.';
+}
+
 async function manejarChatTemporada(req, res) {
   const ip = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').toString().split(',')[0].trim();
   if (builderRateLimited(ip)) {
@@ -945,7 +978,8 @@ async function manejarChatTemporada(req, res) {
     const otrasCampanas = temporadaFormatearOtrasCampanas(campanas, campanaId);
     if (otrasCampanas) partesContexto.push(otrasCampanas);
     // La campaña en curso se edita durante el chat: va al final, fuera de la caché.
-    const system = systemConCache(cargarPromptTemporada(), partesContexto.join('\n\n'), temporadaFormatearCampana(campana, catalogoProd, gruposNegocio) + (typeof body.estadoDocumento === 'string' && body.estadoDocumento.trim() ? '\n\nESTADO REAL DE LLENADO DEL DOCUMENTO (lo calcula la página, es la verdad; si un módulo dice INCOMPLETO la campaña NO está completa):\n' + body.estadoDocumento.trim().slice(0, 3000) : ''));
+    const etiquetas366 = temporadaFormatearEtiquetas366(body.estado366);
+    const system = systemConCache(cargarPromptTemporada(), partesContexto.join('\n\n'), temporadaFormatearCampana(campana, catalogoProd, gruposNegocio) + (etiquetas366 ? '\n\n' + etiquetas366 : '') + (typeof body.estadoDocumento === 'string' && body.estadoDocumento.trim() ? '\n\nESTADO REAL DE LLENADO DEL DOCUMENTO (lo calcula la página, es la verdad; si un módulo dice INCOMPLETO la campaña NO está completa):\n' + body.estadoDocumento.trim().slice(0, 3000) : ''));
     const conAdjuntos = imagenes.length > 0 || !!txtConversacion.trim();
 
     const { ok, status, data } = await llamarClaude(system, {

@@ -229,6 +229,10 @@
   /* Palabras o links larguísimos no ensanchan el chat: se parten y el chat ya no se desliza hacia los lados */
   .chat-msg{overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%;box-sizing:border-box;}
   .chat-msg{font-family:Barlow,sans-serif;}
+  /* @ para etiquetar un producto en el chat (lista de productos encima de la barra) */
+  .menu-etiqueta-t{position:fixed;z-index:120;max-height:260px;overflow-y:auto;background:#fff;border:1px solid #E5E7EB;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:6px;display:flex;flex-direction:column;}
+  .menu-etiqueta-t button{text-align:left;background:transparent;border:none;border-radius:10px;padding:9px 10px;font:600 14.5px Barlow,sans-serif;color:#111827;cursor:pointer;}
+  .menu-etiqueta-t button:hover{background:#F1FFC2;}
   .chat-msg-assistant{background:#fff;border:1px solid #E5E7EB;color:#111827;border-bottom-left-radius:3px;}
   .chat-msg-user{border-bottom-right-radius:3px;}
   .chat-msg-actions button{font-family:Barlow,sans-serif;color:var(--accent-texto);text-transform:none;font-size:12.5px;}
@@ -2001,6 +2005,68 @@ function renderChatThread(alInicioDeRespuesta){
     }
   }
 }
+/* ─── @ para etiquetar un producto: el Jefe dice qué partes de su 366 le faltan (lo calcula la página, js/jefes-foco.js) ─── */
+let menuEtiquetaT=null;
+function cerrarEtiquetaT(){ if(menuEtiquetaT){ menuEtiquetaT.remove(); menuEtiquetaT=null; } }
+function revisarEtiquetaT(ta){
+  const antes=ta.value.slice(0,ta.selectionStart);
+  const m=antes.match(/(^|\s)@([^\s@]*)$/);
+  cerrarEtiquetaT();
+  if(!m || !window.__foco || !window.__foco.lista) return;
+  const q=m[2].toLowerCase();
+  const opts=window.__foco.lista().filter(p=>p && p.nombre && String(p.nombre).toLowerCase().indexOf(q)!==-1).slice(0,8);
+  if(!opts.length) return;
+  const box=document.createElement('div');
+  box.className='menu-etiqueta-t';
+  opts.forEach(p=>{
+    const nombre=String(p.nombre).trim();
+    const b=document.createElement('button');
+    b.type='button';
+    b.textContent=nombre;
+    b.onmousedown=e=>{ e.preventDefault(); elegirEtiquetaT(ta,m[2],nombre); };
+    box.appendChild(b);
+  });
+  document.body.appendChild(box);
+  const r=ta.getBoundingClientRect();
+  box.style.left=Math.max(8,r.left)+'px';
+  box.style.width=Math.min(380,window.innerWidth-16)+'px';
+  box.style.bottom=(window.innerHeight-r.top+6)+'px';
+  menuEtiquetaT=box;
+}
+function elegirEtiquetaT(ta,consulta,nombre){
+  const pos=ta.selectionStart;
+  const inicio=pos-consulta.length-1;
+  ta.value=ta.value.slice(0,inicio)+'@'+nombre+' '+ta.value.slice(pos);
+  const nueva=inicio+nombre.length+2;
+  try{ ta.setSelectionRange(nueva,nueva); }catch(e){}
+  cerrarEtiquetaT();
+  ta.focus();
+  ta.dispatchEvent(new Event('input'));
+}
+// Productos etiquetados en el mensaje (solo los que siguen con su @ en el texto) y qué partes del 366 les faltan.
+async function etiquetasProducto366(texto){
+  const foco=window.__foco;
+  if(!foco || !foco.lista || !foco.faltan366De) return [];
+  try{ if(foco.ready) await foco.ready; }catch(e){}
+  const tag=foco.lista().filter(p=>p && p.nombre && texto.indexOf('@'+String(p.nombre).trim())!==-1);
+  const out=[];
+  for(const p of tag.slice(0,3)){
+    const nombre=String(p.nombre).trim();
+    let faltan=null;
+    try{ faltan=await foco.faltan366De(nombre); }catch(e){}
+    out.push({nombre:nombre, faltan:faltan});
+  }
+  return out;
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  const ta=document.getElementById('chat-input');
+  if(!ta) return;
+  ta.addEventListener('input',()=>revisarEtiquetaT(ta));
+  ta.addEventListener('keyup',e=>{ if(e.key!=='Escape') revisarEtiquetaT(ta); });
+  ta.addEventListener('keydown',e=>{ if(e.key==='Escape') cerrarEtiquetaT(); });
+  ta.addEventListener('blur',()=>setTimeout(cerrarEtiquetaT,150));
+});
+
 async function enviarMensajeChat(){
   if(chatBusy) return;
   const input=document.getElementById('chat-input');
@@ -2015,11 +2081,12 @@ async function enviarMensajeChat(){
   renderChatThread();
   guardarChatsEnCampana();
   document.getElementById('chat-send-btn').disabled=true;
+  const estado366=await etiquetasProducto366(texto);
   try{
     const res=await fetch('/api/consultor-366',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({ messages:chatMessages, cliente:CLIENTE_ID, campanaId:camp.id, agente:'temporada', modulo:'plan', imagenes:chatImagenes, txtConversacion:chatTxtConversacion, producto_origen:camp.producto_origen||'evergreen', producto_id:camp.producto_id||'', producto_nombre:camp.producto_nombre||'', grupo_id:camp.grupo_id||'', estadoDocumento:textoEstadoDocumento(camp) }),
+      body:JSON.stringify({ messages:chatMessages, cliente:CLIENTE_ID, campanaId:camp.id, agente:'temporada', modulo:'plan', estado366:estado366, imagenes:chatImagenes, txtConversacion:chatTxtConversacion, producto_origen:camp.producto_origen||'evergreen', producto_id:camp.producto_id||'', producto_nombre:camp.producto_nombre||'', grupo_id:camp.grupo_id||'', estadoDocumento:textoEstadoDocumento(camp) }),
     });
     const data=await res.json();
     if(!res.ok){
