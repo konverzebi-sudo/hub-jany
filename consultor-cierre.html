@@ -949,6 +949,35 @@ async function calcularDiagnostico() {
 })();
 window.addEventListener('popstate', () => { if (rutaActual) volverASelectorRuta(); });
 
+// Llegada desde el Mapa de campaña (Jefe de Anuncios) con "Analizar con Jefe de Resultados": se abre la ruta de Tienda online / Landing,
+// se pone el filtro en ese producto y el Jefe lee la página (link) y dice qué le podría faltar a esa fase. Lo que se manda va en
+// sessionStorage (no en la URL).
+(async function llegadaDesdeMapa() {
+  if (new URLSearchParams(location.search).get('analizar') !== 'mapa') return;
+  let p = null;
+  try { p = JSON.parse(sessionStorage.getItem('jh-analizar-mapa') || 'null'); sessionStorage.removeItem('jh-analizar-mapa'); } catch (e) { p = null; }
+  if (!p || !/^https:\/\//i.test(p.link || '') || Date.now() - (p.t || 0) > 10 * 60 * 1000) return;
+  if (rutaActual !== 'tienda') seleccionarRuta('tienda');
+  await esperarFoco();
+  if (p.productoId && window.__foco) { try { window.__foco.set(p.productoId); } catch (e) {} }
+  await new Promise((r) => setTimeout(r, 700));
+  await cargarHiloRuta();
+  const fase = String(p.fase || 'landing page').toLowerCase();
+  const texto = [
+    'Estoy analizando ' + (p.producto ? 'el producto «' + p.producto + '»' : 'mi producto') + ' en la fase de ' + fase + ' de mi mapa de campaña.',
+    p.objetivo ? 'Los anuncios que llegan aquí tienen el objetivo de Meta Ads: ' + p.objetivo + '.' : '',
+    'Este es el link de esa página: ' + p.link,
+    p.nota ? 'Nota mía: ' + p.nota : '',
+    'Léela y dime qué podría faltarle para vender mejor, según todo lo que sabes de mi negocio, mi producto y mi cliente. Dime qué cambiarías primero y en qué orden.'
+  ].filter(Boolean).join('\n');
+  if (agentBusy) return;
+  modoActivo = 'audit';
+  agentMessages.push({ role: 'user', content: texto });
+  abrirChat();
+  renderAgentChat();
+  llamarAgente('audit-tienda');
+})();
+
 /* ─── @ para etiquetar un producto o una campaña de temporada ───
    Al escribir @ sale la lista; lo etiquetado manda en ESE mensaje (el Jefe recibe su contexto en vez del filtro de arriba).
    Un aviso deja cambiar el filtro de una vez para que todo quede unificado. */
