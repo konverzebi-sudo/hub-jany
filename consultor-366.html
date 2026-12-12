@@ -1826,7 +1826,7 @@ function acomodarBarra366() {
 /* Barra del encabezado: es la entrada al chat. Lo que escribes se manda como tu mensaje. */
 // "Hablemos de…": cada producto o servicio manda su tema al chat del 366 (igual que escribirlo en la barra).
 // "Hablemos de…": tus productos del 366 y tus campañas de temporada, sin repetir nombres.
-function pintarHablemos366(lista, campanas) {
+function pintarHablemos366(lista, campanas, avance) {
   const wrap = document.getElementById('habWrap'), grid = document.getElementById('habGrid');
   if (!wrap || !grid) return;
   const precio = x => (x.precio != null && String(x.precio).trim() !== '') ? '$' + String(x.precio).replace(/^\$/, '') : (x.que_vendemos ? String(x.que_vendemos).slice(0, 60) : '');
@@ -1836,18 +1836,22 @@ function pintarHablemos366(lista, campanas) {
   (Array.isArray(lista) ? lista : []).forEach(x => {
     const n = x && String(x.nombre || '').trim();
     if (!n || vistos.has(norm(n))) return;
-    vistos.add(norm(n)); items.push({ n: n, sub: precio(x) });
+    const pct = typeof avance === 'function' ? avance(n) : null;
+    vistos.add(norm(n)); items.push({ n: n, sub: precio(x), pct: pct });
   });
   (Array.isArray(campanas) ? campanas : []).forEach(c => {
     const n = c && String(c.nombre || '').trim();
     if (!n || n === 'Nueva campaña' || vistos.has(norm(n))) return;
-    vistos.add(norm(n)); items.push({ n: n, sub: 'Campaña de temporada' });
+    vistos.add(norm(n)); items.push({ n: n, sub: 'Campaña de temporada', pct: null });
   });
+  // Más llenos del 366 primero; las campañas (sin % del 366) van al final.
+  items.sort((a, b) => (a.pct == null) - (b.pct == null) || ((b.pct || 0) - (a.pct || 0)));
   if (!items.length) { wrap.hidden = true; return; }
-  grid.innerHTML = items.slice(0, 12).map(it =>
-    '<button type="button" class="hab-card" data-n="' + esc2(it.n) + '"><span class="hab-ini">' + esc2(it.n.charAt(0).toUpperCase()) + '</span><span class="hab-nom">' + esc2(it.n) + '</span>' +
-    (it.sub ? '<span class="hab-sub">' + esc2(it.sub) + '</span>' : '') + '</button>'
-  ).join('') + '<button type="button" class="hab-card nuevo" data-n="">＋ Agregar uno nuevo</button>';
+  grid.innerHTML = items.slice(0, 12).map(it => {
+    const sub = it.pct != null ? [it.sub, it.pct + '% del 366'].filter(Boolean).join(' · ') : it.sub;
+    return '<button type="button" class="hab-card" data-n="' + esc2(it.n) + '"><span class="hab-ini">' + esc2(it.n.charAt(0).toUpperCase()) + '</span><span class="hab-nom">' + esc2(it.n) + '</span>' +
+      (sub ? '<span class="hab-sub">' + esc2(sub) + '</span>' : '') + '</button>';
+  }).join('') + '<button type="button" class="hab-card nuevo" data-n="">＋ Agregar uno nuevo</button>';
   wrap.hidden = false;
   grid.querySelectorAll('.hab-card').forEach(b => b.addEventListener('click', () => {
     const inp = document.getElementById('heroSearchInput');
@@ -1865,9 +1869,17 @@ async function leerCampanasTemporada366() {
   } catch (e) { return []; }
 }
 document.addEventListener('DOMContentLoaded', async () => {
-  const d = await load366Grupo('366-producto').catch(() => null);
+  const [d, perf, sis, com] = await Promise.all(['366-producto', '366-perfil-cliente', '366-sistema', '366-comunicacion'].map(s => load366Grupo(s).catch(() => null)));
   const campanas = await leerCampanasTemporada366();
-  pintarHablemos366(d && d.lista, campanas);
+  const aLista = o => (o && Array.isArray(o.lista) ? o.lista.filter(Boolean) : []);
+  // % del 366 por producto: las 4 partes (ficha, cliente ideal, sistema, comunicación) según js/jefes-foco.js
+  const avance = nombre => {
+    const f = window.__foco && window.__foco.estado366De;
+    if (!f) return null;
+    const e = f(nombre, aLista(d), aLista(perf), aLista(sis), aLista(com));
+    return e ? Math.round(100 * (4 - e.faltan.length) / 4) : null;
+  };
+  pintarHablemos366(d && d.lista, campanas, avance);
 });
 
 function heroBuscar() {
