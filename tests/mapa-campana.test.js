@@ -111,3 +111,27 @@ test('Mapa: el catálogo de objetivos de Meta trae los 6 con subobjetivos y coin
   assert.deepStrictEqual(M.META_OBJ.map(o => o.k), ['reconocimiento', 'trafico', 'interaccion', 'leads', 'promocion_app', 'ventas']);
   M.META_OBJ.forEach(o => assert.ok(o.s.length >= 2, o.k));
 });
+
+test('Tu ecosistema completo: cada producto tiene su propio ecosistema y lo revuelto se reparte', () => {
+  const m = M.mapaVacio('Tu ecosistema completo');
+  // de antes: todo revuelto pegado a la raíz
+  const an = M.agregarHijo(m, 'raiz', 'anuncios'); an.piezas = ['a1', 'a2'];
+  const co = M.agregarHijo(m, 'raiz', 'contenido'); co.piezas = ['c-1'];
+  assert.strictEqual(M.hayRevueltas(m), true);
+  const piezas = {
+    anuncios: [{ id: 'a1', producto: 'p1' }, { id: 'a2', producto: 'p2' }],
+    contenido: [{ id: 'c-1', producto: 'p1' }, { id: 'c-2', producto: '' }]
+  };
+  const n = M.traerPiezasPorProducto(m, piezas, [{ id: 'p1', label: 'Curso' }, { id: 'p2', label: 'Asesoría' }]);
+  assert.strictEqual(n, 4);
+  const prods = m.nodos.filter(n => n.tipo === 'producto' && n.id !== 'raiz');
+  assert.deepStrictEqual(prods.map(p => p.titulo), ['Curso', 'Asesoría', 'Sin producto']);
+  const de = (pid, tipo) => m.nodos.find(x => x.tipo === tipo && x.de === prods.find(p => p.producto === pid).id).piezas;
+  assert.deepStrictEqual(de('p1', 'anuncios'), ['a1']);
+  assert.deepStrictEqual(de('p2', 'anuncios'), ['a2']);
+  assert.deepStrictEqual(de('p1', 'contenido'), ['c-1']);
+  assert.deepStrictEqual(de('', 'contenido'), ['c-2']);
+  // ya no hay tarjetas revueltas pegadas a la raíz, y no se repite nada al volver a traer
+  assert.strictEqual(m.nodos.some(x => x.de === 'raiz' && (x.tipo === 'anuncios' || x.tipo === 'contenido')), false);
+  assert.strictEqual(M.traerPiezasPorProducto(m, piezas, []), 0);
+});

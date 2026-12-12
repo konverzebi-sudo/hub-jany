@@ -203,6 +203,52 @@
     return total;
   }
 
+  // "Tu ecosistema completo": cada producto tiene SU PROPIO ecosistema. Se arma una tarjeta de producto por cada uno
+  // (colgada de la raíz) y sus anuncios y su contenido van en las tarjetas de ESE producto, nunca revueltos.
+  // piezas[i].producto = id del producto ('' = sin producto). productos: [{id,label}]. Regresa cuántas piezas se conectaron.
+  // Si antes quedaron piezas revueltas en tarjetas pegadas a la raíz, se sueltan y se reparten por producto.
+  function traerPiezasPorProducto(mapa, piezas, productos) {
+    piezas = piezas || {}; productos = productos || [];
+    var raiz = mapa.nodos.find(function (n) { return n.id === 'raiz'; });
+    if (!raiz) return 0;
+    // 1) soltar lo revuelto: tarjetas de anuncios/contenido pegadas a la raíz
+    var sueltos = mapa.nodos.filter(function (n) { return n.de === 'raiz' && RICOS[n.tipo]; });
+    sueltos.forEach(function (n) { n.piezas = []; });
+    var nombre = function (id) { var p = productos.find(function (x) { return x.id === id; }); return p ? p.label : (id ? 'Producto' : 'Sin producto'); };
+    var usadas = {};
+    mapa.nodos.forEach(function (n) { (n.piezas || []).forEach(function (id) { usadas[id] = true; }); });
+    var total = 0;
+    function nodoProducto(id) {
+      var ya = mapa.nodos.find(function (n) { return n.tipo === 'producto' && n.id !== 'raiz' && (n.producto || '') === id; });
+      if (ya) return ya;
+      var nuevo = crearNodo(mapa, 'raiz', 'producto', { titulo: nombre(id) });
+      if (nuevo) nuevo.producto = id;
+      return nuevo;
+    }
+    function destino(prod, tipo) {
+      var ya = mapa.nodos.find(function (n) { return n.tipo === tipo && n.de === prod.id; });
+      return ya || crearNodo(mapa, prod.id, tipo, { titulo: tipo === 'anuncios' ? 'Anuncios' : 'Contenido' });
+    }
+    ['anuncios', 'contenido'].forEach(function (tipo) {
+      (piezas[tipo] || []).forEach(function (p) {
+        if (!p || !p.id || usadas[p.id]) return;
+        var prod = nodoProducto(p.producto || ''); if (!prod) return;
+        var d = destino(prod, tipo); if (!d) return;
+        d.piezas = (d.piezas || []).concat([p.id]); usadas[p.id] = true; total++;
+      });
+    });
+    // 2) las tarjetas sueltas que quedaron vacías y sin nada colgado se quitan
+    sueltos.forEach(function (n) {
+      var tieneHijos = mapa.nodos.some(function (x) { return x.de === n.id; });
+      if (!(n.piezas || []).length && !tieneHijos) mapa.nodos = mapa.nodos.filter(function (x) { return x.id !== n.id; });
+    });
+    return total;
+  }
+  // ¿Hay piezas revueltas pegadas a la raíz (de antes) que deban repartirse por producto?
+  function hayRevueltas(mapa) {
+    return mapa.nodos.some(function (n) { return n.de === 'raiz' && RICOS[n.tipo] && (n.piezas || []).length; });
+  }
+
   // Líneas entre padre e hijo. `med` (opcional) = tamaños reales medidos en pantalla { id:{w,h} }.
   function conexiones(mapa, med) {
     var pos = {};
@@ -634,7 +680,7 @@
       var n = nodo(st.sel);
       if (!n) { panel.innerHTML = ''; return; }
       var campos = '<div class="mc-panel-t">' + esc((TIPOS[n.tipo] || { t: '' }).t) + '</div>';
-      if (n.tipo === 'producto' && (opts.productos || []).length && opts.onProducto) {
+      if (n.id === 'raiz' && n.tipo === 'producto' && (opts.productos || []).length && opts.onProducto) {
         var grupos = {};
         opts.productos.forEach(function (p) { (grupos[p.grupo || 'Otros'] = grupos[p.grupo || 'Otros'] || []).push(p); });
         campos += '<label>¿De qué producto es este mapa?<select data-producto="1"><option value="">Tu ecosistema completo</option>' +
@@ -807,7 +853,7 @@
       if (a === 'nueva-contenido') { var r1 = agregarHijo(st.mapa, 'raiz', 'contenido', {}); if (r1) { st.sel = r1.id; cambia = true; } }
       if (a === 'nueva-anuncios') { var r2 = agregarHijo(st.mapa, 'raiz', 'anuncios', {}); if (r2) { st.sel = r2.id; cambia = true; } }
       if (a === 'traer') {
-        var cuantas = traerPiezas(st.mapa, PZ);
+        var cuantas = opts.productoActual ? traerPiezas(st.mapa, PZ) : traerPiezasPorProducto(st.mapa, PZ, opts.productos);
         if (cuantas) { acomodarUI(); return; }
         window.alert(listaDe('anuncios').length || listaDe('contenido').length ? 'Todo lo que ya hiciste para este producto ya está en el mapa.' : 'Todavía no hay anuncios ni contenido guardados para este producto.');
       }
@@ -891,6 +937,8 @@
         if (previo && Array.isArray(previo.nodos) && previo.nodos.length) {
           var cambio = migrar(previo); // mapas viejos: las 3 tarjetas de anuncios pasan a una sola
           st.mapa = previo;
+          // Tu ecosistema completo: lo que quedó revuelto se reparte en el ecosistema de cada producto.
+          if (!opts.productoActual && hayRevueltas(previo) && traerPiezasPorProducto(previo, PZ, opts.productos)) cambio = true;
           var raiz = nodo('raiz');
           if (raiz && opts.titulo) raiz.titulo = opts.titulo;
           if (cambio) acomodarUI(); else { dibujar(); verTodo(0.85); }
@@ -900,7 +948,7 @@
   }
 
   return {
-    TIPOS: TIPOS, META_OBJ: META_OBJ, FASES: FASES, ANCHO: ANCHO, ALTO: ALTO, ANCHO_RICO: ANCHO_RICO, SUGERIDOS: SUGERIDOS,
+    TIPOS: TIPOS, META_OBJ: META_OBJ, traerPiezasPorProducto: traerPiezasPorProducto, hayRevueltas: hayRevueltas, FASES: FASES, ANCHO: ANCHO, ALTO: ALTO, ANCHO_RICO: ANCHO_RICO, SUGERIDOS: SUGERIDOS,
     mapaVacio: mapaVacio, agregarHijo: agregarHijo, crearNodo: crearNodo, puedeUnir: puedeUnir, desciende: desciende,
     fusionarAnuncios: fusionarAnuncios, migrar: migrar, acomodar: acomodar, anchoDe: anchoDe, altoDe: altoDe,
     lineaEstado: lineaEstado, traerPiezas: traerPiezas, quitarNodo: quitarNodo, conexiones: conexiones, montar: montar
