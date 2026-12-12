@@ -224,6 +224,8 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
 ## Jefe de Agenda — `/jefe-agenda`
 
 - **Qué hace:** calendario de producción: qué toca hoy y la secuencia de cada campaña.
+- **Arrastrar tareas (dic 2026):** en el calendario, una tarea de Contenido, Anuncios o Temporada se arrastra a otro día (con mouse): la fecha
+  cambia en la Agenda y se actualiza en su origen (`moverEvento` en `consultor-agenda.html`). Las etapas de campaña ya se movían así.
 - **Funciones:** temporadas del mes (nueva/borrar); "Qué toca hoy" como checklist y "Pendientes de hoy" con atrasados; hoy en color;
   secuencia de etapas (Define, Estrategia, Graba, Edita, WhatsApp, Arma campaña, Arranque, Revisa, Optimiza) donde si se atrasa una se
   recorren las siguientes; **línea de tiempo con círculos**: los días se editan solo al tocar una etapa (#365); alargar/acortar un día;

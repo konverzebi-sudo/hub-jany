@@ -259,6 +259,7 @@
     .tarea-quiet { min-height: 46px; padding: 0 6px; border: 0; background: none; color: var(--accent-texto); font: 700 14px Barlow, sans-serif; cursor: pointer; text-decoration: underline; }
     .chk details.et-ajustar { padding: 0 12px; }
     .chk .et-det-item p { font-size: 14px; }
+    .cal-chip.ev-mov { cursor: grab; touch-action: none; user-select: none; }
     .cal-chip.hecho { opacity: .55; }
     /* casilla y filas tipo lista de pendientes */
     .chk-caja { position: relative; width: 30px; height: 30px; min-width: 30px; padding: 0; border-radius: 50%; border: 2px solid #B4B4B4; background: var(--surface); color: #0F0B16; font: 800 16px/1 Barlow, sans-serif; cursor: pointer; display: grid; place-items: center; transition: .12s; }
@@ -924,7 +925,12 @@ function chipEvento(ev) {
   if (ev.estado === 'publicado') chip.classList.add('hecho');
   chip.textContent = (ev.estado === 'publicado' ? '✓ ' : icon + ' ') + tituloCorto(ev);
   chip.title = ev.titulo || '';
-  chip.addEventListener('click', (e) => { e.stopPropagation(); abrirDia(ev.fecha, { tipo: 'ev', clave: ev.id }); });
+  chip.addEventListener('click', (e) => { e.stopPropagation(); if (Date.now() - ultimoArrastre < 400) return; abrirDia(ev.fecha, { tipo: 'ev', clave: ev.id }); });
+  // Se puede arrastrar a otro día: la fecha cambia en la Agenda y en su origen (Contenido, Anuncios o Temporada).
+  if (!esMovil()) {
+    chip.classList.add('ev-mov');
+    chip.addEventListener('pointerdown', (e) => iniciarArrastre(e, { evento: ev, contenedor: $('cal-grid') }));
+  }
   return chip;
 }
 function chipMarca(it) {
@@ -1394,12 +1400,22 @@ async function alSoltar() {
   terminarArrastre();
   if (!a || !a.moviendo) return;     // fue un toque, no un arrastre: el click abre la etapa
   ultimoArrastre = Date.now();
+  if (a.evento) { if (a.destino && a.destino !== a.evento.fecha) await moverEvento(a.evento, a.destino); else render(); return; }
   const c = campanas.find((x) => x.id === a.campId);
   if (!c || !a.destino) { render(); return; }
   const ed = planDe(c)[a.etapaId];
   const nuevo = pedidoDeArrastre(a, c, a.destino);
   if (nuevo.d === ed.d && nuevo.n === ed.n) { cerrarToast(); render(); return; }
   await fijarEtapa(a.campId, a.etapaId, nuevo);
+}
+
+// Mueve una tarea del calendario a otro día: se guarda en la Agenda y se actualiza en su origen, para que no vuelva a su fecha vieja.
+async function moverEvento(ev, iso) {
+  const viejo = ev.fecha;
+  ev.fecha = iso;
+  try { await guardarAgenda(); } catch (e) { ev.fecha = viejo; render(); alert('No se pudo guardar en la Agenda. Intenta otra vez.'); return; }
+  render();
+  if (ev.origen) await sincronizarConFuente(ev);
 }
 
 // ───────────────────────── ventanas ─────────────────────────
