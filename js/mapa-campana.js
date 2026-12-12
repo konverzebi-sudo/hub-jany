@@ -286,7 +286,7 @@
     '.mc-rc-lista{display:grid;gap:6px;max-height:260px;overflow:auto;padding-right:2px;cursor:default}' +
     '.mc-rc-sec{display:flex;justify-content:space-between;font:700 10.5px Barlow,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#5D6055;padding:10px 2px 2px;border-top:1.5px solid #E4E6DB;margin-top:6px}' +
     '.mc-rc-sec:first-child{border-top:none;margin-top:0;padding-top:2px}' +
-    '.mc-fila{display:flex;gap:10px;align-items:center;background:#F6F7F1;border-radius:12px;padding:8px 10px}' +
+    '.mc-fila{display:flex;gap:10px;align-items:center;background:#F6F7F1;border-radius:12px;padding:8px 10px;cursor:pointer}.mc-fila:hover{box-shadow:0 0 0 2px #C9F507}' +
     '.mc-th{position:relative;flex:0 0 auto;width:38px;height:50px;border-radius:9px;background:#0F0E0C;overflow:hidden;display:flex;align-items:center;justify-content:center}' +
     '.mc-th img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}' +
     '.mc-th-tag{position:relative;font:800 9px "Inter Tight",sans-serif;letter-spacing:.04em;color:#C9F507}' +
@@ -348,7 +348,7 @@
   };
 
   // opts: { key, titulo, storage, campanas:[{id,label}], objetivos:[{key,label}],
-  //   productos:[{id,label,grupo}], productoActual, onProducto(id), onEditarPieza(tipo,id,valor), onIr(tipo),
+  //   productos:[{id,label,grupo}], productoActual, onProducto(id), onEditarPieza(tipo,id,valor), onIr(tipo), onAbrirPieza(tipo,id),
   //   piezas:{anuncios:[{id,titulo,fase,extra,estado,fecha,miniatura}], contenido:[{id,titulo,extra,estado,fecha,miniatura}]} }
   function montar(host, opts) {
     ponerCss();
@@ -454,7 +454,7 @@
     // Una fila de la lista: miniatura (cuadro negro con la etiqueta, o la imagen) + título + "En proceso · vie 11 dic".
     function htmlFila(tipo, p) {
       var img = p.miniatura ? '<img src="' + esc(p.miniatura) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '';
-      return '<div class="mc-fila"><span class="mc-th' + (img ? ' con-img' : '') + '">' + img + '<span class="mc-th-tag">' + JEFE[tipo].tag + '</span></span>' +
+      return '<div class="mc-fila" role="button" tabindex="0" title="Abrir tarjeta" data-abrir="' + esc(p.id) + '" data-abrir-tipo="' + tipo + '"><span class="mc-th' + (img ? ' con-img' : '') + '">' + img + '<span class="mc-th-tag">' + JEFE[tipo].tag + '</span></span>' +
         '<span class="mc-fila-txt"><b>' + esc(p.titulo || '(sin título)') + '</b><small>' + esc(lineaEstado(p)) + '</small></span></div>';
     }
     // Tarjeta grande tipo Jefe. En Anuncios las tres etapas van en la misma tarjeta, separadas por una línea.
@@ -580,7 +580,7 @@
     // Arrastrar: el fondo mueve la vista; una tarjeta se mueve sola. Si casi no se movió, es un clic (elige la tarjeta).
     var arr = null;
     lienzo.addEventListener('pointerdown', function (e) {
-      if (e.target.closest('button')) return;
+      if (e.target.closest('button') || e.target.closest('[data-abrir]')) return;
       var card = e.target.closest('.mc-card');
       if (card) {
         var n = nodo(card.dataset.id);
@@ -620,6 +620,8 @@
 
     host.addEventListener('click', function (e) {
       if (e.target === popEl) { cerrarPop(); return; }
+      var ab = e.target.closest('[data-abrir]');
+      if (ab) { if (opts.onAbrirPieza) opts.onAbrirPieza(ab.dataset.abrirTipo, ab.dataset.abrir); return; }
       var ir = e.target.closest('[data-ir]');
       if (ir) { if (opts.onIr) opts.onIr(ir.dataset.ir); return; }
       var pk = e.target.closest('[data-pick]');
@@ -697,6 +699,10 @@
       }
       guardar();
     }
+    host.addEventListener('keydown', function (e) {
+      var ab = e.target.closest && e.target.closest('[data-abrir]');
+      if (ab && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (opts.onAbrirPieza) opts.onAbrirPieza(ab.dataset.abrirTipo, ab.dataset.abrir); }
+    });
     host.addEventListener('input', function (e) {
       if (e.target.tagName !== 'SELECT' && e.target.type !== 'checkbox') cambiarCampo(e, false);
     });
