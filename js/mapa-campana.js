@@ -57,7 +57,7 @@
   // Nodos redondos / cuadrados con icono (como el diseño del mapa): objetivo, WhatsApp, landing y sus páginas, seguimientos.
   var DISCOS = { objetivo: 1, whatsapp: 1, landing: 1, pago: 1, gracias: 1, acceso: 1, seg_correo: 1, seg_wa: 1 };
   var CON_PILDORA = { objetivo: 1, seg_correo: 1, seg_wa: 1 };
-  var PASO_DISCO = 130; // separación de la landing y sus 3 páginas, en una fila
+  var PASO_DISCO = 160; // separación de la landing y sus 3 páginas, en una fila
   var TAM_DISCO = function (t) { return (t === 'seg_correo' || t === 'seg_wa') ? 58 : 88; };
 
   // Tamaño (estimado) de una tarjeta. En pantalla se usa el tamaño real medido; esto sirve para acomodar sin pantalla.
@@ -373,6 +373,12 @@
     '.mc-pop{position:fixed;inset:0;background:rgba(15,14,12,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px}' +
     '.mc-pop[hidden]{display:none}' +
     '.mc-pop-box{background:#fff;border-radius:18px;padding:18px;width:min(380px,100%);display:grid;gap:8px;box-shadow:0 10px 40px rgba(0,0,0,.25);font-family:Barlow,sans-serif;max-height:90vh;overflow:auto}' +
+    '.mc-pop-box .mc-panel{border:none;padding:0;margin:0}' +
+    '.mc-pop-pie{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}' +
+    '.mc-disc.vista{position:relative;overflow:hidden;padding:0;width:140px!important;height:104px!important;justify-content:flex-end;background:#fff}' +
+    '.mc-disc.vista iframe{position:absolute;left:0;top:0;width:1120px;height:830px;transform:scale(.125);transform-origin:0 0;border:0;pointer-events:none;background:#fff}' +
+    '.mc-disc.vista span{position:relative;z-index:1;width:100%;box-sizing:border-box;background:rgba(255,255,255,.92);padding:3px 4px;font-size:11px}' +
+    '.mc-disc.vista svg{display:none}' +
     '.mc-pop-box.ancho{width:min(780px,100%)}' +
     '.mc-pop-box h4{font:800 18px "Inter Tight",sans-serif;margin:0 0 4px;color:#0F0E0C}' +
     '.mc-ob{display:grid;gap:6px;background:#EEEFEA;border:2px solid transparent;border-radius:14px;padding:10px 12px;cursor:pointer;text-align:left;font-family:Barlow,sans-serif;color:#0F0E0C}' +
@@ -550,7 +556,7 @@
           var on = n.objetivo === o.k;
           return '<div class="mc-ob' + (on ? ' on' : '') + '" role="button" tabindex="0" data-obj="' + o.k + '"><b class="mc-ob-t"><span class="mc-ob-ic">' + ICO_OBJ[o.k] + '</span>' + o.t + '</b><small>' + esc(o.d) + '</small>' +
             (on ? '<div class="mc-subs">' + o.s.map(function (x) { return '<button type="button" class="mc-sub-op' + (n.sub === x ? ' on' : '') + '" data-subobj="' + esc(x) + '"><span class="mc-sub-ic">' + icoSub(x) + '</span>' + esc(x) + '</button>'; }).join('') + '</div>' : '') + '</div>';
-        }).join('') + '<div><button type="button" class="mc-btn lima" data-mc="cerrar-pop">Listo</button></div></div>';
+        }).join('') + '<div class="mc-pop-pie"><button type="button" class="mc-btn lima" data-mc="cerrar-pop">Listo</button><button type="button" class="mc-btn" data-mc="mas-op">Más opciones</button></div></div>';
       popEl.hidden = false;
       popObj = id;
     }
@@ -563,7 +569,7 @@
         '<label class="mc-ayuda">¿Cuánto vas a invertir? (MXN)</label><input type="number" min="0" data-inv-monto value="' + esc(n.monto || '') + '" style="font:600 16px Barlow,sans-serif;padding:10px;border:1.5px solid #E4E6DB;border-radius:10px">' +
         '<label class="mc-ayuda">¿Cada cuánto?</label><div class="mc-subs">' + op('periodo', 'dia', 'Por día') + op('periodo', 'total', 'Total de la campaña') + '</div>' +
         '<label class="mc-ayuda">¿Dónde se pone?</label><div class="mc-subs">' + op('nivel', 'campana', 'Por campaña') + op('nivel', 'conjunto', 'Por conjunto de anuncios') + '</div>' +
-        '<div><button type="button" class="mc-btn lima" data-mc="cerrar-pop">Listo</button></div></div>';
+        '<div class="mc-pop-pie"><button type="button" class="mc-btn lima" data-mc="cerrar-pop">Listo</button><button type="button" class="mc-btn" data-mc="mas-op">Más opciones</button></div></div>';
       popEl.hidden = false;
       popInv = id;
     }
@@ -633,13 +639,16 @@
       var tp = n.tipo, d = TAM_DISCO(tp), tiene = st.mapa.nodos.some(function (x) { return x.de === n.id && !MINI[x.tipo]; });
       var clase = tp === 'objetivo' ? 'gris' : (tp === 'seg_correo' || tp === 'seg_wa') ? 'chico' : tp === 'whatsapp' ? 'punteado redondo' : tp === 'landing' ? 'punteado cuadro' : 'pagina';
       var texto = CORTO[tp] ? ((n.titulo && n.titulo !== TIPOS[tp].t) ? n.titulo : CORTO[tp]) : '';
+      var vista = !!n.link && /^https:\/\//i.test(n.link) && (tp === 'landing' || tp === 'pago' || tp === 'gracias' || tp === 'acceso');
       var pild = '';
       if (tp === 'objetivo') { var mo = META_OBJ.find(function (o) { return o.k === n.objetivo; }); pild = 'Campaña de: ' + (mo ? mo.t : 'objetivo'); }
       else if (tp === 'seg_correo') pild = 'Seguimiento correo';
       else if (tp === 'seg_wa') pild = 'Seguim. WhatsApp';
       var boton = '<button type="button" class="mc-plus' + (tiene ? '' : ' fin') + '" data-plus="' + n.id + '" aria-label="Agregar a esta tarjeta" title="Agregar">+</button>';
       return '<div class="' + cls + ' nodo" data-id="' + n.id + '" style="' + pos + ';--dh:' + d + 'px" title="' + esc(n.titulo) + '">' +
-        '<div class="mc-disc ' + clase + '" style="width:' + d + 'px;height:' + d + 'px">' + (ICONOS[tp] || '') + (texto ? '<span>' + esc(texto) + '</span>' : '') + '</div>' +
+        '<div class="mc-disc ' + clase + (vista ? ' vista' : '') + '" style="width:' + d + 'px;height:' + d + 'px">' +
+          (vista ? '<iframe src="' + esc(n.link) + '" loading="lazy" tabindex="-1" scrolling="no" aria-hidden="true" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin"></iframe>' : '') +
+          (ICONOS[tp] || '') + (texto ? '<span>' + esc(texto) + '</span>' : '') + '</div>' +
         (pild ? '<span class="mc-pildora">' + esc(pild) + '</span>' : '') + boton + '</div>';
     }
     function dibujar() {
@@ -669,16 +678,15 @@
       });
       dibujarLineas();
       aplicarVista();
-      dibujarPanel();
+      if (panel) panel.innerHTML = '';
     }
     function opciones(lista, valor, vacio, k, t) {
       return '<option value="">' + esc(vacio) + '</option>' + lista.map(function (o) {
         return '<option value="' + esc(o[k]) + '"' + (valor === o[k] ? ' selected' : '') + '>' + esc(o[t]) + '</option>';
       }).join('');
     }
-    function dibujarPanel() {
-      var n = nodo(st.sel);
-      if (!n) { panel.innerHTML = ''; return; }
+    // Opciones de la tarjeta (nombre, link, conexión, nota...). Salen en una ventana, no debajo del mapa.
+    function htmlEdicion(n) {
       var campos = '<div class="mc-panel-t">' + esc((TIPOS[n.tipo] || { t: '' }).t) + '</div>';
       if (n.id === 'raiz' && n.tipo === 'producto' && (opts.productos || []).length && opts.onProducto) {
         var grupos = {};
@@ -725,8 +733,28 @@
         }).join('') + '</select></label>';
       }
       campos += '<label>Nota<textarea rows="3" data-campo="nota">' + esc(n.nota) + '</textarea></label>';
-      panel.innerHTML = '<div class="mc-panel">' + campos +
-        (n.id !== 'raiz' ? '<div><button type="button" class="mc-btn" data-mc="quitar">Quitar esta tarjeta y lo que sigue</button></div>' : '') + '</div>';
+      return '<div class="mc-panel">' + campos + '</div>';
+    }
+    var snapEdit = null;
+    function abrirEdicion(id) {
+      var n = nodo(id); if (!n) return;
+      st.sel = id; popPiezas = null; popObj = ''; popInv = '';
+      snapEdit = { id: id, datos: JSON.parse(JSON.stringify(n)) };
+      popEl.innerHTML = '<div class="mc-pop-box ancho">' + htmlEdicion(n) +
+        '<div class="mc-pop-pie"><button type="button" class="mc-btn lima" data-mc="guardar-edicion">Guardar</button>' +
+        '<button type="button" class="mc-btn" data-mc="cancelar-edicion">Cancelar</button>' +
+        (n.id !== 'raiz' ? '<button type="button" class="mc-btn" data-mc="quitar" style="margin-left:auto">Quitar esta tarjeta y lo que sigue</button>' : '') + '</div></div>';
+      popEl.hidden = false;
+    }
+    function guardarEdicion() {
+      var n = snapEdit && nodo(snapEdit.id);
+      if (n && n.link && !/^https?:\/\//i.test(n.link)) n.link = 'https://' + n.link.trim();
+      snapEdit = null; cerrarPop(); dibujar(); guardar();
+    }
+    function cancelarEdicion() {
+      var n = snapEdit && nodo(snapEdit.id);
+      if (n) { Object.keys(n).forEach(function (k) { delete n[k]; }); Object.assign(n, snapEdit.datos); }
+      snapEdit = null; cerrarPop(); dibujar(); guardar();
     }
     function zoom(f) { st.z = Math.min(2, Math.max(0.3, st.z * f)); aplicarVista(); }
     // minZ: al abrir el mapa no se encoge de más (las tarjetas se leen); el botón "Ver todo" sí lo ajusta completo.
@@ -799,7 +827,7 @@
       if (a.tipo === 'tam') { if (a.movido) guardar(); return; }
       if (a.tipo === 'nodo') {
         if (a.movido) guardar();
-        else { st.sel = a.id; dibujar(); var nn = nodo(a.id); if (nn && nn.tipo === 'objetivo') abrirObjetivo(nn.id); if (nn && nn.tipo === 'inversion') abrirInversion(nn.id); }
+        else { st.sel = a.id; dibujar(); var nn = nodo(a.id); if (nn && nn.tipo === 'objetivo') abrirObjetivo(nn.id); if (nn && nn.tipo === 'inversion') abrirInversion(nn.id); else if (nn && nn.tipo !== 'objetivo') abrirEdicion(nn.id); }
       }
     }
     window.addEventListener('pointermove', mover);
@@ -861,7 +889,10 @@
       if (a === 'mas') zoom(1.2);
       if (a === 'menos') zoom(1 / 1.2);
       if (a === 'ajustar') verTodo();
-      if (a === 'quitar') { quitarNodo(st.mapa, st.sel); st.sel = 'raiz'; cambia = true; }
+      if (a === 'quitar') { quitarNodo(st.mapa, st.sel); st.sel = 'raiz'; cambia = true; snapEdit = null; cerrarPop(); }
+      if (a === 'guardar-edicion') { guardarEdicion(); return; }
+      if (a === 'cancelar-edicion') { cancelarEdicion(); return; }
+      if (a === 'mas-op') { abrirEdicion(popObj || popInv); return; }
       dibujar();
       if (cambia) guardar();
     });
