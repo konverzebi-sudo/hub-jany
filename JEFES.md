@@ -1,4 +1,4 @@
-﻿# JEFES.md — estado de cada Jefe
+# JEFES.md — estado de cada Jefe
 
 Resumen hecho el **30 nov 2026** a partir de las conversaciones guardadas (`~/.claude/projects/D--A--CLAUDE-CONTROL-hub-jany*/*.jsonl`)
 y del código en `origin/main`. Sirve para que una conversación nueva sepa dónde quedó cada Jefe **sin releer
@@ -201,6 +201,7 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
   el link del Administrador de Anuncios; tutorial imprimible; historial de reportes; resumen exprés, radiografía en 6 pasos, plan de escalamiento.
 - **Archivos:** `consultor-cierre.html`, `consultor-optimizacion.html`, `js/meta-tablero.js`; API `api/consultor-cierre.js`.
 - **Rama/PR:** en `main` (#368 del 24 nov). Conversaciones: `34017261`, `9c210ce8`, `c847c545`, `f03da7c7` (agentes).
+- **Mapa de campaña → WhatsApp (dic 2026):** en la ventana de WhatsApp, WhatsApp de seguimiento y Campaña de WhatsApp, el botón **Pedir sugerencia al Jefe de WhatsApp y Ventas** guarda el mapa y manda a `/jefe-whatsapp?sugerir=mapa` (datos por `sessionStorage` `jh-sugerir-wa`: producto, objetivo, link de la landing y **dónde está el paso en la cadena**: tras landing, pago, gracias, acceso o chat). El Jefe pone el filtro en ese producto y contesta solo en su chat (`/api/jefe-conversion`).
 - **Mapa de campaña → Resultados (dic 2026):** en la ventana de Landing / Página de pago / Gracias / Acceso, el botón **Analizar con Jefe de Resultados** guarda el mapa y manda a `/jefe-cierre?ruta=tienda&analizar=mapa`; los datos (link, fase, producto, objetivo Meta) van por `sessionStorage` (`jh-analizar-mapa`), no en la URL. Resultados abre Tienda online / Landing, pone el filtro en ese producto y manda solo el mensaje con modo `audit-tienda` (lee el link con web_fetch).
 - **Pendiente:** no tiene sugerencias al picar el chat. Afinar cómo resume lo de Contenido, Anuncios y Faro al etiquetarlos.
 

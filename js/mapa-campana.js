@@ -52,6 +52,8 @@
   ];
   var ANCHO = 230, ALTO = 96, SEPX = 290, SEPY = 118, ANCHO_RICO = 480, HUECO = 60;
   var PAGINAS = { landing: 1, pago: 1, gracias: 1, acceso: 1 };
+  // Nodos donde el Jefe de WhatsApp y Ventas puede dar una sugerencia (según dónde estén en la cadena)
+  var WA_NODOS = { whatsapp: 1, seg_wa: 1, camp_wa: 1 };
   var MINI = { pixel: 1, inversion: 1 };
   var RICOS = { contenido: 1, anuncios: 1 }; // tarjetas grandes tipo Jefe
   // Nodos redondos / cuadrados con icono (como el diseño del mapa): objetivo, WhatsApp, landing y sus páginas, seguimientos.
@@ -744,6 +746,7 @@
       st.sel = id; popPiezas = null; popObj = ''; popInv = '';
       snapEdit = { id: id, datos: JSON.parse(JSON.stringify(n)) };
       popEl.innerHTML = '<div class="mc-pop-box ancho">' + htmlEdicion(n) +
+        (WA_NODOS[n.tipo] ? '<button type="button" class="mc-analizar" data-mc="sugerir-wa"><img src="/img/jefe-whatsapp-logo-negro.webp" alt="" onerror="this.remove()"><span>Pedir sugerencia al Jefe de WhatsApp y Ventas<small>Según dónde esté este paso en tu mapa, te dice qué mensaje o seguimiento conviene aquí.</small></span></button>' : '') +
         (PAGINAS[n.tipo] ? '<button type="button" class="mc-analizar" data-mc="analizar"><img src="/img/jefe-resultados-logo-negro.webp" alt="" onerror="this.remove()"><span>Analizar con Jefe de Resultados<small>Le digo qué producto y qué fase es, y revisa qué le podría faltar a esta página.</small></span></button>' : '') +
         '<div class="mc-pop-pie"><button type="button" class="mc-btn lima" data-mc="guardar-edicion">Guardar</button>' +
         '<button type="button" class="mc-btn" data-mc="cancelar-edicion">Cancelar</button>' +
@@ -778,6 +781,44 @@
       clearTimeout(timer);
       var listo = (opts.storage && opts.key) ? Promise.resolve(opts.storage.set(opts.key, JSON.stringify(st.mapa))).catch(function () {}) : Promise.resolve();
       listo.then(function () { if (opts.onAnalizar) opts.onAnalizar(datos); });
+    }
+    // Dónde está este paso: qué viene antes en la cadena (es lo que cambia la sugerencia)
+    function lugarEnCadena(n) {
+      var padre = nodo(n.de), previo = padre ? (TIPOS[padre.tipo] || {}).t || padre.titulo : '';
+      var porTipo = {
+        objetivo: 'los anuncios mandan a la gente directo aquí, sin pasar por una página',
+        landing: 'viene después de la landing page (gente que vio la página pero quizá no compró)',
+        pago: 'viene después de la página de pago (gente que llegó a pagar; ojo con pagos sin terminar)',
+        gracias: 'viene después de la página de gracias (gente que ya compró o se registró)',
+        acceso: 'viene después del acceso de compra (cliente que ya tiene su acceso, momento de bienvenida)',
+        whatsapp: 'viene después del primer chat de WhatsApp (seguimiento de una conversación ya iniciada)',
+        camp_wa: 'viene de una campaña de WhatsApp (lista de contactos)'
+      };
+      return { previo: previo, texto: (padre && porTipo[padre.tipo]) || 'viene de: ' + (previo || 'el producto') };
+    }
+    function sugerirConWhatsApp() {
+      var n = snapEdit && nodo(snapEdit.id); if (!n) return;
+      var cur = n, prod = null, ob = null, land = null, pasos = 0;
+      while (cur && pasos++ < 200) {
+        if (!ob && cur.tipo === 'objetivo') ob = cur;
+        if (!land && PAGINAS[cur.tipo] && cur !== n && /^https:\/\//i.test(cur.link || '')) land = cur;
+        if (!prod && cur.tipo === 'producto') prod = cur;
+        cur = nodo(cur.de);
+      }
+      var mo = ob && META_OBJ.find(function (o) { return o.k === ob.objetivo; });
+      var lugar = lugarEnCadena(n);
+      var datos = {
+        tipo: n.tipo, fase: (TIPOS[n.tipo] || {}).t || n.titulo, nota: n.nota || '',
+        lugar: lugar.texto, previo: lugar.previo,
+        link: land && /^https:\/\//i.test(land.link || '') ? land.link : '',
+        productoId: (prod && prod.id !== 'raiz' ? prod.producto : opts.productoActual) || '',
+        producto: prod ? prod.titulo : (opts.titulo || ''),
+        objetivo: mo ? mo.t + (ob.sub ? ' · ' + ob.sub : '') : ''
+      };
+      snapEdit = null; cerrarPop();
+      clearTimeout(timer);
+      var listo = (opts.storage && opts.key) ? Promise.resolve(opts.storage.set(opts.key, JSON.stringify(st.mapa))).catch(function () {}) : Promise.resolve();
+      listo.then(function () { if (opts.onSugerirWA) opts.onSugerirWA(datos); });
     }
     function cancelarEdicion() {
       var n = snapEdit && nodo(snapEdit.id);
@@ -921,6 +962,7 @@
       if (a === 'guardar-edicion') { guardarEdicion(); return; }
       if (a === 'cancelar-edicion') { cancelarEdicion(); return; }
       if (a === 'analizar') { analizarConResultados(); return; }
+      if (a === 'sugerir-wa') { sugerirConWhatsApp(); return; }
       if (a === 'mas-op') { abrirEdicion(popObj || popInv); return; }
       dibujar();
       if (cambia) guardar();
