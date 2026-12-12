@@ -790,9 +790,45 @@ function abrirJefe(slug, c) {
 // Los posts e historias con fecha del Jefe de Contenido SIEMPRE deben salir aquí. Su copia en la Agenda antes solo se
 // actualizaba cuando Contenido guardaba (y ese aviso podía fallar sin verse), así que aquí se rehace desde la fuente:
 // se agregan los que faltan, se corrigen fecha/título/estado y se quitan los que ya no tienen fecha allá.
-function espejarContenido(con) {
-  if (!con) return;
+// Lo mismo para Anuncios (cada anuncio con fecha) y Temporada (cada fila con fecha de calendario, precampaña y postcampaña).
+// Una lista vacía no borra nada: puede ser que no se pudo leer.
+function espejarFuentes(con, anu, camps) {
   const vivos = new Set();
+  if (Array.isArray(anu) && anu.length) {
+    anu.forEach((item) => {
+      if (!item || !item.id || !AP.esISO(item.fecha)) return;
+      const id = 'anuncios-' + item.id;
+      vivos.add(id);
+      let ev = agendaData.eventos.find((e) => e.id === id);
+      if (!ev) { ev = { id, origen: 'anuncios', origenId: item.id }; agendaData.eventos.push(ev); }
+      ev.fecha = item.fecha;
+      ev.titulo = item.titulo || item.hook || '(sin título)';
+      ev.estado = item.estado || 'idea';
+    });
+    agendaData.eventos = agendaData.eventos.filter((e) => e.origen !== 'anuncios' || vivos.has(e.id));
+  }
+  const tablas = [
+    { campo: 'calendario', titulo: (r) => r.accion || r.fase },
+    { campo: 'pre_calentamiento', titulo: (r) => 'Precampaña: ' + (r.contenido || r.mensaje || r.canal || r.dia) },
+    { campo: 'post_acciones', titulo: (r) => 'Postcampaña: ' + (r.accion || r.momento) },
+  ];
+  const vivosT = new Set();
+  if (Array.isArray(camps) && camps.length) {
+    camps.forEach((camp) => tablas.forEach(({ campo, titulo }) => {
+      (camp[campo] || []).forEach((row) => {
+        if (!row || !row.id || !AP.esISO(row.fecha)) return;
+        const id = 'temporada-' + camp.id + '-' + campo + '-' + row.id;
+        vivosT.add(id);
+        let ev = agendaData.eventos.find((e) => e.id === id);
+        if (!ev) { ev = { id, origen: 'temporada', origenId: camp.id + ':' + campo + ':' + row.id }; agendaData.eventos.push(ev); }
+        ev.fecha = row.fecha;
+        ev.titulo = (camp.nombre ? camp.nombre + ' · ' : '') + (titulo(row) || '(sin título)');
+        ev.estado = row.estado || 'idea';
+      });
+    }));
+    agendaData.eventos = agendaData.eventos.filter((e) => e.origen !== 'temporada' || vivosT.has(e.id));
+  }
+  if (!con) return;
   ['historias', 'contenido'].forEach((tab) => {
     ((con[tab]) || []).forEach((item) => {
       if (!item || !item.id || !AP.esISO(item.fecha)) return;
@@ -817,7 +853,7 @@ async function cargar() {
   ['historias', 'contenido'].forEach((tab) => { ((con && con[tab]) || []).forEach((it) => { if (it && it.id) idxContenido[tab + ':' + it.id] = { p: it.productoId || '', g: '', it }; }); });
   idxAnuncios = {};
   (Array.isArray(anu) ? anu : []).forEach((it) => { if (it && it.id) idxAnuncios[it.id] = { p: it.producto_id || '', g: it.grupo_id || '', it }; });
-  espejarContenido(con);
+  espejarFuentes(con, anu, campanas);
   proceso = AP.limpiarProceso(pro);
   if (window.__foco) {
     try { await Promise.race([window.__foco.ready, new Promise((r) => setTimeout(r, 4000))]); } catch (e) {}
