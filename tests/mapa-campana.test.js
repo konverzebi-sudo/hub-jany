@@ -106,3 +106,8 @@ test('Mapa: acomodar no encima tarjetas y lineaEstado junta estado y fecha', () 
   assert.strictEqual(M.lineaEstado({ estado: 'proceso', fecha: '2026-12-11' }).startsWith('En proceso · '), true);
   assert.strictEqual(M.lineaEstado({ estado: 'idea', extra: 'Post' }), 'Idea');
 });
+
+test('Mapa: el catálogo de objetivos de Meta trae los 6 con subobjetivos y coincide con los de la página', () => {
+  assert.deepStrictEqual(M.META_OBJ.map(o => o.k), ['reconocimiento', 'trafico', 'interaccion', 'leads', 'promocion_app', 'ventas']);
+  M.META_OBJ.forEach(o => assert.ok(o.s.length >= 2, o.k));
+});
