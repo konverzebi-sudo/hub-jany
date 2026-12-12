@@ -2331,6 +2331,12 @@ function montarMapaEst(host, titulo, piezasCargadas){
       else { productoId = id || ''; grupoId = ''; render(); }
     },
     onEditarPieza: editarPiezaFuente,
+    // Botón de abajo de cada tarjeta del mapa: "Trabajar con Jefe de Contenido / Anuncios".
+    onIr: (tipo)=>{
+      if(tipo==='anuncios'){ irATab('guardadas'); return; }
+      const pre = (window.__hub && window.__hub.prefijo) ? window.__hub.prefijo() : '';
+      location.href = pre + '/jefe-contenido' + location.search;
+    },
     piezas: piezasCargadas
   });
 }
@@ -2367,14 +2373,19 @@ function productosParaMapa(){
 async function piezasParaMapa(){
   const etiqueta = { 'reel':'Reel', 'imagen estática':'Imagen', 'carrusel':'Carrusel' };
   const anuncios = (productoId ? cards.filter(c=>c && c.producto_id===productoId) : cards.filter(Boolean))
-    .map(c=>({ id:c.id, titulo:c.titulo||c.hook||'', fase:c.etapa||'', extra: etiqueta[c.formato]||c.formato||'' }));
+    .map(c=>{
+      let mini = ''; try{ mini = linkMiniatura(c) || ''; }catch(e){}
+      return { id:c.id, titulo:c.titulo||c.hook||'', fase:c.etapa||'', extra: etiqueta[c.formato]||c.formato||'',
+        estado:c.estado||'idea', fecha:c.fecha||'', miniatura:mini };
+    });
   let contenido = [];
   try{
     const r = await window.storage.get(CLIENTE_ID + ':agente-contenido');
     const d = r && r.value ? JSON.parse(r.value) : {};
     const filas = [].concat((d.contenido||[]).map(x=>({x, t:'Post'})), (d.historias||[]).map(x=>({x, t:'Historia'})));
     contenido = filas.filter(o=>o.x && o.x.id && (!productoId || o.x.productoId===productoId))
-      .map(o=>({ id:'c-'+o.x.id, titulo: o.x.titulo || o.x.gancho || o.x.tema || o.x.idea || '', extra: o.t }));
+      .map(o=>({ id:'c-'+o.x.id, titulo: o.x.titulo || o.x.gancho || o.x.tema || o.x.idea || '', extra: o.t,
+        estado:o.x.estado||'idea', fecha:o.x.fecha||'', miniatura:o.x.miniatura||'' }));
   }catch(e){ contenido = []; }
   return { anuncios, contenido };
 }
