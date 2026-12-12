@@ -68,6 +68,9 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
   abajo las campañas creadas en cajas grises; ya no hay pestaña "Lista de campañas"); en el Mapa, la tarjeta del producto
   ofrece "+" para contenido, anuncios (de cualquier etapa), Landing page, WhatsApp, correo, Pixel y Método de pago; el título que se edita en la campaña se guarda en la pieza original (Anuncios o Contenido); nombres de anuncio
   `C1JT_001_ A_ Idea` (código del ADN + T/3 + consecutivo + etapa, #369, se renombran solos al abrir); "Mi estilo" para prompts;
+  **Copy por red (dic 2026):** en "Copy para publicar" hay un bloque con un texto para Instagram, TikTok y Facebook (según las redes marcadas)
+  y el caption de WhatsApp, cada uno con 📋 Copiar. "Crear copy por red" lo escribe la IA (tipo `copy_redes` en `api/generar-anuncios.js`)
+  y solo trabaja al pulsar el botón; los campos son `copy_ig`, `copy_tt`, `copy_fb` y `caption_whatsapp`.
   tarjetas "Todas las publicaciones" con previa del video aunque no haya miniatura (#530); pieza elegida del Productor IA en negro;
   tutorial de 3 fases y chat flotante (globito); links de trabajo (Business Manager) que no se borran.
 - **Archivos:** `jefe-anuncios.html`; API `api/generar-anuncios.js`.
