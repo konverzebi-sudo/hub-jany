@@ -35,7 +35,7 @@
   var SUGERIDOS = {
     producto: ['anuncios', 'contenido', 'landing', 'camp_wa', 'camp_correo', 'metodo_pago'],
     anuncios: ['objetivo'],
-    contenido: ['anuncios'],
+    contenido: ['objetivo', 'anuncios'],
     objetivo: ['pixel', 'whatsapp', 'landing'],
     landing: ['pixel', 'landing'],
     whatsapp: ['seg_wa'],
@@ -461,7 +461,20 @@
       popEl.hidden = false;
       popEl.dataset.obj = id;
     }
-    function cerrarPop() { popEl.hidden = true; popEl.innerHTML = ''; delete popEl.dataset.obj; popPiezas = null; }
+    // Inversión: cuánto, si es por día o total, y si es por campaña o por conjunto de anuncios.
+    function abrirInversion(id) {
+      var n = nodo(id); if (!n || n.tipo !== 'inversion') return;
+      popPiezas = null;
+      var op = function (campo, val, txt) { return '<button type="button" class="mc-sub-op' + ((n[campo] || (campo === 'nivel' ? 'campana' : 'dia')) === val ? ' on' : '') + '" data-inv="' + campo + '" data-val="' + val + '">' + txt + '</button>'; };
+      popEl.innerHTML = '<div class="mc-pop-box"><h4>Inversión</h4>' +
+        '<label class="mc-ayuda">¿Cuánto vas a invertir? (MXN)</label><input type="number" min="0" data-inv-monto value="' + esc(n.monto || '') + '" style="font:600 16px Barlow,sans-serif;padding:10px;border:1.5px solid #E4E6DB;border-radius:10px">' +
+        '<label class="mc-ayuda">¿Cada cuánto?</label><div class="mc-subs">' + op('periodo', 'dia', 'Por día') + op('periodo', 'total', 'Total de la campaña') + '</div>' +
+        '<label class="mc-ayuda">¿Dónde se pone?</label><div class="mc-subs">' + op('nivel', 'campana', 'Por campaña') + op('nivel', 'conjunto', 'Por conjunto de anuncios') + '</div>' +
+        '<div><button type="button" class="mc-btn lima" data-mc="cerrar-pop">Listo</button></div></div>';
+      popEl.hidden = false;
+      popEl.dataset.inv = id;
+    }
+    function cerrarPop() { popEl.hidden = true; popEl.innerHTML = ''; delete popEl.dataset.obj; delete popEl.dataset.inv; popPiezas = null; }
 
     function guardar() {
       clearTimeout(timer);
@@ -485,7 +498,7 @@
         if (mo) return mo.t + (n.sub ? ' · ' + n.sub : '');
         return ((opts.objetivos || []).find(function (o) { return o.key === n.objetivo; }) || { label: 'Objetivo sin elegir · pícale para elegir' }).label;
       }
-      if (n.tipo === 'inversion') return n.monto ? '$' + n.monto + ' MXN' : 'Sin monto';
+      if (n.tipo === 'inversion') return n.monto ? '$' + n.monto + ' MXN · ' + (n.periodo === 'total' ? 'total' : 'por día') + ' · ' + (n.nivel === 'conjunto' ? 'por conjunto' : 'por campaña') : 'Sin monto';
       return n.nota ? n.nota.slice(0, 70) : '';
     }
 
@@ -584,7 +597,9 @@
         campos += '<label>Objetivo de Meta Ads<select data-campo="objetivo">' + opciones(opts.objetivos || [], n.objetivo, 'Elige un objetivo', 'key', 'label') + '</select></label>';
       }
       if (n.tipo === 'inversion') {
-        campos += '<label>¿Cuánto es la inversión? (MXN)<input type="number" min="0" data-campo="monto" value="' + esc(n.monto || '') + '"></label>';
+        campos += '<label>¿Cuánto es la inversión? (MXN)<input type="number" min="0" data-campo="monto" value="' + esc(n.monto || '') + '"></label>' +
+          '<label>¿Cada cuánto?<select data-campo="periodo"><option value="dia"' + (n.periodo !== 'total' ? ' selected' : '') + '>Por día</option><option value="total"' + (n.periodo === 'total' ? ' selected' : '') + '>Total de la campaña</option></select></label>' +
+          '<label>¿Dónde se pone?<select data-campo="nivel"><option value="campana"' + (n.nivel !== 'conjunto' ? ' selected' : '') + '>Por campaña</option><option value="conjunto"' + (n.nivel === 'conjunto' ? ' selected' : '') + '>Por conjunto de anuncios</option></select></label>';
       }
       if (PAGINAS[n.tipo]) {
         campos += '<label>Link de la página<input data-campo="link" placeholder="https://" value="' + esc(n.link || '') + '"></label>';
@@ -669,7 +684,7 @@
       if (a.tipo === 'tam') { if (a.movido) guardar(); return; }
       if (a.tipo === 'nodo') {
         if (a.movido) guardar();
-        else { st.sel = a.id; dibujar(); var nn = nodo(a.id); if (nn && nn.tipo === 'objetivo') abrirObjetivo(nn.id); }
+        else { st.sel = a.id; dibujar(); var nn = nodo(a.id); if (nn && nn.tipo === 'objetivo') abrirObjetivo(nn.id); if (nn && nn.tipo === 'inversion') abrirInversion(nn.id); }
       }
     }
     window.addEventListener('pointermove', mover);
@@ -688,6 +703,8 @@
       if (ir) { if (opts.onIr) opts.onIr(ir.dataset.ir); return; }
       var pk = e.target.closest('[data-pick]');
       if (pk) { abrirPiezas(pk.dataset.pick); return; }
+      var iv = e.target.closest('[data-inv]');
+      if (iv && popEl.dataset.inv) { var ni = nodo(popEl.dataset.inv); if (ni) { ni[iv.dataset.inv] = iv.dataset.val; dibujar(); guardar(); abrirInversion(ni.id); } return; }
       var ob = e.target.closest('[data-obj]');
       if (ob && popEl.dataset.obj) { var no = nodo(popEl.dataset.obj); if (no && no.objetivo !== ob.dataset.obj) { no.objetivo = ob.dataset.obj; no.sub = ''; dibujar(); guardar(); } abrirObjetivo(popEl.dataset.obj); return; }
       var so = e.target.closest('[data-subobj]');
@@ -706,7 +723,7 @@
           var pix = crearNodo(st.mapa, padre, 'pixel', {});
           var inv = crearNodo(st.mapa, padre, 'inversion', {});
           st.sel = inv ? inv.id : (pix ? pix.id : st.sel);
-          dibujar(); guardar();
+          dibujar(); guardar(); if (inv) abrirInversion(inv.id);
           return;
         }
         var nuevo = crearNodo(st.mapa, padre, tipo, {});
@@ -772,6 +789,10 @@
       if (ab && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (opts.onAbrirPieza) opts.onAbrirPieza(ab.dataset.abrirTipo, ab.dataset.abrir); }
     });
     host.addEventListener('input', function (e) {
+      if (e.target.hasAttribute && e.target.hasAttribute('data-inv-monto')) {
+        var nm = nodo(popEl.dataset.inv); if (nm) { nm.monto = e.target.value; guardar(); var c = tarj.querySelector('[data-id="' + nm.id + '"] .mc-sub'); if (c) c.textContent = subtitulo(nm); }
+        return;
+      }
       if (e.target.tagName !== 'SELECT' && e.target.type !== 'checkbox') cambiarCampo(e, false);
     });
     host.addEventListener('change', function (e) {
