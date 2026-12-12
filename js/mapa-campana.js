@@ -644,20 +644,22 @@
         (n.id !== 'raiz' ? '<div><button type="button" class="mc-btn" data-mc="quitar">Quitar esta tarjeta y lo que sigue</button></div>' : '') + '</div>';
     }
     function zoom(f) { st.z = Math.min(2, Math.max(0.3, st.z * f)); aplicarVista(); }
-    function verTodo() {
+    // minZ: al abrir el mapa no se encoge de más (las tarjetas se leen); el botón "Ver todo" sí lo ajusta completo.
+    function verTodo(minZ) {
       var ns = st.mapa.nodos, w = lienzo.clientWidth || 900, h = lienzo.clientHeight || 500;
       var x0 = Math.min.apply(null, ns.map(function (n) { return n.x; })), y0 = Math.min.apply(null, ns.map(function (n) { return n.y; }));
       var x1 = Math.max.apply(null, ns.map(function (n) { return n.x + tam(n).w; })), y1 = Math.max.apply(null, ns.map(function (n) { return n.y + tam(n).h + 40; }));
-      st.z = Math.min(1, Math.max(0.3, Math.min((w - 60) / (x1 - x0), (h - 60) / (y1 - y0))));
+      st.z = Math.min(1, Math.max(minZ || 0.3, Math.min((w - 60) / (x1 - x0), (h - 60) / (y1 - y0))));
+      var anclar = !!minZ && (y1 - y0) * st.z > h - 40;
       st.px = Math.round((w - (x1 - x0) * st.z) / 2 - x0 * st.z);
-      st.py = Math.round((h - (y1 - y0) * st.z) / 2 - y0 * st.z);
+      st.py = anclar ? Math.round(30 - y0 * st.z) : Math.round((h - (y1 - y0) * st.z) / 2 - y0 * st.z);
       aplicarVista();
     }
     // Acomoda todo sin encimar: se dibuja para medir las tarjetas reales, se acomoda y se vuelve a dibujar.
     function acomodarUI() {
       dibujar();
       acomodar(st.mapa, st.med);
-      dibujar(); verTodo(); guardar();
+      dibujar(); verTodo(0.85); guardar();
     }
 
     // Arrastrar: el fondo mueve la vista; una tarjeta se mueve sola. Si casi no se movió, es un clic (elige la tarjeta).
@@ -852,7 +854,7 @@
           st.mapa = previo;
           var raiz = nodo('raiz');
           if (raiz && opts.titulo) raiz.titulo = opts.titulo;
-          if (cambio) acomodarUI(); else { dibujar(); verTodo(); }
+          if (cambio) acomodarUI(); else { dibujar(); verTodo(0.85); }
         } else if (opts.productoActual && traerPiezas(st.mapa, PZ)) { acomodarUI(); }
       }).catch(function () {});
     }
