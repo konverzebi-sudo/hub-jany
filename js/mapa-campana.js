@@ -437,6 +437,7 @@
     var $ = function (s) { return host.querySelector('[data-mc="' + s + '"]'); };
     var lienzo = $('lienzo'), mundo = $('mundo'), svg = $('svg'), tarj = $('tarjetas'), panel = $('panel');
     var popEl = $('pop');
+    var popObj = '', popInv = ''; // tarjeta de la que está abierta la ventana de objetivo / inversión (no se guardan como data-* del popup: los clics los confundirían)
     var popPiezas = null; // id de la campaña cuyo cuadro de piezas está abierto
 
     function nodo(id) { return st.mapa.nodos.find(function (x) { return x.id === id; }); }
@@ -505,7 +506,7 @@
             (on ? '<div class="mc-subs">' + o.s.map(function (x) { return '<button type="button" class="mc-sub-op' + (n.sub === x ? ' on' : '') + '" data-subobj="' + esc(x) + '"><span class="mc-sub-ic">' + icoSub(x) + '</span>' + esc(x) + '</button>'; }).join('') + '</div>' : '') + '</div>';
         }).join('') + '<div><button type="button" class="mc-btn lima" data-mc="cerrar-pop">Listo</button></div></div>';
       popEl.hidden = false;
-      popEl.dataset.obj = id;
+      popObj = id;
     }
     // Inversión: cuánto, si es por día o total, y si es por campaña o por conjunto de anuncios.
     function abrirInversion(id) {
@@ -518,9 +519,9 @@
         '<label class="mc-ayuda">¿Dónde se pone?</label><div class="mc-subs">' + op('nivel', 'campana', 'Por campaña') + op('nivel', 'conjunto', 'Por conjunto de anuncios') + '</div>' +
         '<div><button type="button" class="mc-btn lima" data-mc="cerrar-pop">Listo</button></div></div>';
       popEl.hidden = false;
-      popEl.dataset.inv = id;
+      popInv = id;
     }
-    function cerrarPop() { popEl.hidden = true; popEl.innerHTML = ''; delete popEl.dataset.obj; delete popEl.dataset.inv; popPiezas = null; }
+    function cerrarPop() { popEl.hidden = true; popEl.innerHTML = ''; popObj = ''; popInv = ''; popPiezas = null; }
 
     function guardar() {
       clearTimeout(timer);
@@ -772,11 +773,11 @@
       var pk = e.target.closest('[data-pick]');
       if (pk) { abrirPiezas(pk.dataset.pick); return; }
       var iv = e.target.closest('[data-inv]');
-      if (iv && popEl.dataset.inv) { var ni = nodo(popEl.dataset.inv); if (ni) { ni[iv.dataset.inv] = iv.dataset.val; dibujar(); guardar(); abrirInversion(ni.id); } return; }
+      if (iv && popInv) { var ni = nodo(popInv); if (ni) { ni[iv.dataset.inv] = iv.dataset.val; dibujar(); guardar(); abrirInversion(ni.id); } return; }
       var so = e.target.closest('[data-subobj]');
-      if (so && popEl.dataset.obj) { var ns = nodo(popEl.dataset.obj); if (ns) { ns.sub = so.dataset.subobj; dibujar(); guardar(); abrirObjetivo(ns.id); } return; }
+      if (so && popObj) { var ns = nodo(popObj); if (ns) { ns.sub = so.dataset.subobj; dibujar(); guardar(); abrirObjetivo(ns.id); } return; }
       var ob = e.target.closest('[data-obj]');
-      if (ob && popEl.dataset.obj) { var no = nodo(popEl.dataset.obj); if (no && no.objetivo !== ob.dataset.obj) { no.objetivo = ob.dataset.obj; no.sub = ''; dibujar(); guardar(); } abrirObjetivo(popEl.dataset.obj); return; }
+      if (ob && popObj) { var no = nodo(popObj); if (no && no.objetivo !== ob.dataset.obj) { no.objetivo = ob.dataset.obj; no.sub = ''; dibujar(); guardar(); } abrirObjetivo(popObj); return; }
       var nv = e.target.closest('[data-nueva]');
       if (nv) { var nn = nodo(nv.dataset.nueva); st.sel = nv.dataset.nueva; if (nn && opts.onNuevaPieza) opts.onNuevaPieza(nn.tipo, nn); return; }
       var plus = e.target.closest('[data-plus]');
@@ -858,7 +859,7 @@
     });
     host.addEventListener('input', function (e) {
       if (e.target.hasAttribute && e.target.hasAttribute('data-inv-monto')) {
-        var nm = nodo(popEl.dataset.inv); if (nm) { nm.monto = e.target.value; guardar(); var c = tarj.querySelector('[data-id="' + nm.id + '"] .mc-sub'); if (c) c.textContent = subtitulo(nm); }
+        var nm = nodo(popInv); if (nm) { nm.monto = e.target.value; guardar(); var c = tarj.querySelector('[data-id="' + nm.id + '"] .mc-sub'); if (c) c.textContent = subtitulo(nm); }
         return;
       }
       if (e.target.tagName !== 'SELECT' && e.target.type !== 'checkbox') cambiarCampo(e, false);
