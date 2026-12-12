@@ -284,8 +284,6 @@
     '.mc-rc-in{padding:14px 16px 16px}' +
     '.mc-rc-cab{display:flex;align-items:center;gap:10px;margin-right:34px}' +
     '.mc-rc-logo{flex:0 0 auto;width:36px;height:36px;border-radius:10px;background:#C9F507;display:flex;align-items:center;justify-content:center;color:#0F0E0C}' +
-    '.mc-rc-logo img{width:24px;height:24px;object-fit:contain}' +
-    '.mc-card.rico>.mc-plus{right:10px;top:10px;width:40px;height:40px}' +
     '.mc-rc-t{font:400 22px/1 "Bebas Neue","Inter Tight",sans-serif;letter-spacing:.02em;color:#0F0E0C}' +
     '.mc-rc-s{font:500 11.5px Barlow,sans-serif;color:#5D6055;margin-top:2px}' +
     '.mc-rc-n{display:flex;align-items:baseline;gap:8px;margin:10px 0 8px}' +
@@ -379,8 +377,8 @@
   };
   // Encabezado de las tarjetas grandes tipo Jefe.
   var JEFE = {
-    contenido: { logo: 'jefe-contenido-logo-negro', nombre: 'JEFE DE CONTENIDO', sub: 'Posts, reels e historias con tu voz', tag: 'POST', unidad: ['pieza conectada', 'piezas conectadas'], ir: 'Trabajar con Jefe de Contenido ›' },
-    anuncios: { logo: 'jefe-anuncios-logo-negro', nombre: 'JEFE DE ANUNCIOS', sub: 'Anuncios listos para Meta', tag: 'AD', unidad: ['anuncio conectado', 'anuncios conectados'], ir: 'Trabajar con Jefe de Anuncios ›' }
+    contenido: { nombre: 'JEFE DE CONTENIDO', sub: 'Posts, reels e historias con tu voz', tag: 'POST', unidad: ['pieza conectada', 'piezas conectadas'], ir: 'Trabajar con Jefe de Contenido ›' },
+    anuncios: { nombre: 'JEFE DE ANUNCIOS', sub: 'Anuncios listos para Meta', tag: 'AD', unidad: ['anuncio conectado', 'anuncios conectados'], ir: 'Trabajar con Jefe de Anuncios ›' }
   };
 
   // Iconos de los objetivos (los de la imagen de Meta) y de los subobjetivos.
@@ -573,7 +571,7 @@
         }).join('');
       } else cuerpo = ordenarPorFecha(mias).map(function (p) { return htmlFila(n.tipo, p); }).join('');
       return '<div class="mc-rc-in">' +
-        '<div class="mc-rc-cab"><span class="mc-rc-logo"><img src="/img/' + j.logo + '.webp" alt="" onerror="this.replaceWith(document.createRange().createContextualFragment(this.dataset.f))" data-f="' + esc(ICONOS[n.tipo]) + '"></span><span><div class="mc-rc-t">' + j.nombre + '</div><div class="mc-rc-s">' + esc(j.sub) + '</div></span></div>' +
+        '<div class="mc-rc-cab"><span class="mc-rc-logo">' + ICONOS[n.tipo] + '</span><span><div class="mc-rc-t">' + j.nombre + '</div><div class="mc-rc-s">' + esc(j.sub) + '</div></span></div>' +
         '<div class="mc-rc-n"><span class="mc-rc-num">' + c + '</span><span class="mc-rc-lbl">' + (c === 1 ? j.unidad[0] : j.unidad[1]) + '</span>' +
         '<button type="button" class="mc-rc-link" data-pick="' + n.id + '">Elegir piezas</button>' +
         '<button type="button" class="mc-rc-link" data-nueva="' + n.id + '">+ ' + (n.tipo === 'anuncios' ? 'Nuevo anuncio' : 'Nuevo post') + '</button></div>' +
