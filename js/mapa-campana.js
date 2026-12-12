@@ -325,6 +325,11 @@
     '.mc-ob{display:grid;gap:6px;background:#EEEFEA;border:2px solid transparent;border-radius:14px;padding:10px 12px;cursor:pointer;text-align:left;font-family:Barlow,sans-serif;color:#0F0E0C}' +
     '.mc-ob.on{border-color:#0F0E0C;background:#fff}' +
     '.mc-ob b{font:800 15px "Inter Tight",sans-serif}.mc-ob small{font-size:12.5px;color:#5D6055}' +
+    '.mc-ob-t{display:flex;align-items:center;gap:10px}' +
+    '.mc-ob-ic{flex:0 0 auto;width:40px;height:40px;border-radius:11px;background:#C9F507;display:flex;align-items:center;justify-content:center;color:#0F0E0C}' +
+    '.mc-ob-ic svg{width:24px;height:24px}' +
+    '.mc-sub-op{display:inline-flex;align-items:center;gap:6px}' +
+    '.mc-sub-ic{display:flex}.mc-sub-ic svg{width:16px;height:16px}' +
     '.mc-subs{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}' +
     '.mc-sub-op{font:700 12.5px Barlow,sans-serif;border:1.5px solid #0F0E0C;background:#fff;border-radius:99px;padding:5px 12px;cursor:pointer;color:#0F0E0C}' +
     '.mc-sub-op.on{background:#C9F507}' +
@@ -358,6 +363,29 @@
     anuncios: { nombre: 'JEFE DE ANUNCIOS', sub: 'Anuncios listos para Meta', tag: 'AD', unidad: ['anuncio conectado', 'anuncios conectados'], ir: 'Trabajar con Jefe de Anuncios ›' }
   };
 
+  // Iconos de los objetivos (los de la imagen de Meta) y de los subobjetivos.
+  var IC = function (d) { return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
+  var ICO_OBJ = {
+    reconocimiento: IC('<path d="M4 10v4h3l6 4V6L7 10z"/><path d="M17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11"/>'),
+    trafico: IC('<path d="M5 3l5 15 2.5-6L19 9.5z"/><path d="M13 13l5 5"/>'),
+    interaccion: IC('<path d="M4 5h16v11H9l-5 4z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/>'),
+    leads: IC('<circle cx="12" cy="7" r="3"/><circle cx="5" cy="10" r="2.2"/><circle cx="19" cy="10" r="2.2"/><path d="M6.5 20c0-3 2.5-5 5.5-5s5.5 2 5.5 5M1.5 18c0-2 1.5-3.5 3.5-3.5M22.5 18c0-2-1.5-3.5-3.5-3.5"/>'),
+    promocion_app: IC('<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 8v6m-3-3l3 3 3-3M10.5 18.5h3"/>'),
+    ventas: IC('<path d="M3 4h3l2.4 10.5h9.6L20 7H7"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/>')
+  };
+  function icoSub(t) {
+    t = (t || '').toLowerCase();
+    if (/whatsapp/.test(t)) return IC('<path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z"/><path d="M9.2 8.8c.2 2.6 2.4 4.8 5 5l1.1-1.1-1.6-.9-.8.6c-.9-.4-1.6-1.1-2-2l.6-.8-.9-1.6z"/>');
+    if (/messenger|mensaje|direct|respuestas/.test(t)) return IC('<path d="M4 5h16v11H9l-5 4z"/>');
+    if (/llamada/.test(t)) return IC('<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>');
+    if (/aplicaci|instalaci/.test(t)) return IC('<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>');
+    if (/cat[aá]logo/.test(t)) return IC('<path d="M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10"/>');
+    if (/formulario/.test(t)) return IC('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>');
+    if (/video/.test(t)) return IC('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z"/>');
+    if (/alcance|impresion|recordaci/.test(t)) return IC('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>');
+    if (/publicaci|evento/.test(t)) return IC('<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>');
+    return IC('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9S14.5 18.4 12 21M12 3C9.5 5.6 8.2 8.6 8.2 12s1.3 6.4 3.8 9"/>');
+  }
   // Objetivos de campaña de Meta Ads y sus subobjetivos (son de Meta, no de ninguna marca).
   var META_OBJ = [
     { k: 'reconocimiento', e: '📣', t: 'Reconocimiento', d: 'Que más personas conozcan tu marca, negocio o producto.', s: ['Maximizar el alcance', 'Maximizar impresiones', 'Recordación del anuncio'] },
@@ -455,8 +483,8 @@
       popEl.innerHTML = '<div class="mc-pop-box ancho"><h4>Objetivo de campaña en Meta Ads</h4><div class="mc-ayuda">Elige el objetivo y el resultado que quieres lograr.</div>' +
         META_OBJ.map(function (o) {
           var on = n.objetivo === o.k;
-          return '<div class="mc-ob' + (on ? ' on' : '') + '" role="button" tabindex="0" data-obj="' + o.k + '"><b>' + o.e + ' ' + o.t + '</b><small>' + esc(o.d) + '</small>' +
-            (on ? '<div class="mc-subs">' + o.s.map(function (x) { return '<button type="button" class="mc-sub-op' + (n.sub === x ? ' on' : '') + '" data-subobj="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' : '') + '</div>';
+          return '<div class="mc-ob' + (on ? ' on' : '') + '" role="button" tabindex="0" data-obj="' + o.k + '"><b class="mc-ob-t"><span class="mc-ob-ic">' + ICO_OBJ[o.k] + '</span>' + o.t + '</b><small>' + esc(o.d) + '</small>' +
+            (on ? '<div class="mc-subs">' + o.s.map(function (x) { return '<button type="button" class="mc-sub-op' + (n.sub === x ? ' on' : '') + '" data-subobj="' + esc(x) + '"><span class="mc-sub-ic">' + icoSub(x) + '</span>' + esc(x) + '</button>'; }).join('') + '</div>' : '') + '</div>';
         }).join('') + '<div><button type="button" class="mc-btn lima" data-mc="cerrar-pop">Listo</button></div></div>';
       popEl.hidden = false;
       popEl.dataset.obj = id;
@@ -705,10 +733,10 @@
       if (pk) { abrirPiezas(pk.dataset.pick); return; }
       var iv = e.target.closest('[data-inv]');
       if (iv && popEl.dataset.inv) { var ni = nodo(popEl.dataset.inv); if (ni) { ni[iv.dataset.inv] = iv.dataset.val; dibujar(); guardar(); abrirInversion(ni.id); } return; }
-      var ob = e.target.closest('[data-obj]');
-      if (ob && popEl.dataset.obj) { var no = nodo(popEl.dataset.obj); if (no && no.objetivo !== ob.dataset.obj) { no.objetivo = ob.dataset.obj; no.sub = ''; dibujar(); guardar(); } abrirObjetivo(popEl.dataset.obj); return; }
       var so = e.target.closest('[data-subobj]');
       if (so && popEl.dataset.obj) { var ns = nodo(popEl.dataset.obj); if (ns) { ns.sub = so.dataset.subobj; dibujar(); guardar(); abrirObjetivo(ns.id); } return; }
+      var ob = e.target.closest('[data-obj]');
+      if (ob && popEl.dataset.obj) { var no = nodo(popEl.dataset.obj); if (no && no.objetivo !== ob.dataset.obj) { no.objetivo = ob.dataset.obj; no.sub = ''; dibujar(); guardar(); } abrirObjetivo(popEl.dataset.obj); return; }
       var nv = e.target.closest('[data-nueva]');
       if (nv) { var nn = nodo(nv.dataset.nueva); st.sel = nv.dataset.nueva; if (nn && opts.onNuevaPieza) opts.onNuevaPieza(nn.tipo, nn); return; }
       var plus = e.target.closest('[data-plus]');
