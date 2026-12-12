@@ -2331,11 +2331,32 @@ function montarMapaEst(host, titulo, piezasCargadas){
       else { productoId = id || ''; grupoId = ''; render(); }
     },
     onEditarPieza: editarPiezaFuente,
-    // Al picar una pieza de la lista se abre su tarjeta original: la de Anuncios aquí mismo; la de Contenido en el Jefe de Contenido.
+    // Al picar una pieza de la lista se abre su tarjeta original, en ventana: la de Anuncios aquí mismo y la de Contenido
+    // (el mismo editor del Jefe de Contenido) en una ventana encima del mapa.
     onAbrirPieza: (tipo, id)=>{
       if(tipo==='anuncios'){ abrirPostModal(id); return; }
-      const pre = (window.__hub && window.__hub.prefijo) ? window.__hub.prefijo() : '';
-      location.href = pre + '/jefe-contenido' + location.search + '#post=' + encodeURIComponent(String(id).replace(/^c-/, ''));
+      abrirVentanaContenido('post=' + encodeURIComponent(String(id).replace(/^c-/, '')), host, null);
+    },
+    // "+ Nuevo anuncio / post": se abre la ficha vacía ya ligada a este producto; al guardar queda conectada a la tarjeta.
+    onNuevaPieza: async (tipo, nodo)=>{
+      if(tipo==='contenido'){ abrirVentanaContenido('nuevo=' + encodeURIComponent(productoId || ''), host, nodo.id); return; }
+      const base = baseCodigoAnuncio(productoId || '', grupoId || '');
+      const id = mkCardId();
+      cards.unshift({
+        id, etapa:'consideracion', formato:'reel', grupo_id:grupoId||'', producto_id:productoId||'',
+        titulo: tituloConCodigo('Anuncio nuevo', base, base.max + 1, 'consideracion'), hook:'',
+        objetivo:'', angulo:'', audiencia:'',
+        guion:{ hook:'', problema:'', solucion:'', prueba:'', costo_inaccion:'', cta:'' },
+        version_15s:'', hooks_alternativos:[], visual_sugerido:'', duracion_sugerida:'',
+        copy_publicacion:'', prompt_imagen:'', prompt_video:'', caption_whatsapp:'',
+        titulo_anuncio:'', descripcion_anuncio:'', cta_boton:'', link_destino:'',
+        estado:'idea', fecha:'', retroalimentacion:'', link_archivo_final:''
+      });
+      const cc = document.getElementById('count-cards'); if(cc) cc.textContent = cards.length;
+      scheduleCardsSave();
+      const fresco = await piezasParaMapa();
+      if(host.__mapa) host.__mapa.refrescar('anuncios', fresco.anuncios, nodo.id);
+      abrirPostModal(id);
     },
     // Botón de abajo de cada tarjeta del mapa: "Trabajar con Jefe de Contenido / Anuncios".
     onIr: (tipo)=>{
@@ -2345,6 +2366,30 @@ function montarMapaEst(host, titulo, piezasCargadas){
     },
     piezas: piezasCargadas
   });
+}
+// Ventana con el editor del Jefe de Contenido (modo ventana: solo la ficha del post) encima del mapa.
+// hash = 'post=<id>' (abrir uno) o 'nuevo=<producto>' (uno vacío ya ligado al producto). Al cerrar se actualiza el mapa.
+function abrirVentanaContenido(hash, host, nodoId){
+  const pre = (window.__hub && window.__hub.prefijo) ? window.__hub.prefijo() : '';
+  const qs = location.search ? location.search + '&embed=1' : '?embed=1';
+  const ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(15,14,12,.55);display:flex;align-items:center;justify-content:center;padding:14px';
+  const fr = document.createElement('iframe');
+  fr.src = pre + '/jefe-contenido' + qs + '#' + hash;
+  fr.title = 'Ficha de contenido';
+  fr.style.cssText = 'width:min(1180px,100%);height:100%;border:0;border-radius:18px;background:transparent';
+  ov.appendChild(fr);
+  const cerrar = async ()=>{
+    window.removeEventListener('message', alMsg); ov.remove();
+    try{
+      const fresco = await piezasParaMapa();
+      if(host && host.__mapa) host.__mapa.refrescar('contenido', fresco.contenido, nodoId);
+    }catch(e){}
+  };
+  const alMsg = (e)=>{ if(e.origin===location.origin && e.data && e.data.jh==='mapa-cerrar') cerrar(); };
+  window.addEventListener('message', alMsg);
+  ov.addEventListener('click', (e)=>{ if(e.target===ov) cerrar(); });
+  document.body.appendChild(ov);
 }
 // Editar una pieza desde la campaña = editarla en su original (Anuncios o Contenido), para que quede igual en todos lados.
 const CAMPOS_TITULO = { anuncios:['titulo','hook'], contenido:['titulo','gancho','tema','idea'] };

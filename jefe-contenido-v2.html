@@ -561,6 +561,10 @@
   .cal-filter button.on{background:var(--accent);color:#1A1A1A;}
   /* editor (ventana) */
   body.ed-abierto{overflow:hidden;}
+  /* Modo ventana (lo abre el Mapa de campaña del Jefe de Anuncios dentro de un iframe): solo se ve la ficha del post. */
+  html.embed body>*:not(#ed-overlay):not(script):not(style){display:none!important;}
+  html.embed body{background:transparent!important;}
+  html.embed .ed-overlay{background:transparent;padding:0;}
   .ed-overlay{position:fixed;inset:0;z-index:200;background:rgba(15,11,22,.5);display:flex;align-items:center;justify-content:center;padding:24px;animation:edFade .2s ease both;}
   @keyframes edFade{from{opacity:0}to{opacity:1}}
   @keyframes edPop{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
@@ -1252,6 +1256,8 @@ const NOTION_IDEAS_EXISTENTES = [
 // ─── STATE ──────────────────────────────────────────────────────────────────
 // RAW_DATA es el banco demo de JefesHub (historias de "pacas", etc.) — solo debe verse en
 // JefesHub. Cualquier otro cliente (Rancho Seco, RIM...) arranca vacío hasta que guarde lo suyo.
+const EMBED_MAPA = new URLSearchParams(location.search).get('embed')==='1' && window.parent!==window;
+if(EMBED_MAPA) document.documentElement.classList.add('embed');
 let state = CLIENTE_ID==='jefeshub' ? JSON.parse(JSON.stringify(RAW_DATA)) : {historias:[],contenido:[],banco:[]};
 state.banco.forEach(b => { if(b.aprobada===undefined) b.aprobada=!!b.gancho; });
 if(!state.bancoIdeas) state.bancoIdeas = [];
@@ -3998,6 +4004,7 @@ function precargarVideoParaPublicar(){
 }
 
 function cerrarEditor(){
+  if(EMBED_MAPA){ setTimeout(()=>{ try{ parent.postMessage({jh:'mapa-cerrar'}, location.origin); }catch(e){} }, 1200); } // da tiempo a que termine de guardar
   const ov=document.getElementById('ed-overlay');
   if(ov) ov.remove();
   document.body.classList.remove('ed-abierto');
@@ -5942,6 +5949,13 @@ pintarBotonesAgente();
 loadStorage().then(async ()=>{
   const hash = location.hash.replace('#','');
   // Link directo a un post o historia (lo usa el Jefe de Agenda): #post=<id> abre su vista y su ficha.
+  // Post nuevo y vacío ya ligado a un producto (lo usa el Mapa de campaña): #nuevo=<id del producto>.
+  const mNuevo = hash.match(/^nuevo=(.*)$/);
+  if(mNuevo){
+    let pid=''; try{ pid=decodeURIComponent(mNuevo[1]); }catch(e){}
+    abrirEditor('contenido', null, pid ? {relleno:{productoId:pid, productoManual:true}} : {});
+    return;
+  }
   const mPost = hash.match(/^post=(.+)$/);
   if(mPost){
     let id=''; try{ id=decodeURIComponent(mPost[1]); }catch(e){}
