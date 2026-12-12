@@ -295,6 +295,11 @@
     '.mc-fila-txt b{font:800 13px "Inter Tight",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#0F0E0C}' +
     '.mc-fila-txt small{font:500 11.5px Barlow,sans-serif;color:#5D6055}' +
     '.mc-rc-vacio{font:500 12.5px Barlow,sans-serif;color:#5D6055;background:#F6F7F1;border-radius:12px;padding:12px}' +
+    '.mc-card.rico.fijo .mc-rc-in{display:flex;flex-direction:column;height:100%;box-sizing:border-box;overflow:hidden}' +
+    '.mc-card.rico.fijo .mc-rc-lista{flex:1;min-height:0;max-height:none}' +
+    '.mc-card.rico.todo .mc-rc-lista{max-height:none;overflow:visible}' +
+    '.mc-rs{position:absolute;right:6px;bottom:6px;width:26px;height:26px;border:none;border-radius:8px;background:#EEEFEA;color:#0F0E0C;cursor:nwse-resize;display:flex;align-items:center;justify-content:center;padding:0;touch-action:none}' +
+    '.mc-rs:hover{background:#C9F507}' +
     '.mc-rc-ir{display:block;width:100%;margin-top:12px;border:none;border-radius:99px;background:#C9F507;color:#0F0E0C;font:800 12.5px Barlow,sans-serif;padding:10px 12px;cursor:pointer}' +
     '.mc-panel{margin-top:12px;background:#fff;border:1px solid #E4E6DB;border-radius:14px;padding:14px 16px;display:grid;gap:10px}' +
     '.mc-panel-t{font:800 17px "Inter Tight",sans-serif}' +
@@ -476,9 +481,11 @@
       return '<div class="mc-rc-in">' +
         '<div class="mc-rc-cab"><span class="mc-rc-logo">' + ICONOS[n.tipo] + '</span><span><div class="mc-rc-t">' + j.nombre + '</div><div class="mc-rc-s">' + esc(j.sub) + '</div></span></div>' +
         '<div class="mc-rc-n"><span class="mc-rc-num">' + c + '</span><span class="mc-rc-lbl">' + (c === 1 ? j.unidad[0] : j.unidad[1]) + '</span>' +
-        '<button type="button" class="mc-rc-link" data-pick="' + n.id + '">Elegir piezas</button></div>' +
+        '<button type="button" class="mc-rc-link" data-pick="' + n.id + '">Elegir piezas</button>' +
+        '<button type="button" class="mc-rc-link" data-nueva="' + n.id + '">+ ' + (n.tipo === 'anuncios' ? 'Nuevo anuncio' : 'Nuevo post') + '</button></div>' +
         '<div class="mc-rc-lista">' + cuerpo + '</div>' +
-        '<button type="button" class="mc-rc-ir" data-ir="' + n.tipo + '">' + j.ir + '</button></div>';
+        '<button type="button" class="mc-rc-ir" data-ir="' + n.tipo + '">' + j.ir + '</button></div>' +
+        '<button type="button" class="mc-rs" data-rs="' + n.id + '" title="Arrastra para cambiar el tamaño. Doble clic: ver todo" aria-label="Cambiar tamaño"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>';
     }
 
     function dibujar() {
@@ -486,8 +493,8 @@
         var tipo = TIPOS[n.tipo] || { t: n.tipo, hijos: [] };
         // Cada tarjeta tiene su "+": abre el menú con todas las opciones.
         var boton = '<button type="button" class="mc-plus" data-plus="' + n.id + '" aria-label="Agregar a esta tarjeta" title="Agregar">+</button>';
-        var cls = 'mc-card' + (RICOS[n.tipo] ? ' rico' : '') + (n.tipo === 'producto' ? ' raiz' : '') + (PAGINAS[n.tipo] ? ' pagina' : '') + (MINI[n.tipo] ? ' mini' : '') + (st.sel === n.id ? ' sel' : '');
-        var pos = 'left:' + n.x + 'px;top:' + n.y + 'px';
+        var cls = 'mc-card' + (RICOS[n.tipo] ? ' rico' + (n.h ? ' fijo' : '') + (n.todo ? ' todo' : '') : '') + (n.tipo === 'producto' ? ' raiz' : '') + (PAGINAS[n.tipo] ? ' pagina' : '') + (MINI[n.tipo] ? ' mini' : '') + (st.sel === n.id ? ' sel' : '');
+        var pos = 'left:' + n.x + 'px;top:' + n.y + 'px' + (RICOS[n.tipo] ? (n.w ? ';width:' + n.w + 'px' : '') + (n.h ? ';height:' + n.h + 'px' : '') : '');
         if (RICOS[n.tipo]) return '<div class="' + cls + '" data-id="' + n.id + '" style="' + pos + '">' + htmlRico(n) + boton + '</div>';
         var sub = subtitulo(n);
         return '<div class="' + cls + '" data-id="' + n.id + '" style="' + pos + '">' +
@@ -590,10 +597,31 @@
         lienzo.classList.add('arrastrando');
       }
     });
+    // Esquina para cambiar el tamaño de la tarjeta grande (se guarda). Doble clic: se ven todas las piezas.
+    tarj.addEventListener('pointerdown', function (e) {
+      var rs = e.target.closest('[data-rs]'); if (!rs) return;
+      e.preventDefault(); e.stopPropagation();
+      var n = nodo(rs.dataset.rs), el = rs.closest('.mc-card');
+      arr = { tipo: 'tam', n: n, el: el, x: e.clientX, y: e.clientY, w: el.offsetWidth, h: el.offsetHeight, movido: false };
+    });
+    tarj.addEventListener('dblclick', function (e) {
+      var rs = e.target.closest('[data-rs]'); if (!rs) return;
+      var n = nodo(rs.dataset.rs); if (!n) return;
+      n.todo = !n.todo; if (n.todo) delete n.h;
+      dibujar(); guardar();
+    });
     function mover(e) {
       if (!arr) return;
       var dx = e.clientX - arr.x, dy = e.clientY - arr.y;
       if (Math.abs(dx) + Math.abs(dy) > 4) arr.movido = true;
+      if (arr.tipo === 'tam') {
+        arr.movido = true;
+        var nw = Math.max(340, Math.round(arr.w + dx / st.z)), nh = Math.max(230, Math.round(arr.h + dy / st.z));
+        arr.n.w = nw; arr.n.h = nh; arr.n.todo = false;
+        arr.el.style.width = nw + 'px'; arr.el.style.height = nh + 'px'; arr.el.classList.add('fijo'); arr.el.classList.remove('todo');
+        st.med[arr.n.id] = { w: nw, h: nh }; dibujarLineas();
+        return;
+      }
       if (arr.tipo === 'vista') { st.px = arr.px + dx; st.py = arr.py + dy; aplicarVista(); return; }
       if (!arr.movido) return;
       var n = nodo(arr.id);
@@ -605,6 +633,7 @@
       if (!arr) return;
       var a = arr; arr = null;
       lienzo.classList.remove('arrastrando');
+      if (a.tipo === 'tam') { if (a.movido) guardar(); return; }
       if (a.tipo === 'nodo') {
         if (a.movido) guardar();
         else { st.sel = a.id; dibujar(); }
@@ -626,6 +655,8 @@
       if (ir) { if (opts.onIr) opts.onIr(ir.dataset.ir); return; }
       var pk = e.target.closest('[data-pick]');
       if (pk) { abrirPiezas(pk.dataset.pick); return; }
+      var nv = e.target.closest('[data-nueva]');
+      if (nv) { var nn = nodo(nv.dataset.nueva); st.sel = nv.dataset.nueva; if (nn && opts.onNuevaPieza) opts.onNuevaPieza(nn.tipo, nn); return; }
       var plus = e.target.closest('[data-plus]');
       if (plus) { abrirPop(plus.dataset.plus); return; }
       if (e.target.closest('[data-mc="cerrar-pop"]')) { cerrarPop(); return; }
@@ -710,6 +741,21 @@
       if (e.target.tagName === 'SELECT' || e.target.type === 'checkbox' || (e.target.dataset && e.target.dataset.pzEdit)) cambiarCampo(e, true);
     });
 
+    // El Jefe (Anuncios o Contenido) avisa que hay piezas nuevas o cambiadas: se actualizan las del mapa y las nuevas se
+    // conectan a la tarjeta indicada (nodoId).
+    function refrescar(tipo, lista, nodoId) {
+      var vieja = tipo === 'anuncios' ? (PZ.anuncios = PZ.anuncios || []) : (PZ.contenido = PZ.contenido || []);
+      var conocidas = {}; vieja.forEach(function (p) { conocidas[p.id] = p; });
+      var n = nodoId ? nodo(nodoId) : null, nuevas = 0;
+      (lista || []).forEach(function (p) {
+        if (conocidas[p.id]) { Object.assign(conocidas[p.id], p); return; }
+        vieja.push(p);
+        if (n && n.tipo === tipo) { n.piezas = (n.piezas || []).concat([p.id]); nuevas++; }
+      });
+      dibujar(); if (nuevas) guardar();
+      return nuevas;
+    }
+    host.__mapa = { refrescar: refrescar };
     dibujar();
     if (opts.storage && opts.key && opts.storage.get) {
       Promise.resolve(opts.storage.get(opts.key)).then(function (r) {
