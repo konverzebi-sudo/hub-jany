@@ -261,6 +261,24 @@
     .chk .et-det-item p { font-size: 14px; }
     .cal-chip.ev-mov { cursor: grab; user-select: none; -webkit-touch-callout: none; position: relative; }
     .cal-chip.ev-mov::before, .cal-chip.mk::before { content: ''; position: absolute; inset: -7px -3px; }
+    .ag-mas-wrap { position: relative; display: inline-block; margin-left: 8px; vertical-align: middle; }
+    .ag-mas-btn { width: 42px; height: 42px; border-radius: 50%; border: 0; background: #B8F725; color: #0F0B16; font: 800 24px Barlow, sans-serif; cursor: pointer; }
+    .ag-mas-menu { position: absolute; right: 0; top: 50px; z-index: 50; width: 290px; background: #fff; border: 1px solid #E4E6DB; border-radius: 14px; box-shadow: 0 14px 34px rgba(0,0,0,.18); padding: 8px; display: grid; gap: 4px; }
+    .ag-mas-menu[hidden] { display: none; }
+    .ag-mas-menu button { text-align: left; border: 0; background: transparent; border-radius: 10px; padding: 10px 12px; cursor: pointer; font: 600 14px Barlow, sans-serif; color: #0F0E0C; }
+    .ag-mas-menu button:hover { background: #F2F8E2; }
+    .ag-mas-menu small { display: block; font: 500 12.5px Barlow, sans-serif; color: #6B6B60; margin-top: 2px; }
+    .ag-ventana { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .ag-ventana[hidden] { display: none; }
+    .ag-ventana-caja { background: #fff; border-radius: 16px; width: min(1100px, 100%); height: min(88vh, 900px); display: flex; flex-direction: column; overflow: hidden; }
+    .ag-form-caja { height: auto; max-height: 90vh; width: min(560px, 100%); }
+    .ag-ventana-top { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid #E4E6DB; }
+    .ag-ventana-x { border: 0; background: transparent; font-size: 18px; cursor: pointer; }
+    #ag-ventana-frame { flex: 1; border: 0; width: 100%; }
+    #ag-form-cuerpo { padding: 14px 18px 18px; display: grid; gap: 10px; }
+    #ag-form-cuerpo label { display: grid; gap: 4px; font: 600 13px Barlow, sans-serif; }
+    #ag-form-cuerpo input, #ag-form-cuerpo select, #ag-form-cuerpo textarea { font: 500 14px Barlow, sans-serif; padding: 9px 10px; border: 1px solid #D7D9CC; border-radius: 10px; }
+    .ag-form-link { word-break: break-all; background: #F2F8E2; border-radius: 10px; padding: 10px; font-size: 13px; }
     .cal-chip.hecho { opacity: .55; }
     /* casilla y filas tipo lista de pendientes */
     .chk-caja { position: relative; width: 30px; height: 30px; min-width: 30px; padding: 0; border-radius: 50%; border: 2px solid #B4B4B4; background: var(--surface); color: #0F0B16; font: 800 16px/1 Barlow, sans-serif; cursor: pointer; display: grid; place-items: center; transition: .12s; }
@@ -375,8 +393,11 @@
         <button type="button" class="nav-btn" id="cal-que-toca">Qué toca hoy</button>
       </div>
       <button type="button" class="pb-btn" id="btn-nueva-temporada">+ Nueva temporada</button>
+      <div class="ag-mas-wrap"><button type="button" class="ag-mas-btn" id="ag-mas" aria-label="Crear algo nuevo" aria-haspopup="true" aria-expanded="false" title="Crear algo nuevo">+</button><div class="ag-mas-menu" id="ag-mas-menu" hidden></div></div>
     </div>
     <div class="ag-filtro" id="ag-filtro" hidden></div>
+    <div class="ag-ventana" id="ag-ventana" hidden><div class="ag-ventana-caja" role="dialog" aria-modal="true" aria-labelledby="ag-ventana-t"><div class="ag-ventana-top"><b id="ag-ventana-t"></b><button type="button" class="ag-ventana-x" id="ag-ventana-x" aria-label="Cerrar">✕</button></div><iframe id="ag-ventana-frame" title="Ventana del Jefe"></iframe></div></div>
+    <div class="ag-ventana" id="ag-form" hidden><div class="ag-ventana-caja ag-form-caja" role="dialog" aria-modal="true" aria-labelledby="ag-form-t"><div class="ag-ventana-top"><b id="ag-form-t"></b><button type="button" class="ag-ventana-x" id="ag-form-x" aria-label="Cerrar">✕</button></div><div id="ag-form-cuerpo"></div></div></div>
 
     <div class="cal-grid" id="cal-grid"></div>
 
@@ -774,6 +795,79 @@ async function reiniciarEtapa(campId, etapaId) {
 }
 
 // A qué Jefe manda cada etapa: deja la campaña "en foco" para ese Jefe (igual que Jefe de Temporada) y se pasa a él.
+// ───────────────────────── botón +: empezar algo nuevo desde la Agenda ─────────────────────────
+const MAS_OPCIONES = [
+  { id: 'post', titulo: 'Nuevo post', desc: 'Abre el post en el Jefe de Contenido' },
+  { id: 'campana', titulo: 'Nueva campaña', desc: 'Abre el Jefe de Temporada para crear una' },
+  { id: 'sitio', titulo: 'Crear sitio web', desc: 'Arma el enlace para mandarlo al Jefe del Faro' },
+  { id: 'diseno', titulo: 'Diseñar mi campaña', desc: 'Elige el producto y pásalo al Jefe de Diseño con IA' },
+  { id: 'resultados', titulo: 'Revisar resultados', desc: 'Abre el Jefe de Resultados' },
+];
+function cerrarMas() { $('ag-mas-menu').hidden = true; $('ag-mas').setAttribute('aria-expanded', 'false'); }
+function abrirMas() {
+  const m = $('ag-mas-menu');
+  m.innerHTML = MAS_OPCIONES.map((o) => '<button type="button" data-mas="' + o.id + '">' + esc(o.titulo) + '<small>' + esc(o.desc) + '</small></button>').join('');
+  m.hidden = false;
+  $('ag-mas').setAttribute('aria-expanded', 'true');
+  m.querySelectorAll('[data-mas]').forEach((b) => b.addEventListener('click', () => { cerrarMas(); elegirMas(b.dataset.mas); }));
+}
+$('ag-mas').addEventListener('click', (e) => { e.stopPropagation(); if ($('ag-mas-menu').hidden) abrirMas(); else cerrarMas(); });
+document.addEventListener('click', (e) => { if (!e.target.closest('.ag-mas-wrap')) cerrarMas(); });
+function elegirMas(id) {
+  if (id === 'post') return abrirVentana('Nuevo post', rutaJefe('jefe-contenido') + '?embed=1#nuevo=');
+  if (id === 'campana') return abrirVentana('Nueva campaña', rutaJefe('jefe-temporada') + '?nueva=1');
+  if (id === 'resultados') return window.open(rutaJefe('jefe-cierre'), '_blank');
+  if (id === 'sitio') return formSitio();
+  if (id === 'diseno') return formDiseno();
+}
+function abrirVentana(titulo, src) { $('ag-ventana-t').textContent = titulo; $('ag-ventana-frame').src = src; $('ag-ventana').hidden = false; }
+async function cerrarVentana() {
+  $('ag-ventana').hidden = true; $('ag-ventana-frame').src = 'about:blank';
+  await cargar(); render();
+}
+$('ag-ventana-x').addEventListener('click', cerrarVentana);
+$('ag-ventana').addEventListener('click', (e) => { if (e.target.id === 'ag-ventana') cerrarVentana(); });
+// El Jefe de Contenido avisa cuando se cierra su ventana (mismo aviso que usa el Mapa de campaña).
+window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.jh === 'mapa-cerrar' && !$('ag-ventana').hidden) cerrarVentana(); });
+function abrirForm(titulo, html) { $('ag-form-t').textContent = titulo; $('ag-form-cuerpo').innerHTML = html; $('ag-form').hidden = false; }
+function cerrarForm() { $('ag-form').hidden = true; }
+$('ag-form-x').addEventListener('click', cerrarForm);
+$('ag-form').addEventListener('click', (e) => { if (e.target.id === 'ag-form') cerrarForm(); });
+function copiarTexto(txt, btn) {
+  navigator.clipboard.writeText(txt).then(() => { if (btn) { const antes = btn.textContent; btn.textContent = '✅ Copiado'; setTimeout(() => { btn.textContent = antes; }, 1500); } }).catch(() => {});
+}
+function formSitio() {
+  abrirForm('Crear sitio web', '<p class="vacio" style="margin:0">Pega el link del sitio y te armo lo que necesitas para mandárselo al Jefe del Faro.</p>' +
+    '<label>Link del sitio<input type="text" id="sitio-url" placeholder="https://..."></label>' +
+    '<div><button type="button" class="pb-btn" id="sitio-crear">Crear enlace</button></div><div id="sitio-res"></div>');
+  $('sitio-crear').addEventListener('click', () => {
+    let u = $('sitio-url').value.trim(); if (!u) return;
+    if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+    try { new URL(u); } catch (e) { $('sitio-res').innerHTML = '<p style="margin:8px 0 0">Ese link no se ve bien. Revísalo y vuelve a intentar.</p>'; return; }
+    const texto = 'Investiga este sitio y dime qué puedo aprender de él para mi negocio: ' + u;
+    $('sitio-res').innerHTML = '<p style="margin:8px 0 6px"><b>Tu mensaje para el Jefe del Faro:</b></p><div class="ag-form-link">' + esc(texto) + '</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="pb-btn" id="sitio-copiar">Copiar mensaje</button><button type="button" class="pb-btn" id="sitio-abrir">Abrir Jefe del Faro</button></div>';
+    $('sitio-copiar').addEventListener('click', () => copiarTexto(texto, $('sitio-copiar')));
+    $('sitio-abrir').addEventListener('click', () => window.open(rutaJefe('jefe-radar'), '_blank'));
+  });
+}
+function formDiseno() {
+  const lista = Array.isArray(catalogo) ? catalogo : [];
+  const opts = lista.length ? lista.map((p) => '<option value="' + esc(p.id) + '">' + esc(p.nombre) + '</option>').join('') : '<option value="">Todavía no hay productos</option>';
+  abrirForm('Diseñar mi campaña', '<label>Producto o servicio<select id="dis-prod">' + opts + '</select></label>' +
+    '<label>Contenido para el Jefe de Diseño con IA<textarea id="dis-texto" rows="6" placeholder="Pega aquí el texto, la idea o el contenido que quieres diseñar"></textarea></label>' +
+    '<div><button type="button" class="pb-btn" id="dis-ir">Copiar y abrir el Jefe de Diseño con IA</button></div><p id="dis-aviso" class="vacio" style="margin:0"></p>');
+  $('dis-ir').addEventListener('click', () => {
+    const txt = $('dis-texto').value.trim();
+    if (!txt) { $('dis-aviso').textContent = 'Escribe el contenido primero.'; return; }
+    const pid = $('dis-prod').value; const p = lista.find((x) => x.id === pid);
+    try { localStorage.setItem('jefeshub_foco_' + HUB, JSON.stringify({ id: pid || 'all', nombre: p ? p.nombre : '' })); } catch (e) {}
+    copiarTexto(txt);
+    window.open(rutaJefe('jefe-produccion-video'), '_blank');
+    $('dis-aviso').textContent = 'Listo: el contenido ya quedó copiado. En el Jefe de Diseño con IA pégalo en el chat.';
+  });
+}
+
 function abrirJefe(slug, c) {
   let foco = 'all';
   if (c) {

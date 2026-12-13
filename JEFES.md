@@ -224,6 +224,9 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
 ## Jefe de Agenda — `/jefe-agenda`
 
 - **Qué hace:** calendario de producción: qué toca hoy y la secuencia de cada campaña.
+- **Botón + (dic 2026):** junto a "+ Nueva temporada" hay un "+" con 5 caminos: Nuevo post (ventana del Jefe de Contenido, `#nuevo=`),
+  Nueva campaña (Jefe de Temporada con `?nueva=1`), Crear sitio web (texto listo para mandarle al Jefe del Faro), Diseñar mi campaña
+  (elige producto, copia el contenido y abre el Jefe de Diseño con IA) y Revisar resultados (Jefe de Resultados).
 - **Arrastrar tareas (dic 2026):** en el calendario, una tarea de Contenido, Anuncios o Temporada se arrastra a otro día (con mouse): la fecha
   cambia en la Agenda y se actualiza en su origen (`moverEvento` en `consultor-agenda.html`). Las etapas de campaña ya se movían así. En celular se mantiene el dedo un momento sobre la tarea (o la etapa) y se arrastra (`arrastreTactil`).
 - **Funciones:** temporadas del mes (nueva/borrar); "Qué toca hoy" como checklist y "Pendientes de hoy" con atrasados; hoy en color;
