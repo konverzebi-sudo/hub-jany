@@ -5,7 +5,7 @@ const M = require('../js/mapa-campana.js');
 
 test('el producto ofrece el menú completo, en este orden (Pixel e Inversión van en Objetivo y Landing)', () => {
   assert.deepStrictEqual(M.TIPOS.producto.hijos, [
-    'anuncios', 'contenido', 'landing', 'camp_wa', 'camp_correo', 'metodo_pago'
+    'anuncios', 'contenido', 'historias', 'landing', 'camp_wa', 'camp_correo', 'metodo_pago'
   ]);
 });
 

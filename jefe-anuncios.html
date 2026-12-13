@@ -2341,7 +2341,7 @@ function montarMapaEst(host, titulo, piezasCargadas){
     // (el mismo editor del Jefe de Contenido) en una ventana encima del mapa.
     onAbrirPieza: (tipo, id)=>{
       if(tipo==='anuncios'){ abrirPostModal(id); return; }
-      abrirVentanaContenido('post=' + encodeURIComponent(String(id).replace(/^c-/, '')), host, null);
+      abrirVentanaContenido('post=' + encodeURIComponent(String(id).replace(/^[ch]-/, '')), host, null);
     },
     // "+ Nuevo anuncio / post": se abre la ficha vacía ya ligada a este producto; al guardar queda conectada a la tarjeta.
     // "Analizar con Jefe de Resultados": se manda al Jefe de Resultados (ruta Tienda online / Landing) con el producto, la fase y el link.
@@ -2366,6 +2366,7 @@ function montarMapaEst(host, titulo, piezasCargadas){
     },
     onNuevaPieza: async (tipo, nodo)=>{
       if(tipo==='contenido'){ abrirVentanaContenido('nuevo=' + encodeURIComponent(productoId || ''), host, nodo.id); return; }
+      if(tipo==='historias'){ abrirVentanaContenido('nueva-historia=' + encodeURIComponent(productoId || ''), host, nodo.id, 'historias'); return; }
       const base = baseCodigoAnuncio(productoId || '', grupoId || '');
       const id = mkCardId();
       cards.unshift({
@@ -2395,7 +2396,7 @@ function montarMapaEst(host, titulo, piezasCargadas){
 }
 // Ventana con el editor del Jefe de Contenido (modo ventana: solo la ficha del post) encima del mapa.
 // hash = 'post=<id>' (abrir uno) o 'nuevo=<producto>' (uno vacío ya ligado al producto). Al cerrar se actualiza el mapa.
-function abrirVentanaContenido(hash, host, nodoId){
+function abrirVentanaContenido(hash, host, nodoId, tipoPiezas){
   const pre = (window.__hub && window.__hub.prefijo) ? window.__hub.prefijo() : '';
   const qs = location.search ? location.search + '&embed=1' : '?embed=1';
   const ov = document.createElement('div');
@@ -2409,7 +2410,10 @@ function abrirVentanaContenido(hash, host, nodoId){
     window.removeEventListener('message', alMsg); ov.remove();
     try{
       const fresco = await piezasParaMapa();
-      if(host && host.__mapa) host.__mapa.refrescar('contenido', fresco.contenido, nodoId);
+      if(host && host.__mapa){
+        host.__mapa.refrescar('contenido', fresco.contenido, tipoPiezas==='historias' ? null : nodoId);
+        host.__mapa.refrescar('historias', fresco.historias, tipoPiezas==='historias' ? nodoId : null);
+      }
     }catch(e){}
   };
   const alMsg = (e)=>{ if(e.origin===location.origin && e.data && e.data.jh==='mapa-cerrar') cerrar(); };
@@ -2431,7 +2435,7 @@ async function editarPiezaFuente(tipo, id, valor){
   const key = CLIENTE_ID + ':agente-contenido';
   const r = await window.storage.get(key);
   const d = r && r.value ? JSON.parse(r.value) : {};
-  const pid = String(id).replace(/^c-/, '');
+  const pid = String(id).replace(/^[ch]-/, '');
   let hecho = false;
   [].concat(d.contenido||[], d.historias||[]).forEach(x=>{
     if(!hecho && x && x.id===pid){ x[orden.find(k=>x[k]) || orden[0]] = valor; hecho = true; }
@@ -2455,16 +2459,18 @@ async function piezasParaMapa(){
       return { id:c.id, titulo:c.titulo||c.hook||'', fase:c.etapa||'', extra: etiqueta[c.formato]||c.formato||'',
         estado:c.estado||'idea', fecha:c.fecha||'', miniatura:mini, producto:c.producto_id||'' };
     });
-  let contenido = [];
+  let contenido = [], historias = [];
   try{
     const r = await window.storage.get(CLIENTE_ID + ':agente-contenido');
     const d = r && r.value ? JSON.parse(r.value) : {};
     const filas = [].concat((d.contenido||[]).map(x=>({x, t:'Post'})), (d.historias||[]).map(x=>({x, t:'Historia'})));
-    contenido = filas.filter(o=>o.x && o.x.id && (!productoId || o.x.productoId===productoId))
-      .map(o=>({ id:'c-'+o.x.id, titulo: o.x.titulo || o.x.gancho || o.x.tema || o.x.idea || '', extra: o.t,
-        estado:o.x.estado||'idea', fecha:o.x.fecha||'', miniatura:o.x.miniatura||'', producto:o.x.productoId||'' }));
-  }catch(e){ contenido = []; }
-  return { anuncios, contenido };
+    const todas = filas.filter(o=>o.x && o.x.id && (!productoId || o.x.productoId===productoId))
+      .map(o=>({ t:o.t, p:{ id:(o.t==='Historia'?'h-':'c-')+o.x.id, titulo: o.x.titulo || o.x.gancho || o.x.tema || o.x.idea || '', extra: o.t,
+        estado:o.x.estado||'idea', fecha:o.x.fecha||'', miniatura:o.x.miniatura||'', producto:o.x.productoId||'' } }));
+    contenido = todas.filter(o=>o.t!=='Historia').map(o=>o.p);
+    historias = todas.filter(o=>o.t==='Historia').map(o=>o.p);
+  }catch(e){ contenido = []; historias = []; }
+  return { anuncios, contenido, historias };
 }
 function renderEstructura(container){
   const wrap = document.createElement('div');

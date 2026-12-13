@@ -135,3 +135,18 @@ test('Tu ecosistema completo: cada producto tiene su propio ecosistema y lo revu
   assert.strictEqual(m.nodos.some(x => x.de === 'raiz' && (x.tipo === 'anuncios' || x.tipo === 'contenido')), false);
   assert.strictEqual(M.traerPiezasPorProducto(m, piezas, []), 0);
 });
+
+test('Mapa: las historias tienen su propia tarjeta y salen de la de contenido', () => {
+  const M = require('../js/mapa-campana.js');
+  const m = M.mapaVacio('Producto');
+  const cont = M.agregarHijo(m, 'raiz', 'contenido', {});
+  cont.piezas = ['c-a1', 'c-h9']; // c-h9 era una historia conectada antes de separarlas
+  M.traerPiezas(m, {
+    contenido: [{ id: 'c-a1' }],
+    historias: [{ id: 'h-h9' }, { id: 'h-h10' }]
+  });
+  const hist = m.nodos.find((n) => n.tipo === 'historias');
+  assert.ok(hist, 'se crea la tarjeta de historias');
+  assert.deepEqual(hist.piezas.sort(), ['h-h10', 'h-h9']);
+  assert.deepEqual(cont.piezas, ['c-a1']);
+});
