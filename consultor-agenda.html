@@ -301,6 +301,11 @@
     .hoy-panel { border: 1px solid var(--line); border-radius: 18px; background: var(--surface); padding: 16px 18px 18px; margin: 0 0 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 6px 22px rgba(0,0,0,.05); }
     .hoy-cab { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
     .hoy-cab h3 { margin: 0; font: 800 19px Barlow, sans-serif; }
+    .hoy-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 2px 0; background: none; border: 0; color: var(--text); cursor: pointer; text-align: left; }
+    .hoy-toggle .hoy-titulo { font: 800 19px Barlow, sans-serif; }
+    .hoy-toggle .hoy-chev { font: 700 15px Barlow, sans-serif; color: var(--text-dim); }
+    .hoy-toggle:hover .hoy-titulo { color: var(--accent-texto); }
+    .hoy-toggle:focus-visible { outline: 3px solid var(--accent-soft); outline-offset: 3px; border-radius: 6px; }
     .hoy-cab .hoy-fecha { font: 600 13.5px Barlow, sans-serif; color: var(--text-dim); }
     .hoy-cuenta { padding: 4px 12px; border-radius: 99px; background: var(--hoy-suave); color: var(--hoy); font: 800 13px Barlow, sans-serif; }
     .hoy-cuenta.completo { background: var(--accent-soft); color: var(--accent-texto); }
@@ -1857,6 +1862,7 @@ function abrirDia(iso, destacar) {
 // Panel de arriba: lo que toca hoy, con casilla para ir marcando y el título para ver toda la info.
 const DIAS_ATRASO = 14;      // cuántos días hacia atrás se buscan pendientes sin hacer
 const MAX_ATRASADOS = 6;
+let hoyAbierto = false;      // la lista de pendientes de hoy empieza cerrada; se abre al tocar el título
 function cuandoFue(dias) { return dias === 1 ? 'ayer' : 'hace ' + dias + ' días'; }
 function filaHoy(info, iso, nota) {
   const fila = nodo('div', 'hoy-fila' + (info.hecha ? ' lista' : ''));
@@ -1897,13 +1903,24 @@ function renderHoy() {
   const hechas = infos.filter((x) => x.info.hecha).length;
   cont.textContent = '';
   const cab = nodo('div', 'hoy-cab');
-  cab.appendChild(nodo('h3', '', 'Pendientes de hoy'));
+  const tog = nodo('button', 'hoy-toggle'); tog.type = 'button';
+  tog.setAttribute('aria-expanded', String(hoyAbierto));
+  tog.appendChild(nodo('span', 'hoy-titulo', 'Pendientes de hoy'));
+  tog.appendChild(nodo('span', 'hoy-chev', hoyAbierto ? '▴' : '▾'));
+  tog.onclick = () => {
+    hoyAbierto = !hoyAbierto;
+    // Al abrir la lista siempre va en "Tu ecosistema completo", sin proyecto elegido.
+    if (hoyAbierto && window.__foco && window.__foco.set) { try { window.__foco.set('all'); } catch (e) {} }
+    renderHoy();
+  };
+  cab.appendChild(tog);
   cab.appendChild(nodo('span', 'hoy-fecha', cap(fmtDiaLargo(iso))));
   const cuentas = nodo('span', 'hoy-cuentas');
   if (infos.length) cuentas.appendChild(nodo('span', 'hoy-cuenta' + (hechas === infos.length ? ' completo' : ''), hechas === infos.length ? 'Todo listo ✓' : hechas + ' de ' + infos.length + ' listas'));
   if (atras.length) cuentas.appendChild(nodo('span', 'hoy-cuenta atraso', atras.length + (atras.length === 1 ? ' atrasado' : ' atrasados')));
   cab.appendChild(cuentas);
   cont.appendChild(cab);
+  if (!hoyAbierto) return;
   // Campañas en curso: recordatorio para revisar cómo van (sale aunque hoy no haya nada marcado).
   campanasEnCurso(iso).forEach((c) => cont.appendChild(filaCampana(c, iso)));
   if (!infos.length) {
