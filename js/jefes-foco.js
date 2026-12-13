@@ -82,7 +82,7 @@
     '.foco-titulo{font-family:Barlow,sans-serif;font-size:12px;font-weight:700;color:#5F5F5F;padding:8px 10px 4px}',
     '.foco-op{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;background:none;border:none;border-radius:10px;padding:10px;font-family:Barlow,sans-serif;font-size:15px;font-weight:600;color:#1A1A1A;cursor:pointer}',
     '.foco-op:hover{background:#F3F3F3}',
-    '.foco-op.sel{background:#F1FFC2}',
+    '.foco-op.sel{background:rgba(192,248,0,.38);font-weight:800}',
     '.foco-op .n{overflow:hidden;text-overflow:ellipsis;min-width:0}',
     '.foco-op small{font-weight:500;color:#5F5F5F;white-space:nowrap;flex:0 0 auto}',
     '.foco-crear{background:#F1FFC2;margin:6px 0}',
@@ -96,6 +96,9 @@
     '.foco-nuevo-ok{width:100%;padding:10px;border:none;border-radius:10px;background:#C0F800;color:#1A1A1A;font:700 14px Barlow,sans-serif;cursor:pointer}',
     '.foco-nuevo-ok:disabled{opacity:.6;cursor:default}',
     '.foco-crear:hover{background:#C0F800}',
+    '.foco-fijo{position:sticky;bottom:0;z-index:2;margin:10px -8px -8px;padding:10px 12px 12px;background:#fff;border-top:1px solid #E2E2E2;border-radius:0 0 16px 16px}',
+    '.foco-fijo-btn{display:block;width:100%;padding:11px;border:none;border-radius:12px;background:#C0F800;color:#1A1A1A;font:700 15px Barlow,sans-serif;cursor:pointer}',
+    '.foco-fijo-btn:hover{filter:brightness(.96)}',
     '.foco-sub{display:block;font-weight:500;font-size:12.5px;color:#5F5F5F;margin-top:2px}',
     '.foco-ok{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#C0F800;color:#1A1A1A;font-size:11px;font-weight:800;margin-left:8px;vertical-align:middle;flex:0 0 auto}',
     '.foco-desg{color:#4E7A00;font-weight:700}',
@@ -437,9 +440,6 @@
       var prod = productoDeCampana(c), nom = etiquetaCampana(c);
       menu.appendChild(opcion('c:' + c.id, '🗓️ ' + prod, nom && nom !== prod ? nom : '', ESTADOS[c.estado] || ''));
     });
-    if (typeof cfgT.crear === 'function') {
-      menu.appendChild(opcion('crear', '➕ Crear campaña de temporada nueva', 'Con un producto que ya tienes o uno 100% nuevo', '', function () { cfgT.crear(); }, 'foco-crear'));
-    }
 
     // Jefe 366: solo los productos que ya empezaron su 366; los demas quedan tras "Ver otros productos".
     var sin = lista.filter(function (p) { return p && p.nombre && !tieneCampana(p); });
@@ -474,6 +474,7 @@
     a.textContent = 'Agregar o editar productos en el ADN';
     pie.appendChild(a);
     menu.appendChild(pie);
+    menu.appendChild(pieCrear());
   }
 
   // ---------- alta de productos en el Catálogo del ADN (llave "<hub>:catalogo-productos") ----------
@@ -557,21 +558,6 @@
   function bloqueNuevo() {
     var w = document.createElement('div');
     w.className = 'foco-nuevo';
-    if (!nuevoAbierto) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'foco-mas foco-mas-nuevo';
-      b.textContent = '➕ Agregar producto nuevo';
-      b.addEventListener('click', function (e) {
-        e.stopPropagation();
-        nuevoAbierto = true;
-        pintar();
-        var i = menu.querySelector('.foco-nuevo-in');
-        if (i) { try { i.focus(); i.scrollIntoView({ block: 'nearest' }); } catch (x) {} }
-      });
-      w.appendChild(b);
-      return w;
-    }
     var inp = document.createElement('input');
     inp.type = 'text';
     inp.maxLength = 80;
@@ -596,10 +582,7 @@
         if (!it) it = await altaProducto(nombre, {});
         nuevoAbierto = false;
         cerrar();
-        if (it) {
-          fijar(it.id);
-          try { window.dispatchEvent(new CustomEvent('foco-desde-cero', { detail: { id: it.id, nombre: it.nombre } })); } catch (x) {}
-        }
+        if (it) elegirIncompleto(it); // en 366 lo deja enfocado y arranca el chat; en los demás Jefes lleva a Jefe 366
       } catch (err) {
         ok.disabled = false;
         ok.textContent = 'Agregar';
@@ -699,7 +682,6 @@
     }
 
     if (sinEco()) {
-      menu.appendChild(bloqueNuevo());
       var qm = document.createElement('button');
       qm.type = 'button';
       qm.className = 'foco-quitar-modo';
@@ -745,6 +727,29 @@
     a.textContent = 'Agregar o editar productos en el ADN';
     pie.appendChild(a);
     menu.appendChild(pie);
+    if (soloCompletos) menu.appendChild(pieCrear());
+  }
+
+  // Botón fijo de abajo "+ Crear nuevo" (se queda a la vista al bajar la lista).
+  // En Temporada crea una campaña; en Jefe 366 y en los demás Jefes abre el alta de producto (bloqueNuevo).
+  function pieCrear() {
+    var f = document.createElement('div');
+    f.className = 'foco-fijo';
+    if (nuevoAbierto && !modoTemporada) { f.appendChild(bloqueNuevo()); return f; }
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'foco-fijo-btn';
+    b.textContent = '+ Crear nuevo';
+    b.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (modoTemporada) { cerrar(); cfgT.crear(); return; }
+      nuevoAbierto = true;
+      pintar();
+      var i = menu.querySelector('.foco-nuevo-in');
+      if (i) { try { i.focus(); } catch (x) {} }
+    });
+    f.appendChild(b);
+    return f;
   }
 
   function abrir() { menu.hidden = false; pill.setAttribute('aria-expanded', 'true'); refrescar366(false); }
