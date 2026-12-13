@@ -1036,11 +1036,9 @@ function modoTrabajo366Base(on) {
    frase ACTIVO MI JEFE que llena el paso 1. Después el Jefe sigue con el producto. */
 const VIDEO_INTRO_366 = ''; // cuando exista el video: '/video/jefe-366-intro.mp4' (archivo mp4) o un enlace para insertar (YouTube/Vimeo embed). Vacío = el popup solo explica qué es el Jefe 366.
 const ONB_KEY = 'jefeshub_366_onb_' + CLIENTE_ID;
-const MSG_ONB_BIENVENIDA = '¡Mucho gusto! 👋 Soy el Jefe 366.\n\nVamos a ir paso a paso, sin prisa: yo te hago una pregunta a la vez y tú me contestas con tus palabras.\n\nPrimero, una prueba rápida para comprobar que nos estamos comunicando: escríbeme cualquier cosa aquí abajo (por ejemplo, "hola") y dale Enviar.';
-const MSG_ONB_EXPLICA = '¡Te leí perfecto! ✅ Ya estamos conectados.\n\nAsí funciona esto:\n1. Tú y yo platicamos aquí, en el chat.\n2. Lo que quede bien lo paso a tu tablero (los cuadros de la derecha, uno por cada paso numerado), pero solo cuando tú lo confirmas con la frase CONFIRMO JEFE.\n3. Nada se guarda hasta que lo confirmes.\n\nHagamos la prueba con el cuadro vacío del paso 1. El mensaje que voy a pasar ahí es:\n«Arranquemos Jefe»\n\nPara guardarlo, escribe exactamente:\nCONFIRMO JEFE';
-const MSG_ONB_DIRECTO = '¡Mucho gusto! 👋 Soy el Jefe 366 y ya te leí: estamos conectados ✅.\n\nAsí funciona esto:\n1. Tú y yo platicamos aquí, en el chat.\n2. Lo que quede bien lo paso a tu tablero (los cuadros de la derecha, uno por cada paso numerado), pero solo cuando tú lo confirmas con la frase CONFIRMO JEFE.\n3. Nada se guarda hasta que lo confirmes.\n\nHagamos la prueba con el cuadro vacío del paso 1. El mensaje que voy a pasar ahí es:\n«Arranquemos Jefe»\n\nPara guardarlo, escribe exactamente:\nCONFIRMO JEFE';
-const MSG_ONB_RECUERDA = 'Para la prueba de guardado necesito que escribas exactamente:\nCONFIRMO JEFE\n\n(Puedes copiar y pegar esas dos palabras.)';
-const MSG_ONB_LISTO = '🎉 ¡Hecho! Pasé «Arranquemos Jefe» al cuadro del paso 1: míralo a la derecha, ya aparece con su palomita.\n\nAsí funciona todo: yo preparo, tú confirmas con CONFIRMO JEFE y se guarda solo en su lugar.\n\nSigue el paso 2: tu producto o servicio. Escríbeme \"seguimos\" cuando quieras y arrancamos con el primero.';
+const MSG_ONB_BIENVENIDA = '¡Hola! Soy el Jefe 366. Estoy para ayudarte a promocionar y vender tus productos o servicios los 366 días del año.\n\nAsí vamos a trabajar:\n1. Conversamos aquí, en el chat. Tú me cuentas, yo te propongo, y vamos ajustando.\n2. Tu retroalimentación es muy importante: el experto eres tú. Dime qué sí, qué no y qué le cambiarías.\n3. Yo busco alternativas con inteligencia artificial e internet para mejorar tu propuesta y sacar la mejor estrategia.\n4. Cuando estemos de acuerdo, aparecerá la opción CONFIRMO JEFE. Tú solo la escribes, y lo acordado se pasa a tu tablero, a la derecha. Esta confirmación solo se pide una vez.\n\nPara empezar: ¿qué producto o servicio quieres promocionar? Cuéntame en dos o tres líneas qué es.';
+const MSG_ONB_NADA = 'Todavía no tengo nada listo para pasar a tu tablero. Sigamos conversando; cuando estemos de acuerdo, escribe CONFIRMO JEFE.';
+const MSG_ONB_LISTO = '🎉 ¡Listo! Lo que acordamos ya quedó en tu tablero, a la derecha. De aquí en adelante elige tu producto con la pastilla de arriba del mapa y sigue con el paso 2.';
 
 function leerOnb366() { try { return localStorage.getItem(ONB_KEY) || ''; } catch (e) { return ''; } }
 function guardarOnb366(v) { try { localStorage.setItem(ONB_KEY, v); } catch (e) {} }
@@ -1113,7 +1111,7 @@ function cerrarVideo366(irAlChat) {
 function iniciarOnboarding366() {
   activarChat366();
   if (!leerOnb366() && builderMessages.length === 0) {
-    guardarOnb366('prueba');
+    guardarOnb366('charla');
     builderMessages = [{ role: 'assistant', local: true, content: MSG_ONB_BIENVENIDA }];
     renderBuilderChat();
     persistirConversacion();
@@ -1127,36 +1125,29 @@ function iniciarOnboarding366() {
 /* Maneja localmente (sin IA) la prueba de conexión y la activación. Devuelve 'local' si ya lo resolvió,
    'activado' si el mensaje es el primero después de activar (se manda a la IA con esa señal), o ''. */
 function manejarOnboarding366(texto) {
-  let est = leerOnb366();
-  if (!est && builderMessages.length === 0) est = 'nuevo';
-  if (!est) return '';
-  const inp = document.getElementById('builderInput');
-  const poner = () => { builderMessages.push({ role: 'user', content: texto }); if (inp) { inp.value = ''; inp.style.height = 'auto'; } };
-  if (est === 'nuevo' || est === 'prueba') {
-    poner();
-    builderMessages.push({ role: 'assistant', local: true, content: est === 'nuevo' ? MSG_ONB_DIRECTO : MSG_ONB_EXPLICA });
-    guardarOnb366('activo');
-    renderBuilderChat(); persistirConversacion();
-    return 'local';
-  }
-  if (est === 'activo') {
-    poner();
-    if (esActivoMiJefe(texto)) {
-      if (window.mapa366) { window.mapa366.activarJefe(); window.mapa366.abrirPaso('mapa'); }
-      builderMessages.push({ role: 'assistant', local: true, content: MSG_ONB_LISTO });
-      guardarOnb366('hecho');
-    } else {
-      builderMessages.push({ role: 'assistant', local: true, content: MSG_ONB_RECUERDA });
-    }
-    renderBuilderChat(); persistirConversacion();
-    return 'local';
-  }
+  const est = leerOnb366();
   if (est === 'hecho') {
     guardarOnb366('arrancado');
     if (window.mapa366) window.mapa366.abrirPaso('producto');
     return 'activado';
   }
-  return '';
+  // 'charla' (y los estados viejos de la prueba): la conversación va normal con la IA.
+  // Solo CONFIRMO JEFE de activación se resuelve aquí: pasa lo acordado a la derecha y activa el Jefe una sola vez.
+  if (!est || est === 'arrancado' || !(esActivoMiJefe(texto) || esIntentoDeConfirmar(texto))) return '';
+  const inp = document.getElementById('builderInput');
+  const poner = () => { builderMessages.push({ role: 'user', content: texto }); if (inp) { inp.value = ''; inp.style.height = 'auto'; } };
+  const encontro = procesarConfirmoJefe();
+  poner();
+  if (!encontro) {
+    builderMessages.push({ role: 'assistant', local: true, content: MSG_ONB_NADA });
+    renderBuilderChat(); persistirConversacion();
+    return 'local';
+  }
+  if (window.mapa366) window.mapa366.activarJefe();
+  builderMessages.push({ role: 'assistant', local: true, content: MSG_ONB_LISTO });
+  guardarOnb366('hecho');
+  renderBuilderChat(); persistirConversacion();
+  return 'local';
 }
 
 /* ─── REVISIÓN GENERAL (último paso): manda la orden al chat, con advertencia ─── */
