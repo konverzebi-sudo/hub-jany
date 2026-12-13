@@ -1231,6 +1231,15 @@ async function manejarModoPieza(body, res) {
     ? body.imagenes.filter((img) => img && img.mediaType && img.data && MEDIA_TYPES_IMAGEN_VALIDOS.includes(img.mediaType) && img.data.length <= MAX_IMAGEN_BASE64_CHARS).slice(0, 4)
     : [];
   if (imagenes.length) lineas.push('', 'Las imágenes adjuntas son el MATERIAL REAL (si vienen de un video, son cuadros de ese video).');
+  // Dos cajas nuevas: formato de referencia (estilo a imitar) y material de marca (fotos a integrar).
+  const esVisual = tipo === 'imagen' || tipo === 'video';
+  const filtrarRefs = (arr, max) => (esVisual && Array.isArray(arr)
+    ? arr.filter((img) => img && MEDIA_TYPES_IMAGEN_VALIDOS.includes(img.mediaType) && typeof img.data === 'string' && img.data.length > 0 && img.data.length <= MAX_IMAGEN_BASE64_CHARS).slice(0, max)
+    : []);
+  const formatoRefs = filtrarRefs(body.formato_refs, 3);
+  const materialRefs = filtrarRefs(body.material_refs, 4);
+  if (formatoRefs.length) lineas.push('', 'FORMATO DE REFERENCIA: las primeras imágenes adjuntas muestran el estilo visual (composición, luz, color, tratamiento) que debe tener la pieza. Imítalo; no copies su contenido.');
+  if (materialRefs.length || imagenes.length) lineas.push('', 'MATERIAL DE MARCA: las imágenes marcadas como material son fotos y elementos reales de la marca; intégralos en el diseño tal cual.');
   if (tipo === 'copy_redes') {
     const NOMBRES_RED = { ig: 'Instagram', tt: 'TikTok', fb: 'Facebook' };
     const redesCard = Array.isArray(c.redes) ? c.redes.filter((k) => NOMBRES_RED[k]) : [];
@@ -1252,7 +1261,14 @@ async function manejarModoPieza(body, res) {
     ? formatearEstiloReferencia(await leerJSON(`${clienteId}:anuncios-estilo`).catch(() => null)) : null;
   const system = systemConCache(promptFijo, contexto, bloqueProducto, bloqueTexto, estiloRef);
 
-  const partes = imagenes.map((img) => ({ type: 'image', source: { type: 'base64', media_type: img.mediaType, data: img.data } }));
+  const aParte = (img) => ({ type: 'image', source: { type: 'base64', media_type: img.mediaType, data: img.data } });
+  const partes = [];
+  if (formatoRefs.length) {
+    partes.push({ type: 'text', text: 'FORMATO DE REFERENCIA (estilo a imitar):' }, ...formatoRefs.map(aParte));
+  }
+  if (materialRefs.length || imagenes.length) {
+    partes.push({ type: 'text', text: 'MATERIAL DE MARCA (fotos reales a integrar):' }, ...materialRefs.map(aParte), ...imagenes.map(aParte));
+  }
   partes.push({ type: 'text', text: lineas.join('\n') });
   const { ok, status, data } = await llamarClaudeConHistorial(system, [{ role: 'user', content: partes }], PIEZA_MAX_TOKENS[tipo]);
   if (!ok) {
