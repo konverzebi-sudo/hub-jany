@@ -15,6 +15,7 @@
 
   var TIPOS = {
     contenido: { t: 'Campaña de contenido', hijos: ['anuncios'] },
+    historias: { t: 'Campaña de historias', hijos: ['anuncios'] },
     anuncios:  { t: 'Campaña de anuncios', hijos: ['objetivo'] },
     objetivo:  { t: 'Objetivo de Meta Ads', hijos: ['whatsapp', 'landing', 'pixel', 'inversion'] },
     whatsapp:  { t: 'WhatsApp', hijos: ['seg_wa'] },
@@ -29,13 +30,14 @@
     pixel:     { t: 'Pixel', hijos: [] },
     metodo_pago:{ t: 'Método de pago', hijos: [] },
     inversion: { t: 'Inversión', hijos: [] },
-    producto:  { t: 'Producto', hijos: ['anuncios', 'contenido', 'landing', 'camp_wa', 'camp_correo', 'metodo_pago'] }
+    producto:  { t: 'Producto', hijos: ['anuncios', 'contenido', 'historias', 'landing', 'camp_wa', 'camp_correo', 'metodo_pago'] }
   };
   // Lo que el menú del "+" sugiere primero, en cada tarjeta. Lo demás sale después.
   var SUGERIDOS = {
-    producto: ['anuncios', 'contenido', 'landing', 'camp_wa', 'camp_correo', 'metodo_pago'],
+    producto: ['anuncios', 'contenido', 'historias', 'landing', 'camp_wa', 'camp_correo', 'metodo_pago'],
     anuncios: ['objetivo'],
     contenido: ['objetivo', 'anuncios'],
+    historias: ['objetivo', 'anuncios'],
     objetivo: ['pixel', 'whatsapp', 'landing'],
     landing: ['pixel', 'landing'],
     whatsapp: ['seg_wa'],
@@ -55,7 +57,7 @@
   // Nodos donde el Jefe de WhatsApp y Ventas puede dar una sugerencia (según dónde estén en la cadena)
   var WA_NODOS = { whatsapp: 1, seg_wa: 1, camp_wa: 1 };
   var MINI = { pixel: 1, inversion: 1 };
-  var RICOS = { contenido: 1, anuncios: 1 }; // tarjetas grandes tipo Jefe
+  var RICOS = { contenido: 1, historias: 1, anuncios: 1 }; // tarjetas grandes tipo Jefe
   // Nodos redondos / cuadrados con icono (como el diseño del mapa): objetivo, WhatsApp, landing y sus páginas, seguimientos.
   var DISCOS = { objetivo: 1, whatsapp: 1, landing: 1, pago: 1, gracias: 1, acceso: 1, seg_correo: 1, seg_wa: 1 };
   var CON_PILDORA = { objetivo: 1, seg_correo: 1, seg_wa: 1 };
@@ -183,15 +185,22 @@
   // tarjeta no se repite: todos los anuncios van a UNA "Campaña de anuncios" (se reusa si ya existe; las
   // etapas se separan dentro de la tarjeta) y el contenido a una "Campaña de contenido".
   // Regresa cuántas piezas se conectaron.
+  // Antes las historias iban dentro de la tarjeta de contenido (ids "c-..."). Ahora tienen su propia tarjeta (ids "h-..."):
+  // si alguna quedó conectada en una tarjeta de contenido, se suelta de ahí para que pase a la de historias.
+  function soltarHistoriasEnContenido(mapa, piezas) {
+    var hist = {}; (piezas.historias || []).forEach(function (p) { if (p && p.id) hist['c-' + String(p.id).replace(/^h-/, '')] = 1; });
+    mapa.nodos.forEach(function (n) { if (n.tipo === 'contenido' && n.piezas) n.piezas = n.piezas.filter(function (id) { return !hist[id]; }); });
+  }
   function traerPiezas(mapa, piezas) {
     piezas = piezas || {};
+    soltarHistoriasEnContenido(mapa, piezas);
     var usadas = {};
     mapa.nodos.forEach(function (n) { (n.piezas || []).forEach(function (id) { usadas[id] = true; }); });
     var total = 0;
     function destino(tipo) {
       var ya = mapa.nodos.find(function (n) { return n.tipo === tipo && n.de === 'raiz'; });
       if (ya) return ya;
-      return agregarHijo(mapa, 'raiz', tipo, { titulo: tipo === 'anuncios' ? 'Anuncios' : 'Contenido del producto' });
+      return agregarHijo(mapa, 'raiz', tipo, { titulo: tipo === 'anuncios' ? 'Anuncios' : tipo === 'historias' ? 'Historias del producto' : 'Contenido del producto' });
     }
     function conectar(nodo, id) { if (!nodo) return; nodo.piezas = (nodo.piezas || []).concat([id]); usadas[id] = true; total++; }
     (piezas.anuncios || []).forEach(function (p) {
@@ -202,6 +211,10 @@
       if (!p || !p.id || usadas[p.id]) return;
       conectar(destino('contenido'), p.id);
     });
+    (piezas.historias || []).forEach(function (p) {
+      if (!p || !p.id || usadas[p.id]) return;
+      conectar(destino('historias'), p.id);
+    });
     return total;
   }
 
@@ -211,6 +224,7 @@
   // Si antes quedaron piezas revueltas en tarjetas pegadas a la raíz, se sueltan y se reparten por producto.
   function traerPiezasPorProducto(mapa, piezas, productos) {
     piezas = piezas || {}; productos = productos || [];
+    soltarHistoriasEnContenido(mapa, piezas);
     var raiz = mapa.nodos.find(function (n) { return n.id === 'raiz'; });
     if (!raiz) return 0;
     // 1) soltar lo revuelto: tarjetas de anuncios/contenido pegadas a la raíz
@@ -229,9 +243,9 @@
     }
     function destino(prod, tipo) {
       var ya = mapa.nodos.find(function (n) { return n.tipo === tipo && n.de === prod.id; });
-      return ya || crearNodo(mapa, prod.id, tipo, { titulo: tipo === 'anuncios' ? 'Anuncios' : 'Contenido' });
+      return ya || crearNodo(mapa, prod.id, tipo, { titulo: tipo === 'anuncios' ? 'Anuncios' : tipo === 'historias' ? 'Historias' : 'Contenido' });
     }
-    ['anuncios', 'contenido'].forEach(function (tipo) {
+    ['anuncios', 'contenido', 'historias'].forEach(function (tipo) {
       (piezas[tipo] || []).forEach(function (p) {
         if (!p || !p.id || usadas[p.id]) return;
         var prod = nodoProducto(p.producto || ''); if (!prod) return;
@@ -423,6 +437,7 @@
   var ICONOS = {
     producto: P + '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>',
     contenido: P + '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
+    historias: P + '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><circle cx="12" cy="7.5" r="1.6"/><path d="M10 18h4"/></svg>',
     anuncios: P + '<path d="M4 10v4h3l6 4V6L7 10z"/><path d="M17 9a4 4 0 0 1 0 6"/></svg>',
     objetivo: P + '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5"/></svg>',
     whatsapp: WA, seg_wa: WA, seg_correo: CORREO,
@@ -434,7 +449,8 @@
   };
   // Encabezado de las tarjetas grandes tipo Jefe.
   var JEFE = {
-    contenido: { nombre: 'JEFE DE CONTENIDO', sub: 'Posts, reels e historias con tu voz', tag: 'POST', unidad: ['pieza conectada', 'piezas conectadas'], ir: 'Trabajar con Jefe de Contenido ›' },
+    historias: { nombre: 'JEFE DE CONTENIDO · HISTORIAS', sub: 'Historias de Instagram y Facebook', tag: 'HIST', unidad: ['historia conectada', 'historias conectadas'], ir: 'Trabajar con Jefe de Contenido ›' },
+    contenido: { nombre: 'JEFE DE CONTENIDO', sub: 'Posts y reels con tu voz', tag: 'POST', unidad: ['pieza conectada', 'piezas conectadas'], ir: 'Trabajar con Jefe de Contenido ›' },
     anuncios: { nombre: 'JEFE DE ANUNCIOS', sub: 'Anuncios listos para Meta', tag: 'AD', unidad: ['anuncio conectado', 'anuncios conectados'], ir: 'Trabajar con Jefe de Anuncios ›' }
   };
 
@@ -481,6 +497,7 @@
     var timer = null;
     host.innerHTML = '<div class="mc"><div class="mc-bar"><div class="mc-grupo">' +
       '<button type="button" class="mc-btn lima" data-mc="nueva-contenido">+ Campaña de contenido</button>' +
+      '<button type="button" class="mc-btn lima" data-mc="nueva-historias">+ Campaña de historias</button>' +
       '<button type="button" class="mc-btn lima" data-mc="nueva-anuncios">+ Campaña de anuncios</button>' +
       '<button type="button" class="mc-btn" data-mc="traer">Traer lo que ya hicimos</button>' +
       '<button type="button" class="mc-btn" data-mc="acomodar">Acomodar</button></div>' +
@@ -499,7 +516,7 @@
 
     function nodo(id) { return st.mapa.nodos.find(function (x) { return x.id === id; }); }
     var PZ = opts.piezas || {};
-    function listaDe(tipo) { return tipo === 'anuncios' ? (PZ.anuncios || []) : tipo === 'contenido' ? (PZ.contenido || []) : []; }
+    function listaDe(tipo) { return tipo === 'anuncios' ? (PZ.anuncios || []) : tipo === 'contenido' ? (PZ.contenido || []) : tipo === 'historias' ? (PZ.historias || []) : []; }
     function piezasDe(n) {
       var mias = n.piezas || [];
       return listaDe(n.tipo).filter(function (p) { return mias.indexOf(p.id) >= 0; });
@@ -547,7 +564,7 @@
         }).join('') + '</div>'
         : '<div class="mc-ayuda">' + (n.tipo === 'anuncios' ? 'Todavía no hay anuncios guardados para este producto. Hazlos en el Generador con IA.' : 'Todavía no hay contenido guardado para este producto. Hazlo en el Jefe de Contenido.') + '</div>';
       popEl.innerHTML = '<div class="mc-pop-box ancho"><div class="mc-pz-head"><span>' +
-        (n.tipo === 'anuncios' ? 'Anuncios de este producto (de cualquier etapa)' : 'Contenido de este producto') + '</span><span class="mc-cuenta">' +
+        (n.tipo === 'anuncios' ? 'Anuncios de este producto (de cualquier etapa)' : n.tipo === 'historias' ? 'Historias de este producto' : 'Contenido de este producto') + '</span><span class="mc-cuenta">' +
         elegidas + ' elegido' + (elegidas === 1 ? '' : 's') + '</span></div>' + cuerpo +
         '<div><button type="button" class="mc-btn lima" data-mc="cerrar-pop">Listo</button></div></div>';
       popEl.hidden = false;
@@ -632,7 +649,7 @@
         '<div class="mc-rc-cab"><span class="mc-rc-logo">' + ICONOS[n.tipo] + '</span><span><div class="mc-rc-t">' + j.nombre + '</div><div class="mc-rc-s">' + esc(j.sub) + '</div></span></div>' +
         '<div class="mc-rc-n"><span class="mc-rc-num">' + c + '</span><span class="mc-rc-lbl">' + (c === 1 ? j.unidad[0] : j.unidad[1]) + '</span>' +
         '<button type="button" class="mc-rc-link" data-pick="' + n.id + '">Elegir piezas</button>' +
-        '<button type="button" class="mc-rc-link" data-nueva="' + n.id + '">+ ' + (n.tipo === 'anuncios' ? 'Nuevo anuncio' : 'Nuevo post') + '</button></div>' +
+        '<button type="button" class="mc-rc-link" data-nueva="' + n.id + '">+ ' + (n.tipo === 'anuncios' ? 'Nuevo anuncio' : n.tipo === 'historias' ? 'Nueva historia' : 'Nuevo post') + '</button></div>' +
         '<div class="mc-rc-lista">' + cuerpo + '</div>' +
         '<button type="button" class="mc-rc-ir" data-ir="' + n.tipo + '">' + j.ir + '</button></div>' +
         '<button type="button" class="mc-rs" data-rs="' + n.id + '" title="Arrastra para cambiar el tamaño. Doble clic: ver todo" aria-label="Cambiar tamaño"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>';
@@ -777,7 +794,7 @@
         producto: prod ? prod.titulo : (opts.titulo || ''),
         objetivo: mo ? mo.t + (ob.sub ? ' · ' + ob.sub : '') : '',
         // pasos del mapa de ese producto (para que el Jefe vea toda la cadena)
-        cadena: st.mapa.nodos.filter(function (x) { return x.id !== 'raiz' && x.tipo !== 'anuncios' && x.tipo !== 'contenido'; }).map(function (x) { return (TIPOS[x.tipo] || {}).t || x.titulo; }).filter(function (t, i, a) { return a.indexOf(t) === i; }).slice(0, 20)
+        cadena: st.mapa.nodos.filter(function (x) { return x.id !== 'raiz' && x.tipo !== 'anuncios' && x.tipo !== 'contenido' && x.tipo !== 'historias'; }).map(function (x) { return (TIPOS[x.tipo] || {}).t || x.titulo; }).filter(function (t, i, a) { return a.indexOf(t) === i; }).slice(0, 20)
       };
       snapEdit = null; cerrarPop();
       clearTimeout(timer);
@@ -950,6 +967,7 @@
       if (!b || b.tagName !== 'BUTTON') return;
       var a = b.dataset.mc, cambia = false;
       if (a === 'nueva-contenido') { var r1 = agregarHijo(st.mapa, 'raiz', 'contenido', {}); if (r1) { st.sel = r1.id; cambia = true; } }
+      if (a === 'nueva-historias') { var r3 = agregarHijo(st.mapa, 'raiz', 'historias', {}); if (r3) { st.sel = r3.id; cambia = true; } }
       if (a === 'nueva-anuncios') { var r2 = agregarHijo(st.mapa, 'raiz', 'anuncios', {}); if (r2) { st.sel = r2.id; cambia = true; } }
       if (a === 'traer') {
         var cuantas = opts.productoActual ? traerPiezas(st.mapa, PZ) : traerPiezasPorProducto(st.mapa, PZ, opts.productos);
@@ -1021,7 +1039,7 @@
     // El Jefe (Anuncios o Contenido) avisa que hay piezas nuevas o cambiadas: se actualizan las del mapa y las nuevas se
     // conectan a la tarjeta indicada (nodoId).
     function refrescar(tipo, lista, nodoId) {
-      var vieja = tipo === 'anuncios' ? (PZ.anuncios = PZ.anuncios || []) : (PZ.contenido = PZ.contenido || []);
+      var vieja = tipo === 'anuncios' ? (PZ.anuncios = PZ.anuncios || []) : tipo === 'historias' ? (PZ.historias = PZ.historias || []) : (PZ.contenido = PZ.contenido || []);
       var conocidas = {}; vieja.forEach(function (p) { conocidas[p.id] = p; });
       var n = nodoId ? nodo(nodoId) : null, nuevas = 0;
       (lista || []).forEach(function (p) {
