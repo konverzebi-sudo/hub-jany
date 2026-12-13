@@ -16,7 +16,8 @@
    temporada nueva" que llama a crear(). La pagina avisa con window.__foco.refrescar() cuando cambian sus campanas. */
 (function () {
   'use strict';
-  var slot = document.getElementById('foco-slot');
+  // OPCIONAL (window.__focoConfig.montarEn): id del hueco donde va la pastilla (por defecto, 'foco-slot' de la barra).
+  var slot = document.getElementById((window.__focoConfig && window.__focoConfig.montarEn) || 'foco-slot');
   if (!slot) return;
 
   var hub = (window.__hub && window.__hub.slug) || 'jefeshub';
@@ -627,6 +628,8 @@
     if (modoTemporada) return pintarTemporada();
     var especifico = actual.id !== TODO;
     txt.textContent = especifico ? (actual.campana ? '🗓️ ' : (actual.grupo ? 'Grupo: ' : '')) + (actual.nombre || 'Producto') : (sinEco() ? 'Elige un producto' : 'Tu ecosistema completo');
+    // En Jefe 366 la pastilla también dice cuánto va completo el producto elegido (% del 366).
+    if (especifico && pagina === '366' && actual.item) txt.textContent += ' · ' + Math.round(100 * (TODO_FALTA.length - estadoDe(actual.item).faltan.length) / TODO_FALTA.length) + '%';
     pill.classList.toggle('on', especifico);
     pill.title = especifico
       ? 'Estás trabajando solo sobre: ' + (actual.nombre || 'este producto') + '. Clic para cambiar.'
@@ -667,7 +670,8 @@
         if (conGrupos && !sinEco() && g && g.nombre) menu.appendChild(opcion('g:' + g.id, 'Todo el grupo: ' + String(g.nombre).trim(), 'Todos los productos y servicios de este grupo'));
         porGrupo[gid].forEach(function (p) {
           var st = estadoDe(p);
-          var sub = soloCompletos && !st.completo ? 'En proceso · ' + (TODO_FALTA.length - st.faltan.length) + ' de ' + TODO_FALTA.length + ' partes del 366' : (p.tipo || '');
+          // En Jefe 366 cada producto muestra su porcentaje completado (las 4 partes del 366).
+          var sub = pagina === '366' ? Math.round(100 * (TODO_FALTA.length - st.faltan.length) / TODO_FALTA.length) + '% del 366' : (soloCompletos && !st.completo ? 'En proceso · ' + (TODO_FALTA.length - st.faltan.length) + ' de ' + TODO_FALTA.length + ' partes del 366' : (p.tipo || ''));
           var aTemp = sinEco() && soloTemporada(p);
           if (sinEco() && modoQuitar) { menu.appendChild(opcion(p.id, String(p.nombre).trim(), 'Toca para quitar este producto', precioTexto(p.precio), function () { quitarProducto(p); }, 'foco-quitando')); return; }
           menu.appendChild(opcion(p.id, String(p.nombre).trim(), aTemp ? '' : sub, precioTexto(p.precio),
