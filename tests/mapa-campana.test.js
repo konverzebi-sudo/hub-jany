@@ -150,3 +150,17 @@ test('Mapa: las historias tienen su propia tarjeta y salen de la de contenido', 
   assert.deepEqual(hist.piezas.sort(), ['h-h10', 'h-h9']);
   assert.deepEqual(cont.piezas, ['c-a1']);
 });
+
+test('alinear: respeta quién cuelga de quién y el orden, y quita encimados', () => {
+  const m = M.mapaVacio('P');
+  const a = M.agregarHijo(m, 'raiz', 'contenido', {});
+  const b = M.agregarHijo(m, 'raiz', 'anuncios', {});
+  const obj = M.agregarHijo(m, b.id, 'objetivo', {});
+  a.x = 330; a.y = 500; b.x = 345; b.y = 505; // encimados, b queda debajo de a
+  const antes = m.nodos.map(n => n.id + '>' + n.de).join('|');
+  M.alinear(m, {});
+  assert.equal(m.nodos.map(n => n.id + '>' + n.de).join('|'), antes);
+  assert.equal(a.x, b.x);
+  assert.ok(b.y >= a.y + M.altoDe(a));
+  assert.ok(obj.x > b.x);
+});

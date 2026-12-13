@@ -307,6 +307,36 @@
     return mapa;
   }
 
+  // Alinea SIN cambiar la estructura: cada tarjeta sigue colgando de la misma y en el mismo orden vertical.
+  // Solo se ordenan las columnas (una por nivel), se quitan encimados y se pegan a la cuadrícula.
+  function alinear(mapa, med) {
+    var tam = function (n) { var m = med && med[n.id]; return m ? { w: m.w, h: m.h } : { w: anchoDe(n), h: altoDe(n) }; };
+    var por = {}; mapa.nodos.forEach(function (n) { por[n.id] = n; });
+    var nivel = function (n) { var d = 0, g = 0; while (n && n.de && por[n.de] && g++ < 50) { n = por[n.de]; d++; } return d; };
+    // Las páginas de la landing van en fila junto a ella; Pixel e Inversión, arriba de su tarjeta: se colocan al final.
+    var seguidor = function (n) { return MINI[n.tipo] || (PAGINAS[n.tipo] && n.tipo !== 'landing'); };
+    var cols = {};
+    mapa.nodos.forEach(function (n) { if (seguidor(n)) return; var d = nivel(n); (cols[d] = cols[d] || []).push(n); });
+    var niveles = Object.keys(cols).map(Number).sort(function (a, b) { return a - b; });
+    var xMin = 40, snap = function (v) { return Math.round(v / 10) * 10; };
+    niveles.forEach(function (d) {
+      var lista = cols[d], x = snap(lista.reduce(function (t, n) { return t + (n.x || 0); }, 0) / lista.length);
+      x = Math.max(x, xMin);
+      lista.forEach(function (n) { n.x = x; });
+      xMin = x + Math.max.apply(null, lista.map(function (n) { return tam(n).w; })) + HUECO;
+      lista.sort(function (a, b) { return (a.y || 0) - (b.y || 0); });
+      var libre = 40;
+      lista.forEach(function (n) { n.y = Math.max(snap(n.y || 0), libre); libre = n.y + tam(n).h + 30; });
+    });
+    mapa.nodos.forEach(function (n) {
+      if (!seguidor(n)) return;
+      var q = por[n.de]; if (!q) return;
+      if (MINI[n.tipo]) { n.x = q.x + Math.round((tam(q).w - 64) / 2) + (n.tipo === 'pixel' ? -40 : 40); n.y = q.y - 92; }
+      else { n.x = q.x + PASO_DISCO; n.y = q.y; }
+    });
+    return mapa;
+  }
+
   // ─── Textos de las piezas: "En proceso · vie 11 dic" ───────────────────────
   var ESTADOS = { idea: 'Idea', proceso: 'En proceso', programado: 'Programado', publicado: 'Publicado' };
   function fechaCorta(iso) {
@@ -496,9 +526,7 @@
     var st = { mapa: mapaVacio(opts.titulo), sel: 'raiz', z: 1, px: 30, py: 30, med: {} };
     var timer = null;
     host.innerHTML = '<div class="mc"><div class="mc-bar"><div class="mc-grupo">' +
-      '<button type="button" class="mc-btn lima" data-mc="nueva-contenido">+ Campaña de contenido</button>' +
-      '<button type="button" class="mc-btn lima" data-mc="nueva-historias">+ Campaña de historias</button>' +
-      '<button type="button" class="mc-btn lima" data-mc="nueva-anuncios">+ Campaña de anuncios</button>' +
+      '<button type="button" class="mc-btn lima" data-mc="nuevo-eco">+ Nuevo Ecosistema</button>' +
       '<button type="button" class="mc-btn" data-mc="traer">Traer lo que ya hicimos</button>' +
       '<button type="button" class="mc-btn" data-mc="acomodar">Acomodar</button></div>' +
       '<div class="mc-grupo"><button type="button" class="mc-btn" data-mc="menos" aria-label="Alejar">−</button>' +
@@ -863,6 +891,73 @@
       dibujar(); verTodo(0.85); guardar();
     }
 
+    // Acomodar: alinea y quita encimados, pero respeta cómo armó cada quien su mapa.
+    function alinearUI() {
+      dibujar();
+      alinear(st.mapa, st.med);
+      dibujar(); verTodo(0.85); guardar();
+    }
+    // + Nuevo Ecosistema: se elige un producto del Jefe 366 o del Jefe de Temporada y se abre su mapa.
+    function abrirNuevoEco() {
+      popPiezas = null;
+      var gr = { 'Jefe 366': [], 'Jefe de Temporada': [] };
+      (opts.productos || []).forEach(function (p) { if (gr[p.grupo]) gr[p.grupo].push(p); });
+      var hay = gr['Jefe 366'].length + gr['Jefe de Temporada'].length;
+      var cuerpo = hay ? Object.keys(gr).filter(function (g) { return gr[g].length; }).map(function (g) {
+        return '<div class="mc-panel-t">' + esc(g) + '</div>' + gr[g].map(function (p) {
+          return '<button type="button" class="mc-btn' + (p.id === opts.productoActual ? ' lima' : '') + '" style="text-align:left" data-eco="' + esc(p.id) + '">' + esc(p.label) + (p.id === opts.productoActual ? ' (el que ves ahora)' : '') + '</button>';
+        }).join('');
+      }).join('') : '<div class="mc-ayuda">Todavía no hay productos en el Jefe 366 ni en el Jefe de Temporada. Actívalos allá y aquí te salen.</div>';
+      popEl.innerHTML = '<div class="mc-pop-box"><h4>Nuevo Ecosistema</h4><div class="mc-ayuda">Elige el producto. Cada producto tiene su propio mapa; si es nuevo, se arma con lo que ya hiciste para él.</div>' + cuerpo +
+        '<div class="mc-pop-pie"><button type="button" class="mc-btn" data-mc="cerrar-pop">Cancelar</button></div></div>';
+      popEl.hidden = false;
+    }
+    // Traer lo que ya hicimos: sale una ventana con lo que aún no está en el mapa, para elegir qué y en dónde acomodarlo.
+    function pendientesTraer() {
+      var usadas = {}; st.mapa.nodos.forEach(function (n) { (n.piezas || []).forEach(function (id) { usadas[id] = 1; }); });
+      var o = {}; ['anuncios', 'contenido', 'historias'].forEach(function (t) { o[t] = listaDe(t).filter(function (p) { return p && p.id && !usadas[p.id]; }); });
+      return o;
+    }
+    function abrirTraer() {
+      popPiezas = null;
+      var pend = pendientesTraer(), total = pend.anuncios.length + pend.contenido.length + pend.historias.length;
+      if (!total) {
+        window.alert(listaDe('anuncios').length || listaDe('contenido').length || listaDe('historias').length ? 'Todo lo que ya hiciste ya está en el mapa.' : 'Todavía no hay anuncios, contenido ni historias guardados.');
+        return;
+      }
+      var secs = ['anuncios', 'contenido', 'historias'].filter(function (t) { return pend[t].length; }).map(function (t) {
+        var dest = opts.productoActual
+          ? '<label>¿En dónde lo acomodo?<select data-traer-dest="' + t + '"><option value="">Tarjeta nueva</option>' + st.mapa.nodos.filter(function (n) { return n.tipo === t; }).map(function (n) {
+              return '<option value="' + esc(n.id) + '">' + esc(n.titulo || JEFE[t].nombre) + '</option>'; }).join('') + '</select></label>'
+          : '<div class="mc-ayuda">Se reparten en el ecosistema del producto al que pertenece cada pieza.</div>';
+        return '<div class="mc-panel-t">' + esc(JEFE[t].nombre) + '</div>' + dest + '<div class="mc-pz-grid">' + pend[t].map(function (p) {
+          return '<label class="mc-pz on"><input type="checkbox" data-traer="' + t + '" value="' + esc(p.id) + '" checked><span class="mc-pz-tag">' + JEFE[t].tag + '</span>' +
+            '<span class="mc-pz-txt"><b>' + esc(p.titulo || '(sin título)') + '</b><small>' + esc([etapaDe(t, p), lineaEstado(p)].filter(Boolean).join(' · ')) + '</small></span></label>';
+        }).join('') + '</div>';
+      }).join('');
+      popEl.innerHTML = '<div class="mc-pop-box ancho"><h4>Traer lo que ya hicimos</h4><div class="mc-ayuda">Esto ya existe en tus otros Jefes y todavía no está en el mapa. Quita la palomita a lo que no quieras traer.</div>' + secs +
+        '<div class="mc-pop-pie"><button type="button" class="mc-btn lima" data-mc="traer-ok">Traer lo elegido</button><button type="button" class="mc-btn" data-mc="cerrar-pop">Cancelar</button></div></div>';
+      popEl.hidden = false;
+    }
+    function traerElegido() {
+      var elegidas = { anuncios: [], contenido: [], historias: [] };
+      popEl.querySelectorAll('input[data-traer]:checked').forEach(function (i) { var l = listaDe(i.dataset.traer).find(function (p) { return p.id === i.value; }); if (l) elegidas[i.dataset.traer].push(l); });
+      var cuantas = 0, solaRaiz = st.mapa.nodos.length <= 1;
+      if (opts.productoActual) {
+        ['anuncios', 'contenido', 'historias'].forEach(function (t) {
+          if (!elegidas[t].length) return;
+          var sel = popEl.querySelector('select[data-traer-dest="' + t + '"]'), d = sel && sel.value ? nodo(sel.value) : null;
+          if (!d) d = agregarHijo(st.mapa, 'raiz', t, { titulo: t === 'anuncios' ? 'Anuncios' : t === 'historias' ? 'Historias del producto' : 'Contenido del producto' });
+          if (!d) return;
+          d.piezas = (d.piezas || []).concat(elegidas[t].map(function (p) { return p.id; })); cuantas += elegidas[t].length;
+          if (t === 'anuncios' && d.id && !st.mapa.nodos.some(function (n) { return n.de === d.id && n.tipo === 'objetivo'; })) crearNodo(st.mapa, d.id, 'objetivo', {});
+        });
+      } else cuantas = traerPiezasPorProducto(st.mapa, elegidas, opts.productos);
+      cerrarPop();
+      if (!cuantas) return;
+      if (solaRaiz) acomodarUI(); else alinearUI();
+    }
+
     // Arrastrar: el fondo mueve la vista; una tarjeta se mueve sola. Si casi no se movió, es un clic (elige la tarjeta).
     var arr = null;
     lienzo.addEventListener('pointerdown', function (e) {
@@ -945,6 +1040,8 @@
       var plus = e.target.closest('[data-plus]');
       if (plus) { abrirPop(plus.dataset.plus); return; }
       if (e.target.closest('[data-mc="cerrar-pop"]')) { cerrarPop(); return; }
+      var eco = e.target.closest('[data-eco]');
+      if (eco) { var pid = eco.dataset.eco; cerrarPop(); if (pid !== (opts.productoActual || '') && opts.onProducto) opts.onProducto(pid); return; }
       var add = e.target.closest('[data-add]');
       if (add) {
         var padre = add.dataset.add, tipo = add.dataset.tipo;
@@ -966,15 +1063,10 @@
       var b = e.target.closest('[data-mc]');
       if (!b || b.tagName !== 'BUTTON') return;
       var a = b.dataset.mc, cambia = false;
-      if (a === 'nueva-contenido') { var r1 = agregarHijo(st.mapa, 'raiz', 'contenido', {}); if (r1) { st.sel = r1.id; cambia = true; } }
-      if (a === 'nueva-historias') { var r3 = agregarHijo(st.mapa, 'raiz', 'historias', {}); if (r3) { st.sel = r3.id; cambia = true; } }
-      if (a === 'nueva-anuncios') { var r2 = agregarHijo(st.mapa, 'raiz', 'anuncios', {}); if (r2) { st.sel = r2.id; cambia = true; } }
-      if (a === 'traer') {
-        var cuantas = opts.productoActual ? traerPiezas(st.mapa, PZ) : traerPiezasPorProducto(st.mapa, PZ, opts.productos);
-        if (cuantas) { acomodarUI(); return; }
-        window.alert(listaDe('anuncios').length || listaDe('contenido').length ? 'Todo lo que ya hiciste para este producto ya está en el mapa.' : 'Todavía no hay anuncios ni contenido guardados para este producto.');
-      }
-      if (a === 'acomodar') { acomodarUI(); return; }
+      if (a === 'nuevo-eco') { abrirNuevoEco(); return; }
+      if (a === 'traer') { abrirTraer(); return; }
+      if (a === 'traer-ok') { traerElegido(); return; }
+      if (a === 'acomodar') { alinearUI(); return; }
       if (a === 'mas') zoom(1.2);
       if (a === 'menos') zoom(1 / 1.2);
       if (a === 'ajustar') verTodo();
@@ -1072,7 +1164,7 @@
   return {
     TIPOS: TIPOS, META_OBJ: META_OBJ, traerPiezasPorProducto: traerPiezasPorProducto, hayRevueltas: hayRevueltas, FASES: FASES, ANCHO: ANCHO, ALTO: ALTO, ANCHO_RICO: ANCHO_RICO, SUGERIDOS: SUGERIDOS,
     mapaVacio: mapaVacio, agregarHijo: agregarHijo, crearNodo: crearNodo, puedeUnir: puedeUnir, desciende: desciende,
-    fusionarAnuncios: fusionarAnuncios, migrar: migrar, acomodar: acomodar, anchoDe: anchoDe, altoDe: altoDe,
+    fusionarAnuncios: fusionarAnuncios, migrar: migrar, acomodar: acomodar, alinear: alinear, anchoDe: anchoDe, altoDe: altoDe,
     lineaEstado: lineaEstado, traerPiezas: traerPiezas, quitarNodo: quitarNodo, conexiones: conexiones, montar: montar
   };
 });
