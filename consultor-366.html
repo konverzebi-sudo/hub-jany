@@ -170,7 +170,8 @@
     .t3-act-pasos b { flex: 0 0 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #111; display: flex; align-items: center; justify-content: center; font-family: Inter Tight, sans-serif; font-size: 13px; }
     .t3-video-btn { display: inline-flex; align-items: center; gap: 8px; background: #111; color: #fff; border: 0; border-radius: 12px; padding: 12px 20px; font-family: Barlow, sans-serif; font-weight: 700; font-size: 15px; cursor: pointer; }
     .t3-video-btn:hover { background: #2a2a2a; }
-    .t3-prompt { margin: 0 0 16px; padding: 14px 16px; background: #FAFAFA; border: 1px solid #E5E7EB; border-radius: 12px; }
+    .t3-prompt { margin: 0 0 16px; padding: 14px 16px; background: #C0F800; border: 1px solid #A4D400; border-radius: 12px; }
+    .t3-prompt .ask-btn { background: #111111; color: #FFFFFF; border: none; }
     .t3-prompt-msg { display: block; margin-top: 8px; font-size: 14px; color: #3F6212; }
     .t3-activo-res { margin-top: 16px; display: inline-flex; align-items: center; width: fit-content; max-width: 100%; text-align: left; background: #FAFAFA; border: 2px dashed #D4D4D8; border-radius: 12px; padding: 9px 16px; }
     .t3-activo-res.listo { background: #F0FDF4; border: 2px solid #86EFAC; color: #14532D; }
@@ -1038,8 +1039,19 @@ function modoTrabajo366Base(on) {
 const VIDEO_INTRO_366 = ''; // cuando exista el video: '/video/jefe-366-intro.mp4' (archivo mp4) o un enlace para insertar (YouTube/Vimeo embed). Vacío = el popup solo explica qué es el Jefe 366.
 const ONB_KEY = 'jefeshub_366_onb_' + CLIENTE_ID;
 const MSG_ONB_BIENVENIDA = '¡Hola! Soy el Jefe 366. Estoy para ayudarte a promocionar y vender tus productos o servicios los 366 días del año.\n\nAsí vamos a trabajar:\n🤖 1. Conversamos aquí, en el chat. Tú me cuentas, yo te propongo, y vamos ajustando.\n🤖 2. Tu retroalimentación es muy importante: el experto eres tú. Dime qué sí, qué no y qué le cambiarías.\n🤖 3. Yo busco alternativas con inteligencia artificial e internet para mejorar tu propuesta y sacar la mejor estrategia.\n🤖 4. Cuando estemos de acuerdo, aparecerá el botón CONFIRMO JEFE aquí abajo. Tú solo lo pulsas o escribes CONFIRMO JEFE, y lo acordado se pasa a tu tablero, a la derecha. Esta confirmación solo se pide una vez.\n\nPara empezar: ¿qué producto o servicio quieres promocionar? Cuéntame en dos o tres líneas qué es.';
-const MSG_ONB_NADA = 'Todavía no tengo nada listo para pasar a tu tablero. Sigamos conversando; cuando estemos de acuerdo, escribe CONFIRMO JEFE.';
-const MSG_ONB_LISTO = '🎉 ¡Listo! Lo que acordamos ya quedó en tu tablero, a la derecha. De aquí en adelante elige tu producto con la pastilla de arriba del mapa y sigue con el paso 2.';
+const MSG_ONB_LISTO = '🎉 ¡Listo! Lo que acordamos ya quedó en tu tablero, a la derecha. Ahora sigue el paso 2 (Producto 366): aquí en el chat te guío para llenarlo en orden.';
+// Activación POR PRODUCTO: la prueba (CONFIRMO JEFE) se hace la primera vez de cada producto. Llave: { <id producto>: ts }.
+// Migración: quien ya se activó antes (llave vieja jefeshub_366_activo_) queda activado para todos sus productos ('*').
+const ACTIVOS_KEY_366 = () => 'jefeshub_366_activos_' + CLIENTE_ID;
+function leerActivos366() {
+  let m = {}; try { m = JSON.parse(localStorage.getItem(ACTIVOS_KEY_366()) || '{}') || {}; } catch (e) { m = {}; }
+  if (!m['*'] && localStorage.getItem('jefeshub_366_activo_' + CLIENTE_ID)) m['*'] = 1; // llave vieja
+  return m;
+}
+function idFoco366() { const f = window.__foco && window.__foco.get ? window.__foco.get() : null; return f && f.id && f.id !== 'all' ? f.id : ''; }
+function activadoPara366(id) { const m = leerActivos366(); return !!(m[id || '_'] || m['*']); }
+function hayActivo366() { return Object.keys(leerActivos366()).length > 0 || !!localStorage.getItem('jefeshub_366_activo_' + CLIENTE_ID); }
+function marcarActivoPara366(id) { const m = leerActivos366(); m[id || '_'] = Date.now(); try { localStorage.setItem(ACTIVOS_KEY_366(), JSON.stringify(m)); } catch (e) {} }
 
 function leerOnb366() { try { return localStorage.getItem(ONB_KEY) || ''; } catch (e) { return ''; } }
 function guardarOnb366(v) { try { localStorage.setItem(ONB_KEY, v); } catch (e) {} }
@@ -1111,8 +1123,7 @@ function cerrarVideo366(irAlChat) {
 
 function iniciarOnboarding366(desdeBoton) {
   // Al pulsar "Chatear con tu Jefe 366" antes de activar, el guion empieza de nuevo (se descarta la prueba vieja).
-  const activado = (() => { try { return !!localStorage.getItem('jefeshub_366_activo_' + CLIENTE_ID); } catch (e) { return false; } })();
-  if (desdeBoton && !activado) { builderMessages = []; guardarOnb366(''); }
+  if (desdeBoton && !activadoPara366(idFoco366())) { builderMessages = []; guardarOnb366(''); }
   activarChat366();
   if (!leerOnb366() && builderMessages.length === 0) {
     guardarOnb366('charla');
@@ -1140,13 +1151,8 @@ function manejarOnboarding366(texto) {
   if (!est || est === 'arrancado' || !(esActivoMiJefe(texto) || esIntentoDeConfirmar(texto))) return '';
   const inp = document.getElementById('builderInput');
   const poner = () => { builderMessages.push({ role: 'user', content: texto }); if (inp) { inp.value = ''; inp.style.height = 'auto'; } };
-  const encontro = procesarConfirmoJefe();
+  procesarConfirmoJefe(); // si el chat ya dejó algo listo, también pasa a la derecha
   poner();
-  if (!encontro) {
-    builderMessages.push({ role: 'assistant', local: true, content: MSG_ONB_NADA });
-    renderBuilderChat(); persistirConversacion();
-    return 'local';
-  }
   if (window.mapa366) window.mapa366.activarJefe();
   builderMessages.push({ role: 'assistant', local: true, content: MSG_ONB_LISTO });
   guardarOnb366('hecho');
@@ -1358,7 +1364,7 @@ function inicializarMapa366() {
       if (p.id === 'producto') {
         const pr = document.createElement('div');
         pr.className = 't3-prompt';
-        pr.innerHTML = '<p class="q-help" style="margin:0 0 10px;font-size:15px;line-height:1.6;color:var(--text);">¿Ya usas otra IA (ChatGPT, Gemini, la de WhatsApp…)? Pídele todo el contexto de tu producto con este prompt, copia lo que te responda y pégalo aquí en el chat.</p>' +
+        pr.innerHTML = '<p class="q-help" style="margin:0 0 10px;font-size:15px;line-height:1.6;color:var(--text);">¿Ya usas otra IA (ChatGPT, Gemini, la de WhatsApp…)? Pídele todo el contexto de tu producto con este prompt y pégalo aquí en el chat. Si no, el chat te guía para llenar este formato paso a paso.</p>' +
           '<button type="button" class="ask-btn" id="t3-prompt-btn">PROMPT · Copiar para otra IA</button><span class="t3-prompt-msg" id="t3-prompt-msg" aria-live="polite"></span>';
         pr.querySelector('#t3-prompt-btn').onclick = () => copiarPromptProducto366();
         body.appendChild(pr);
@@ -1616,39 +1622,34 @@ function inicializarMapa366() {
       if (el.focus) { try { el.focus({ preventScroll: true }); } catch (e) {} }
     }, 450);
   }
-  const ACTIVO_KEY = 'jefeshub_366_activo_' + CLIENTE_ID;
-  function textoActivacion() {
-    let t = null; try { t = JSON.parse(localStorage.getItem(ACTIVO_KEY) || 'null'); } catch (e) { t = null; }
-    return t ? { ts: t.ts } : null;
-  }
+  // Paso 1: sin activar, sale la tarjeta de prueba. Activado el producto, sale "¡Así lo llenaré por ti!" y el paso 1 se
+  // convierte en la pastilla de producto (en el lugar del Jefe), que aparece cuando ya hay algún producto activado.
   function pintarActivacion() {
-    const t0 = textoActivacion();
-    // ya activado: el paso 1 se convierte en el selector de producto (pastilla) que va en el lugar del Jefe
+    const activo = activadoPara366(idFoco366());
     const slotFoco = document.getElementById('foco-mapa-slot');
-    if (slotFoco) slotFoco.hidden = !t0;
+    if (slotFoco) slotFoco.hidden = !hayActivo366();
     const fila1 = document.querySelector('#t3-tl [data-paso="mapa"]');
-    if (fila1) fila1.style.display = t0 ? 'none' : '';
+    if (fila1) fila1.style.display = activo ? 'none' : '';
     const caja = document.getElementById('t3-activo-res');
     if (!caja) return;
-    const t = t0;
-    caja.classList.toggle('listo', !!t);
-    if (t) {
-      const fecha = new Date(t.ts).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
-      caja.title = 'Confirmado desde el chat con CONFIRMO JEFE · ' + fecha;
-      caja.innerHTML = '<span class="t3-hecho-msg">✅ Arranquemos Jefe</span>';
+    caja.classList.toggle('listo', activo);
+    if (activo) {
+      caja.removeAttribute('title');
+      caja.innerHTML = '<span class="t3-hecho-msg">¡Así lo llenaré por ti!</span>';
     } else {
       caja.removeAttribute('title');
       caja.innerHTML = '<span class="t3-cuadro-hint">Empieza el chat y descubre para qué es esta caja</span>';
     }
   }
   function activarJefe366() {
-    try { localStorage.setItem(ACTIVO_KEY, JSON.stringify({ ts: Date.now() })); } catch (e) {}
+    marcarActivoPara366(idFoco366());
     hechos.mapa = true; guardarHechos();
     pintarActivacion();
     pintarMapa();
   }
   function abrirPaso(id) { if (st[id] && abierto !== id) abrir(id); }
   pintarActivacion();
+  if (window.__foco && window.__foco.onChange) window.__foco.onChange(() => pintarActivacion());
   window.mapa366 = { abrir, abrirPaso, abrirCompleta, alConfirmar, editar: editarCampo, actualizarResumen: renderResumen, activarJefe: activarJefe366 };
 
   Object.keys(st).forEach((id) => {
