@@ -448,6 +448,8 @@
     .voz-btn { margin-left: 0; min-width: 44px; padding: 0 12px; font-size: 16px; }
     .voz-btn.on { outline: 2px solid var(--accent); outline-offset: 2px; }
     .voz-btn[hidden] { display: none !important; }
+    .conv-estado { font: 600 13px Barlow, sans-serif; color: #3F6212; background: #F1FFC2; border: 1px solid #C0F800; border-radius: 10px; padding: 6px 12px; margin: 0 0 6px; }
+    .conv-estado[hidden] { display: none; }
     .nombre-codigo-row { display: flex; gap: 12px; align-items: flex-start; }
     .nombre-codigo-txt { flex: 1; min-width: 0; }
     .codigo-campo { width: 120px; flex: none; }
@@ -746,10 +748,12 @@
         </label>
         <span id="builderFilesName" class="file-name"></span>
       </div>
+      <div class="conv-estado" id="builderConvEstado" hidden aria-live="polite"></div>
       <div class="builder-controls">
         <textarea rows="1" class="builder-input" id="builderInput" placeholder="Escribe tu respuesta... (Shift+Enter para salto de línea)" onkeydown="if(event.key==='Enter' && !event.shiftKey && enterEnvia366()){event.preventDefault();enviarMensajeConstructor();}" oninput="autoAlturaTextarea(this)"></textarea>
         <button type="button" class="ask-btn voz-btn" id="builderMicBtn" onclick="toggleDictado366()" aria-label="Dictar con la voz" title="Dictar con la voz" hidden>🎤</button>
         <button type="button" class="ask-btn voz-btn" id="builderVozBtn" onclick="toggleVoz366()" aria-label="Leer las respuestas en voz alta" title="Leer las respuestas en voz alta" aria-pressed="false" hidden>🔊</button>
+        <button type="button" class="ask-btn voz-btn" id="builderConvBtn" onclick="toggleConversacion366()" aria-label="Conversar por voz" title="Conversar por voz: tú hablas y el Jefe te responde en voz alta" aria-pressed="false" hidden>💬</button>
         <button class="ask-btn" id="builderSendBtn" onclick="enviarMensajeConstructor()">Enviar</button>
       </div>
     </div>
@@ -2689,6 +2693,9 @@ async function llamarConstructor(senalOnb) {
     limpiarBuilderAdjuntos();
     renderBuilderChat();
     persistirConversacion();
+    // modo conversación: si el Jefe no habló (error o sin texto), vuelve a escuchar; si está hablando, lo hace al terminar
+    if (convVoz366 && !hablandoConv366) setTimeout(escucharConv366, 300);
+    pintarConv366();
   }
 }
 
@@ -2775,7 +2782,9 @@ function pintarVoz366() {
 function iniciarVoz366() {
   if (REC366) { const mb = document.getElementById('builderMicBtn'); if (mb) mb.hidden = false; }
   if ('speechSynthesis' in window) { const vb = document.getElementById('builderVozBtn'); if (vb) vb.hidden = false; }
+  if (REC366 && 'speechSynthesis' in window) { const cb = document.getElementById('builderConvBtn'); if (cb) cb.hidden = false; }
   pintarVoz366();
+  pintarConv366();
 }
 function toggleDictado366() {
   if (!REC366) return;
@@ -2801,8 +2810,69 @@ function toggleVoz366() {
   if (!nuevo && typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
   pintarVoz366();
 }
+/* ─── CONVERSACIÓN POR VOZ (como una llamada): tú hablas, el Jefe responde en voz alta y vuelve a escucharte ─── */
+let convVoz366 = false, recConv366 = null, hablandoConv366 = false, escuchandoConv366 = false, finHablarConv366 = null;
+function pintarConv366() {
+  const b = document.getElementById('builderConvBtn');
+  if (b) { b.classList.toggle('on', convVoz366); b.setAttribute('aria-pressed', convVoz366 ? 'true' : 'false'); }
+  const st = document.getElementById('builderConvEstado');
+  if (st) {
+    st.hidden = !convVoz366;
+    st.textContent = !convVoz366 ? '' : hablandoConv366 ? 'El Jefe está hablando… (toca 💬 para cortar)'
+      : escuchandoConv366 ? 'Te escucho… habla' : builderBusy ? 'El Jefe está pensando…' : 'Conversación por voz activa';
+  }
+}
+function escucharConv366() {
+  if (!convVoz366 || !REC366 || hablandoConv366 || builderBusy || escuchandoConv366) return;
+  const rec = new REC366();
+  recConv366 = rec;
+  rec.lang = 'es-MX';
+  rec.continuous = false;
+  rec.interimResults = false;
+  rec.onresult = (ev) => {
+    escuchandoConv366 = false;
+    const txt = Array.from(ev.results).map((r) => r[0].transcript).join(' ').trim();
+    const input = document.getElementById('builderInput');
+    if (!txt || !input || builderBusy) { pintarConv366(); return; }
+    input.value = txt;
+    input.dispatchEvent(new Event('input'));
+    enviarMensajeConstructor(); // en modo voz se manda solo, sin tocar Enviar
+    // si no hubo llamada a la IA (p. ej. respuesta local), vuelve a escuchar
+    if (!builderBusy) setTimeout(escucharConv366, 400);
+  };
+  rec.onend = () => {
+    escuchandoConv366 = false;
+    pintarConv366();
+    if (convVoz366 && !hablandoConv366 && !builderBusy) setTimeout(escucharConv366, 300);
+  };
+  rec.onerror = (ev) => {
+    escuchandoConv366 = false;
+    if (ev && (ev.error === 'not-allowed' || ev.error === 'service-not-allowed')) { apagarConv366(); return; }
+    pintarConv366();
+  };
+  try { rec.start(); escuchandoConv366 = true; } catch (e) { escuchandoConv366 = false; }
+  pintarConv366();
+}
+function toggleConversacion366() {
+  if (convVoz366) { apagarConv366(); return; }
+  if (!REC366 || typeof speechSynthesis === 'undefined') return;
+  if (dictando366 && recVoz366) { try { recVoz366.stop(); } catch (e) {} }
+  convVoz366 = true;
+  pintarConv366();
+  if (!builderBusy) escucharConv366();
+}
+function apagarConv366() {
+  convVoz366 = false;
+  hablandoConv366 = false;
+  escuchandoConv366 = false;
+  if (finHablarConv366) { finHablarConv366(); finHablarConv366 = null; }
+  if (recConv366) { try { recConv366.abort(); } catch (e) {} recConv366 = null; }
+  if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+  pintarConv366();
+}
 function hablar366(texto) {
-  if (!vozLeerActiva366() || typeof speechSynthesis === 'undefined' || !texto) return;
+  if (typeof speechSynthesis === 'undefined' || !texto) return;
+  if (!vozLeerActiva366() && !convVoz366) return;
   // quita el formato (negritas, títulos, links) para que suene natural
   const limpio = String(texto)
     .replace(/```[\s\S]*?```/g, ' ')
@@ -2816,6 +2886,25 @@ function hablar366(texto) {
   const u = new SpeechSynthesisUtterance(limpio);
   u.lang = 'es-MX';
   u.rate = 1.05;
+  if (convVoz366) {
+    // en modo conversación: no escuchar mientras habla (si no, se oiría a sí mismo); al terminar, vuelve a escuchar
+    hablandoConv366 = true;
+    pintarConv366();
+    let hecho = false;
+    // respaldo: algunos navegadores no avisan al terminar; el tiempo se calcula con el largo del texto
+    const respaldo = setTimeout(() => finHablarConv366 && finHablarConv366(), limpio.length * 90 + 3000);
+    finHablarConv366 = () => {
+      if (hecho) return;
+      hecho = true;
+      clearTimeout(respaldo);
+      finHablarConv366 = null;
+      hablandoConv366 = false;
+      pintarConv366();
+      if (convVoz366 && !builderBusy) setTimeout(escucharConv366, 300);
+    };
+    u.onend = () => finHablarConv366 && finHablarConv366();
+    u.onerror = () => finHablarConv366 && finHablarConv366();
+  }
   speechSynthesis.speak(u);
 }
 
