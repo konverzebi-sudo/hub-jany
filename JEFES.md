@@ -46,8 +46,8 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
 - **Qué hace:** estrategia de venta todo el año por producto: oferta, perfil de cliente, sistema y comunicación 366, con chat guiado.
 - **Funciones:** cuadros por producto (Producto 366, Cliente ideal, Sistema, Comunicación) con "Confirmar y guardar (CONFIRMO JEFE)";
   chat con adjuntos (.txt de WhatsApp, capturas, varios .txt); "Generar Documento Maestro"; descargar estrategia en Word;
-  "Copiar prompt para otra IA"; "Pedir revisión general"; vista dividida; metas de campaña; "Hablemos de…" con tarjetas de
-  productos y campañas de temporada que mandan el tema al chat (#829, #871). **Memoria compartida** `api/_lib/memoria-366.js`
+  "Copiar prompt para otra IA"; "Pedir revisión general"; vista dividida; metas de campaña; la tarjeta "Hablemos de…" se quitó: la
+  pastilla de producto va en el mapa (en el lugar del Jefe), con su %; el paso 2 tiene el botón PROMPT para copiar un prompt a otra IA. **Memoria compartida** `api/_lib/memoria-366.js`
   (#301): ideas y guiones de Contenido leen el 366 por producto y no repiten ideas (guarda las últimas 60).
 - **Archivos:** `consultor-366.html`; API `api/consultor-366.js`, `api/generar-ideas-366.js`, `api/_lib/memoria-366.js`.
 - **Rama/PR:** en `main` (último #871, 27 nov). Conversaciones: `e8184c4e` (agentes, la más larga), `27acbb30`.
