@@ -578,7 +578,16 @@
   .genera-btn:hover{transform:translateY(-2px);filter:brightness(1.04);}
   .genera-btn:disabled{opacity:.6;cursor:wait;}
   /* Modo Video: sin formato, cantidad, estilo ni material extra; las imágenes de referencia sí. */
-  .paso-2.es-video .fila-estilo,.paso-2.es-video .extra-box{display:none !important;}
+  .paso-2.es-video .fila-estilo,.paso-2.es-video .solo-img{display:none !important;}
+  .ref-nota{margin:0 0 8px;font-size:13px;color:var(--text-dim);}
+  .guarda-chk,.marca-chk{display:flex;align-items:center;gap:8px;margin:8px 0 0;font-size:13px;color:var(--text-dim);cursor:pointer;}
+  .marca-chk{font-family:'Barlow',sans-serif;font-weight:700;font-size:14px;color:#1A1A1A;margin:0 0 6px;}
+  .mat-box,.marca-box{margin:0 0 14px;}
+  .marca-op{display:flex;flex-direction:column;gap:8px;}
+  .marca-fila{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;}
+  .marca-fila label{display:flex;align-items:center;gap:6px;cursor:pointer;}
+  .marca-txt{width:min(320px,100%);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-family:'Barlow',sans-serif;font-size:14px;}
+  .marca-op.off{display:none;}
   .pv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;align-items:start;}
   .pv-grid > .pv-fila{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px;}
   .fmt-vid{flex-direction:column;}
@@ -812,7 +821,9 @@
           <div class="caja-ref caja-salen" id="caja-salen">
             <p class="caja-tit caja-salen-cab" style="display:none;">Imágenes y videos que quiero que salgan <span>(tal cual, adaptados en animación o mockup)</span></p>
             <div class="ref-row" id="ref-row" style="display:none;">
-              <p class="ref-titulo">Imágenes de referencia <span>(opcional)</span></p>
+              <p class="ref-titulo">Material de referencia <span>(opcional)</span></p>
+              <p class="ref-nota solo-img">Para imitar su composición y diseño. No todo lo que aparece ahí sale: se adapta a tu estilo.</p>
+              <label class="guarda-chk solo-img"><input type="checkbox" id="ref-guardar" checked> 💾 Guardar en mi carpeta «Referencias de estilo»</label>
               <div class="ref-zona" id="ref-zona" role="button" tabindex="0" aria-label="Subir imágenes de referencia">
                 <span class="ref-hint" id="ref-hint"><b>☁️ Arrastra y suelta tus imágenes aquí</b><br>o haz clic para seleccionar archivos · JPG, PNG, WEBP · hasta 3</span>
                 <div class="ref-lista" id="ref-lista"></div>
@@ -825,14 +836,30 @@
               <div class="rv-lista" id="rs-lista"></div>
             </div>
           </div>
-          <div class="extra-box" id="extra-box" style="display:none;">
-            <p class="paso-sub">Material extra para esta publicación <span>(opcional: una imagen y qué debe hacer con ella)</span></p>
-            <div class="extra-row">
-              <label class="banco-add" for="extra-file">📎 Subir imagen</label>
-              <input type="file" id="extra-file" accept="image/png,image/jpeg,image/webp" hidden>
-              <span class="ref-preview" id="extra-preview"><img alt=""><span></span><button type="button" id="extra-quitar" title="Quitar imagen" aria-label="Quitar imagen">✕</button></span>
+          <div class="mat-box solo-img" id="mat-box" style="display:none;">
+            <p class="ref-titulo">Material para la publicación <span>(opcional)</span></p>
+            <p class="ref-nota">Lo que SÍ quieres que salga en la imagen o el video: tu producto, tu foto, tu logo. Se usa tal cual.</p>
+            <div class="ref-zona" id="mat-zona" role="button" tabindex="0" aria-label="Subir material para la publicación">
+              <span class="ref-hint" id="mat-hint"><b>☁️ Arrastra y suelta tu material aquí</b><br>o haz clic para seleccionar archivos · JPG, PNG, WEBP · hasta 3</span>
+              <div class="ref-lista" id="mat-lista"></div>
             </div>
-            <input type="text" id="extra-txt" class="extra-txt" maxlength="600" placeholder="Qué debe hacer con ella. Ej. úsala de fondo y pon el logo arriba a la derecha">
+            <input type="file" id="mat-file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+            <label class="guarda-chk"><input type="checkbox" id="mat-guardar" checked> 💾 Guardar en mi carpeta «Mis referencias» (material que sí uso)</label>
+          </div>
+          <div class="marca-box solo-img" id="marca-box" style="display:none;">
+            <label class="marca-chk"><input type="checkbox" id="marca-on" checked> Agregar logotipo o @ a la imagen</label>
+            <div class="marca-op" id="marca-op">
+              <div class="marca-fila" role="radiogroup" aria-label="Qué poner">
+                <label><input type="radio" name="marca-modo" value="logo" checked> Logotipo</label>
+                <label><input type="radio" name="marca-modo" value="arroba"> @ de mi marca (en texto)</label>
+              </div>
+              <input type="text" id="marca-arroba" class="marca-txt" maxlength="40" placeholder="@tumarca" hidden>
+              <div class="marca-fila" role="radiogroup" aria-label="Dónde va">
+                <label><input type="radio" name="marca-pos" value="abajo" checked> Centrado abajo</label>
+                <label><input type="radio" name="marca-pos" value="arriba"> Centrado arriba</label>
+              </div>
+              <p class="ref-nota">Siempre con margen para que no se corte al publicar.</p>
+            </div>
           </div>
           <button type="button" class="genera-btn" id="genera-btn">🪄 GENERA CON IA</button>
           <div class="pv-espera" id="pv-espera"></div>
@@ -1554,33 +1581,76 @@ async function bancoParaEnviar(){
   return out;
 }
 
-// ── Material extra de esta publicación: una imagen + qué hacer con ella (solo con un post elegido) ──
-var extraImg = null; // { mediaType, data, dataUrl, nombre }
-function pintarExtra(){
-  const caja = $('extra-box'); if (!caja) return;
-  let sel = null; try { sel = itemPx(); } catch (e) { sel = null; }
-  const ver = modo === 'imagen' && !!sel;
-  caja.style.display = ver ? '' : 'none';
-  const pv = $('extra-preview');
-  pv.style.display = extraImg ? 'inline-flex' : 'none';
-  if (extraImg) { pv.querySelector('img').src = extraImg.dataUrl; pv.querySelector('span').textContent = extraImg.nombre; }
+// ── Material para la publicación: lo que SÍ debe salir en la imagen (hasta 3). Se puede guardar en «Mis referencias» del Drive ──
+var matPub = []; // [{ mediaType, data, dataUrl, nombre }]
+const MAT_MAX = 3;
+async function guardarEnNube(item, ruta){
+  try {
+    const N = window.JHNube; if (!N || !N.conectadoAhora || !N.conectadoAhora()) return; // sin Drive conectado no estorba
+    const bin = atob(item.data), u8 = new Uint8Array(bin.length);
+    for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+    const ext = item.mediaType === 'image/png' ? 'png' : item.mediaType === 'image/webp' ? 'webp' : 'jpg';
+    const base = (item.nombre || 'imagen').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[\\/:*?"<>|]/g, '').slice(0, 50) || 'imagen';
+    const f = new File([u8], base + '.' + ext, { type: item.mediaType });
+    await N.subir(f, f.name, ruta);
+  } catch (e) { /* guardar en el Drive es un extra: si falla, la imagen igual se usa */ }
 }
-$('extra-file').addEventListener('change', async (e) => {
-  const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+function pintarMaterial(){
+  const caja = $('mat-box'); if (!caja) return;
+  caja.style.display = (modo === 'imagen' && tipoCrear !== 'video') ? '' : 'none';
+  $('mat-hint').style.display = matPub.length ? 'none' : '';
+  $('mat-lista').innerHTML = matPub.map((r, i) => `<div class="ref-item"><img src="${r.dataUrl}" alt=""><button type="button" data-mat-quitar="${i}" aria-label="Quitar imagen">✕</button></div>`).join('')
+    + (matPub.length && matPub.length < MAT_MAX ? '<span class="ref-mas">+ Agregar</span>' : '');
+}
+async function agregarMaterial(f){
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(f.type)) { setStatus('⚠️ Usa una imagen JPG, PNG o WEBP.', true); return; }
+  if (matPub.length >= MAT_MAX) { setStatus('⚠️ Máximo ' + MAT_MAX + ' imágenes de material.', true); return; }
   const url = URL.createObjectURL(f);
-  try { extraImg = Object.assign(await reducirImagen(url), { nombre: f.name.slice(0, 60) }); }
-  catch (err) { setStatus('⚠️ No se pudo leer esa imagen. Prueba con JPG, PNG o WEBP.', true); }
+  try {
+    const it = Object.assign(await reducirImagen(url), { nombre: f.name.slice(0, 60) });
+    matPub.push(it); pintarMaterial();
+    if ($('mat-guardar').checked) guardarEnNube(it, window.JHNube && window.JHNube.CARPETAS.misref);
+  } catch (err) { setStatus('⚠️ No se pudo leer esa imagen. Prueba con JPG, PNG o WEBP.', true); }
   finally { URL.revokeObjectURL(url); }
-  pintarExtra();
+}
+$('mat-zona').addEventListener('click', (e) => {
+  const q = e.target.closest('[data-mat-quitar]');
+  if (q) { matPub.splice(+q.dataset.matQuitar, 1); pintarMaterial(); return; }
+  $('mat-file').click();
 });
-$('extra-quitar').addEventListener('click', () => { extraImg = null; pintarExtra(); });
+$('mat-zona').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === $('mat-zona')) { e.preventDefault(); $('mat-file').click(); } });
+$('mat-zona').addEventListener('dragover', (e) => e.preventDefault());
+$('mat-zona').addEventListener('drop', async (e) => { e.preventDefault(); for (const f of [...((e.dataTransfer && e.dataTransfer.files) || [])]) await agregarMaterial(f); });
+$('mat-file').addEventListener('change', async (e) => { const fs = [...(e.target.files || [])]; e.target.value = ''; for (const f of fs) await agregarMaterial(f); });
+
+// ── Logotipo o @ dentro de la imagen (siempre centrado, abajo o arriba, con margen) ──
+const MARCA_ARROBA_KEY = CLIENTE_ID + ':px-arroba';
+function pintarMarca(){
+  const caja = $('marca-box'); if (!caja) return;
+  caja.style.display = (modo === 'imagen' && tipoCrear !== 'video') ? '' : 'none';
+  $('marca-op').classList.toggle('off', !$('marca-on').checked);
+  const arr = document.querySelector('input[name="marca-modo"]:checked').value === 'arroba';
+  $('marca-arroba').hidden = !arr;
+}
+function marcaParaEnviar(){
+  if (!$('marca-on').checked) return { modo: 'ninguno' };
+  const modo2 = document.querySelector('input[name="marca-modo"]:checked').value;
+  const pos = document.querySelector('input[name="marca-pos"]:checked').value;
+  const texto = ($('marca-arroba').value || '').trim().replace(/^@?/, '@').slice(0, 40);
+  if (modo2 === 'arroba' && texto.length > 1) return { modo: 'arroba', texto, posicion: pos };
+  return { modo: 'logo', posicion: pos };
+}
+try { $('marca-arroba').value = localStorage.getItem(MARCA_ARROBA_KEY) || ''; } catch (e) {}
+$('marca-box').addEventListener('change', () => { try { localStorage.setItem(MARCA_ARROBA_KEY, $('marca-arroba').value.trim()); } catch (e) {} pintarMarca(); });
+$('marca-arroba').addEventListener('input', () => { try { localStorage.setItem(MARCA_ARROBA_KEY, $('marca-arroba').value.trim()); } catch (e) {} });
 
 function pintarRef(){
   $('ref-row').style.display = (modo === 'imagen' || tipoCrear === 'video') ? '' : 'none';
   pintarFmt();
   pintarCant();
   pintarBanco();
-  pintarExtra();
+  pintarMaterial();
+  pintarMarca();
   pintarListaRef();
   pintarEjemplos();
 }
@@ -1605,7 +1675,7 @@ $('ref-lista').addEventListener('click', (e) => {
 $('ref-zona').addEventListener('click', (e) => { if (!e.target.closest('[data-ref-quitar]')) $('ref-file').click(); });
 $('ref-zona').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === $('ref-zona')) { e.preventDefault(); $('ref-file').click(); } });
 $('ref-zona').addEventListener('dragover', (e) => e.preventDefault());
-$('ref-zona').addEventListener('drop', async (e) => { e.preventDefault(); for (const f of [...((e.dataTransfer && e.dataTransfer.files) || [])]) await adjuntarReferencia(f, null, true); });
+$('ref-zona').addEventListener('drop', async (e) => { e.preventDefault(); for (const f of [...((e.dataTransfer && e.dataTransfer.files) || [])]) await adjuntarReferencia(f, null, true, true); });
 
 // ── Estilo creativo: catálogo de 27 (js/estilos-imagen.js), tal cual ──
 var estiloSuelto = '';
@@ -1658,7 +1728,7 @@ function reducirImagen(src){
   });
 }
 
-async function adjuntarReferencia(origen, nombre, agregar){
+async function adjuntarReferencia(origen, nombre, agregar, guardar){
   const esArchivo = typeof origen !== 'string';
   if (esArchivo) {
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(origen.type)) { setStatus('⚠️ Usa una imagen JPG, PNG o WEBP.', true); return; }
@@ -1673,6 +1743,7 @@ async function adjuntarReferencia(origen, nombre, agregar){
       refsExtra.push(item);
     } else { refImagen = item; if (!agregar) refsExtra = []; }
     pintarRef();
+    if (guardar && $('ref-guardar') && $('ref-guardar').checked) guardarEnNube(item, window.JHNube && window.JHNube.CARPETAS.estilo);
     setStatus('📎 Referencia lista. Escribe qué quieres cambiar, o envía para una imagen parecida.');
   } catch (e) {
     setStatus('⚠️ No se pudo leer esa imagen. Prueba con otra.', true);
@@ -1682,7 +1753,7 @@ async function adjuntarReferencia(origen, nombre, agregar){
 }
 
 $('ref-file').addEventListener('change', (e) => {
-  (async () => { for (const f of [...(e.target.files || [])]) await adjuntarReferencia(f, null, true); })();
+  (async () => { for (const f of [...(e.target.files || [])]) await adjuntarReferencia(f, null, true, true); })();
   e.target.value = '';
 });
 // Ctrl+V con una imagen copiada: solo en modo Crear imagen (en Guía el pegado de texto sigue igual)
@@ -1901,7 +1972,8 @@ async function generarImagen(){
     retrosPropuestas.length ? { retros: retrosPropuestas.slice(-6) } : {},
     // Banco de referencias de la marca (se sube una vez) y material extra de esta publicación.
     bancoImgs.length ? { banco: bancoImgs } : {},
-    (extraImg && sel) ? { extra: { mediaType: extraImg.mediaType, data: extraImg.data, instruccion: ($('extra-txt').value || '').trim() } } : {}
+    matPub.length ? { material: matPub.map((m) => ({ mediaType: m.mediaType, data: m.data })) } : {},
+    { marca: marcaParaEnviar() }
   );
   // Las letras del ADN, dibujadas aquí, para que el texto de la imagen salga con ellas.
   const letras = FI ? await FI.muestraLetras(CLIENTE_ID) : null;
@@ -2650,7 +2722,7 @@ function detalleHtmlPx(r, tab, modoDetalle){
   </div>`;
 }
 function pintarTrabajoPx(){
-  if (modo === 'imagen') { pintarFmt(); pintarExtra(); } // al elegir otro post, se propone su formato y aparece el material extra
+  if (modo === 'imagen') { pintarFmt(); } // al elegir otro post, se propone su formato y aparece el material extra
   const box = $('px-trabajo');
   if (!itemPx() || !confirmPx) { box.hidden = true; box.innerHTML = ''; return; }
   box.hidden = false;

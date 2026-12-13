@@ -796,7 +796,7 @@ function tipoDeLamina(n, total) {
 // Tamaños que se pueden pedir (los mismos de js/formatos-imagen.js; 'reel' y 'post' quedan por compatibilidad).
 const IMGGEN_TAMANOS = ['cuadrado', 'post', 'reel', 'historia', 'portada', 'carrusel'];
 
-async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina, forma) {
+async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina, forma, marca) {
   // Un carrusel puede ser cuadrado (1:1), el oficial del feed (4:5, por defecto) o de historias (9:16).
   const formaC = tamano === 'carrusel' ? (['cuadrado', 'historia'].includes(forma) ? forma : 'carrusel') : '';
   const [visual, identidad, tono, catalogo, estilo] = await Promise.all([
@@ -839,9 +839,23 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina, f
   const fuente = visual && IMGGEN_FUENTES[visual.tipografia_combo];
   if (fuente) lineas.push(`Texto dentro de la imagen en las letras de la marca: títulos en ${fuente[0]} y texto chico en ${fuente[1]}.`);
   if (visual && Array.isArray(visual.paleta) && visual.paleta.length) lineas.push(`Usa exactamente los colores de la marca: ${visual.paleta.slice(0, 6).join(', ')}.`);
-  const logo = visual && logoDesdeDataUrl(visual.logo);
-  if (logo) lineas.push('La última imagen adjunta es el logo REAL de la marca: colócalo pequeño y exactamente igual (sin redibujarlo ni cambiar sus colores) en una esquina inferior. La escena es nueva: no copies la composición del logo.');
-  else if (visual && visual.logo) lineas.push('No dibujes ni inventes un logo: deja un espacio limpio en una esquina para pegar el logo real después.');
+  // Logotipo o @ de la marca: siempre centrado (abajo por defecto, o arriba) y con margen para que no se corte al publicar.
+  const mModo = marca && ['logo', 'arroba', 'ninguno'].includes(marca.modo) ? marca.modo : 'logo';
+  const mArriba = marca && marca.posicion === 'arriba';
+  const esHistoria = tamano === 'historia' || tamano === 'portada' || formaC === 'historia' || (vertical && !tamano);
+  const mDonde = (mArriba ? 'ARRIBA AL CENTRO (centrado horizontalmente)' : 'ABAJO AL CENTRO (centrado horizontalmente)')
+    + ', con al menos 8% de aire desde el borde' + (esHistoria ? (mArriba ? ' y por debajo de la franja superior que tapa la app (~14%)' : ' y por encima de la franja inferior que tapa la app (~20%)') : '') + ', completo y nunca cortado';
+  let logo = null;
+  if (mModo === 'arroba') {
+    const t = ((marca && marca.texto) || '').toString().replace(/[^\p{L}\p{N}@._-]/gu, '').slice(0, 40);
+    if (t.length > 1) lineas.push(`Firma de la marca: escribe EXACTAMENTE este texto, pequeño pero legible, en las letras de la marca, ${mDonde}: «${t.startsWith('@') ? t : '@' + t}». Va como TEXTO dentro de la imagen. NO dibujes ni inventes ningún logotipo.`);
+  } else if (mModo === 'ninguno') {
+    lineas.push('No pongas logotipo, firma ni marca de agua de la marca en la imagen.');
+  } else {
+    logo = visual && logoDesdeDataUrl(visual.logo);
+    if (logo) lineas.push(`La última imagen adjunta es el logo REAL de la marca: colócalo pequeño y exactamente igual (sin redibujarlo ni cambiar sus colores) ${mDonde}. La escena es nueva: no copies la composición del logo.`);
+    else if (visual && visual.logo) lineas.push(`No dibujes ni inventes un logo: deja un espacio limpio ${mDonde} para pegar el logo real después.`);
+  }
   const titulo = post && (post.titulo || '').toString().trim().slice(0, 90);
   const contexto = post && (post.contexto || '').toString().trim().slice(0, 2500);
   if (titulo) {
@@ -891,7 +905,7 @@ async function handleDisenoImagen(req, res, body) {
   }
   // Estilo creativo del catálogo, elegido por id.
   const estiloElegido = typeof body.estiloId === 'string' ? ESTILOS_IMAGEN.find((e) => e.id === body.estiloId) : null;
-  if (!prompt && !referencia && !(body.post && body.post.titulo)) return res.status(400).json({ error: 'Falta describir la imagen que quieres generar.' });
+  if (!prompt && !referencia && !(Array.isArray(body.material) && body.material.length) && !(body.post && body.post.titulo)) return res.status(400).json({ error: 'Falta describir la imagen que quieres generar.' });
 
   const capKey = `${clienteId}:jefe-diseno-imagenes-${fechaKeyHoyUtc()}`;
   const usadasHoy = (await leerJSON(capKey).catch(() => null)) || 0;
@@ -932,7 +946,7 @@ async function handleDisenoImagen(req, res, body) {
     const tipoL = (body.letras.mediaType || '').toString(), b64l = (body.letras.data || '').toString();
     if (IMGGEN_REF_TIPOS[tipoL] && b64l && b64l.length <= IMGGEN_LOGO_MAX_B64) muestraLetras = { tipo: tipoL, ext: IMGGEN_REF_TIPOS[tipoL], buffer: Buffer.from(b64l, 'base64') };
   }
-  const ind = await indicacionesImagen(clienteId, body.post, body.usar_estilo, tamano, lamina, (body.forma || '').toString());
+  const ind = await indicacionesImagen(clienteId, body.post, body.usar_estilo, tamano, lamina, (body.forma || '').toString(), body.marca);
   const base = 'Genera una imagen de alta calidad, lista para usar en redes sociales o anuncios.'
     + (ind.conPost ? '' : ' Sin texto en la imagen salvo que se pida explícitamente.')
     + (ind.texto ? `\n\n${ind.texto}` : '');
@@ -952,6 +966,13 @@ async function handleDisenoImagen(req, res, body) {
     if (IMGGEN_REF_TIPOS[t] && d && d.length <= IMGGEN_REF_MAX_B64) { adjuntas.push({ tipo: t, ext: IMGGEN_REF_TIPOS[t], buffer: Buffer.from(d, 'base64'), nombre: 'banco-' + (i + 1) }); bancoOk.push('banco-' + (i + 1)); }
   });
   let extraTexto = '';
+  // Material para la publicación (hasta 3): lo que SÍ debe salir en la imagen.
+  const materialOk = [];
+  (Array.isArray(body.material) ? body.material : []).slice(0, 3).forEach((b, i) => {
+    const t = ((b && b.mediaType) || '').toString(), d = ((b && b.data) || '').toString();
+    if (IMGGEN_REF_TIPOS[t] && d && d.length <= IMGGEN_REF_MAX_B64) { adjuntas.push({ tipo: t, ext: IMGGEN_REF_TIPOS[t], buffer: Buffer.from(d, 'base64'), nombre: 'material-' + (i + 1) }); materialOk.push('material-' + (i + 1)); }
+  });
+  const textoMaterial = materialOk.length ? `\n\nLas imágenes «${materialOk.join('», «')}» son MATERIAL DE LA PUBLICACIÓN: lo que la persona quiere que SÍ salga en la imagen. Inclúyelas fielmente (el producto, la persona o el objeto tal cual se ven, sin deformarlos ni cambiar sus rasgos), integradas en la composición con el estilo de la marca.` : '';
   if (body.extra && IMGGEN_REF_TIPOS[(body.extra.mediaType || '').toString()] && (body.extra.data || '').toString().length <= IMGGEN_REF_MAX_B64) {
     const t = body.extra.mediaType.toString();
     adjuntas.push({ tipo: t, ext: IMGGEN_REF_TIPOS[t], buffer: Buffer.from(body.extra.data.toString(), 'base64'), nombre: 'extra' });
@@ -979,7 +1000,7 @@ async function handleDisenoImagen(req, res, body) {
       // Con referencia: endpoint de edicion de OpenAI (multipart) -- la imagen subida guia estilo y composicion.
       const form = new FormData();
       form.append('model', model);
-      form.append('prompt', `${base}${instrPrioridad}${referencia ? (rescatar ? `\n\nLa primera imagen adjunta es material real de la persona. De ese material hay que rescatar y respetar: ${rescatar}. Todo lo demás se crea nuevo, con la identidad de la marca.` : '\n\nLa primera imagen adjunta es una referencia visual: genera una imagen NUEVA y similar (misma idea, estilo, composición y colores).') + '\n\nPERSONAS: si en la primera imagen aparece una persona real, conserva EXACTAMENTE su rostro, facciones, edad, tono de piel, cabello, lentes y expresión, y su pose y ropa: no la rediseñes, no la embellezcas ni la sustituyas por otra. Solo se cambia lo que se pidió.' : ''}${textoGuia}${textoBanco}${textoRefs}${textoEstilo}${textoPedido}${textoContexto}${textoRetros}${extraTexto}${prompt ? `\n\nInstrucción principal: ${prompt}` : ''}`);
+      form.append('prompt', `${base}${instrPrioridad}${referencia ? (rescatar ? `\n\nLa primera imagen adjunta es material real de la persona. De ese material hay que rescatar y respetar: ${rescatar}. Todo lo demás se crea nuevo, con la identidad de la marca.` : '\n\nLa primera imagen adjunta es una referencia visual: genera una imagen NUEVA y similar (misma idea, estilo, composición y colores) y adáptala al estilo de la marca: imita su composición y su diseño, pero NO copies sus elementos tal cual (textos, logos, personas, productos ajenos): lo que no sea de esta marca se cambia por lo de esta marca.') + '\n\nPERSONAS: si en la primera imagen aparece una persona real, conserva EXACTAMENTE su rostro, facciones, edad, tono de piel, cabello, lentes y expresión, y su pose y ropa: no la rediseñes, no la embellezcas ni la sustituyas por otra. Solo se cambia lo que se pidió.' : ''}${textoGuia}${textoBanco}${textoRefs}${textoMaterial}${textoEstilo}${textoPedido}${textoContexto}${textoRetros}${extraTexto}${prompt ? `\n\nInstrucción principal: ${prompt}` : ''}`);
       form.append('size', ind.size);
       form.append('quality', quality);
       form.append('n', '1');
