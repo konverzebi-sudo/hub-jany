@@ -884,6 +884,7 @@
                 <div class="ej-acciones" id="ej-acciones" hidden>
                   <a id="ej-descargar" class="ej-accion" href="#" download="imagen-ia.png">⬇ DESCARGAR</a>
                   <button type="button" class="ej-accion" id="ej-usar">Usar como referencia</button>
+                  <button type="button" class="ej-accion" id="ej-usar-mat">Usar en mi publicación</button>
                 </div>
                 <button type="button" class="link-btn" id="ej-volver">↺ Volver a los ejemplos</button>
               </div>
@@ -1602,6 +1603,16 @@ function pintarMaterial(){
   $('mat-lista').innerHTML = matPub.map((r, i) => `<div class="ref-item"><img src="${r.dataUrl}" alt=""><button type="button" data-mat-quitar="${i}" aria-label="Quitar imagen">✕</button></div>`).join('')
     + (matPub.length && matPub.length < MAT_MAX ? '<span class="ref-mas">+ Agregar</span>' : '');
 }
+// Una imagen ya creada pasa a «Material para la publicación»: sale tal cual en la nueva imagen.
+async function usarEnPublicacion(src, nombre){
+  if (matPub.length >= MAT_MAX) { setStatus('⚠️ Ya tienes ' + MAT_MAX + ' imágenes de material. Quita una para agregar otra.', true); return; }
+  try {
+    matPub.push(Object.assign(await reducirImagen(src), { nombre: nombre || 'Imagen generada' }));
+    pintarMaterial();
+    setStatus('📌 Lista en «Material para la publicación». Escribe qué quieres hacer con ella y pulsa GENERA CON IA.');
+    window.scrollTo({ top: 0, behavior: 'smooth' }); $('chat-input').focus();
+  } catch (e) { setStatus('⚠️ No se pudo leer esa imagen. Prueba con otra.', true); }
+}
 async function agregarMaterial(f){
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(f.type)) { setStatus('⚠️ Usa una imagen JPG, PNG o WEBP.', true); return; }
   if (matPub.length >= MAT_MAX) { setStatus('⚠️ Máximo ' + MAT_MAX + ' imágenes de material.', true); return; }
@@ -1844,11 +1855,13 @@ async function pintarGaleria(){
   const imgs = await Promise.all(lista.map((it) => window.storage.get(CLIENTE_ID + ':productor-galeria:' + it.id).then((r) => (r && r.value) || null).catch(() => null)));
   cont.innerHTML = lista.map((it, i) => imgs[i] ? '<figure class="galeria-item"><img src="' + imgs[i] + '" alt="">'
     + '<div class="galeria-acc"><a href="' + imgs[i] + '" download="imagen-ia-' + escHtml(it.id) + '.jpg">⬇ Descargar</a>'
-    + '<button type="button" data-galeria-usar="' + i + '">Usar como referencia</button></div></figure>' : '').join('');
+    + '<button type="button" data-galeria-usar="' + i + '">Usar como referencia</button>'
+    + '<button type="button" data-galeria-mat="' + i + '">Usar en mi publicación</button></div></figure>' : '').join('');
   cont.querySelectorAll('[data-galeria-usar]').forEach((b) => b.addEventListener('click', () => {
     adjuntarReferencia(imgs[+b.dataset.galeriaUsar], 'Imagen de la galería');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }));
+  cont.querySelectorAll('[data-galeria-mat]').forEach((b) => b.addEventListener('click', () => usarEnPublicacion(imgs[+b.dataset.galeriaMat], 'Imagen de la galería')));
 }
 
 function pintarPropuesta(){
@@ -1857,6 +1870,7 @@ function pintarPropuesta(){
   if (idxProp >= n) idxProp = n - 1;
   $('ej-resultado-img').src = propuestas[idxProp];
   $('ej-descargar').href = propuestas[idxProp];
+  $('ej-usar-mat').onclick = () => usarEnPublicacion(propuestas[idxProp], 'Imagen generada');
   $('ej-usar').onclick = () => { adjuntarReferencia(propuestas[idxProp], 'Imagen generada'); window.scrollTo({ top: 0, behavior: 'smooth' }); $('chat-input').focus(); };
   $('tinder-cab').textContent = 'Propuesta ' + (idxProp + 1) + ' de ' + n + ' · Desliza a la derecha para aprobar, a la izquierda si quieres cambios';
   $('tinder-btns').hidden = false; $('tinder-retro').hidden = true; $('ej-acciones').hidden = true;
@@ -2003,6 +2017,7 @@ async function generarImagen(){
       <div class="imggen-acciones">
         <a class="imggen-download" href="${img}" download="imagen-${fmt || 'ia'}${total > 1 ? '-' + (i + 1) : ''}-${Date.now()}.png">Descargar</a>
         <button type="button" class="imggen-usar">Usar como referencia</button>
+        <button type="button" class="imggen-usar imggen-mat">Usar en mi publicación</button>
         <button type="button" class="imggen-usar imggen-drive">Guardar en mi Drive</button>
         ${sel && i === 0 ? '<button type="button" class="imggen-usar imggen-guardar">📌 Guardar en el post</button>' : ''}
       </div>`;
@@ -2021,6 +2036,7 @@ async function generarImagen(){
         } catch (e) { bg.disabled = false; bg.textContent = '⚠️ No se pudo guardar — reintentar'; }
       });
     }
+    card.querySelector('.imggen-mat').addEventListener('click', () => usarEnPublicacion(img, 'Imagen generada'));
     card.querySelector('.imggen-usar').addEventListener('click', () => {
       adjuntarReferencia(img, 'Imagen generada');
       window.scrollTo({ top: 0, behavior: 'smooth' });
