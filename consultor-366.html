@@ -609,6 +609,14 @@
     .epc-tab-btn.active { background: var(--accent); border-color: var(--accent); color: #0F0B16; }
     .epc-tab-btn.add-epc { border-style: dashed; }
     .epc-pick-select { max-width: 100%; font-size: 14px; padding: 8px 14px; }
+    .epc-pick { position: relative; display: inline-block; max-width: 100%; }
+    .epc-pick-btn { font-size: 14px; padding: 8px 14px; display: inline-flex; align-items: center; gap: 10px; max-width: 100%; }
+    .epc-pick-caret { font-size: 12px; }
+    .epc-pick-list { position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; min-width: 260px; max-width: min(360px, 90vw); max-height: 360px; overflow-y: auto; background: #fff; border-radius: 16px; padding: 8px; box-shadow: 0 14px 40px rgba(0,0,0,.25); display: flex; flex-direction: column; gap: 4px; }
+    .epc-pick-list[hidden] { display: none; }
+    .epc-pick-op { text-align: left; border: 0; background: transparent; border-radius: 12px; padding: 10px 12px; font: 600 14px Barlow, sans-serif; color: #111; cursor: pointer; }
+    .epc-pick-op:hover { background: #f2f2f2; }
+    .epc-pick-op.on { background: var(--accent); }
     .epc-tab-btn.add-epc:hover { border-color: var(--accent); color: var(--accent-text); }
     select.epc-add-select { appearance: none; -webkit-appearance: none; font-family: Barlow, sans-serif; }
     select.epc-add-select:hover { border-color: var(--accent); color: var(--accent-text); }
@@ -3445,13 +3453,49 @@ function pintarPestanas366(nav, indices, lista, activo, base, alElegir) {
     nav.appendChild(btn);
     return;
   }
-  const sel = document.createElement('select');
-  sel.className = 'epc-tab-btn active epc-pick-select';
-  sel.setAttribute('aria-label', 'Elegir ' + base.toLowerCase());
-  sel.innerHTML = indices.map((i) => '<option value="' + i + '"' + (i === activo() ? ' selected' : '') + '>' + escaparHtmlBuilder(nombreDe(i)) + '</option>').join('');
-  sel.onchange = () => alElegir(parseInt(sel.value, 10));
-  nav.appendChild(sel);
+  // Menú propio (mismo estilo que la pastilla de foco de arriba): tarjeta blanca con la menu y ✓ en la elegida.
+  const actual = indices.indexOf(activo()) !== -1 ? activo() : indices[0];
+  const wrap = document.createElement('div');
+  wrap.className = 'epc-pick';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'epc-tab-btn active epc-pick-btn';
+  btn.setAttribute('aria-label', 'Elegir ' + base.toLowerCase());
+  btn.setAttribute('aria-haspopup', 'listbox');
+  btn.setAttribute('aria-expanded', 'false');
+  btn.innerHTML = '<span>' + escaparHtmlBuilder(nombreDe(actual)) + '</span><span class="epc-pick-caret" aria-hidden="true">▾</span>';
+  const menu = document.createElement('div');
+  menu.className = 'epc-pick-list';
+  menu.setAttribute('role', 'listbox');
+  menu.hidden = true;
+  menu.innerHTML = indices.map((i) => '<button type="button" role="option" class="epc-pick-op' + (i === actual ? ' on' : '') + '" data-i="' + i + '" aria-selected="' + (i === actual) + '">' + (i === actual ? '✓ ' : '') + escaparHtmlBuilder(nombreDe(i)) + '</button>').join('');
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    const abrir = menu.hidden;
+    cerrarPicks366();
+    menu.hidden = !abrir;
+    btn.setAttribute('aria-expanded', String(abrir));
+  };
+  menu.onclick = (e) => {
+    const op = e.target.closest ? e.target.closest('.epc-pick-op') : null;
+    if (!op) return;
+    cerrarPicks366();
+    alElegir(parseInt(op.getAttribute('data-i'), 10));
+  };
+  wrap.appendChild(btn);
+  wrap.appendChild(menu);
+  nav.appendChild(wrap);
 }
+
+function cerrarPicks366() {
+  document.querySelectorAll('.epc-pick-list').forEach((l) => {
+    l.hidden = true;
+    const b = l.previousElementSibling;
+    if (b) b.setAttribute('aria-expanded', 'false');
+  });
+}
+document.addEventListener('click', (e) => { if (!(e.target && e.target.closest && e.target.closest('.epc-pick'))) cerrarPicks366(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarPicks366(); });
 
 function renderEpcTabs() {
   const nav = document.getElementById('epc-tabs-nav');
