@@ -2126,12 +2126,6 @@ function apagarConvT(){
 /* Quita del texto lo que no se debe leer en voz alta: formato, emojis (los leía como "emoji ...") y flechas o símbolos. */
 function limpiarParaVozTemp(texto){
   return String(texto)
-=======
-function hablarTemp(texto){
-  if(typeof speechSynthesis==='undefined'||!texto) return;
-  if(!vozOnT()&&!convVozT) return;
-  const limpio=String(texto)
->>>>>>> origin/main
     .replace(/```[\s\S]*?```/g,' ')
     .replace(/\[([^\]]+)\]\([^)]*\)/g,'$1')
     .replace(/[*_#`>|]/g,'')
@@ -2148,9 +2142,17 @@ function vozEspanolTemp(){
 }
 /* Qué audio es el vigente: un audio cancelado avisa tarde (onerror/onend) y no debe reabrir el micrófono por error. */
 let uttTemp=null, vozTempId=0;
-function hablarTemp(texto){
+function hablarTemp(texto, esReintento){
   if(typeof speechSynthesis==='undefined'||!texto) return;
   if(!vozOnT()&&!convVozT) return;
+  // Chrome carga las voces en segundo plano: si la lista aún está vacía, espera un momento para usar la de español
+  if(!esReintento && !speechSynthesis.getVoices().length){
+    let listo=false;
+    const seguir=()=>{ if(listo) return; listo=true; speechSynthesis.onvoiceschanged=null; hablarTemp(texto,true); };
+    speechSynthesis.onvoiceschanged=seguir;
+    setTimeout(seguir,800);
+    return;
+  }
   const limpio=limpiarParaVozTemp(texto);
   if(!limpio) return;
   const id=++vozTempId;
@@ -2158,7 +2160,7 @@ function hablarTemp(texto){
   const u=new SpeechSynthesisUtterance(limpio);
   const voz=vozEspanolTemp();
   if(voz) u.voice=voz;
-  u.lang=voz?voz.lang:'es-MX'; u.rate=1.05;
+  u.lang=voz?voz.lang:'es-MX'; u.rate=1.2;
   // Chrome deja de hablar o no avisa el final si la referencia se pierde: se guarda aquí hasta que termine
   uttTemp=u;
   let hecho=false;
@@ -2178,28 +2180,6 @@ function hablarTemp(texto){
   u.onend=termina;
   u.onerror=termina;
   if(speechSynthesis.paused) speechSynthesis.resume();
-=======
-    .replace(/\s+/g,' ')
-    .trim();
-  if(!limpio) return;
-  speechSynthesis.cancel();
-  const u=new SpeechSynthesisUtterance(limpio);
-  u.lang='es-MX'; u.rate=1.05;
-  if(convVozT){
-    // en modo conversación no escucha mientras habla; al terminar vuelve a escuchar
-    hablandoConvT=true; pintarVozT();
-    let hecho=false;
-    const respaldo=setTimeout(()=>finHablarConvT&&finHablarConvT(), limpio.length*90+3000);
-    finHablarConvT=()=>{
-      if(hecho) return;
-      hecho=true; clearTimeout(respaldo); finHablarConvT=null;
-      hablandoConvT=false; pintarVozT();
-      if(convVozT&&!chatBusy) setTimeout(escucharConvT,300);
-    };
-    u.onend=()=>finHablarConvT&&finHablarConvT();
-    u.onerror=()=>finHablarConvT&&finHablarConvT();
-  }
->>>>>>> origin/main
   speechSynthesis.speak(u);
 }
 
