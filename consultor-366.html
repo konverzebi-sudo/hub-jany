@@ -2768,6 +2768,9 @@ function enviarMensajeConstructor() {
   if (senalOnb === 'local') return;
   if (esIntentoDeConfirmar(texto)) {
     const encontroAlgo = procesarConfirmoJefe();
+    if (avisosConfirmo366.length) {
+      builderMessages.push({ role: 'local-warning', content: 'No pude leer las filas de: ' + avisosConfirmo366.join(', ') + '. Cada fila necesita la pregunta y su respuesta debajo, y el bloque debe terminar con 🤖✅ GUARDAR. Pídele al Jefe que lo repita en ese formato y confirma otra vez.' });
+    }
     if (!encontroAlgo) {
       sinBloqueConfirmo366 = true; // el Jefe debe enterarse de que NO se guardó nada (si no, puede decir que sí se guardó)
       builderMessages.push({ role: 'local-warning', content: 'No encontré ningún bloque listo para guardar en el último mensaje del chat, así que no se guardó nada en Notas. Si el chat sí te había dado algo para confirmar, pídele que te lo repita e intenta de nuevo.' });
@@ -4846,9 +4849,11 @@ function restaurarScrolls366(lista) {
   lista.forEach(([e, t]) => { if (e === window) window.scrollTo(0, t); else e.scrollTop = t; });
 }
 
+let avisosConfirmo366 = []; // tablas que el chat mandó y que no se pudieron leer (se muestran al confirmar)
 function procesarConfirmoJefe(mensajes) {
   const lista = mensajes || builderMessages;
   const scrollsAntes = guardarScrolls366();
+  avisosConfirmo366 = [];
   let ultimoAssistant = null;
   for (let i = lista.length - 1; i >= 0; i--) {
     if (lista[i].role === 'assistant') { ultimoAssistant = lista[i]; break; }
@@ -4880,7 +4885,7 @@ function procesarConfirmoJefe(mensajes) {
       elementosResaltar.push(el);
     } else if (lookup.tipo === 'tabla') {
       const filasNuevas = parsearFilasTabla(contenido, lookup.columnas);
-      if (filasNuevas.length === 0) return;
+      if (filasNuevas.length === 0) { avisosConfirmo366.push(lookup.campo.replace(/_/g, ' ')); return; }
       if (lookup.columnaClave) {
         const existentes = leerCampoNotas(el) || [];
         const clave = lookup.columnaClave;
