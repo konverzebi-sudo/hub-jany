@@ -588,6 +588,23 @@
   .marca-fila label{display:flex;align-items:center;gap:6px;cursor:pointer;}
   .marca-txt{width:min(320px,100%);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-family:'Barlow',sans-serif;font-size:14px;}
   .marca-op.off{display:none;}
+  .elegir-btn{display:inline-block;margin-top:8px;border:1px dashed #BDBDBD;border-radius:100px;padding:6px 14px;background:var(--surface);font-family:'Barlow',sans-serif;font-weight:700;font-size:13px;color:#333;cursor:pointer;}
+  .elegir-btn:hover{border-color:var(--accent-text);color:var(--accent-text);}
+  .mat-it{display:flex;flex-direction:column;gap:4px;width:150px;}
+  .mat-it .ref-item{width:64px;height:64px;}
+  .mat-it input{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-family:'Barlow',sans-serif;font-size:12px;}
+  .mat-it .mat-nom-fijo{font-size:12px;font-weight:700;margin:0;word-break:break-word;}
+  .sel-modal{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;}
+  .sel-modal[hidden]{display:none;}
+  .sel-caja{background:#fff;border-radius:18px;padding:18px;width:min(720px,100%);max-height:88vh;overflow:auto;}
+  .sel-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin:8px 0 12px;}
+  .sel-it{border:2px solid var(--line);border-radius:12px;padding:4px;cursor:pointer;background:var(--surface);font-size:12px;text-align:left;}
+  .sel-it.on{border-color:var(--accent-text);background:var(--accent-soft);}
+  .sel-it img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block;}
+  .sel-it b{display:block;margin-top:4px;word-break:break-word;}
+  .sel-it small{display:block;color:var(--text-dim);}
+  .sel-pie{display:flex;gap:10px;justify-content:flex-end;}
+  .sel-pie .ej-accion.on{background:var(--accent);border:none;}
   .pv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;align-items:start;}
   .pv-grid > .pv-fila{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px;}
   .fmt-vid{flex-direction:column;}
@@ -824,6 +841,7 @@
               <p class="ref-titulo">Material de referencia <span>(opcional)</span></p>
               <p class="ref-nota solo-img">Para imitar su composición y diseño. No todo lo que aparece ahí sale: se adapta a tu estilo.</p>
               <label class="guarda-chk solo-img"><input type="checkbox" id="ref-guardar" checked> 💾 Guardar en mi carpeta «Referencias de estilo»</label>
+              <button type="button" class="elegir-btn solo-img" data-elegir="estilo">📁 Elegir de mis archivos</button>
               <div class="ref-zona" id="ref-zona" role="button" tabindex="0" aria-label="Subir imágenes de referencia">
                 <span class="ref-hint" id="ref-hint"><b>☁️ Arrastra y suelta tus imágenes aquí</b><br>o haz clic para seleccionar archivos · JPG, PNG, WEBP · hasta 3</span>
                 <div class="ref-lista" id="ref-lista"></div>
@@ -845,6 +863,7 @@
             </div>
             <input type="file" id="mat-file" accept="image/png,image/jpeg,image/webp" multiple hidden>
             <label class="guarda-chk"><input type="checkbox" id="mat-guardar" checked> 💾 Guardar en mi carpeta «Mis referencias» (material que sí uso)</label>
+            <button type="button" class="elegir-btn" data-elegir="misref">📁 Elegir de mis archivos</button>
           </div>
           <div class="marca-box solo-img" id="marca-box" style="display:none;">
             <label class="marca-chk"><input type="checkbox" id="marca-on" checked> Agregar logotipo o @ a la imagen</label>
@@ -862,6 +881,14 @@
             </div>
           </div>
           <p class="ref-nota" id="mem-nota" hidden><span></span> <button type="button" class="link-btn" id="mem-borrar">Borrar lo aprendido</button></p>
+          <div class="sel-modal" id="sel-modal" hidden>
+            <div class="sel-caja" role="dialog" aria-modal="true" aria-labelledby="sel-tit">
+              <p class="caja-tit" id="sel-tit">Elegir de mis archivos</p>
+              <p class="ref-nota" id="sel-info"></p>
+              <div class="sel-grid" id="sel-grid"></div>
+              <div class="sel-pie"><button type="button" class="ej-accion" id="sel-cancel">Cancelar</button><button type="button" class="ej-accion on" id="sel-ok">Usar</button></div>
+            </div>
+          </div>
           <button type="button" class="genera-btn" id="genera-btn">🪄 GENERA CON IA</button>
           <div class="pv-espera" id="pv-espera"></div>
           <div class="pv-res" id="pv-res" hidden></div>
@@ -1586,24 +1613,138 @@ async function bancoParaEnviar(){
 // ── Material para la publicación: lo que SÍ debe salir en la imagen (hasta 3). Se puede guardar en «Mis referencias» del Drive ──
 var matPub = []; // [{ mediaType, data, dataUrl, nombre }]
 const MAT_MAX = 3;
+const MAT_IDX = CLIENTE_ID + ':productor-material'; // [{ id (archivo del Drive), nombre clave, desc }]
+var matIdxCache = null;
+async function leerMatIdx(){
+  if (matIdxCache) return matIdxCache;
+  try { const r = await window.storage.get(MAT_IDX); matIdxCache = r && r.value ? JSON.parse(r.value) : []; } catch (e) { matIdxCache = []; }
+  if (!Array.isArray(matIdxCache)) matIdxCache = [];
+  return matIdxCache;
+}
+async function guardarMatIdx(l){ matIdxCache = l; try { await window.storage.set(MAT_IDX, JSON.stringify(l)); } catch (e) {} }
+function nombreArchivo(item){
+  const ext = item.mediaType === 'image/png' ? 'png' : item.mediaType === 'image/webp' ? 'webp' : 'jpg';
+  const base = (item.nom || item.nombre || 'imagen').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 50) || 'imagen';
+  return base + '.' + ext;
+}
+// Sube la imagen a la carpeta SOLO si no está ya (mismo nombre o mismo peso). Regresa el id del archivo en el Drive, o null.
 async function guardarEnNube(item, ruta){
   try {
-    const N = window.JHNube; if (!N || !N.conectadoAhora || !N.conectadoAhora()) return; // sin Drive conectado no estorba
+    const N = window.JHNube; if (!N || !N.conectadoAhora || !N.conectadoAhora() || !ruta) return null; // sin Drive conectado no estorba
     const bin = atob(item.data), u8 = new Uint8Array(bin.length);
     for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
-    const ext = item.mediaType === 'image/png' ? 'png' : item.mediaType === 'image/webp' ? 'webp' : 'jpg';
-    const base = (item.nombre || 'imagen').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[\\/:*?"<>|]/g, '').slice(0, 50) || 'imagen';
-    const f = new File([u8], base + '.' + ext, { type: item.mediaType });
-    await N.subir(f, f.name, ruta);
-  } catch (e) { /* guardar en el Drive es un extra: si falla, la imagen igual se usa */ }
+    const nom = nombreArchivo(item);
+    const f = new File([u8], nom, { type: item.mediaType });
+    const ya = (await N.listar(ruta)).find((x) => x.name === nom || (x.size && Number(x.size) === f.size));
+    if (ya) return ya.id; // ya estaba: no se sube doble
+    const r = await N.subir(f, nom, ruta);
+    return r && r.id || null;
+  } catch (e) { return null; /* guardar en el Drive es un extra: si falla, la imagen igual se usa */ }
 }
 function pintarMaterial(){
   const caja = $('mat-box'); if (!caja) return;
   caja.style.display = (modo === 'imagen' && tipoCrear !== 'video') ? '' : 'none';
   $('mat-hint').style.display = matPub.length ? 'none' : '';
-  $('mat-lista').innerHTML = matPub.map((r, i) => `<div class="ref-item"><img src="${r.dataUrl}" alt=""><button type="button" data-mat-quitar="${i}" aria-label="Quitar imagen">✕</button></div>`).join('')
+  $('mat-lista').innerHTML = matPub.map((r, i) => `<div class="mat-it"><div class="ref-item"><img src="${r.dataUrl}" alt=""><button type="button" data-mat-quitar="${i}" aria-label="Quitar imagen">✕</button></div>`
+    + (r.deDrive ? `<p class="mat-nom-fijo">${escHtml(r.nom || r.nombre || '')}</p>`
+      : `<input type="text" data-mat-nom="${i}" maxlength="40" placeholder="Nombre clave" value="${escHtml(r.nom || '')}"><input type="text" data-mat-desc="${i}" maxlength="140" placeholder="Cuándo usarla" value="${escHtml(r.desc || '')}">`) + '</div>').join('')
     + (matPub.length && matPub.length < MAT_MAX ? '<span class="ref-mas">+ Agregar</span>' : '');
 }
+async function agregarMaterial(f){
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(f.type)) { setStatus('⚠️ Usa una imagen JPG, PNG o WEBP.', true); return; }
+  if (matPub.length >= MAT_MAX) { setStatus('⚠️ Máximo ' + MAT_MAX + ' imágenes de material.', true); return; }
+  const url = URL.createObjectURL(f);
+  try {
+    const it = Object.assign(await reducirImagen(url), { nombre: f.name.slice(0, 60), nuevo: true });
+    matPub.push(it); pintarMaterial();
+  } catch (err) { setStatus('⚠️ No se pudo leer esa imagen. Prueba con JPG, PNG o WEBP.', true); }
+  finally { URL.revokeObjectURL(url); }
+}
+// Al generar: el material nuevo se guarda en «Mis referencias» con su nombre clave y descripción (sin duplicar).
+async function guardarMaterialNuevo(){
+  if (!$('mat-guardar').checked) return;
+  const carpeta = window.JHNube && window.JHNube.CARPETAS.misref;
+  for (const it of matPub.filter((m) => m.nuevo && !m.guardado)) {
+    it.guardado = true;
+    const id = await guardarEnNube(it, carpeta);
+    if (id && (it.nom || it.desc)) {
+      const l = (await leerMatIdx()).filter((x) => x.id !== id);
+      l.push({ id, nombre: (it.nom || '').trim(), desc: (it.desc || '').trim() });
+      await guardarMatIdx(l);
+    }
+  }
+}
+// Si la persona no puso material, se busca en su lista uno cuyo nombre o descripción coincida con lo que pide.
+const sinAcento = (t) => (t || '').toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+async function materialAuto(prompt){
+  try {
+    if (matPub.length || !prompt) return;
+    const N = window.JHNube; if (!N || !N.conectadoAhora || !N.conectadoAhora()) return;
+    const idx = await leerMatIdx(); if (!idx.length) return;
+    const pal = new Set(sinAcento(prompt).split(/[^a-z0-9ñ]+/).filter((w) => w.length >= 4));
+    const punt = (t) => sinAcento(t).split(/[^a-z0-9ñ]+/).filter((w) => pal.has(w)).length;
+    const mejores = idx.map((x) => ({ x, p: punt(x.nombre) * 2 + punt(x.desc) })).filter((o) => o.p >= 2).sort((a, b) => b.p - a.p).slice(0, 2);
+    for (const o of mejores) {
+      const blob = await N.bajarBlob(o.x.id); const url = URL.createObjectURL(blob);
+      try { matPub.push(Object.assign(await reducirImagen(url), { nombre: o.x.nombre, nom: o.x.nombre || 'Material', deDrive: true })); } finally { URL.revokeObjectURL(url); }
+    }
+    if (mejores.length) { pintarMaterial(); setStatus('📌 Usé tu material: ' + mejores.map((o) => '«' + (o.x.nombre || 'sin nombre') + '»').join(', ') + '.'); }
+  } catch (e) { /* si no se puede, se genera sin él */ }
+}
+
+// ── Selector «Elegir de mis archivos»: fotos que ya están en el Drive (para no subir lo mismo otra vez) ──
+var selCtx = null; // { destino: 'estilo'|'misref', cupo, elegidas:Set, lista }
+async function abrirSelector(destino){
+  const N = window.JHNube;
+  const modal = $('sel-modal'), grid = $('sel-grid'), info = $('sel-info');
+  if (!N || !N.CARPETAS) { setStatus('⚠️ El selector necesita tu Drive conectado.', true); return; }
+  const cupo = destino === 'estilo' ? maxRefs() - (refImagen ? 1 + refsExtra.length : 0) : MAT_MAX - matPub.length;
+  if (cupo <= 0) { setStatus('⚠️ Ya llegaste al máximo. Quita una imagen para elegir otra.', true); return; }
+  $('sel-tit').textContent = destino === 'estilo' ? 'Mis referencias de estilo' : 'Mi material (Mis referencias)';
+  modal.hidden = false; grid.innerHTML = '<p class="ref-nota">Buscando en tu Drive…</p>'; info.textContent = '';
+  selCtx = { destino, cupo, elegidas: new Set(), lista: [] };
+  try {
+    if (!N.conectadoAhora()) await N.conectar();
+    const ruta = destino === 'estilo' ? N.CARPETAS.estilo : N.CARPETAS.misref;
+    const [archivos, idx] = await Promise.all([N.listar(ruta), leerMatIdx()]);
+    const imgs = archivos.filter((f) => /^image\/(png|jpe?g|webp)$/.test(f.mimeType || '')).slice(0, 30);
+    if (!imgs.length) { grid.innerHTML = '<p class="ref-nota">Todavía no hay imágenes en esta carpeta. Sube algunas a la cajita y quedan guardadas aquí.</p>'; return; }
+    info.textContent = 'Toca las que quieras usar (hasta ' + cupo + ').';
+    const urls = await Promise.all(imgs.map((f) => N.bajarBlob(f.id).then((b) => URL.createObjectURL(b)).catch(() => '')));
+    selCtx.lista = imgs.map((f, i) => ({ f, url: urls[i], meta: idx.find((x) => x.id === f.id) }));
+    grid.innerHTML = selCtx.lista.map((o, i) => `<button type="button" class="sel-it" data-sel="${i}"><img src="${o.url}" alt=""><b>${escHtml((o.meta && o.meta.nombre) || o.f.name)}</b>${o.meta && o.meta.desc ? '<small>' + escHtml(o.meta.desc) + '</small>' : ''}</button>`).join('');
+  } catch (e) { grid.innerHTML = '<p class="ref-nota">No pude abrir tu Drive. Conéctalo desde la barra lateral e inténtalo otra vez.</p>'; }
+}
+function cerrarSelector(){
+  if (selCtx) selCtx.lista.forEach((o) => o.url && URL.revokeObjectURL(o.url));
+  selCtx = null; $('sel-modal').hidden = true;
+}
+$('sel-grid').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-sel]'); if (!b || !selCtx) return;
+  const i = +b.dataset.sel;
+  if (selCtx.elegidas.has(i)) selCtx.elegidas.delete(i);
+  else if (selCtx.elegidas.size < selCtx.cupo) selCtx.elegidas.add(i);
+  b.classList.toggle('on', selCtx.elegidas.has(i));
+});
+$('sel-cancel').addEventListener('click', cerrarSelector);
+$('sel-modal').addEventListener('click', (e) => { if (e.target === $('sel-modal')) cerrarSelector(); });
+$('sel-ok').addEventListener('click', async () => {
+  if (!selCtx) return;
+  const { destino, elegidas, lista } = selCtx;
+  const sel = [...elegidas].map((i) => lista[i]);
+  $('sel-ok').disabled = true;
+  try {
+    for (const o of sel) {
+      const nombre = (o.meta && o.meta.nombre) || o.f.name;
+      if (destino === 'estilo') await adjuntarReferencia(o.url, nombre, true, false);
+      else { matPub.push(Object.assign(await reducirImagen(o.url), { nombre, nom: nombre, desc: (o.meta && o.meta.desc) || '', deDrive: true })); }
+    }
+    if (destino === 'misref') pintarMaterial();
+  } catch (e) { setStatus('⚠️ No se pudo leer una de las imágenes.', true); }
+  $('sel-ok').disabled = false; cerrarSelector();
+});
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-elegir]'); if (b) abrirSelector(b.dataset.elegir); });
+
 // Una imagen ya creada pasa a «Material para la publicación»: sale tal cual en la nueva imagen.
 async function usarEnPublicacion(src, nombre){
   if (matPub.length >= MAT_MAX) { setStatus('⚠️ Ya tienes ' + MAT_MAX + ' imágenes de material. Quita una para agregar otra.', true); return; }
@@ -1626,11 +1767,17 @@ async function agregarMaterial(f){
   finally { URL.revokeObjectURL(url); }
 }
 $('mat-zona').addEventListener('click', (e) => {
+  if (e.target.closest('.mat-it input')) return;
   const q = e.target.closest('[data-mat-quitar]');
   if (q) { matPub.splice(+q.dataset.matQuitar, 1); pintarMaterial(); return; }
   $('mat-file').click();
 });
 $('mat-zona').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === $('mat-zona')) { e.preventDefault(); $('mat-file').click(); } });
+$('mat-lista').addEventListener('input', (e) => {
+  const n = e.target.dataset.matNom, d = e.target.dataset.matDesc;
+  if (n != null && matPub[+n]) matPub[+n].nom = e.target.value;
+  if (d != null && matPub[+d]) matPub[+d].desc = e.target.value;
+});
 $('mat-zona').addEventListener('dragover', (e) => e.preventDefault());
 $('mat-zona').addEventListener('drop', async (e) => { e.preventDefault(); for (const f of [...((e.dataTransfer && e.dataTransfer.files) || [])]) await agregarMaterial(f); });
 $('mat-file').addEventListener('change', async (e) => { const fs = [...(e.target.files || [])]; e.target.value = ''; for (const f of fs) await agregarMaterial(f); });
@@ -2006,6 +2153,8 @@ async function generarImagen(){
   galeria.insertAdjacentElement('afterbegin', serie);
   pintarSugerencias();
 
+  await materialAuto(prompt);
+  guardarMaterialNuevo(); // sin esperar: se guarda en el Drive mientras se crea la imagen
   const bancoImgs = await bancoParaEnviar();
   const cuerpo = Object.assign(
     { agente: 'diseno-imagen', prompt, cliente: CLIENTE_ID },
