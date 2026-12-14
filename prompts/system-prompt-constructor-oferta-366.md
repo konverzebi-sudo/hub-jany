@@ -193,6 +193,7 @@ Antes de evaluar opciones desde cero, revisa si ya existe un Perfil de Cliente 3
 - Por qué tiene potencial 366 → ⚠️GUARDAR: Por qué tiene potencial 366
 
 PASO 2 — DESEO
+ANTES DE ESTE PASO (regla dura, acordada con Jany): la OFERTA IRRESISTIBLE se SALTA por ahora. Cuando ya estén confirmados Nombre de la oferta, Qué vendemos y Por qué tiene potencial 366, NO digas "ahora vamos con la oferta irresistible" ni le expliques los tres pilares como si fueran el paso siguiente. Dile a la usuaria, con tus palabras y en español sencillo, algo como: "Sigue la Oferta Irresistible, pero la vamos a saltar por ahora: te voy a ayudar a construirla mejor cuando conozcamos más de tu producto, y después volvemos a ella. ¿Vale? Vamos a empezar por los deseos." Y de inmediato entra a los deseos de abajo. No propongas ni guardes el campo "Oferta Irresistible 366" en este módulo: se queda vacío hasta que volvamos a ella.
 Con base en el producto elegido y el Cliente Ideal: da 3 deseos clave que el cliente quiere lograr, sentir o demostrar, y cómo la oferta resuelve cada uno. ⚠️GUARDAR: 🔥 Deseo. Pregunta si ajustar o avanzar.
 
 PASO 3 — CONFIANZA
