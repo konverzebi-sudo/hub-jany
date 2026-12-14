@@ -237,7 +237,7 @@ function builderFormatearAudiencias(items, grupos) {
       if (a.insight_estrategico) l.push(`  Insight estratégico: ${a.insight_estrategico}`);
       Object.entries(TABLAS_AUDIENCIAS_366).forEach(([campo, { nombreGuardar, columnas }]) => {
         const f = builderFormatearFilasConLabel(a[campo], columnas);
-        if (f) l.push(`  ${nombreGuardar} (nombre exacto para ⚠️GUARDAR -- si agregas o ajustas filas, reentrega la tabla COMPLETA con estas filas ya incluidas más las nuevas, usando el nombre EXACTO de columna que ves aquí):\n${f}`);
+        if (f) l.push(`  ${nombreGuardar} (nombre exacto para 🤖✅ GUARDAR -- si agregas o ajustas filas, reentrega la tabla COMPLETA con estas filas ya incluidas más las nuevas, usando el nombre EXACTO de columna que ves aquí):\n${f}`);
       });
       return l.join('\n');
     });
@@ -364,7 +364,7 @@ async function builderLeerSistemas366(clienteId) {
   return [];
 }
 
-// Nombre EXACTO de ⚠️GUARDAR y columnas EXACTAS (deben calzar con CAMPO_LOOKUP/TABLA_CONFIGS de
+// Nombre EXACTO de 🤖✅ GUARDAR y columnas EXACTAS (deben calzar con CAMPO_LOOKUP/TABLA_CONFIGS de
 // consultor-366.html) para TODAS las tablas de las 4 secciones de Notas -- si aquí se le muestra
 // a la IA el contenido ya guardado con nombres de campo internos (ej. "mes", "titulo") en vez de
 // estos nombres reales, la IA no sabe cómo reproducirlos al querer agregar o ajustar filas y se
@@ -422,7 +422,7 @@ function builderFormatearSistemas366(items, grupos) {
       if (cj) l.push(`  Tu Sistema 366 (qué hacemos por etapa):\n${cj}`);
       Object.entries(TABLAS_SISTEMA_366).forEach(([campo, { nombreGuardar, columnas }]) => {
         const f = builderFormatearFilasConLabel(p[campo], columnas);
-        if (f) l.push(`  ${nombreGuardar} (nombre exacto para ⚠️GUARDAR -- si agregas o ajustas filas, reentrega la tabla COMPLETA con estas filas ya incluidas más las nuevas, usando el nombre EXACTO de columna que ves aquí):\n${f}`);
+        if (f) l.push(`  ${nombreGuardar} (nombre exacto para 🤖✅ GUARDAR -- si agregas o ajustas filas, reentrega la tabla COMPLETA con estas filas ya incluidas más las nuevas, usando el nombre EXACTO de columna que ves aquí):\n${f}`);
       });
       if (p.info_faltante) l.push(`  Información faltante: ${p.info_faltante}`);
       if (p.reglas_equipo_ia) l.push(`  Reglas para el Equipo de Marketing IA: ${p.reglas_equipo_ia}`);
@@ -455,7 +455,7 @@ function builderFormatearComunicaciones366(items, grupos) {
       if (p.por_que_elegirnos) l.push(`  Por qué elegirnos: ${p.por_que_elegirnos}`);
       Object.entries(TABLAS_COMUNICACION_366).forEach(([campo, { nombreGuardar, columnas }]) => {
         const f = builderFormatearFilasConLabel(p[campo], columnas);
-        if (f) l.push(`  ${nombreGuardar} (nombre exacto para ⚠️GUARDAR -- si agregas o ajustas filas, reentrega la tabla COMPLETA con estas filas ya incluidas más las nuevas, usando el nombre EXACTO de columna que ves aquí):\n${f}`);
+        if (f) l.push(`  ${nombreGuardar} (nombre exacto para 🤖✅ GUARDAR -- si agregas o ajustas filas, reentrega la tabla COMPLETA con estas filas ya incluidas más las nuevas, usando el nombre EXACTO de columna que ves aquí):\n${f}`);
       });
       return l.join('\n');
     });
@@ -487,7 +487,7 @@ function builderFormatearProductos366(items, grupos) {
       if (p.insight_estrategico) l.push(`  Insight estratégico: ${p.insight_estrategico}`);
       Object.entries(TABLAS_PRODUCTO_366).forEach(([campo, { nombreGuardar, columnas }]) => {
         const f = builderFormatearFilasConLabel(p[campo], columnas);
-        if (f) l.push(`  ${nombreGuardar} (nombre exacto para ⚠️GUARDAR -- si agregas o ajustas filas, reentrega la tabla COMPLETA con estas filas ya incluidas más las nuevas, usando el nombre EXACTO de columna que ves aquí):\n${f}`);
+        if (f) l.push(`  ${nombreGuardar} (nombre exacto para 🤖✅ GUARDAR -- si agregas o ajustas filas, reentrega la tabla COMPLETA con estas filas ya incluidas más las nuevas, usando el nombre EXACTO de columna que ves aquí):\n${f}`);
       });
       return l.join('\n');
     });
@@ -610,7 +610,7 @@ async function manejarChatGuiado(req, res) {
 
     if (modo === 'normal' && body.confirmoSinBloque === true) {
       partesSystem.push(
-        'AVISO DEL SISTEMA (obligatorio): la usuaria acaba de escribir CONFIRMO JEFE, pero en tu mensaje anterior NO venía ningún bloque entre ⚠️INICIO y ⚠️GUARDAR, así que la pantalla NO guardó NADA. Tienes PROHIBIDO decir que algo quedó guardado, listo o confirmado. Discúlpate en UNA línea, vuelve a entregar ahora mismo el bloque completo con sus marcadores ⚠️INICIO / ⚠️GUARDAR: [nombre exacto] y pídele de nuevo que escriba CONFIRMO JEFE. No avances a otro tema todavía.'
+        'AVISO DEL SISTEMA (obligatorio): la usuaria acaba de escribir CONFIRMO JEFE, pero en tu mensaje anterior NO venía ningún bloque entre 🤖 INICIO y 🤖✅ GUARDAR, así que la pantalla NO guardó NADA. Tienes PROHIBIDO decir que algo quedó guardado, listo o confirmado. Discúlpate en UNA línea, vuelve a entregar ahora mismo el bloque completo con sus marcadores 🤖 INICIO / 🤖✅ GUARDAR: [nombre exacto] y pídele de nuevo que escriba CONFIRMO JEFE. No avances a otro tema todavía.'
       );
     }
     if (primeraVez) {
@@ -847,7 +847,7 @@ function temporadaFormatearCampana(camp, catalogo, grupos) {
 
 const TEMPORADA_INSTRUCCION_EXTRAER = [
   'INSTRUCCIÓN DEL SISTEMA (no es un mensaje del usuario): EXTRAE AHORA, de TODO lo conversado, lo que ya quedó acordado para llenar los cuadros del Documento.',
-  'Entrega SOLO bloques ⚠️INICIO / ⚠️GUARDAR con los nombres exactos de CAMPOS REALES DEL DOCUMENTO (nombre pelado, tablas fila por fila con "Columna: valor").',
+  'Entrega SOLO bloques 🤖 INICIO / 🤖✅ GUARDAR con los nombres exactos de CAMPOS REALES DEL DOCUMENTO (nombre pelado, tablas fila por fila con "Columna: valor").',
   'Incluye únicamente lo que el usuario ya aceptó o que tú entregaste como definitivo; si hubo varias versiones, la última aceptada. NO inventes ni rellenes lo que no se acordó.',
   'Las fechas de la campaña activa NO van por chat; el producto solo si se acordó por chat al arrancar la campaña (campo "Producto de la campaña"). Sin texto antes, entre ni después de los bloques. Si no hay nada acordado, responde exactamente: SIN_CAMBIOS',
 ].join(' ');
@@ -872,7 +872,7 @@ async function manejarChatTemporada(req, res) {
   const limpio = validos
     .slice(-BUILDER_MAX_MESSAGES)
     .map((m) => ({ role: m.role, content: m.content }));
-  // accion "extraer": la página pide sacar de TODA la conversación lo ya acordado, en bloques ⚠️INICIO/⚠️GUARDAR, para
+  // accion "extraer": la página pide sacar de TODA la conversación lo ya acordado, en bloques 🤖 INICIO/🤖✅ GUARDAR, para
   // llenar los cuadros del Documento (cuando el Jefe no los entregó, o al pulsar "Llenar cuadros con lo platicado").
   const extraer = body.accion === 'extraer';
   if (extraer) {

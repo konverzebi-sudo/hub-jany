@@ -625,7 +625,7 @@
     .epc-mover-aqui-btn { background: transparent; border: 1px solid #FACC15; color: #FACC15; border-radius: 6px; padding: 3px 9px; cursor: pointer; font-size: 12px; }
     .epc-mover-aqui-btn:hover { background: #FACC15; color: #3B2E00; }
 
-    /* ── Banner "Confirmar y guardar" (aparece cuando el chat ya entregó un bloque con ⚠️GUARDAR) ── */
+    /* ── Banner "Confirmar y guardar" (aparece cuando el chat ya entregó un bloque con 🤖✅ GUARDAR) ── */
     .confirmo-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border: 1.5px solid #C0F800; background: rgba(192,248,0,.22); border-radius: 10px; padding: 10px 14px; margin: 10px 0; font-size: 13px; }
     .confirmo-banner span { color: var(--text-dim); font-weight: 600; }
 
@@ -2495,14 +2495,14 @@ function renderBuilderChat() {
 }
 
 /* Red de seguridad además del recordatorio en el prompt: si el chat entrega un bloque
-   ⚠️GUARDAR y se le olvida decir "escribe CONFIRMO JEFE", este botón hace lo mismo con un
+   🤖✅ GUARDAR y se le olvida decir "escribe CONFIRMO JEFE", este botón hace lo mismo con un
    clic. Se oculta en cuanto el usuario ya respondió (aunque sea con otra cosa), no solo al
    confirmar -- así no queda pegado ofreciendo confirmar algo que ya se dejó atrás. */
 function actualizarBannerConfirmar() {
   const banner = document.getElementById('confirmoBanner');
   if (!banner) return;
   const ultimo = builderMessages[builderMessages.length - 1];
-  const tieneGuardar = !!(ultimo && ultimo.role === 'assistant' && /⚠️GUARDAR:/.test(ultimo.content));
+  const tieneGuardar = !!(ultimo && ultimo.role === 'assistant' && /(?:🤖✅|🤖|⚠️)\s*GUARDAR:/.test(ultimo.content));
   // Durante el guion de bienvenida el botón CONFIRMO JEFE queda a la vista desde el inicio.
   const enCharla = leerOnb366() === 'charla';
   banner.style.display = (tieneGuardar || enCharla) ? 'flex' : 'none';
@@ -4595,7 +4595,7 @@ async function cargarNotas366() {
 }
 
 /* ─── "CONFIRMO JEFE": auto-llenado de Notas a partir del último mensaje del chat ───
-   El prompt marca cada bloque de contenido listo para guardar con "⚠️GUARDAR: [nombre exacto]"
+   El prompt marca cada bloque de contenido listo para guardar con "🤖✅ GUARDAR: [nombre exacto]"
    en su propia línea (ver system-prompt-constructor-oferta-366.md). CAMPO_LOOKUP mapea
    cada nombre exacto al campo real de Notas donde debe caer. */
 const CAMPO_LOOKUP = {
@@ -4667,22 +4667,22 @@ function parsearBloquesGuardar(texto) {
   if (!texto) return [];
   const lineas = texto.split('\n');
   const resultados = [];
-  let inicioContenido = null; // índice justo después de "⚠️INICIO"; null si no se abrió bloque
+  let inicioContenido = null; // índice justo después de "🤖 INICIO"; null si no se abrió bloque
   for (let i = 0; i < lineas.length; i++) {
     const linea = lineas[i].trim();
     // Tolerante a variaciones menores del modelo (espacio extra, con o sin ":") -- lo que importa
     // es que la línea sea SOLO el marcador de inicio, nada más.
-    if (/^⚠️\s*INICIO\s*:?\s*$/.test(linea)) {
+    if (/^(?:🤖|⚠️)\s*INICIO\b.*$/.test(linea)) {
       inicioContenido = i + 1;
       continue;
     }
-    const m = linea.match(/^⚠️\s*GUARDAR\s*:\s*(.+?)\s*$/);
+    const m = linea.match(/^(?:🤖✅|🤖|⚠️)\s*GUARDAR\s*:\s*(.+?)\s*$/);
     if (!m) continue;
     let nombre = m[1].trim();
     let fila = null;
     const filaMatch = nombre.match(/^(.*?)\s*\(fila:\s*(.+?)\)\s*$/i);
     if (filaMatch) { nombre = filaMatch[1].trim(); fila = filaMatch[2].trim(); }
-    // Si el modelo olvidó "⚠️INICIO", degradamos con contenido vacío en vez de arrastrar todo
+    // Si el modelo olvidó "🤖 INICIO", degradamos con contenido vacío en vez de arrastrar todo
     // el texto conversacional previo (evita mezclar comentarios con el campo guardado).
     const contenido = inicioContenido != null ? lineas.slice(inicioContenido, i).join('\n').trim() : '';
     resultados.push({ nombre, fila, contenido });
