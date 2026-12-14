@@ -4747,11 +4747,11 @@ function parsearBloquesGuardar(texto) {
     const linea = lineas[i].trim();
     // Tolerante a variaciones menores del modelo (espacio extra, con o sin ":") -- lo que importa
     // es que la línea sea SOLO el marcador de inicio, nada más.
-    if (/^(?:🤖|⚠️)\s*INICIO\b.*$/.test(linea)) {
+    if (/^[^\p{L}\p{N}]*INICIO\b.*$/u.test(linea)) {
       inicioContenido = i + 1;
       continue;
     }
-    const m = linea.match(/^(?:🤖✅|🤖|⚠️)\s*GUARDAR\s*:\s*(.+?)\s*$/);
+    const m = linea.match(/^[^\p{L}\p{N}]*GUARDAR\s*:\s*(.+?)\s*$/u);
     if (!m) continue;
     let nombre = m[1].trim();
     let fila = null;
@@ -4770,8 +4770,17 @@ function parsearBloquesGuardar(texto) {
 
 // Bloque sin INICIO: en tablas se toman las líneas desde el marcador anterior (solo cuentan las "Columna: valor");
 // en campos de texto, el último párrafo antes del GUARDAR.
+// Busca el campo sin depender del emoji exacto ("🔵 Facilidad" = "Facilidad") ni de acentos o espacios de más.
+function lookupCampo(nombre) {
+  if (CAMPO_LOOKUP[nombre]) return CAMPO_LOOKUP[nombre];
+  const norm = (t) => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase();
+  const buscado = norm(nombre);
+  const clave = Object.keys(CAMPO_LOOKUP).find((k) => norm(k) === buscado);
+  return clave ? CAMPO_LOOKUP[clave] : undefined;
+}
+
 function contenidoSinInicio(lineas, corte, fin, nombre) {
-  const lookup = CAMPO_LOOKUP[nombre];
+  const lookup = lookupCampo(nombre);
   if (lookup && lookup.tipo === 'tabla') return lineas.slice(corte, fin).join('\n').trim();
   let j = fin - 1;
   while (j >= corte && lineas[j].trim() !== '') j--;
@@ -4818,7 +4827,7 @@ function procesarConfirmoJefe(mensajes) {
   const elementosResaltar = [];
 
   bloques.forEach(({ nombre, fila, contenido }) => {
-    const lookup = CAMPO_LOOKUP[nombre];
+    const lookup = lookupCampo(nombre);
     if (!lookup || !contenido) return;
     // Perfil de Cliente 366 y Producto 366 viven en pestañas -- cada uno cae siempre en la que
     // está activa. Si el chat propuso un perfil/producto nuevo, la usuaria debe dar clic en
