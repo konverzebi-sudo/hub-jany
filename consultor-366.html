@@ -4668,6 +4668,7 @@ function parsearBloquesGuardar(texto) {
   const lineas = texto.split('\n');
   const resultados = [];
   let inicioContenido = null; // índice justo después de "⚠️INICIO"; null si no se abrió bloque
+  let corte = 0; // índice después del último ⚠️GUARDAR: el texto de un bloque sin INICIO no pasa de aquí
   for (let i = 0; i < lineas.length; i++) {
     const linea = lineas[i].trim();
     // Tolerante a variaciones menores del modelo (espacio extra, con o sin ":") -- lo que importa
@@ -4684,11 +4685,23 @@ function parsearBloquesGuardar(texto) {
     if (filaMatch) { nombre = filaMatch[1].trim(); fila = filaMatch[2].trim(); }
     // Si el modelo olvidó "⚠️INICIO", degradamos con contenido vacío en vez de arrastrar todo
     // el texto conversacional previo (evita mezclar comentarios con el campo guardado).
-    const contenido = inicioContenido != null ? lineas.slice(inicioContenido, i).join('\n').trim() : '';
+    // Prioridad: que ningún bloque se pierda. Si el modelo olvidó "⚠️INICIO", se toma el texto que va justo antes del marcador.
+    const contenido = inicioContenido != null ? lineas.slice(inicioContenido, i).join('\n').trim() : contenidoSinInicio(lineas, corte, i, nombre);
     resultados.push({ nombre, fila, contenido });
     inicioContenido = null;
+    corte = i + 1;
   }
   return resultados;
+}
+
+// Bloque sin INICIO: en tablas se toman las líneas desde el marcador anterior (solo cuentan las "Columna: valor");
+// en campos de texto, el último párrafo antes del GUARDAR.
+function contenidoSinInicio(lineas, corte, fin, nombre) {
+  const lookup = CAMPO_LOOKUP[nombre];
+  if (lookup && lookup.tipo === 'tabla') return lineas.slice(corte, fin).join('\n').trim();
+  let j = fin - 1;
+  while (j >= corte && lineas[j].trim() !== '') j--;
+  return lineas.slice(j + 1, fin).join('\n').trim();
 }
 
 function parsearFilasTabla(contenido, columnas) {
