@@ -87,6 +87,10 @@
   .doc-section.destaca{border-color:var(--temp);}
   .doc-section.collapsed{padding-bottom:20px;}
   .doc-section.collapsed>*:not(.doc-section-head){display:none;}
+  /* voz del chat: dictar (🎤), leer en voz alta (🔊) y conversar (💬) */
+  .hero-voz{background:none;border:0;font-size:18px;width:36px;height:36px;border-radius:50%;cursor:pointer;flex:0 0 auto;padding:0;}
+  .hero-voz.on{outline:2px solid var(--accent);outline-offset:2px;}
+  .hero-voz[hidden]{display:none!important;}
   .doc-section-head{display:flex;align-items:center;gap:10px;margin-bottom:14px;cursor:pointer;user-select:none;}
   .doc-section.collapsed .doc-section-head{margin-bottom:0;}
   .doc-section-head::after{content:'▾';margin-left:auto;color:var(--text-dim);font-size:13px;flex-shrink:0;transition:transform .15s;}
@@ -1553,6 +1557,9 @@ function render(){
           <span id="hero-ico" class="hero-ico">${iconoBarra()}</span>
           <span class="sep"></span>
           <textarea id="chat-input" rows="1" placeholder="Cuéntame de tu campaña" oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,140)+'px'" onfocus="abrirChat()" onkeydown="teclaChat(event)" autocomplete="off"></textarea>
+          <button type="button" class="hero-voz${vozOnT()?' on':''}" id="tvMicBtn" onclick="toggleDictadoT()" aria-label="Dictar con la voz" title="Dictar con la voz"${vozSoportaT('rec')?'':' hidden'}>🎤</button>
+          <button type="button" class="hero-voz${vozOnT()?' on':''}" id="tvVozBtn" onclick="toggleVozT()" aria-label="Leer las respuestas en voz alta" title="Leer las respuestas en voz alta" aria-pressed="${vozOnT()?'true':'false'}"${vozSoportaT('voz')?'':' hidden'}>🔊</button>
+          <button type="button" class="hero-voz" id="tvConvBtn" onclick="toggleConvT()" aria-label="Conversar por voz" title="Conversar por voz: tú hablas y el Jefe te responde en voz alta" aria-pressed="false"${vozSoportaT('rec')&&vozSoportaT('voz')?'':' hidden'}>💬</button>
           <button type="button" class="hero-send" id="chat-send-btn" onclick="enviarMensajeChat()" aria-label="Enviar"><img src="/img/jefe-temporada-logo-negro.webp" alt=""></button>
         </label>
         <div class="clip-menu" id="clip-menu" hidden>
@@ -2026,6 +2033,99 @@ function renderChatThread(alInicioDeRespuesta){
     }
   }
 }
+/* ─── VOZ DEL CHAT (igual que el Jefe 366): dictar, leer las respuestas y conversar por voz ─── */
+function vozSoportaT(k){ return k==='rec' ? !!(window.SpeechRecognition||window.webkitSpeechRecognition) : ('speechSynthesis' in window); }
+function vozOnT(){ try{ return localStorage.getItem('temp-voz-respuestas')==='1'; }catch(e){ return false; } }
+let recVozT=null, dictandoT=false, convVozT=false, recConvT=null, hablandoConvT=false, escuchandoConvT=false, finHablarConvT=null;
+function pintarVozT(){
+  const vb=document.getElementById('tvVozBtn'); if(vb){ const on=vozOnT(); vb.classList.toggle('on',on); vb.setAttribute('aria-pressed',on?'true':'false'); }
+  const mb=document.getElementById('tvMicBtn'); if(mb) mb.classList.toggle('on',dictandoT);
+  const cb=document.getElementById('tvConvBtn'); if(cb){ cb.classList.toggle('on',convVozT); cb.setAttribute('aria-pressed',convVozT?'true':'false'); }
+}
+function toggleDictadoT(){
+  const REC=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!REC) return;
+  if(dictandoT){ if(recVozT) recVozT.stop(); return; }
+  if(typeof speechSynthesis!=='undefined') speechSynthesis.cancel();
+  recVozT=new REC(); recVozT.lang='es-MX'; recVozT.continuous=false; recVozT.interimResults=false;
+  recVozT.onresult=(ev)=>{
+    const input=document.getElementById('chat-input');
+    const txt=Array.from(ev.results).map(r=>r[0].transcript).join(' ').trim();
+    if(input&&txt){ input.value=(input.value?input.value.trimEnd()+' ':'')+txt; input.dispatchEvent(new Event('input')); }
+  };
+  recVozT.onend=()=>{ dictandoT=false; pintarVozT(); };
+  recVozT.onerror=()=>{ dictandoT=false; pintarVozT(); };
+  try{ recVozT.start(); dictandoT=true; }catch(e){ dictandoT=false; }
+  pintarVozT();
+}
+function toggleVozT(){
+  const nuevo=!vozOnT();
+  try{ localStorage.setItem('temp-voz-respuestas',nuevo?'1':'0'); }catch(e){}
+  if(!nuevo&&typeof speechSynthesis!=='undefined') speechSynthesis.cancel();
+  pintarVozT();
+}
+function escucharConvT(){
+  const REC=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!convVozT||!REC||hablandoConvT||chatBusy||escuchandoConvT) return;
+  const rec=new REC(); recConvT=rec; rec.lang='es-MX'; rec.continuous=false; rec.interimResults=false;
+  rec.onresult=(ev)=>{
+    escuchandoConvT=false;
+    const txt=Array.from(ev.results).map(r=>r[0].transcript).join(' ').trim();
+    const input=document.getElementById('chat-input');
+    if(!txt||!input||chatBusy){ pintarVozT(); return; }
+    input.value=txt; input.dispatchEvent(new Event('input'));
+    enviarMensajeChat(); // en modo voz se manda solo
+  };
+  rec.onend=()=>{ escuchandoConvT=false; if(convVozT&&!hablandoConvT&&!chatBusy) setTimeout(escucharConvT,300); };
+  rec.onerror=(ev)=>{ escuchandoConvT=false; if(ev&&(ev.error==='not-allowed'||ev.error==='service-not-allowed')){ apagarConvT(); } };
+  try{ rec.start(); escuchandoConvT=true; }catch(e){ escuchandoConvT=false; }
+  pintarVozT();
+}
+function toggleConvT(){
+  if(convVozT){ apagarConvT(); return; }
+  if(!(window.SpeechRecognition||window.webkitSpeechRecognition)||typeof speechSynthesis==='undefined') return;
+  if(dictandoT&&recVozT){ try{ recVozT.stop(); }catch(e){} }
+  convVozT=true; pintarVozT();
+  if(!chatBusy) escucharConvT();
+}
+function apagarConvT(){
+  convVozT=false; hablandoConvT=false; escuchandoConvT=false;
+  if(finHablarConvT){ finHablarConvT(); finHablarConvT=null; }
+  if(recConvT){ try{ recConvT.abort(); }catch(e){} recConvT=null; }
+  if(typeof speechSynthesis!=='undefined') speechSynthesis.cancel();
+  pintarVozT();
+}
+function hablarTemp(texto){
+  if(typeof speechSynthesis==='undefined'||!texto) return;
+  if(!vozOnT()&&!convVozT) return;
+  const limpio=String(texto)
+    .replace(/```[\s\S]*?```/g,' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g,'$1')
+    .replace(/[*_#`>|]/g,'')
+    .replace(/^\s*[-•]\s+/gm,'')
+    .replace(/\s+/g,' ')
+    .trim();
+  if(!limpio) return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(limpio);
+  u.lang='es-MX'; u.rate=1.05;
+  if(convVozT){
+    // en modo conversación no escucha mientras habla; al terminar vuelve a escuchar
+    hablandoConvT=true; pintarVozT();
+    let hecho=false;
+    const respaldo=setTimeout(()=>finHablarConvT&&finHablarConvT(), limpio.length*90+3000);
+    finHablarConvT=()=>{
+      if(hecho) return;
+      hecho=true; clearTimeout(respaldo); finHablarConvT=null;
+      hablandoConvT=false; pintarVozT();
+      if(convVozT&&!chatBusy) setTimeout(escucharConvT,300);
+    };
+    u.onend=()=>finHablarConvT&&finHablarConvT();
+    u.onerror=()=>finHablarConvT&&finHablarConvT();
+  }
+  speechSynthesis.speak(u);
+}
+
 async function enviarMensajeChat(){
   if(chatBusy) return;
   const input=document.getElementById('chat-input');
@@ -2051,6 +2151,7 @@ async function enviarMensajeChat(){
       chatMessages.push({role:'assistant',content:'⚠️ '+(data.error||'No se pudo generar respuesta. Intenta de nuevo.')});
     } else {
       chatMessages.push({role:'assistant',content:data.text});
+      hablarTemp(data.text);
     }
     limpiarAdjuntosChat();
   }catch(e){
