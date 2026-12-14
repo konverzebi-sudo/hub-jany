@@ -875,6 +875,20 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina, f
   return { size: sizeCarrusel || IMGGEN_SIZE_EXACTA[tamano] || sizeFija, sizeFija, texto: lineas.join('\n'), conPost: !!titulo || !!lamina, logo, fuente };
 }
 
+// Memoria de la marca: lo que ha aprobado y lo que ha pedido cambiar en sus diseños (<hub>:productor-memoria, la llena el navegador).
+// Solo texto corto, sin datos personales. Se convierte en una guía para que cada diseño se parezca más a lo que le gusta.
+function textoMemoriaDiseno(mem) {
+  if (!Array.isArray(mem) || !mem.length) return '';
+  const limpio = (t, n) => String((t && t.toString()) || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const unicos = (arr) => [...new Set(arr.filter(Boolean))];
+  const no = unicos(mem.filter((m) => m && m.t === 'no').map((m) => limpio(m.nota, 200))).slice(-8);
+  const ok = unicos(mem.filter((m) => m && m.t === 'ok').map((m) => limpio(m.pedido, 140) + (m.estilo ? ` (estilo ${limpio(m.estilo, 40)})` : ''))).slice(-6);
+  if (!no.length && !ok.length) return '';
+  return '\n\nLO QUE ESTA MARCA YA DEJÓ CLARO EN DISEÑOS ANTERIORES (aprende de esto para que el diseño se parezca más a lo que le gusta; lo que pide la persona ahora manda sobre esto):'
+    + (ok.length ? '\nLe gustaron diseños pedidos así:\n- ' + ok.join('\n- ') : '')
+    + (no.length ? '\nPidió cambiar o rechazó (evita repetirlo):\n- ' + no.join('\n- ') : '');
+}
+
 async function handleDisenoImagen(req, res, body) {
   if (!process.env.OPENAI_API_KEY) {
     return res.status(500).json({ error: 'Falta configurar OPENAI_API_KEY en el servidor.' });
@@ -991,6 +1005,7 @@ async function handleDisenoImagen(req, res, body) {
   const textoContexto = ctxPost ? '\n\nCONTEXTO DE LA PUBLICACIÓN (úsalo para el mensaje, el dolor del cliente, los beneficios y las especificaciones del diseño):\n' + ctxPost : '';
   // Retroalimentación de la persona sobre propuestas anteriores (las de ✕ en el panel): no repetir esas ideas.
   const retros = Array.isArray(body.retros) ? body.retros.map((r) => String(r || '').trim().slice(0, 300)).filter(Boolean).slice(-6) : [];
+  const textoMemoria = textoMemoriaDiseno(await leerJSON(`${clienteId}:productor-memoria`).catch(() => null));
   const textoRetros = retros.length ? '\n\nRETROALIMENTACIÓN DE LA PERSONA SOBRE PROPUESTAS ANTERIORES (no repitas esas ideas y aplica estos cambios):\n- ' + retros.join('\n- ') : '';
   const textoEstilo = estiloElegido ? `\n\nESTILO ELEGIDO («${estiloElegido.nombre}»). Aplica este estilo:\n${completarMarcadores(estiloElegido.texto, prompt)}` : '';
   const textoBanco = bancoOk.length ? `\n\nLas imágenes «${bancoOk.join('», «')}» son referencias de tipo de imagen y estilo que la marca ya aprobó: toma su composición, su luz y su estilo gráfico. NO copies su contenido ni su persona.` : '';
@@ -1000,7 +1015,7 @@ async function handleDisenoImagen(req, res, body) {
       // Con referencia: endpoint de edicion de OpenAI (multipart) -- la imagen subida guia estilo y composicion.
       const form = new FormData();
       form.append('model', model);
-      form.append('prompt', `${base}${instrPrioridad}${referencia ? (rescatar ? `\n\nLa primera imagen adjunta es material real de la persona. De ese material hay que rescatar y respetar: ${rescatar}. Todo lo demás se crea nuevo, con la identidad de la marca.` : '\n\nLa primera imagen adjunta es una referencia visual: genera una imagen NUEVA y similar (misma idea, estilo, composición y colores) y adáptala al estilo de la marca: imita su composición y su diseño, pero NO copies sus elementos tal cual (textos, logos, personas, productos ajenos): lo que no sea de esta marca se cambia por lo de esta marca.') + '\n\nPERSONAS: si en la primera imagen aparece una persona real, conserva EXACTAMENTE su rostro, facciones, edad, tono de piel, cabello, lentes y expresión, y su pose y ropa: no la rediseñes, no la embellezcas ni la sustituyas por otra. Solo se cambia lo que se pidió.' : ''}${textoGuia}${textoBanco}${textoRefs}${textoMaterial}${textoEstilo}${textoPedido}${textoContexto}${textoRetros}${extraTexto}${prompt ? `\n\nInstrucción principal: ${prompt}` : ''}`);
+      form.append('prompt', `${base}${instrPrioridad}${referencia ? (rescatar ? `\n\nLa primera imagen adjunta es material real de la persona. De ese material hay que rescatar y respetar: ${rescatar}. Todo lo demás se crea nuevo, con la identidad de la marca.` : '\n\nLa primera imagen adjunta es una referencia visual: genera una imagen NUEVA y similar (misma idea, estilo, composición y colores) y adáptala al estilo de la marca: imita su composición y su diseño, pero NO copies sus elementos tal cual (textos, logos, personas, productos ajenos): lo que no sea de esta marca se cambia por lo de esta marca.') + '\n\nPERSONAS: si en la primera imagen aparece una persona real, conserva EXACTAMENTE su rostro, facciones, edad, tono de piel, cabello, lentes y expresión, y su pose y ropa: no la rediseñes, no la embellezcas ni la sustituyas por otra. Solo se cambia lo que se pidió.' : ''}${textoGuia}${textoBanco}${textoRefs}${textoMaterial}${textoEstilo}${textoPedido}${textoContexto}${textoMemoria}${textoRetros}${extraTexto}${prompt ? `\n\nInstrucción principal: ${prompt}` : ''}`);
       form.append('size', ind.size);
       form.append('quality', quality);
       form.append('n', '1');
@@ -1021,7 +1036,7 @@ async function handleDisenoImagen(req, res, body) {
         },
         body: JSON.stringify({
           model,
-          prompt: `${base}${instrPrioridad}${textoEstilo}${textoPedido}${textoContexto}${textoRetros}\n\n${prompt}`,
+          prompt: `${base}${instrPrioridad}${textoEstilo}${textoPedido}${textoContexto}${textoMemoria}${textoRetros}\n\n${prompt}`,
           size: ind.size,
           quality,
           n: 1,
