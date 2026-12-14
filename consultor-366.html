@@ -176,6 +176,9 @@
     .t3-video-btn:hover { background: #2a2a2a; }
     .t3-prompt { margin: 0 0 16px; padding: 14px 16px; background: #C0F800; border: 1px solid #A4D400; border-radius: 12px; }
     .t3-prompt .ask-btn { background: #111111; color: #FFFFFF; border: none; }
+    .t3-prompt-grupo { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .t3-prompt-grupo .t3-prompt-btn { background: #FFFFFF; color: #3F6212; border: 1px solid #A4D400; }
+    .t3-prompt-msg-top { font-size: 13px; color: #3F6212; }
     .t3-prompt-msg { display: block; margin-top: 8px; font-size: 14px; color: #3F6212; }
     .t3-activo-res { margin-top: 16px; display: inline-flex; align-items: center; width: fit-content; max-width: 100%; text-align: left; background: #FAFAFA; border: 2px dashed #D4D4D8; border-radius: 12px; padding: 9px 16px; }
     .t3-activo-res.listo { background: #F0FDF4; border: 2px solid #86EFAC; color: #14532D; }
@@ -609,6 +612,14 @@
     .epc-tab-btn.active { background: var(--accent); border-color: var(--accent); color: #0F0B16; }
     .epc-tab-btn.add-epc { border-style: dashed; }
     .epc-pick-select { max-width: 100%; font-size: 14px; padding: 8px 14px; }
+    .epc-pick { position: relative; display: inline-block; max-width: 100%; }
+    .epc-pick-btn { font-size: 14px; padding: 8px 14px; display: inline-flex; align-items: center; gap: 10px; max-width: 100%; }
+    .epc-pick-caret { font-size: 12px; }
+    .epc-pick-list { position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; min-width: 260px; max-width: min(360px, 90vw); max-height: 360px; overflow-y: auto; background: #fff; border-radius: 16px; padding: 8px; box-shadow: 0 14px 40px rgba(0,0,0,.25); display: flex; flex-direction: column; gap: 4px; }
+    .epc-pick-list[hidden] { display: none; }
+    .epc-pick-op { text-align: left; border: 0; background: transparent; border-radius: 12px; padding: 10px 12px; font: 600 14px Barlow, sans-serif; color: #111; cursor: pointer; }
+    .epc-pick-op:hover { background: #f2f2f2; }
+    .epc-pick-op.on { background: var(--accent); }
     .epc-tab-btn.add-epc:hover { border-color: var(--accent); color: var(--accent-text); }
     select.epc-add-select { appearance: none; -webkit-appearance: none; font-family: Barlow, sans-serif; }
     select.epc-add-select:hover { border-color: var(--accent); color: var(--accent-text); }
@@ -625,7 +636,7 @@
     .epc-mover-aqui-btn { background: transparent; border: 1px solid #FACC15; color: #FACC15; border-radius: 6px; padding: 3px 9px; cursor: pointer; font-size: 12px; }
     .epc-mover-aqui-btn:hover { background: #FACC15; color: #3B2E00; }
 
-    /* ── Banner "Confirmar y guardar" (aparece cuando el chat ya entregó un bloque con ⚠️GUARDAR) ── */
+    /* ── Banner "Confirmar y guardar" (aparece cuando el chat ya entregó un bloque con 🤖✅ GUARDAR) ── */
     .confirmo-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border: 1.5px solid #C0F800; background: rgba(192,248,0,.22); border-radius: 10px; padding: 10px 14px; margin: 10px 0; font-size: 13px; }
     .confirmo-banner span { color: var(--text-dim); font-weight: 600; }
 
@@ -1366,12 +1377,24 @@ function inicializarMapa366() {
       body.querySelector('#t3-ir-chat').onclick = () => iniciarOnboarding366(true);    } else if (p.tipo === 'notas') {
       const det = document.getElementById(p.el);
       if (p.id === 'producto') {
-        const pr = document.createElement('div');
-        pr.className = 't3-prompt';
-        pr.innerHTML = '<p class="q-help" style="margin:0 0 10px;font-size:15px;line-height:1.6;color:var(--text);">¿Ya usas otra IA (ChatGPT, Gemini, la de WhatsApp…)? Pídele todo el contexto de tu producto con este prompt y pégalo aquí en el chat. Si no, el chat te guía para llenar este formato paso a paso.</p>' +
-          '<button type="button" class="ask-btn" id="t3-prompt-btn">PROMPT · Copiar para otra IA</button><span class="t3-prompt-msg" id="t3-prompt-msg" aria-live="polite"></span>';
-        pr.querySelector('#t3-prompt-btn').onclick = () => copiarPromptProducto366();
-        body.appendChild(pr);
+        // PROMPT va en la fila de arriba, junto a "Ver pregunta por pregunta" (sin recuadro verde).
+        const top = q.querySelector('.q-top');
+        const verTodo = top.querySelector('.q-ver-todo');
+        const btnPrompt = document.createElement('button');
+        btnPrompt.type = 'button';
+        btnPrompt.className = 'ask-btn t3-prompt-btn';
+        btnPrompt.id = 't3-prompt-btn';
+        btnPrompt.textContent = 'PROMPT · Copiar para otra IA';
+        btnPrompt.title = 'Pídele a otra IA (ChatGPT, Gemini, la de WhatsApp…) todo el contexto de tu producto y pégalo aquí en el chat.';
+        btnPrompt.onclick = () => copiarPromptProducto366();
+        const msgPrompt = document.createElement('span');
+        msgPrompt.className = 't3-prompt-msg-top';
+        msgPrompt.id = 't3-prompt-msg';
+        msgPrompt.setAttribute('aria-live', 'polite');
+        const grupoPrompt = document.createElement('span');
+        grupoPrompt.className = 't3-prompt-grupo';
+        grupoPrompt.append(btnPrompt, msgPrompt);
+        top.insertBefore(grupoPrompt, verTodo);
       }
       if (det) { det.open = true; body.appendChild(det); }
     } else if (p.tipo === 'resumen') {
@@ -1496,7 +1519,7 @@ function inicializarMapa366() {
     tl.classList.toggle('t3-ver-prev', verAnteriores && posAbierto > 0);
     modoTrabajo366(!!abierto);
   }
-  function abrir(id) {
+  function abrir(id, opts) {
     verAnteriores = false;
     const colDer = document.getElementById('split-rest-col');
     if (colDer) colDer.scrollTop = 0;
@@ -1515,7 +1538,7 @@ function inicializarMapa366() {
     }
     pintarMapa();
     const r = tl.querySelector('.t3-row[data-paso="' + id + '"]');
-    if (r && r.scrollIntoView) requestAnimationFrame(() => r.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    if (r && r.scrollIntoView && !(opts && opts.sinScroll)) requestAnimationFrame(() => r.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
   function mostrarFin() {
     let fin = document.getElementById('t3-fin');
@@ -1541,9 +1564,9 @@ function inicializarMapa366() {
   }
 
   // ── abrir un paso en "sección completa" (lo usa CONFIRMO JEFE y la revisión general) ──
-  function abrirCompleta(id) {
+  function abrirCompleta(id, opts) {
     if (!st[id]) return;
-    if (abierto !== id) abrir(id);
+    if (abierto !== id) abrir(id, opts);
     st[id].completa = true;
     st[id].q.classList.add('completa');
     st[id].q.querySelector('.q-ver-todo').textContent = 'Ver pregunta por pregunta';
@@ -1552,7 +1575,7 @@ function inicializarMapa366() {
   function alConfirmar(pasos) {
     if (!pasos || !pasos.length) return;
     pasos.slice(1).forEach((id) => { actualizados[id] = true; });
-    abrirCompleta(pasos[0]);
+    abrirCompleta(pasos[0], { sinScroll: true });
     pintarMapa();
   }
 
@@ -2495,14 +2518,14 @@ function renderBuilderChat() {
 }
 
 /* Red de seguridad además del recordatorio en el prompt: si el chat entrega un bloque
-   ⚠️GUARDAR y se le olvida decir "escribe CONFIRMO JEFE", este botón hace lo mismo con un
+   🤖✅ GUARDAR y se le olvida decir "escribe CONFIRMO JEFE", este botón hace lo mismo con un
    clic. Se oculta en cuanto el usuario ya respondió (aunque sea con otra cosa), no solo al
    confirmar -- así no queda pegado ofreciendo confirmar algo que ya se dejó atrás. */
 function actualizarBannerConfirmar() {
   const banner = document.getElementById('confirmoBanner');
   if (!banner) return;
   const ultimo = builderMessages[builderMessages.length - 1];
-  const tieneGuardar = !!(ultimo && ultimo.role === 'assistant' && /⚠️GUARDAR:/.test(ultimo.content));
+  const tieneGuardar = !!(ultimo && ultimo.role === 'assistant' && /(?:🤖✅|🤖|⚠️)\s*GUARDAR:/.test(ultimo.content));
   // Durante el guion de bienvenida el botón CONFIRMO JEFE queda a la vista desde el inicio.
   const enCharla = leerOnb366() === 'charla';
   banner.style.display = (tieneGuardar || enCharla) ? 'flex' : 'none';
@@ -3074,8 +3097,23 @@ async function save366Grupo(suffix, data, statusId) {
     // en realidad NO se guardó nada. Por eso se sube el aviso a la vista, igual que con el de grupo.
     status.textContent = e.status === 401 ? 'Token incorrecto — vuelve a intentar guardar.' : 'No se pudo guardar, intenta de nuevo.';
     status.classList.add('aviso');
-    status.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    avisoFlotante366(status.textContent);
   }
+}
+
+// Aviso fijo abajo que NO mueve la vista (antes, al fallar un guardado la página se iba al botón de Guardar).
+function avisoFlotante366(texto) {
+  let d = document.getElementById('aviso-366-flotante');
+  if (!d) {
+    d = document.createElement('div');
+    d.id = 'aviso-366-flotante';
+    d.setAttribute('role', 'status');
+    d.style.cssText = 'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:99999;max-width:min(520px,calc(100vw - 24px));background:#1A1A1A;color:#fff;padding:11px 16px;border-radius:12px;font:500 13.5px/1.4 Barlow,system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.3)';
+    document.body.appendChild(d);
+  }
+  d.textContent = texto;
+  clearTimeout(d._t);
+  d._t = setTimeout(() => d.remove(), 6000);
 }
 
 // Ya no quedan grupos de Notas planas (Perfil de Cliente, Producto, Sistema y Comunicación 366
@@ -3445,13 +3483,49 @@ function pintarPestanas366(nav, indices, lista, activo, base, alElegir) {
     nav.appendChild(btn);
     return;
   }
-  const sel = document.createElement('select');
-  sel.className = 'epc-tab-btn active epc-pick-select';
-  sel.setAttribute('aria-label', 'Elegir ' + base.toLowerCase());
-  sel.innerHTML = indices.map((i) => '<option value="' + i + '"' + (i === activo() ? ' selected' : '') + '>' + escaparHtmlBuilder(nombreDe(i)) + '</option>').join('');
-  sel.onchange = () => alElegir(parseInt(sel.value, 10));
-  nav.appendChild(sel);
+  // Menú propio (mismo estilo que la pastilla de foco de arriba): tarjeta blanca con la menu y ✓ en la elegida.
+  const actual = indices.indexOf(activo()) !== -1 ? activo() : indices[0];
+  const wrap = document.createElement('div');
+  wrap.className = 'epc-pick';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'epc-tab-btn active epc-pick-btn';
+  btn.setAttribute('aria-label', 'Elegir ' + base.toLowerCase());
+  btn.setAttribute('aria-haspopup', 'listbox');
+  btn.setAttribute('aria-expanded', 'false');
+  btn.innerHTML = '<span>' + escaparHtmlBuilder(nombreDe(actual)) + '</span><span class="epc-pick-caret" aria-hidden="true">▾</span>';
+  const menu = document.createElement('div');
+  menu.className = 'epc-pick-list';
+  menu.setAttribute('role', 'listbox');
+  menu.hidden = true;
+  menu.innerHTML = indices.map((i) => '<button type="button" role="option" class="epc-pick-op' + (i === actual ? ' on' : '') + '" data-i="' + i + '" aria-selected="' + (i === actual) + '">' + (i === actual ? '✓ ' : '') + escaparHtmlBuilder(nombreDe(i)) + '</button>').join('');
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    const abrir = menu.hidden;
+    cerrarPicks366();
+    menu.hidden = !abrir;
+    btn.setAttribute('aria-expanded', String(abrir));
+  };
+  menu.onclick = (e) => {
+    const op = e.target.closest ? e.target.closest('.epc-pick-op') : null;
+    if (!op) return;
+    cerrarPicks366();
+    alElegir(parseInt(op.getAttribute('data-i'), 10));
+  };
+  wrap.appendChild(btn);
+  wrap.appendChild(menu);
+  nav.appendChild(wrap);
 }
+
+function cerrarPicks366() {
+  document.querySelectorAll('.epc-pick-list').forEach((l) => {
+    l.hidden = true;
+    const b = l.previousElementSibling;
+    if (b) b.setAttribute('aria-expanded', 'false');
+  });
+}
+document.addEventListener('click', (e) => { if (!(e.target && e.target.closest && e.target.closest('.epc-pick'))) cerrarPicks366(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarPicks366(); });
 
 function renderEpcTabs() {
   const nav = document.getElementById('epc-tabs-nav');
@@ -3858,7 +3932,7 @@ function codigoDeProducto366(p) {
   return window.NombresDrive ? NombresDrive.codigoDeMarca(window.MARCA_366 || '') : '';
 }
 function cambiarCodigoProducto366(i, valor) {
-  const limpio = String(valor || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 3);
+  const limpio = String(valor || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 5);
   if (productosState[i]) { productosState[i].codigo = limpio; guardarProductos(); }
 }
 
@@ -3912,7 +3986,7 @@ function panelHtmlEp(p, i) {
       <p class="card-label">Esta oferta</p>
       <div class="nombre-codigo-row">
         <div class="nombre-codigo-txt">${ta('nombre', 'Nombre de tu producto que vendes los 366 días del año:', 'Ej. Capacitaciones, Consultoría 1 a 1...')}</div>
-        <div class="field codigo-campo"><label>Código</label><input type="text" id="ep-codigo-${i}" maxlength="3" value="${escaparAttrBuilder(codigoDeProducto366(p))}" title="Lo pone la plataforma a partir de tu marca; puedes cambiarlo" oninput="cambiarCodigoProducto366(${i}, this.value)"></div>
+        <div class="field codigo-campo"><label>Código</label><input type="text" id="ep-codigo-${i}" maxlength="5" value="${escaparAttrBuilder(codigoDeProducto366(p))}" title="Lo pone la plataforma a partir de tu marca; puedes cambiarlo" oninput="cambiarCodigoProducto366(${i}, this.value)"></div>
       </div>
       ${grupoMiniHtml('producto', i, p.grupo_id)}
       ${vinculados.length ? `<div class="field"><label>Perfiles de Cliente vinculados a esta oferta</label><div style="font-size:12.5px;color:var(--text-dim);line-height:1.6;">${vinculados.map((v) => escaparHtmlBuilder(v.nombre || '(sin nombre)')).join(', ')} — <span style="opacity:.8;">se vinculan escribiendo el nombre de esta oferta en "Producto relacionado" dentro de cada perfil</span></div></div>` : `<div class="field"><label>Perfiles de Cliente vinculados a esta oferta</label><div style="font-size:12.5px;color:var(--text-dim);">Ninguno todavía -- ponle el mismo nombre de esta oferta en "Producto relacionado" del Perfil de Cliente que aplique.</div></div>`}
@@ -4595,7 +4669,7 @@ async function cargarNotas366() {
 }
 
 /* ─── "CONFIRMO JEFE": auto-llenado de Notas a partir del último mensaje del chat ───
-   El prompt marca cada bloque de contenido listo para guardar con "⚠️GUARDAR: [nombre exacto]"
+   El prompt marca cada bloque de contenido listo para guardar con "🤖✅ GUARDAR: [nombre exacto]"
    en su propia línea (ver system-prompt-constructor-oferta-366.md). CAMPO_LOOKUP mapea
    cada nombre exacto al campo real de Notas donde debe caer. */
 const CAMPO_LOOKUP = {
@@ -4667,23 +4741,23 @@ function parsearBloquesGuardar(texto) {
   if (!texto) return [];
   const lineas = texto.split('\n');
   const resultados = [];
-  let inicioContenido = null; // índice justo después de "⚠️INICIO"; null si no se abrió bloque
+  let inicioContenido = null; // índice justo después de "🤖 INICIO"; null si no se abrió bloque
   let corte = 0; // índice después del último ⚠️GUARDAR: el texto de un bloque sin INICIO no pasa de aquí
   for (let i = 0; i < lineas.length; i++) {
     const linea = lineas[i].trim();
     // Tolerante a variaciones menores del modelo (espacio extra, con o sin ":") -- lo que importa
     // es que la línea sea SOLO el marcador de inicio, nada más.
-    if (/^⚠️\s*INICIO\s*:?\s*$/.test(linea)) {
+    if (/^(?:🤖|⚠️)\s*INICIO\b.*$/.test(linea)) {
       inicioContenido = i + 1;
       continue;
     }
-    const m = linea.match(/^⚠️\s*GUARDAR\s*:\s*(.+?)\s*$/);
+    const m = linea.match(/^(?:🤖✅|🤖|⚠️)\s*GUARDAR\s*:\s*(.+?)\s*$/);
     if (!m) continue;
     let nombre = m[1].trim();
     let fila = null;
     const filaMatch = nombre.match(/^(.*?)\s*\(fila:\s*(.+?)\)\s*$/i);
     if (filaMatch) { nombre = filaMatch[1].trim(); fila = filaMatch[2].trim(); }
-    // Si el modelo olvidó "⚠️INICIO", degradamos con contenido vacío en vez de arrastrar todo
+    // Si el modelo olvidó "🤖 INICIO", degradamos con contenido vacío en vez de arrastrar todo
     // el texto conversacional previo (evita mezclar comentarios con el campo guardado).
     // Prioridad: que ningún bloque se pierda. Si el modelo olvidó "⚠️INICIO", se toma el texto que va justo antes del marcador.
     const contenido = inicioContenido != null ? lineas.slice(inicioContenido, i).join('\n').trim() : contenidoSinInicio(lineas, corte, i, nombre);
@@ -4720,6 +4794,7 @@ function parsearFilasTabla(contenido, columnas) {
 }
 
 function resaltarCampoConfirmado(el, hacerScroll) {
+  // hacerScroll: solo cuando la persona pidió ir al campo (p. ej. "ver"). Al confirmar con el Jefe, la vista se queda donde está.
   if (!el) return;
   const details = el.closest('details.notas-group');
   if (details && !details.open) details.open = true;
@@ -4806,7 +4881,7 @@ function procesarConfirmoJefe(mensajes) {
   if (abrioPaso) window.mapa366.alConfirmar(pasosTocados);
   const resaltar = () => {
     let primero = true;
-    elementosResaltar.forEach((el) => { resaltarCampoConfirmado(el, primero); primero = false; });
+    elementosResaltar.forEach((el) => { resaltarCampoConfirmado(el, false); primero = false; });
   };
   if (abrioPaso) setTimeout(resaltar, 500); else resaltar();
   return elementosResaltar.length > 0;
