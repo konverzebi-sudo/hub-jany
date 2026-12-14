@@ -648,9 +648,9 @@
     .confirmo-banner span { color: var(--text-dim); font-weight: 600; }
 
     /* ── CONFIRMO JEFE: resaltado temporal de campos recién auto-llenados ── */
-    .recien-confirmado { background: rgba(34, 197, 94, .16) !important; border: 1.5px solid #22C55E !important; border-radius: 10px; box-shadow: 0 0 0 3px rgba(34, 197, 94, .12); transition: background 1.5s ease, border-color 1.5s ease, box-shadow 1.5s ease; }
+    .recien-confirmado { background: rgba(192, 248, 0, .22) !important; border: 1.5px solid rgba(192, 248, 0, .9) !important; border-radius: 10px; box-shadow: 0 0 0 3px rgba(192, 248, 0, .18); transition: background 1.5s ease, border-color 1.5s ease, box-shadow 1.5s ease; }
     .recien-confirmado.field { padding: 10px 12px 14px; margin: -10px -12px 4px; }
-    td.recien-confirmado { background: rgba(34, 197, 94, .16) !important; }
+    td.recien-confirmado { background: rgba(192, 248, 0, .22) !important; }
 
     /* ── TABLAS EDITABLES DE NOTAS ── */
     .tabla-notas-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; }
@@ -4834,8 +4834,21 @@ function resaltarCampoConfirmado(el, hacerScroll) {
   setTimeout(() => contenedor.classList.remove('recien-confirmado'), 180000);
 }
 
+// Al confirmar, la vista no debe moverse: se guarda la posición de cada contenedor con scroll y se regresa a ella.
+function guardarScrolls366() {
+  const lista = [[window, window.scrollY]];
+  document.querySelectorAll('*').forEach((e) => {
+    if (e.scrollHeight > e.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(e).overflowY)) lista.push([e, e.scrollTop]);
+  });
+  return lista;
+}
+function restaurarScrolls366(lista) {
+  lista.forEach(([e, t]) => { if (e === window) window.scrollTo(0, t); else e.scrollTop = t; });
+}
+
 function procesarConfirmoJefe(mensajes) {
   const lista = mensajes || builderMessages;
+  const scrollsAntes = guardarScrolls366();
   let ultimoAssistant = null;
   for (let i = lista.length - 1; i >= 0; i--) {
     if (lista[i].role === 'assistant') { ultimoAssistant = lista[i]; break; }
@@ -4909,11 +4922,20 @@ function procesarConfirmoJefe(mensajes) {
   const pasosTocados = [...gruposTocados].map((sfx) => MAPA_SUFIJO[sfx]).filter(Boolean);
   const abrioPaso = pasosTocados.length > 0 && !!window.mapa366;
   if (abrioPaso) window.mapa366.alConfirmar(pasosTocados);
+  // Solo se muestra la sección confirmada si quedó fuera de la vista; si ya se ve, no se mueve nada.
   const resaltar = () => {
-    let primero = true;
-    elementosResaltar.forEach((el) => { resaltarCampoConfirmado(el, false); primero = false; });
+    elementosResaltar.forEach((el) => { resaltarCampoConfirmado(el, false); });
+    restaurarScrolls366(scrollsAntes);
+    const primero = elementosResaltar[0];
+    const r = primero && primero.getBoundingClientRect();
+    if (r && (r.top < 0 || r.bottom > window.innerHeight)) {
+      const bloque = primero.closest('.field') || primero;
+      bloque.scrollIntoView({ block: 'nearest' });
+    }
   };
-  if (abrioPaso) setTimeout(resaltar, 500); else resaltar();
+  restaurarScrolls366(scrollsAntes);
+  if (abrioPaso) { [120, 520, 900].forEach((ms) => setTimeout(() => restaurarScrolls366(scrollsAntes), ms)); setTimeout(resaltar, 500); }
+  else resaltar();
   return elementosResaltar.length > 0;
 }
 
