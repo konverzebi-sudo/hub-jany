@@ -176,6 +176,9 @@
     .t3-video-btn:hover { background: #2a2a2a; }
     .t3-prompt { margin: 0 0 16px; padding: 14px 16px; background: #C0F800; border: 1px solid #A4D400; border-radius: 12px; }
     .t3-prompt .ask-btn { background: #111111; color: #FFFFFF; border: none; }
+    .t3-prompt-grupo { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .t3-prompt-grupo .t3-prompt-btn { background: #111111; color: #FFFFFF; border: none; }
+    .t3-prompt-msg-top { font-size: 13px; color: #3F6212; }
     .t3-prompt-msg { display: block; margin-top: 8px; font-size: 14px; color: #3F6212; }
     .t3-activo-res { margin-top: 16px; display: inline-flex; align-items: center; width: fit-content; max-width: 100%; text-align: left; background: #FAFAFA; border: 2px dashed #D4D4D8; border-radius: 12px; padding: 9px 16px; }
     .t3-activo-res.listo { background: #F0FDF4; border: 2px solid #86EFAC; color: #14532D; }
@@ -1366,12 +1369,24 @@ function inicializarMapa366() {
       body.querySelector('#t3-ir-chat').onclick = () => iniciarOnboarding366(true);    } else if (p.tipo === 'notas') {
       const det = document.getElementById(p.el);
       if (p.id === 'producto') {
-        const pr = document.createElement('div');
-        pr.className = 't3-prompt';
-        pr.innerHTML = '<p class="q-help" style="margin:0 0 10px;font-size:15px;line-height:1.6;color:var(--text);">¿Ya usas otra IA (ChatGPT, Gemini, la de WhatsApp…)? Pídele todo el contexto de tu producto con este prompt y pégalo aquí en el chat. Si no, el chat te guía para llenar este formato paso a paso.</p>' +
-          '<button type="button" class="ask-btn" id="t3-prompt-btn">PROMPT · Copiar para otra IA</button><span class="t3-prompt-msg" id="t3-prompt-msg" aria-live="polite"></span>';
-        pr.querySelector('#t3-prompt-btn').onclick = () => copiarPromptProducto366();
-        body.appendChild(pr);
+        // PROMPT va en la fila de arriba, junto a "Ver pregunta por pregunta" (sin recuadro verde).
+        const top = q.querySelector('.q-top');
+        const verTodo = top.querySelector('.q-ver-todo');
+        const btnPrompt = document.createElement('button');
+        btnPrompt.type = 'button';
+        btnPrompt.className = 'ask-btn t3-prompt-btn';
+        btnPrompt.id = 't3-prompt-btn';
+        btnPrompt.textContent = 'PROMPT · Copiar para otra IA';
+        btnPrompt.title = 'Pídele a otra IA (ChatGPT, Gemini, la de WhatsApp…) todo el contexto de tu producto y pégalo aquí en el chat.';
+        btnPrompt.onclick = () => copiarPromptProducto366();
+        const msgPrompt = document.createElement('span');
+        msgPrompt.className = 't3-prompt-msg-top';
+        msgPrompt.id = 't3-prompt-msg';
+        msgPrompt.setAttribute('aria-live', 'polite');
+        const grupoPrompt = document.createElement('span');
+        grupoPrompt.className = 't3-prompt-grupo';
+        grupoPrompt.append(btnPrompt, msgPrompt);
+        top.insertBefore(grupoPrompt, verTodo);
       }
       if (det) { det.open = true; body.appendChild(det); }
     } else if (p.tipo === 'resumen') {
@@ -1496,7 +1511,7 @@ function inicializarMapa366() {
     tl.classList.toggle('t3-ver-prev', verAnteriores && posAbierto > 0);
     modoTrabajo366(!!abierto);
   }
-  function abrir(id) {
+  function abrir(id, opts) {
     verAnteriores = false;
     const colDer = document.getElementById('split-rest-col');
     if (colDer) colDer.scrollTop = 0;
@@ -1515,7 +1530,7 @@ function inicializarMapa366() {
     }
     pintarMapa();
     const r = tl.querySelector('.t3-row[data-paso="' + id + '"]');
-    if (r && r.scrollIntoView) requestAnimationFrame(() => r.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    if (r && r.scrollIntoView && !(opts && opts.sinScroll)) requestAnimationFrame(() => r.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
   function mostrarFin() {
     let fin = document.getElementById('t3-fin');
@@ -1541,9 +1556,9 @@ function inicializarMapa366() {
   }
 
   // ── abrir un paso en "sección completa" (lo usa CONFIRMO JEFE y la revisión general) ──
-  function abrirCompleta(id) {
+  function abrirCompleta(id, opts) {
     if (!st[id]) return;
-    if (abierto !== id) abrir(id);
+    if (abierto !== id) abrir(id, opts);
     st[id].completa = true;
     st[id].q.classList.add('completa');
     st[id].q.querySelector('.q-ver-todo').textContent = 'Ver pregunta por pregunta';
@@ -1552,7 +1567,7 @@ function inicializarMapa366() {
   function alConfirmar(pasos) {
     if (!pasos || !pasos.length) return;
     pasos.slice(1).forEach((id) => { actualizados[id] = true; });
-    abrirCompleta(pasos[0]);
+    abrirCompleta(pasos[0], { sinScroll: true });
     pintarMapa();
   }
 
@@ -3074,8 +3089,23 @@ async function save366Grupo(suffix, data, statusId) {
     // en realidad NO se guardó nada. Por eso se sube el aviso a la vista, igual que con el de grupo.
     status.textContent = e.status === 401 ? 'Token incorrecto — vuelve a intentar guardar.' : 'No se pudo guardar, intenta de nuevo.';
     status.classList.add('aviso');
-    status.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    avisoFlotante366(status.textContent);
   }
+}
+
+// Aviso fijo abajo que NO mueve la vista (antes, al fallar un guardado la página se iba al botón de Guardar).
+function avisoFlotante366(texto) {
+  let d = document.getElementById('aviso-366-flotante');
+  if (!d) {
+    d = document.createElement('div');
+    d.id = 'aviso-366-flotante';
+    d.setAttribute('role', 'status');
+    d.style.cssText = 'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:99999;max-width:min(520px,calc(100vw - 24px));background:#1A1A1A;color:#fff;padding:11px 16px;border-radius:12px;font:500 13.5px/1.4 Barlow,system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.3)';
+    document.body.appendChild(d);
+  }
+  d.textContent = texto;
+  clearTimeout(d._t);
+  d._t = setTimeout(() => d.remove(), 6000);
 }
 
 // Ya no quedan grupos de Notas planas (Perfil de Cliente, Producto, Sistema y Comunicación 366
@@ -4707,6 +4737,7 @@ function parsearFilasTabla(contenido, columnas) {
 }
 
 function resaltarCampoConfirmado(el, hacerScroll) {
+  // hacerScroll: solo cuando la persona pidió ir al campo (p. ej. "ver"). Al confirmar con el Jefe, la vista se queda donde está.
   if (!el) return;
   const details = el.closest('details.notas-group');
   if (details && !details.open) details.open = true;
@@ -4793,7 +4824,7 @@ function procesarConfirmoJefe(mensajes) {
   if (abrioPaso) window.mapa366.alConfirmar(pasosTocados);
   const resaltar = () => {
     let primero = true;
-    elementosResaltar.forEach((el) => { resaltarCampoConfirmado(el, primero); primero = false; });
+    elementosResaltar.forEach((el) => { resaltarCampoConfirmado(el, false); primero = false; });
   };
   if (abrioPaso) setTimeout(resaltar, 500); else resaltar();
   return elementosResaltar.length > 0;
