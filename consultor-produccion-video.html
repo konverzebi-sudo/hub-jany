@@ -880,6 +880,7 @@
               <p class="ref-nota">Siempre con margen para que no se corte al publicar.</p>
             </div>
           </div>
+          <p class="ref-nota" id="mem-nota" hidden><span></span> <button type="button" class="link-btn" id="mem-borrar">Borrar lo aprendido</button></p>
           <div class="sel-modal" id="sel-modal" hidden>
             <div class="sel-caja" role="dialog" aria-modal="true" aria-labelledby="sel-tit">
               <p class="caja-tit" id="sel-tit">Elegir de mis archivos</p>
@@ -1940,7 +1941,37 @@ var propuestas = [];
 var idxProp = 0;
 var finalElegido = false;
 var retrosPropuestas = [];
+// Memoria de la marca: lo que aprueba y lo que pide cambiar queda guardado por hub (solo texto) y el servidor lo usa en cada diseño.
+const MEM_KEY = CLIENTE_ID + ':productor-memoria', MEM_MAX = 40;
+var memCache = null;
+async function leerMemoria(){
+  if (memCache) return memCache;
+  try { const r = await window.storage.get(MEM_KEY); memCache = r && r.value ? JSON.parse(r.value) : []; } catch (e) { memCache = []; }
+  if (!Array.isArray(memCache)) memCache = [];
+  return memCache;
+}
+async function recordar(t, nota){
+  try {
+    const l = await leerMemoria();
+    const estilo = estiloSuelto ? (((window.EstilosImagen || []).find((e) => e.id === estiloSuelto) || {}).nombre || '') : '';
+    l.push({ t, nota: (nota || '').slice(0, 200), pedido: ($('chat-input').value || '').trim().slice(0, 140), estilo, formato: fmtSuelto || '', f: new Date().toISOString().slice(0, 10) });
+    memCache = l.slice(-MEM_MAX);
+    await window.storage.set(MEM_KEY, JSON.stringify(memCache));
+    pintarMemoria();
+  } catch (e) { /* recordar es un extra */ }
+}
+async function pintarMemoria(){
+  const n = (await leerMemoria()).length, el = $('mem-nota'); if (!el) return;
+  el.hidden = !n;
+  if (n) el.querySelector('span').textContent = '🧠 Tu Jefe recuerda ' + n + (n === 1 ? ' decisión' : ' decisiones') + ' sobre tus diseños (lo que apruebas y lo que cambias) y las usa para parecerse más a tu estilo.';
+}
 var propuestasIds = [];
+$('mem-borrar').addEventListener('click', async () => {
+  if (!confirm('¿Borrar todo lo que tu Jefe ha aprendido de tus diseños? No se puede deshacer.')) return;
+  memCache = []; try { await window.storage.set(MEM_KEY, '[]'); } catch (e) {}
+  pintarMemoria();
+});
+pintarMemoria();
 var pendientesGen = 0; // propuestas que faltan por llegar de la generación en curso
 // ── Galería: todas las imágenes generadas con IA, guardadas por hub (más recientes primero) ──
 const GAL_IDX = CLIENTE_ID + ':productor-galeria-idx';
@@ -2039,6 +2070,7 @@ function mostrarResultadoEjemplo(img, i){
   if (!finalElegido) pintarPropuesta();
 }
 function aprobarPropuesta(){
+  recordar('ok', '');
   galeriaCambiarEstado(propuestasIds[idxProp], 'aprobada');
   finalElegido = true;
   $('tinder-btns').hidden = true; $('tinder-retro').hidden = true;
@@ -2061,6 +2093,7 @@ $('tinder-no').addEventListener('click', pedirCambiosPropuesta);
 $('tinder-guardar').addEventListener('click', () => {
   const txt = $('tinder-texto').value.trim().slice(0, 300);
   retrosPropuestas.push(txt || 'Esta opción no me gusta: propón otra idea.');
+  if (txt) recordar('no', txt); // sin comentario no hay nada concreto que aprender
   galeriaCambiarEstado(propuestasIds[idxProp], 'descartada');
   $('tinder-texto').value = '';
   idxProp++;
