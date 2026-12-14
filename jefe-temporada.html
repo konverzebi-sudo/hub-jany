@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Jefe de Temporada — JefesHub</title>
-<link rel="icon" type="image/png" href="/img/fav/jefe-temporada.png">
+<link rel="icon" type="image/png" href="/img/fav/jefe-temporada.png?v=2">
 <link rel="apple-touch-icon" href="/img/favicon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800;900&family=Bebas+Neue&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -2126,6 +2126,12 @@ function apagarConvT(){
 /* Quita del texto lo que no se debe leer en voz alta: formato, emojis (los leía como "emoji ...") y flechas o símbolos. */
 function limpiarParaVozTemp(texto){
   return String(texto)
+=======
+function hablarTemp(texto){
+  if(typeof speechSynthesis==='undefined'||!texto) return;
+  if(!vozOnT()&&!convVozT) return;
+  const limpio=String(texto)
+>>>>>>> origin/main
     .replace(/```[\s\S]*?```/g,' ')
     .replace(/\[([^\]]+)\]\([^)]*\)/g,'$1')
     .replace(/[*_#`>|]/g,'')
@@ -2172,6 +2178,28 @@ function hablarTemp(texto){
   u.onend=termina;
   u.onerror=termina;
   if(speechSynthesis.paused) speechSynthesis.resume();
+=======
+    .replace(/\s+/g,' ')
+    .trim();
+  if(!limpio) return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(limpio);
+  u.lang='es-MX'; u.rate=1.05;
+  if(convVozT){
+    // en modo conversación no escucha mientras habla; al terminar vuelve a escuchar
+    hablandoConvT=true; pintarVozT();
+    let hecho=false;
+    const respaldo=setTimeout(()=>finHablarConvT&&finHablarConvT(), limpio.length*90+3000);
+    finHablarConvT=()=>{
+      if(hecho) return;
+      hecho=true; clearTimeout(respaldo); finHablarConvT=null;
+      hablandoConvT=false; pintarVozT();
+      if(convVozT&&!chatBusy) setTimeout(escucharConvT,300);
+    };
+    u.onend=()=>finHablarConvT&&finHablarConvT();
+    u.onerror=()=>finHablarConvT&&finHablarConvT();
+  }
+>>>>>>> origin/main
   speechSynthesis.speak(u);
 }
 

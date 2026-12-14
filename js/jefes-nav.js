@@ -19,7 +19,7 @@
 
   // slug = ultimo tramo de la URL; files = archivo real por si se abre sin rewrites.
   var JEFES = [
-    { slug: 'jefe-366',              files: ['consultor-366.html'],            icono: 'jefe-366-gris',          nombre: 'Jefe 366' },
+    { slug: 'jefe-366',              files: ['consultor-366.html'],            icono: 'jefe-366-logo-negro', iconoOscuro: 'jefe-366-logo-blanco', nombre: 'Jefe 366' },
     { slug: 'jefe-anuncios',         files: ['jefe-anuncios.html'],            icono: 'jefe-anuncios-logo-negro', iconoOscuro: 'jefe-anuncios-logo-blanco', nombre: 'Jefe de Anuncios' },
     { slug: 'jefe-contenido',        files: ['jefe-contenido-v2.html'],        icono: 'jefe-contenido-logo-negro', iconoOscuro: 'jefe-contenido-logo-blanco', nombre: 'Jefe de Contenido' },
     { slug: 'jefe-produccion-video', files: ['consultor-produccion-video.html'], icono: 'jefe-produccion-video-logo-negro', iconoOscuro: 'jefe-produccion-video-logo-blanco', nombre: 'Jefe de Diseño con IA' },
@@ -73,7 +73,7 @@
     '@keyframes jnEntra{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}',
     '.jn-ico{flex:none;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:20px;line-height:1}',
     '.jn-ico img{width:28px;height:28px;border-radius:8px;object-fit:contain;display:block}',
-    '.jn-ico img[src*="jefe-366-gris"]{width:38px;height:auto;max-height:22px;border-radius:0;margin:0 -5px}',
+    '.jn-ico img[src*="jefe-366-logo"]{width:auto;height:26px;max-width:28px;border-radius:0}',
     '.jn-ico img[src*="jefe-produccion-video-logo"],.jn-ico img[src*="jefe-whatsapp-logo"],.jn-ico img[src*="jefe-finanzas-logo"],.jn-ico img[src*="jefe-faro-logo"]{width:30px;height:auto;max-height:28px;border-radius:0;margin:0 -1px}',
     '.jn-ico img[src*="jefe-herramientas-logo"],.jn-ico img[src*="jefe-prospeccion-logo"]{width:auto;height:28px;max-width:30px;border-radius:0}',
     '.jn-txt{overflow:hidden;text-overflow:ellipsis}',
@@ -81,6 +81,9 @@
     '.jn-foot .jn-toggle{flex:1;min-width:0;width:auto}',
     '.jn-pie-btn{flex:none;width:36px;height:36px;border-radius:50%;border:2px solid #B8F725;background:#B8F725;color:#0F0B16;display:flex;align-items:center;justify-content:center;font:800 16px Barlow,system-ui,sans-serif;text-decoration:none;cursor:pointer;padding:0}',
     '.jn-pie-btn[hidden]{display:none}',
+    '.jn-pie-ayuda{position:relative;overflow:hidden}',
+    '.jn-pie-ayuda.jn-off{background:transparent;color:rgba(243,238,249,.5);border-color:rgba(243,238,249,.5)}',
+    '.jn-pie-ayuda.jn-off::after{content:"";position:absolute;left:-10%;top:50%;width:120%;height:2px;margin-top:-1px;background:rgba(243,238,249,.7);transform:rotate(-45deg)}',
     '.jn-pie-adn{background:transparent;color:inherit;border-color:var(--line,#332A3D);font-size:16px}',
     '.jn-min .jn-foot{flex-direction:column;align-items:stretch}',
     '.jn-min .jn-pie-btn{align-self:center}',
@@ -1221,10 +1224,30 @@
       o.addEventListener('click', function (e) { if (e.target === o || e.target.tagName === 'BUTTON') o.remove(); });
       document.body.appendChild(o);
     }
-    if (ayuda) ayuda.addEventListener('click', function () {
-      if (window.GuiaJefe && window.GuiaJefe.tiene && window.GuiaJefe.tiene()) { window.GuiaJefe.ayuda(); return; }
-      sinGuia();
-    });
+    // Doble clic al "?" apaga (o vuelve a encender) la guía automática: ya no se abre sola en ningún Jefe.
+    // Un clic solo abre la guía a mano; se espera un instante para no abrirla en el primer clic del doble.
+    var ayudaT = null;
+    function guiaApagada() { try { return localStorage.getItem('gj_auto_off') === '1'; } catch (e) { return false; } }
+    function pintarAyuda() {
+      var off = guiaApagada();
+      ayuda.classList.toggle('jn-off', off);
+      ayuda.title = off ? 'Guía apagada: no se abre sola. Doble clic para encenderla' : 'Guía de uso. Doble clic para apagar la guía automática';
+    }
+    if (ayuda) {
+      pintarAyuda();
+      ayuda.addEventListener('click', function () {
+        clearTimeout(ayudaT);
+        ayudaT = setTimeout(function () {
+          if (window.GuiaJefe && window.GuiaJefe.tiene && window.GuiaJefe.tiene()) window.GuiaJefe.ayuda();
+          else sinGuia();
+        }, 260);
+      });
+      ayuda.addEventListener('dblclick', function () {
+        clearTimeout(ayudaT); ayudaT = null;
+        try { localStorage.setItem('gj_auto_off', guiaApagada() ? '0' : '1'); } catch (e) {}
+        pintarAyuda();
+      });
+    }
 
     function abrir(v) { document.body.classList.add('jn-anim'); document.body.classList.toggle('jn-open', v); }
     fab.addEventListener('click', function () { abrir(true); });
