@@ -157,6 +157,27 @@
   .chat-msg-actions{display:flex;gap:14px;margin:-2px 0 10px;}
   .chat-msg-actions button{border:none;background:transparent;color:var(--temp);font-size:11px;font-family:'Barlow',monospace;cursor:pointer;padding:0;font-weight:700;text-transform:uppercase;letter-spacing:.03em;}
   .chat-msg-actions button:hover{text-decoration:underline;}
+  /* Mientras el Jefe piensa: cristal con cerebro, ondas tipo voz y barras, para que no parezca que se trabó */
+  .chat-pensando{align-self:flex-start;display:flex;align-items:center;gap:14px;padding:10px 16px 10px 12px;border-radius:14px;background:var(--surface);border:1px solid var(--line);}
+  .pens-orbe{position:relative;width:56px;height:56px;flex:0 0 56px;display:grid;place-items:center;}
+  .pens-cristal{position:relative;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 34% 28%,rgba(255,255,255,.95) 0,rgba(255,255,255,.35) 14%,rgba(251,191,36,.35) 42%,rgba(251,191,36,.08) 70%,rgba(251,191,36,.25) 100%);box-shadow:inset 0 0 0 1px rgba(251,191,36,.6),0 0 18px rgba(251,191,36,.35);animation:pensFlota 2.2s ease-in-out infinite;}
+  .pens-cerebro{width:24px;height:24px;fill:none;stroke:#3B2A05;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;animation:pensPulso 1.6s ease-in-out infinite;}
+  .pens-onda{position:absolute;inset:6px;border-radius:50%;border:2px solid var(--temp);opacity:0;animation:pensOnda 2.4s ease-out infinite;}
+  .pens-onda.o2{animation-delay:.8s;}
+  .pens-onda.o3{animation-delay:1.6s;}
+  .pens-barras{display:flex;align-items:center;gap:3px;height:28px;}
+  .pens-barras i{display:block;width:3px;height:100%;border-radius:2px;background:var(--temp);transform-origin:center;animation:pensBarra 1s ease-in-out infinite;}
+  .pens-barras i:nth-child(2){animation-delay:.12s;}
+  .pens-barras i:nth-child(3){animation-delay:.24s;}
+  .pens-barras i:nth-child(4){animation-delay:.36s;}
+  .pens-barras i:nth-child(5){animation-delay:.48s;}
+  .pens-texto{font-size:13px;color:var(--text);font-family:'Barlow',sans-serif;animation:pensTexto 2s ease-in-out infinite;}
+  @keyframes pensOnda{0%{transform:scale(.7);opacity:.7;}100%{transform:scale(1.5);opacity:0;}}
+  @keyframes pensFlota{0%,100%{transform:translateY(0);}50%{transform:translateY(-3px);}}
+  @keyframes pensPulso{0%,100%{transform:scale(1);}50%{transform:scale(1.12);}}
+  @keyframes pensBarra{0%,100%{transform:scaleY(.3);}50%{transform:scaleY(1);}}
+  @keyframes pensTexto{0%,100%{opacity:.55;}50%{opacity:1;}}
+  @media (prefers-reduced-motion: reduce){ .chat-pensando *{animation:none !important;} }
   .chat-empty{color:var(--text-dim);font-style:italic;font-size:13px;}
   .chat-box textarea{width:100%;min-height:56px;background:var(--panel-oscuro, #241733);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:10px 12px;font-family:'Barlow',sans-serif;font-size:14px;resize:vertical;outline:none;}
   .chat-box textarea:focus{border-color:var(--text);}
@@ -2001,6 +2022,13 @@ function limpiarMarcadoresGuardar(texto){
   return resultado.join('\n').replace(/\n{3,}/g,'\n\n').trim();
 }
 // alInicioDeRespuesta: cuando el Jefe contesta, se muestra su respuesta desde el PRIMER renglón (con tu mensaje arriba) y no hasta el final.
+const PENSANDO_TEMP_HTML=`<div class="chat-pensando" role="status" aria-live="polite" aria-label="El Jefe está pensando">
+  <div class="pens-orbe" aria-hidden="true"><span class="pens-onda"></span><span class="pens-onda o2"></span><span class="pens-onda o3"></span>
+    <div class="pens-cristal"><svg class="pens-cerebro" viewBox="0 0 24 24"><path d="M12 18V5"/><path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4"/><path d="M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5"/><path d="M17.997 5.125a4 4 0 0 1 2.526 5.77"/><path d="M18 18a4 4 0 0 0 2-7.464"/><path d="M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517"/><path d="M6 18a4 4 0 0 1-2-7.464"/><path d="M6.003 5.125a4 4 0 0 0-2.526 5.77"/></svg></div>
+  </div>
+  <div class="pens-barras" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+  <span class="pens-texto">Pensando…</span>
+</div>`;
 function renderChatThread(alInicioDeRespuesta){
   const thread=document.getElementById('chat-thread');
   if(!thread) return;
@@ -2019,7 +2047,7 @@ function renderChatThread(alInicioDeRespuesta){
     const visible=limpiarMarcadoresGuardar(m.content);
     return `<div class="chat-msg chat-msg-assistant">${escHtml(visible)}</div>
       <div class="chat-msg-actions"><button type="button" data-copiar="${i}">Copiar</button></div>`;
-  }).join('');
+  }).join('') + (chatBusy ? PENSANDO_TEMP_HTML : '');
   thread.querySelectorAll('[data-copiar]').forEach(b=>b.addEventListener('click',()=>{
     const m=chatMessages[+b.dataset.copiar]; if(m) copyText(b, limpiarMarcadoresGuardar(m.content));
   }));
@@ -2095,34 +2123,63 @@ function apagarConvT(){
   if(typeof speechSynthesis!=='undefined') speechSynthesis.cancel();
   pintarVozT();
 }
-function hablarTemp(texto){
-  if(typeof speechSynthesis==='undefined'||!texto) return;
-  if(!vozOnT()&&!convVozT) return;
-  const limpio=String(texto)
+/* Quita del texto lo que no se debe leer en voz alta: formato, emojis (los leía como "emoji ...") y flechas o símbolos. */
+function limpiarParaVozTemp(texto){
+  return String(texto)
     .replace(/```[\s\S]*?```/g,' ')
     .replace(/\[([^\]]+)\]\([^)]*\)/g,'$1')
     .replace(/[*_#`>|]/g,'')
     .replace(/^\s*[-•]\s+/gm,'')
+    .replace(/\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|[︎️‍⃣]/gu,' ')
+    .replace(/[←-⇿■-◿⬀-⯿]/g,' ')
     .replace(/\s+/g,' ')
     .trim();
+}
+/* Voz en español: la de México si el navegador la tiene; si no, cualquier español. */
+function vozEspanolTemp(){
+  const vs=(typeof speechSynthesis!=='undefined'&&speechSynthesis.getVoices())||[];
+  return vs.find(v=>/^es[-_]MX/i.test(v.lang))||vs.find(v=>/^es/i.test(v.lang))||null;
+}
+/* Qué audio es el vigente: un audio cancelado avisa tarde (onerror/onend) y no debe reabrir el micrófono por error. */
+let uttTemp=null, vozTempId=0;
+function hablarTemp(texto, esReintento){
+  if(typeof speechSynthesis==='undefined'||!texto) return;
+  if(!vozOnT()&&!convVozT) return;
+  // Chrome carga las voces en segundo plano: si la lista aún está vacía, espera un momento para usar la de español
+  if(!esReintento && !speechSynthesis.getVoices().length){
+    let listo=false;
+    const seguir=()=>{ if(listo) return; listo=true; speechSynthesis.onvoiceschanged=null; hablarTemp(texto,true); };
+    speechSynthesis.onvoiceschanged=seguir;
+    setTimeout(seguir,800);
+    return;
+  }
+  const limpio=limpiarParaVozTemp(texto);
   if(!limpio) return;
+  const id=++vozTempId;
   speechSynthesis.cancel();
   const u=new SpeechSynthesisUtterance(limpio);
-  u.lang='es-MX'; u.rate=1.05;
+  const voz=vozEspanolTemp();
+  if(voz) u.voice=voz;
+  u.lang=voz?voz.lang:'es-MX'; u.rate=1.2;
+  // Chrome deja de hablar o no avisa el final si la referencia se pierde: se guarda aquí hasta que termine
+  uttTemp=u;
+  let hecho=false;
+  let respaldo=null;
+  const termina=()=>{
+    if(hecho||id!==vozTempId) return;
+    hecho=true; clearTimeout(respaldo); uttTemp=null;
+    if(convVozT){ hablandoConvT=false; finHablarConvT=null; pintarVozT(); if(!chatBusy) setTimeout(escucharConvT,300); }
+  };
+  // respaldo: si el navegador nunca avisa el final, el tiempo sale del largo del texto
+  respaldo=setTimeout(termina, limpio.length*90+3000);
   if(convVozT){
     // en modo conversación no escucha mientras habla; al terminar vuelve a escuchar
     hablandoConvT=true; pintarVozT();
-    let hecho=false;
-    const respaldo=setTimeout(()=>finHablarConvT&&finHablarConvT(), limpio.length*90+3000);
-    finHablarConvT=()=>{
-      if(hecho) return;
-      hecho=true; clearTimeout(respaldo); finHablarConvT=null;
-      hablandoConvT=false; pintarVozT();
-      if(convVozT&&!chatBusy) setTimeout(escucharConvT,300);
-    };
-    u.onend=()=>finHablarConvT&&finHablarConvT();
-    u.onerror=()=>finHablarConvT&&finHablarConvT();
+    finHablarConvT=termina;
   }
+  u.onend=termina;
+  u.onerror=termina;
+  if(speechSynthesis.paused) speechSynthesis.resume();
   speechSynthesis.speak(u);
 }
 
@@ -2162,6 +2219,8 @@ async function enviarMensajeChat(){
     renderChatThread(true);
     actualizarBanner();
     guardarChatsEnCampana();
+    // conversación por voz: si no hubo respuesta hablada (error o sin texto), vuelve a escuchar
+    if(convVozT&&!hablandoConvT) setTimeout(escucharConvT,300);
   }
 }
 function reiniciarChat(){
