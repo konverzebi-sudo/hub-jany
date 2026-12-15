@@ -135,6 +135,7 @@
     .t3-q .q-eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim); font-weight: 600; font-family: Barlow, sans-serif; }
     .t3-q .q-title { font-family: Inter Tight, sans-serif; font-size: clamp(19px, 4.2vw, 24px); margin: 6px 0 8px; line-height: 1.2; font-weight: 700; }
     .t3-q .q-title-nombre { font-weight: 800; }
+    .t3-q .q-title-editable { cursor: text; }
     .t3-q:not(.completa) .q-unit.nombre-listo textarea { display: none; }
     .epc-tab-edit { outline: none; min-width: 160px; background: #fff; color: #111; font-size: 14px; padding: 8px 14px; cursor: text; }
     .t3-q .q-help { color: var(--text-dim); margin: 0 0 14px; font-size: 14.5px; line-height: 1.5; }
@@ -1615,10 +1616,15 @@ function inicializarMapa366() {
     const elTitulo = q.querySelector('.q-title');
     if (nombreListo) {
       u.classList.add('nombre-listo');
-      const resto = FRASE_NOMBRE_366[taNombre.id.split('-')[0]];
-      elTitulo.innerHTML = '<strong class="q-title-nombre">' + escaparHtmlBuilder(nombreListo) + '</strong> ' + resto;
+      elTitulo.innerHTML = tituloConNombre366(taNombre.id.split('-')[0], nombreListo);
+      elTitulo.title = 'Doble clic para cambiar el nombre';
+      elTitulo.classList.add('q-title-editable');
+      elTitulo.ondblclick = () => { const b = det.querySelector('.epc-tabs-nav .epc-tab-btn.active'); if (b) b.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); };
     } else {
       elTitulo.textContent = titulo || p.nombre;
+      elTitulo.removeAttribute('title');
+      elTitulo.classList.remove('q-title-editable');
+      elTitulo.ondblclick = null;
     }
     const h = q.querySelector('.q-help');
     const ayuda = (grupoCard && !nombreListo) ? txt(grupoCard) : '';
@@ -4334,12 +4340,16 @@ function cambiarCodigoProducto366(i, valor) {
   if (productosState[i]) { productosState[i].codigo = limpio; guardarProductos(); }
 }
 
-const FRASE_NOMBRE_366 = {
-  ep: 'el producto que venderemos los 366 días del año',
-  epc: 'el cliente ideal al que le venderemos los 366 días del año',
-  es: 'el sistema con el que venderemos los 366 días del año',
-  ec: 'la comunicación con la que venderemos los 366 días del año',
-};
+/* Título de cada pregunta de nombre, con lo importante en negritas. prefijo: ep producto, epc cliente ideal, es sistema, ec comunicación. */
+function tituloConNombre366(prefijo, nombre) {
+  const b = (t) => '<strong class="q-title-nombre">' + escaparHtmlBuilder(t) + '</strong>';
+  const prod = productoFoco366() || (typeof productosState !== 'undefined' ? productosState[productoActivo] : null) || {};
+  const nombreProd = (prod.nombre || '').toString().trim() || 'tu producto';
+  if (prefijo === 'epc') return 'Escáner a detalle de ' + b(nombre) + ' para vender ' + b(nombreProd);
+  if (prefijo === 'es') return 'Sistema para vender ' + b(nombreProd) + ' a través de ' + b(nombre);
+  if (prefijo === 'ec') return 'Mi personalidad para promocionar ' + b(nombreProd);
+  return b(nombre) + ' el producto que venderemos los 366 días del año';
+}
 /* Cambia el nombre desde el círculo de arriba: escribe en el campo del nombre (que sigue siendo donde vive el dato) y avisa para que se guarde y se actualice el título. */
 function renombrarNombre366(prefijo, i, valor, repintar) {
   const ta = document.getElementById(prefijo + '-nombre-' + i);
