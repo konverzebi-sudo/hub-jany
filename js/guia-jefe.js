@@ -4,7 +4,8 @@
      GuiaJefe.registrar({ id: 'contenido', nombre: 'Jefe de Contenido', pasos: [
        { selector: '#mi-boton', titulo: 'Pícale aquí', texto: 'Esto sirve para...' }, ...
      ]});
-     GuiaJefe.iniciar('contenido');           // arranca la guía (p. ej. al llegar desde otro Jefe)
+     GuiaJefe.iniciar('contenido');           // arranca sola: NO se abre si ya se vio, o si la persona apagó la guía automática
+     GuiaJefe.ayuda('contenido');             // abre a propósito (botón "Ver tutorial"): siempre abre
    - Cada paso resalta un elemento y explica para qué sirve. Si el elemento no existe todavía, se salta.
    - `selector` puede ser un texto o una lista de textos (se usa el primero que esté a la vista).
    - Arriba de cada tarjeta va una fila con los pasos: se les pone ✓ conforme los vas viendo.
@@ -120,7 +121,18 @@
   function terminar() { marcarVisto(); limpiar(); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
+  // Arranque AUTOMÁTICO (la página lo pide sola, o al llegar desde otro Jefe): no se abre si la persona
+  // apagó la guía automática (doble clic al "?" de la barra) o si ya la vio / recorrió completa.
   function iniciar(id) {
+    if (apagada() || vista(id)) return;
+    ayuda(id);
+  }
+  // Arranque MANUAL (el "?" de la barra, el icono del Jefe, un botón "Ver tutorial"): siempre abre.
+  function ayuda(id) {
+    var ids = Object.keys(GUIAS);
+    abrir(id || ids[0]);
+  }
+  function abrir(id) {
     var g = GUIAS[id]; if (!g) return;
     if (actual && actual.guia === g) return; // ya está abierta
     inyectarCss(); limpiar();
@@ -138,6 +150,7 @@
     els.card = document.createElement('div'); els.card.className = 'gj-card';
     document.body.appendChild(els.ov); document.body.appendChild(els.hl); document.body.appendChild(els.card);
     actual = { guia: g, pasos: g.pasos, i: 0, visitados: {} };
+    marcarVisto(); // en cuanto se muestra una vez, ya no se abre sola (aunque la persona se salga a mitad)
     window.addEventListener('resize', reubicar);
     window.addEventListener('scroll', reubicar, true);
     mostrar(0, 1);
@@ -160,9 +173,11 @@
     var el = e.target && e.target.closest ? e.target.closest(ICONOS) : null;
     if (!el) return;
     var ids = Object.keys(GUIAS);
-    if (ids.length) iniciar(ids[0]);
+    if (ids.length) ayuda(ids[0]);
   });
   function vista(id) { try { return localStorage.getItem('gj_visto_' + id) === '1'; } catch (e) { return false; } }
-
-  window.GuiaJefe = { registrar: registrar, iniciar: iniciar, cerrar: cerrar, vista: vista };
+  // Interruptor de la barra de Jefes (doble clic al "?"): '1' = la guía no se abre sola en ningún Jefe.
+  function apagada() { try { return localStorage.getItem('gj_auto_off') === '1'; } catch (e) { return false; } }
+  function tiene() { return Object.keys(GUIAS).length > 0; }
+  window.GuiaJefe = { registrar: registrar, iniciar: iniciar, ayuda: ayuda, cerrar: cerrar, vista: vista, apagada: apagada, tiene: tiene };
 })();

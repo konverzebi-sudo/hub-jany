@@ -19,10 +19,10 @@
 
   // slug = ultimo tramo de la URL; files = archivo real por si se abre sin rewrites.
   var JEFES = [
-    { slug: 'jefe-366',              files: ['consultor-366.html'],            icono: 'jefe-366-gris',          nombre: 'Jefe 366' },
+    { slug: 'jefe-366',              files: ['consultor-366.html'],            icono: 'jefe-366-logo-negro', iconoOscuro: 'jefe-366-logo-blanco', nombre: 'Jefe 366' },
     { slug: 'jefe-anuncios',         files: ['jefe-anuncios.html'],            icono: 'jefe-anuncios-logo-negro', iconoOscuro: 'jefe-anuncios-logo-blanco', nombre: 'Jefe de Anuncios' },
     { slug: 'jefe-contenido',        files: ['jefe-contenido-v2.html'],        icono: 'jefe-contenido-logo-negro', iconoOscuro: 'jefe-contenido-logo-blanco', nombre: 'Jefe de Contenido' },
-    { slug: 'jefe-produccion-video', files: ['consultor-produccion-video.html'], icono: 'jefe-produccion-video-logo-negro', iconoOscuro: 'jefe-produccion-video-logo-blanco', nombre: 'Jefe Productor IA' },
+    { slug: 'jefe-produccion-video', files: ['consultor-produccion-video.html'], icono: 'jefe-produccion-video-logo-negro', iconoOscuro: 'jefe-produccion-video-logo-blanco', nombre: 'Jefe de Diseño con IA' },
     { slug: 'jefe-whatsapp',         files: ['jefe-conversion-ventas.html', 'jefe-conversion-ventas-rancho-seco.html'], icono: 'jefe-whatsapp-logo-negro', iconoOscuro: 'jefe-whatsapp-logo-blanco', nombre: 'Jefe de WhatsApp y Ventas' },
     { slug: 'jefe-financiero',       files: ['consultor-financiero.html'],     icono: 'jefe-finanzas-logo-negro', iconoOscuro: 'jefe-finanzas-logo-blanco', nombre: 'Jefe de Finanzas' },
     { slug: 'jefe-radar',            files: ['consultor-radar-mercado.html'],  icono: 'jefe-faro-logo-negro', iconoOscuro: 'jefe-faro-logo-blanco', nombre: 'Jefe del Faro' },
@@ -58,7 +58,7 @@
     '.jn-spacer{flex:1;min-height:18px}',
     '.jn-sec{padding:6px 12px 3px;font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim,#B6A9C7);opacity:.7;white-space:nowrap}',
     '.jn-min .jn-sec{display:none}',
-    '.jn-item{position:relative;display:flex;align-items:center;gap:12px;height:46px;padding:0 8px;border-radius:10px;',
+    '.jn-item{position:relative;display:flex;align-items:center;gap:12px;height:42px;padding:0 8px;border-radius:10px;',
     'color:var(--text-dim,#B6A9C7);text-decoration:none;font-size:15px;font-weight:500;white-space:nowrap;border:1px solid transparent}',
     '.jn-item:hover{background:rgba(255,255,255,.05);color:var(--text,#F3EEF9)}',
     '.jn-item.is-active{background:rgba(184,247,37,.1);border-color:rgba(184,247,37,.35);color:var(--text,#F3EEF9)}',
@@ -73,11 +73,20 @@
     '@keyframes jnEntra{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}',
     '.jn-ico{flex:none;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:20px;line-height:1}',
     '.jn-ico img{width:28px;height:28px;border-radius:8px;object-fit:contain;display:block}',
-    '.jn-ico img[src*="jefe-366-gris"]{width:38px;height:auto;max-height:22px;border-radius:0;margin:0 -5px}',
+    '.jn-ico img[src*="jefe-366-logo"]{width:auto;height:26px;max-width:28px;border-radius:0}',
     '.jn-ico img[src*="jefe-produccion-video-logo"],.jn-ico img[src*="jefe-whatsapp-logo"],.jn-ico img[src*="jefe-finanzas-logo"],.jn-ico img[src*="jefe-faro-logo"]{width:30px;height:auto;max-height:28px;border-radius:0;margin:0 -1px}',
     '.jn-ico img[src*="jefe-herramientas-logo"],.jn-ico img[src*="jefe-prospeccion-logo"]{width:auto;height:28px;max-width:30px;border-radius:0}',
     '.jn-txt{overflow:hidden;text-overflow:ellipsis}',
-    '.jn-foot{border-top:1px solid var(--line,#332A3D);padding:8px}',
+    '.jn-foot{border-top:1px solid var(--line,#332A3D);padding:8px;display:flex;align-items:center;gap:6px}',
+    '.jn-foot .jn-toggle{flex:1;min-width:0;width:auto}',
+    '.jn-pie-btn{flex:none;width:36px;height:36px;border-radius:50%;border:2px solid #B8F725;background:#B8F725;color:#0F0B16;display:flex;align-items:center;justify-content:center;font:800 16px Barlow,system-ui,sans-serif;text-decoration:none;cursor:pointer;padding:0}',
+    '.jn-pie-btn[hidden]{display:none}',
+    '.jn-pie-ayuda{position:relative;overflow:hidden}',
+    '.jn-pie-ayuda.jn-off{background:transparent;color:rgba(243,238,249,.5);border-color:rgba(243,238,249,.5)}',
+    '.jn-pie-ayuda.jn-off::after{content:"";position:absolute;left:-10%;top:50%;width:120%;height:2px;margin-top:-1px;background:rgba(243,238,249,.7);transform:rotate(-45deg)}',
+    '.jn-pie-adn{background:transparent;color:inherit;border-color:var(--line,#332A3D);font-size:16px}',
+    '.jn-min .jn-foot{flex-direction:column;align-items:stretch}',
+    '.jn-min .jn-pie-btn{align-self:center}',
     '.jn-toggle{display:flex;align-items:center;gap:12px;width:100%;height:40px;padding:0 8px;border:0;border-radius:10px;cursor:pointer;',
     'background:transparent;color:var(--text-dim,#B6A9C7);font:500 14px Barlow,system-ui,sans-serif;white-space:nowrap}',
     '.jn-toggle:hover{background:rgba(255,255,255,.05);color:var(--text,#F3EEF9)}',
@@ -146,6 +155,11 @@
     '.jn-rm-act .jn-dlg-del{background:#EF4444;border-color:#EF4444;color:#fff}',
     // Estándar de marca (docs/ESTANDAR-MARCA.md): 2 letras oficiales, títulos apretados y bloques lima.
     'h1,h2,.pb-titulo{font-family:"Inter Tight",sans-serif;letter-spacing:-.025em}',
+    // Escala única de letras en todos los Jefes (docs/ESTANDAR-MARCA.md): botones y campos sin letra propia
+    // usan Barlow (antes salían en Arial), títulos de sección y de tarjeta con el mismo tamaño en todos.
+    ':where(button,input,select,textarea){font-family:Barlow,system-ui,sans-serif}',
+    ':is(.wrap,main) h2:not(.marca-grande){font-family:"Inter Tight",sans-serif!important;font-weight:800!important;font-size:clamp(22px,2.2vw,28px)!important;line-height:1.15!important}',
+    ':is(.wrap,main) h3{font-family:"Inter Tight",sans-serif!important;font-weight:800!important;font-size:18px!important;line-height:1.25!important}',
     'h1,.pb-titulo{font-weight:800}',
     // Bebas Neue = la letra de la marca (logo JEFESHUB): nombre del Jefe en la barra de arriba y cifras grandes.
     '.topbar h1{font-family:"Bebas Neue",Impact,sans-serif!important;font-weight:400!important;letter-spacing:.03em!important;text-transform:uppercase;font-size:clamp(26px,2.6vw,34px)!important;line-height:1!important}',
@@ -163,6 +177,9 @@
     '@keyframes jnpEntra{from{opacity:0;transform:translate(-50%,8px) scale(.97)}to{opacity:1;transform:translate(-50%,0)}}',
     '.jnp svg{width:74px;height:auto;flex:none;overflow:visible}',
     '.jnp.jnp-chat{position:static;transform:none;display:inline-flex;align-self:flex-start;gap:8px;margin:0 0 8px;padding:2px 10px 2px 2px;border:0;border-radius:12px;background:transparent;box-shadow:none;font-size:13.5px;max-width:100%;animation:jnpEntraChat .2s cubic-bezier(.23,1,.32,1)}',
+    '.jnp.jnp-modal{z-index:2500;left:50% !important;top:50%;bottom:auto;transform:translate(-50%,-50%);padding:18px 30px 18px 18px;border-radius:24px;border:2px solid #C9F507;box-shadow:0 24px 70px rgba(0,0,0,.35);font-size:17px;animation:jnpEntraModal .25s cubic-bezier(.23,1,.32,1)}',
+    '.jnp.jnp-modal svg{width:96px}.jnp.jnp-modal .jnp-txt small{font-size:14px}',
+    '@keyframes jnpEntraModal{from{opacity:0;transform:translate(-50%,-46%) scale(.96)}to{opacity:1;transform:translate(-50%,-50%)}}',
     '.jnp.jnp-chat svg{width:44px}.jnp.jnp-chat .jnp-txt small{font-size:11.5px}',
     '@keyframes jnpEntraChat{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}',
     '.jnp-txt{display:grid;gap:1px}.jnp-txt small{font-weight:500;font-size:12px;color:#5D6055}',
@@ -204,6 +221,13 @@
     // Links de trabajo (carpeta de Drive y Business Manager): mismos círculos que las redes.
     '.jn-links .jn-red-off{opacity:.38;border-style:dashed}',
     '.jn-links .jn-red-off:hover{opacity:1}',
+    // Conectar el Drive: un solo botón para todos los Jefes, bajo la lista de Jefes (sale hasta que ya está conectado).
+    '.jn-drive{padding:4px 12px 10px}',
+    '.jn-drive[hidden]{display:none}',
+    '.jn-drive-btn{width:100%;min-height:40px;padding:8px 14px;border-radius:100px;border:1.5px solid var(--accent,#C0F800);background:var(--accent,#C0F800);color:#0F0B16;font:700 14px Barlow,sans-serif;cursor:pointer}',
+    '.jn-drive-btn.jn-drive-resalta{outline:3px solid #fff;outline-offset:2px}',
+    '.jn-drive-msg{margin:6px 2px 0;font:600 12px Barlow,sans-serif;color:var(--text-dim,#B6A9C7)}',
+    '.jn-min .jn-drive{display:none}',
     // En celular, dejar presionado abre el menú (y no el menú del navegador).
     '.jn-red{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}',
     '.jn-fab,.jn-scrim{display:none}',
@@ -666,22 +690,72 @@
   // lo que se pegue ahí o aquí es lo mismo. Clic abre el link; clic derecho o dejar presionado: Copiar /
   // Editar / Borrar; si falta, clic abre la caja para pegarlo.
   var HUB = tenant || 'jefeshub';
+  // Link de la carpeta «Hub de Jefes» del Drive del cliente (fijo). Si aún no se ha conectado el Drive, abre Mi unidad.
+  function carpetaHubId() {
+    try { return localStorage.getItem('jh-nube-raiz') || ''; } catch (e) { return ''; }
+  }
+  function carpetaHubHref() {
+    var id = carpetaHubId();
+    if (id) return 'https://drive.google.com/drive/folders/' + encodeURIComponent(id);
+    return (prefix || '') + '/archivos?conectar=1'; // aún no hay carpeta guardada: se abre «Mis archivos» con el botón de conectar resaltado
+  }
   var LINKS = [
-    { k: 'carpeta', key: HUB + ':anuncios-carpeta-link', titulo: 'Carpeta de trabajo (Drive)', ph: 'Pega el link de tu carpeta de Drive',
-      ayuda: 'En Google Drive: clic derecho en la carpeta, Compartir, "Cualquier persona con el enlace" y Copiar vínculo.',
-      svg: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>' },
     { k: 'bm', key: HUB + ':anuncios-bm-link', titulo: 'Business Manager (Meta Ads)', ph: 'Pega el link de tu Business Manager',
       ayuda: 'Entra a business.facebook.com, abre tu negocio y copia la dirección de la barra del navegador.',
       svg: '<path d="M6.6 8C4.2 8 2.6 10 2.6 12s1.6 4 4 4c2.2 0 3.6-1.7 5.4-4s3.2-4 5.4-4c2.4 0 4 2 4 4s-1.6 4-4 4c-2.2 0-3.6-1.7-5.4-4S8.8 8 6.6 8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' }
   ];
   function hrefDe(v) { v = (v || '').trim(); return !v ? '' : /^https?:\/\//i.test(v) ? v : 'https://' + v; }
 
+  // Botón «Conectar mi Drive» bajo la lista de Jefes: se configura una vez para todos los Jefes.
+  // Desaparece cuando ya se conectó en este navegador (JHNube.yaConecto). Carga js/nube-drive.js si la página no lo trae.
+  function montarDrive(nav) {
+    var box = nav.querySelector('.jn-drive');
+    if (!box) return;
+    function pintar() {
+      var conecto = !!(window.JHNube && JHNube.yaConecto());
+      box.hidden = conecto;
+      box.innerHTML = conecto ? '' : '<button type="button" class="jn-drive-btn">Conectar mi Drive</button>';
+      if (!conecto && /[?&]conectar=1/.test(location.search)) {
+        var b = box.querySelector('.jn-drive-btn');
+        if (b) b.classList.add('jn-drive-resalta');
+      }
+    }
+    box.addEventListener('click', function (e) {
+      if (!e.target.closest('.jn-drive-btn') || !window.JHNube) return;
+      JHNube.conectar().then(function () {
+        pintar();
+        document.dispatchEvent(new Event('jh-drive-conectado'));
+      }).catch(function () {
+        box.insertAdjacentHTML('beforeend', '<p class="jn-drive-msg">No se conectó tu Drive. Intenta de nuevo.</p>');
+      });
+    });
+    function esperar(n) {
+      if (window.JHNube) return pintar();
+      if (n === 0 && !document.querySelector('script[src="/js/nube-drive.js"]')) {
+        var s = document.createElement('script');
+        s.src = '/js/nube-drive.js';
+        document.head.appendChild(s);
+      }
+      if (n < 60) setTimeout(function () { esperar(n + 1); }, 100);
+    }
+    esperar(0);
+  }
+
   function montarLinks(nav) {
     var cont = nav.querySelector('.jn-links');
     if (!cont) return;
     var valores = {};
     function pintar() {
-      cont.innerHTML = '<div class="jn-sec">Links de trabajo</div><div class="jn-redes">' + LINKS.map(function (l) {
+      // «Mis archivos» va primero en la fila de links: abre las carpetas de la nube en todos los Jefes.
+      // Carpeta fija (no se edita): abre «Hub de Jefes» en el Drive del cliente; se crea al conectar el Drive.
+      var FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      var conectado = !!carpetaHubId();
+      var tituloCarpeta = conectado ? 'Carpeta Hub de Jefes en tu Drive' : 'Conecta tu Drive para crear la carpeta Hub de Jefes';
+      // Con el Drive conectado, la carpeta abre en una pestaña nueva (no saca de la plataforma).
+      var abreNueva = conectado ? ' target="_blank" rel="noopener"' : '';
+      var carpetaFija = '<a class="jn-red" href="' + esc(carpetaHubHref()) + '"' + abreNueva + ' title="' + tituloCarpeta + '" aria-label="' + tituloCarpeta + '">' + FOLDER + '</a>';
+      var misArchivos = '<a class="jn-red" href="' + prefix + '/archivos" title="Mis archivos" aria-label="Mis archivos">' + FOLDER + '</a>';
+      cont.innerHTML = '<div class="jn-sec">Links de trabajo</div><div class="jn-redes">' + misArchivos + carpetaFija + LINKS.map(function (l) {
         var v = (valores[l.k] || '').trim();
         var svg = '<svg viewBox="0 0 24 24" aria-hidden="true">' + l.svg + '</svg>';
         return v
@@ -789,7 +863,7 @@
   function jefeActual() { var j = JEFES.filter(esActivo)[0]; return j ? j.nombre : 'tu Jefe'; }
   function fraseJefe() { return 'Como ' + jefeActual() + ' te daré la mejor respuesta'; }
   // Lo que se escribió en el buscador de Jefes (o "Hablemos de…" del 366) llega ya escrito al chat de este Jefe.
-  // El buscador lo deja en sessionStorage ('jh-pregunta'); aquí se pone en la caja del chat sin mandarlo.
+  // El buscador lo deja en sessionStorage ('jh-pregunta'); aquí se pone en la caja del chat y se manda solo.
   function ponerPreguntaDelBuscador() {
     var p = null;
     try { p = JSON.parse(sessionStorage.getItem('jh-pregunta') || 'null'); } catch (e) { return; }
@@ -802,10 +876,41 @@
       var c = campos[0];
       if (!c) { if (intentos++ < 12) setTimeout(poner, 500); return; }
       try { sessionStorage.removeItem('jh-pregunta'); } catch (e) { /* nada */ }
+      var hayFoto = adjuntarFotoDelBuscador();
       c.value = p.texto;
       c.dispatchEvent(new Event('input', { bubbles: true }));
-      try { c.focus({ preventScroll: false }); c.setSelectionRange(c.value.length, c.value.length); } catch (e) { /* nada */ }
+      setTimeout(function () { enviarCampo(c); }, hayFoto ? 1800 : 400);
     })();
+  }
+
+  // Foto que se adjuntó en la burbuja del buscador: se pone en el campo de imagen del Jefe (si tiene uno) antes de mandar.
+  function adjuntarFotoDelBuscador() {
+    var f = null;
+    try { f = JSON.parse(sessionStorage.getItem('jh-pregunta-foto') || 'null'); sessionStorage.removeItem('jh-pregunta-foto'); } catch (e) { return false; }
+    var inp = document.getElementById('go-pregunta-img');
+    if (!f || !f.data || !inp || typeof DataTransfer === 'undefined') return false;
+    try {
+      var partes = f.data.split(','), mime = (partes[0].match(/:(.*?);/) || [])[1] || 'image/jpeg';
+      var bin = atob(partes[1]), arr = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      var dt = new DataTransfer();
+      dt.items.add(new File([arr], f.nombre || 'foto.jpg', { type: mime }));
+      inp.files = dt.files;
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // Manda lo que hay en la caja: con el botón de enviar de su misma zona o, si no hay, con Enter.
+  function enviarCampo(c) {
+    var cont = c.closest('form, .hero-search, .hero-pill-wrap, .caja, [class*="chat"], [id*="chat"]') || c.parentElement;
+    var botones = cont ? Array.prototype.slice.call(cont.querySelectorAll('button')) : [];
+    var envio = botones.filter(function (b) {
+      if (b.disabled || b.closest('.jn, .jn-rm, .gj-card')) return false;
+      return /enviar|send/i.test((b.getAttribute('aria-label') || '') + ' ' + (b.title || '') + ' ' + b.className + ' ' + b.id);
+    })[0];
+    if (envio) { envio.click(); return; }
+    c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
   }
 
   // ── Sugerencias al picar el chat (tipo YouTube) ─────────────────────────────
@@ -916,6 +1021,13 @@
     }
     document.addEventListener('focusin', function (e) { if (esCampo(e.target)) { campo = e.target; campoT = Date.now(); } }, true);
     document.addEventListener('input', function (e) { if (esCampo(e.target)) { campo = e.target; campoT = Date.now(); } }, true);
+    // El robot sale SOLO cuando la persona pidió algo (picó, tecleó o mandó un mensaje hace poco).
+    // Lo que la página pide sola al abrir un Jefe (sugerencias, ideas del día…) ya no lo hace salir.
+    var gestoT = 0;
+    function gesto(e) { if (!e || e.isTrusted !== false) gestoT = Date.now(); }
+    document.addEventListener('pointerdown', gesto, true);
+    document.addEventListener('keydown', gesto, true);
+    function lapidio() { return Date.now() - gestoT < 4000; }
     // Lo mete dentro de la caja del chat, justo antes del renglón donde se escribe (sube por los renglones
     // en fila, como "campo + botón Enviar", para no quedar al lado del campo).
     function renglon(el) {
@@ -930,6 +1042,24 @@
     }
     function colocar() {
       if (!caja) return;
+      // Con una ventana abierta (por ejemplo el editor de un post) el robot sale grande en el centro, sobre la ventana,
+      // para que se note que algo se está haciendo y no se cierre.
+      if (document.getElementById('ed-overlay')) {
+        if (caja.parentElement !== document.body) document.body.appendChild(caja);
+        caja.classList.remove('jnp-chat', 'jnp-en-contenedor');
+        caja.classList.add('jnp-modal');
+        return;
+      }
+      caja.classList.remove('jnp-modal');
+      // Opcional: una página puede pedir que el robot salga dentro de un contenedor suyo (window.__jnPensandoEn).
+      // Si no se pasa, todo sigue igual para los demás Jefes.
+      var dentro = window.__jnPensandoEn;
+      if (dentro && document.contains(dentro)) {
+        if (caja.parentElement !== dentro) dentro.appendChild(caja);
+        caja.classList.remove('jnp-chat');
+        caja.classList.add('jnp-en-contenedor');
+        return;
+      }
       var r = campo && document.contains(campo) && Date.now() - campoT < 20000 ? campo.getBoundingClientRect() : null;
       var visible = r && r.width > 0 && r.height > 0;
       if (visible) {
@@ -952,6 +1082,7 @@
         document.body.appendChild(caja);
       }
       colocar();
+      document.body.classList.add('jn-pensando'); // la pagina puede animar su logo solo mientras piensa
       // La frase se va escribiendo letra por letra (siempre la misma, en todos los Jefes).
       var sub = caja.querySelector('small'), frase = fraseJefe(), n = 0;
       clearInterval(giro);
@@ -961,6 +1092,7 @@
     function ocultar() {
       clearTimeout(espera); clearInterval(giro); espera = null;
       if (caja) { caja.remove(); caja = null; }
+      if (document.body) document.body.classList.remove('jn-pensando');
     }
     function esIA(url, metodo) {
       try {
@@ -982,7 +1114,7 @@
     var nuevo = function (entrada, opciones) {
       var url = typeof entrada === 'string' ? entrada : (entrada && entrada.url) || '';
       var metodo = (opciones && opciones.method) || (entrada && entrada.method);
-      if (!esIA(url, metodo)) return orig.apply(this, arguments);
+      if (!esIA(url, metodo) || !lapidio()) return orig.apply(this, arguments);
       empieza();
       var p = orig.apply(this, arguments);
       p.then(termina, termina);
@@ -1032,15 +1164,16 @@
     });
     html += '</div>';
     // Redes del negocio y luego Configuracion (ADN) al final de la lista, con un espacio antes.
-    html += '<div class="jn-spacer"></div><div class="jn-links" aria-label="Links de trabajo"></div><div class="jn-redes" aria-label="Mis redes"></div>' +
-      '<div class="jn-sep"></div><div class="jn-sec">Configuración</div>' +
-      item(prefix + '/adn', '🧬', 'ADN del negocio', false);
+    html += '<div class="jn-drive" hidden></div><div class="jn-spacer"></div><div class="jn-links" aria-label="Links de trabajo"></div><div class="jn-redes" aria-label="Mis redes"></div>';
     html += '</div><div class="jn-foot"><button type="button" class="jn-toggle" aria-label="Mostrar u ocultar la barra de Jefes">' +
-      chevron() + '<span>Ocultar barra</span></button></div>';
+      chevron() + '<span>Ocultar barra</span></button>' +
+      '<a class="jn-pie-btn jn-pie-adn" href="' + prefix + '/adn" title="ADN del negocio" aria-label="ADN del negocio">🧬</a>' +
+      '<button type="button" class="jn-pie-btn jn-pie-ayuda" title="Guía de uso" aria-label="Ver la guía de uso">?</button></div>';
 
     nav.innerHTML = html;
     montarRedes(nav);
     montarLinks(nav);
+    montarDrive(nav);
     presionLarga(nav.querySelector('.jn-redes'));
     montarOrden(nav);
 
@@ -1076,6 +1209,45 @@
       guardar(min);
       pintarLabel();
     });
+
+    // El ? está en todos los Jefes (junto al ADN). Si la pantalla tiene guía, la abre; si no, avisa que aún no la tiene.
+    var ayuda = nav.querySelector('.jn-pie-ayuda');
+    function sinGuia() {
+      if (document.getElementById('jn-singuia')) return;
+      var o = document.createElement('div');
+      o.id = 'jn-singuia';
+      o.style.cssText = 'position:fixed;inset:0;z-index:99995;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;';
+      o.innerHTML = '<div style="background:#fff;color:#111;border-radius:16px;padding:18px 20px;max-width:360px;font:400 14px/1.5 Inter,system-ui,sans-serif;box-shadow:0 14px 40px rgba(0,0,0,.3)">' +
+        '<h4 style="margin:0 0 6px;font:700 16px/1.25 Sora,Inter,system-ui,sans-serif">Todavía no hay guía en esta pantalla</h4>' +
+        '<p style="margin:0 0 14px">Este Jefe aún no tiene su recorrido. Mientras tanto, pregúntale a tu Jefe en el chat.</p>' +
+        '<button type="button" style="border:0;border-radius:9px;padding:9px 16px;font:700 13px Inter,sans-serif;background:#B8F725;color:#111;cursor:pointer">Entendido</button></div>';
+      o.addEventListener('click', function (e) { if (e.target === o || e.target.tagName === 'BUTTON') o.remove(); });
+      document.body.appendChild(o);
+    }
+    // Doble clic al "?" apaga (o vuelve a encender) la guía automática: ya no se abre sola en ningún Jefe.
+    // Un clic solo abre la guía a mano; se espera un instante para no abrirla en el primer clic del doble.
+    var ayudaT = null;
+    function guiaApagada() { try { return localStorage.getItem('gj_auto_off') === '1'; } catch (e) { return false; } }
+    function pintarAyuda() {
+      var off = guiaApagada();
+      ayuda.classList.toggle('jn-off', off);
+      ayuda.title = off ? 'Guía apagada: no se abre sola. Doble clic para encenderla' : 'Guía de uso. Doble clic para apagar la guía automática';
+    }
+    if (ayuda) {
+      pintarAyuda();
+      ayuda.addEventListener('click', function () {
+        clearTimeout(ayudaT);
+        ayudaT = setTimeout(function () {
+          if (window.GuiaJefe && window.GuiaJefe.tiene && window.GuiaJefe.tiene()) window.GuiaJefe.ayuda();
+          else sinGuia();
+        }, 260);
+      });
+      ayuda.addEventListener('dblclick', function () {
+        clearTimeout(ayudaT); ayudaT = null;
+        try { localStorage.setItem('gj_auto_off', guiaApagada() ? '0' : '1'); } catch (e) {}
+        pintarAyuda();
+      });
+    }
 
     function abrir(v) { document.body.classList.add('jn-anim'); document.body.classList.toggle('jn-open', v); }
     fab.addEventListener('click', function () { abrir(true); });
