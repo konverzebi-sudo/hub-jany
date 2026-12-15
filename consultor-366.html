@@ -657,6 +657,14 @@
     .epc-mover-aqui-btn:hover { background: #FACC15; color: #3B2E00; }
     /* Tabla de etapas: la etapa va en verde arriba y, debajo, lo que marca la estrategia sin verde */
     .etapa-estrategia { display: block; margin-top: 8px; font-size: 13px; line-height: 1.45; color: var(--text); font-family: Barlow, sans-serif; font-weight: 400; }
+    .plan-tabla .plan-grupo-cab td { background: transparent; padding-top: 16px; border-bottom: 1px solid var(--border, #e5e5e5); }
+    .plan-tabla .plan-rango { color: var(--text-dim, #6b7280); font-size: 12px; margin-left: 6px; }
+    .plan-tabla .plan-fila { cursor: default; }
+    .plan-tabla .plan-fila.plan-destino td { box-shadow: inset 0 3px 0 0 var(--accent, #b5e61d); }
+    .plan-tabla .plan-grupo-cab.plan-destino td { box-shadow: inset 0 -3px 0 0 var(--accent, #b5e61d); }
+    .plan-tabla .plan-manita { cursor: grab; font-size: 18px; padding: 0 8px; color: var(--text-dim, #6b7280); user-select: none; display: inline-block; }
+    .plan-tabla .plan-manita:active { cursor: grabbing; }
+    .plan-tabla .plan-agregar td { background: transparent; }
     /* Sitio web y links de trabajo (Sistema para vender 366) */
     .eco-web-card { margin-top: 18px; background: var(--surface-2); border: 1.5px solid var(--line); border-radius: 14px; padding: 16px 16px 14px; }
     .eco-web-t { margin: 0 0 4px; font-family: "Inter Tight", sans-serif; font-weight: 800; font-size: 16px; color: var(--text); }
@@ -3398,14 +3406,14 @@ function renderTablaNotas(id) {
   if (!container._importantes) container._importantes = container._filas.map(() => false);
   const filas = container._filas;
   const importantes = container._importantes;
-  const alCambiarFecha = id.indexOf('plan_implementacion') >= 0 ? `;reordenarPlanPorFecha('${id}')` : '';
+  if (id.indexOf('plan_implementacion') >= 0) { renderPlanTabla(id, container, cfg); return; }
   container.innerHTML = `
     <div class="tabla-notas-wrap">
       <table class="tabla-notas">
         <thead><tr>${cfg.columnas.map((c) => `<th>${c.label}</th>`).join('')}<th></th></tr></thead>
         <tbody>${filas.map((fila, i) => `
           <tr class="${importantes[i] ? 'fila-importante' : ''}">${cfg.columnas.map((c) => c.key === 'fecha'
-            ? `<td><input type="date" class="celda-fecha" value="${escaparAttrBuilder(fila[c.key] || '')}" onchange="actualizarCeldaTabla('${id}',${i},'${c.key}',this.value)${alCambiarFecha}"></td>`
+            ? `<td><input type="date" class="celda-fecha" value="${escaparAttrBuilder(fila[c.key] || '')}" onchange="actualizarCeldaTabla('${id}',${i},'${c.key}',this.value)"></td>`
             : `<td><textarea rows="1" oninput="actualizarCeldaTabla('${id}',${i},'${c.key}',this.value);autoAlturaTextarea(this)">${escaparHtmlBuilder(fila[c.key] || '')}</textarea></td>`
           ).join('')}
           <td><button type="button" class="fila-importante-toggle ${importantes[i] ? 'activo' : ''}" title="Marcar fila como importante" onclick="toggleImportanteFila('${id}',${i})">${importantes[i] ? '★' : '☆'}</button><button type="button" class="tabla-notas-del" onclick="borrarFilaTabla('${id}',${i})">✕</button></td></tr>
@@ -3425,17 +3433,122 @@ function fechaPlanISO(v) {
   const m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
   return m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : '';
 }
-// Al cambiar una fecha del plan, las acciones se acomodan de la más próxima a la última (sin fecha, al final)
-// y el orden se guarda, para que Jefe de Agenda reciba las mismas fechas.
+// Plan de Implementación: tres grupos fijos. Corto = semanas 1 a 4; Mediano = segundo mes (semanas 5 a 8);
+// Largo = desde el tercer mes (semana 9 en adelante). Cada acción guarda su plazo (texto) y de ahí sale su grupo.
+const PLAN_GRUPOS = [
+  { titulo: 'Corto plazo', rango: 'semanas 1 a 4', plazo: 'Corto plazo (semanas 1 a 4)', re: /corto/i },
+  { titulo: 'Mediano plazo', rango: 'segundo mes · semanas 5 a 8', plazo: 'Mediano plazo (segundo mes)', re: /mediano/i },
+  { titulo: 'Largo plazo', rango: 'desde el tercer mes · semana 9 en adelante', plazo: 'Largo plazo (desde el tercer mes)', re: /largo/i },
+];
+function grupoPlanIdx(f) {
+  const g = PLAN_GRUPOS.findIndex((x) => x.re.test(String((f && f.plazo) || '')));
+  return g < 0 ? 0 : g;
+}
+function fechaOrdenPlan(f) { return fechaPlanISO(f && f.fecha) || '9999-99-99'; }
+
+// Pinta el plan por grupos: título verde del plazo, acciones debajo y la manita para moverlas.
+function renderPlanTabla(id, container, cfg) {
+  const filas = container._filas;
+  const imp = container._importantes;
+  const cols = cfg.columnas.filter((c) => c.key !== 'plazo');
+  const celdas = (f, i) => cols.map((c) => c.key === 'fecha'
+    ? `<td><input type="date" class="celda-fecha" value="${escaparAttrBuilder(fechaPlanISO(f[c.key]))}" onchange="actualizarCeldaTabla('${id}',${i},'fecha',this.value);reordenarPlanPorFecha('${id}')"></td>`
+    : `<td><textarea rows="1" oninput="actualizarCeldaTabla('${id}',${i},'${c.key}',this.value);autoAlturaTextarea(this)">${escaparHtmlBuilder(f[c.key] || '')}</textarea></td>`
+  ).join('');
+  let html = `<div class="tabla-notas-wrap"><table class="tabla-notas plan-tabla"><thead><tr>${cols.map((c) => `<th>${c.label}</th>`).join('')}<th></th></tr></thead><tbody>`;
+  PLAN_GRUPOS.forEach((g, gi) => {
+    html += `<tr class="plan-grupo-cab" ondragover="planDragOver(event)" ondrop="planDrop('${id}',event,${gi},-1)"><td colspan="${cols.length + 1}"><span class="etapa-badge">${g.titulo}</span> <small class="plan-rango">${g.rango}</small></td></tr>`;
+    filas.forEach((f, i) => {
+      if (grupoPlanIdx(f) !== gi) return;
+      html += `<tr class="plan-fila ${imp[i] ? 'fila-importante' : ''}" data-idx="${i}" ondragover="planDragOver(event)" ondrop="planDrop('${id}',event,${gi},${i})">${celdas(f, i)}<td><span class="plan-manita" title="Mover esta acción" onmousedown="planManitaDown(this)" onmouseup="planManitaUp(this)">⠿</span><button type="button" class="fila-importante-toggle ${imp[i] ? 'activo' : ''}" title="Marcar fila como importante" onclick="toggleImportanteFila('${id}',${i})">${imp[i] ? '★' : '☆'}</button><button type="button" class="tabla-notas-del" onclick="borrarFilaTabla('${id}',${i})">✕</button></td></tr>`;
+    });
+    html += `<tr class="plan-agregar"><td colspan="${cols.length + 1}"><button type="button" class="tabla-notas-add" onclick="agregarAccionPlan('${id}',${gi})">+ Agregar acción a ${g.titulo.toLowerCase()}</button></td></tr>`;
+  });
+  html += '</tbody></table></div>';
+  container.innerHTML = html;
+  ajustarAlturasTabla(container);
+  observarFilasTabla(container);
+}
+
+function agregarAccionPlan(id, gi) {
+  const c = document.getElementById(id);
+  if (!c) return;
+  c._filas = c._filas || [];
+  c._importantes = c._importantes || [];
+  c._filas.push({ plazo: PLAN_GRUPOS[gi].plazo });
+  c._importantes.push(false);
+  renderTablaNotas(id);
+}
+
+// La manita: solo al tocarla la fila se puede arrastrar (así no se mueve al seleccionar texto).
+function planManitaDown(h) { const tr = h.closest('tr'); if (tr) tr.draggable = true; }
+function planManitaUp(h) { const tr = h.closest('tr'); if (tr) tr.draggable = false; }
+let planArrastre = null;
+document.addEventListener('dragstart', (e) => {
+  const tr = e.target && e.target.closest ? e.target.closest('tr.plan-fila') : null;
+  if (!tr) return;
+  planArrastre = { id: tr.closest('.tabla-notas-container').id, i: Number(tr.dataset.idx) };
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', 'plan');
+});
+document.addEventListener('dragend', (e) => {
+  const tr = e.target && e.target.closest ? e.target.closest('tr.plan-fila') : null;
+  if (tr) tr.draggable = false;
+  planArrastre = null;
+  document.querySelectorAll('.plan-destino').forEach((x) => x.classList.remove('plan-destino'));
+});
+function planDragOver(e) {
+  if (!planArrastre) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  const tr = e.currentTarget;
+  document.querySelectorAll('.plan-destino').forEach((x) => { if (x !== tr) x.classList.remove('plan-destino'); });
+  tr.classList.add('plan-destino');
+}
+// Suelta la acción antes de la fila de destino (j) o al inicio del grupo (j = -1). Cambia su plazo al del grupo.
+function planDrop(id, e, gi, j) {
+  e.preventDefault();
+  if (!planArrastre || planArrastre.id !== id) return;
+  const c = document.getElementById(id);
+  if (!c || !c._filas) return;
+  const from = planArrastre.i;
+  planArrastre = null;
+  const filas = c._filas.slice();
+  const imp = (c._importantes || []).slice();
+  const item = filas.splice(from, 1)[0];
+  const im = imp.splice(from, 1)[0];
+  let to;
+  if (j < 0) {
+    to = filas.findIndex((f) => grupoPlanIdx(f) >= gi);
+    if (to < 0) to = filas.length;
+  } else {
+    to = j > from ? j - 1 : j;
+  }
+  item.plazo = PLAN_GRUPOS[gi].plazo;
+  filas.splice(to, 0, item);
+  imp.splice(to, 0, !!im);
+  c._filas = filas;
+  c._importantes = imp;
+  renderTablaNotas(id);
+  guardarSistemas();
+}
+
+// Al cambiar una fecha, las acciones de cada grupo se acomodan de la más próxima a la más alejada
+// (sin fecha, al final del grupo). El grupo no cambia. Se guarda para que Jefe de Agenda reciba las fechas.
 function reordenarPlanPorFecha(id) {
   const c = document.getElementById(id);
   if (!c || !c._filas) return;
   c._filas.forEach((f) => { f.fecha = fechaPlanISO(f.fecha); });
   const imp = c._importantes || [];
-  const clave = (i) => c._filas[i].fecha || '9999-99-99';
-  const orden = c._filas.map((f, i) => i).sort((a, b) => (clave(a) < clave(b) ? -1 : clave(a) > clave(b) ? 1 : a - b));
-  c._filas = orden.map((i) => c._filas[i]);
-  c._importantes = orden.map((i) => !!imp[i]);
+  const pares = c._filas.map((f, i) => ({ f, m: !!imp[i] }));
+  const nuevo = [];
+  PLAN_GRUPOS.forEach((g, gi) => {
+    const grupo = pares.filter((p) => grupoPlanIdx(p.f) === gi);
+    grupo.sort((a, b) => { const ka = fechaOrdenPlan(a.f), kb = fechaOrdenPlan(b.f); return ka < kb ? -1 : ka > kb ? 1 : 0; });
+    nuevo.push(...grupo);
+  });
+  c._filas = nuevo.map((p) => p.f);
+  c._importantes = nuevo.map((p) => p.m);
   renderTablaNotas(id);
   guardarSistemas();
 }
