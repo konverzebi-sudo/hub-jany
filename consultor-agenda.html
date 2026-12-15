@@ -599,6 +599,7 @@ const RUTA_ORIGEN = {
   contenido: window.__hub.rutas('/jefe-contenido'),
   anuncios: window.__hub.rutas('/jefe-anuncios'),
   temporada: window.__hub.rutas('/jefe-temporada'),
+  plan366: window.__hub.rutas('/jefe-366'),
 };
 const rutaJefe = (slug) => window.__hub.rutas('/' + slug)[HUB];
 
@@ -948,9 +949,37 @@ function espejarFuentes(con, anu, camps) {
   });
   agendaData.eventos = agendaData.eventos.filter((e) => e.origen !== 'contenido' || vivos.has(e.id));
 }
+// Acciones del Plan de Implementación del Jefe 366 con fecha: aparecen en la agenda y se actualizan al cambiar
+// la fecha allá. Solo se leen aquí (se cambian en el Jefe 366). Una lista vacía no borra nada.
+function fechaPlanIso(v) {
+  const s = String(v || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+  return m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : '';
+}
+function espejarPlan366(sistemas) {
+  if (!Array.isArray(sistemas) || !sistemas.length) return;
+  const vivos = new Set();
+  sistemas.forEach((s, si) => {
+    ((s && s.plan_implementacion) || []).forEach((row, ri) => {
+      const fecha = fechaPlanIso(row && row.fecha);
+      if (!fecha) return;
+      const id = 'plan366-' + si + '-' + ri;
+      vivos.add(id);
+      let ev = agendaData.eventos.find((e) => e.id === id);
+      if (!ev) { ev = { id, origen: 'plan366', origenId: si + ':' + ri }; agendaData.eventos.push(ev); }
+      ev.fecha = fecha;
+      ev.titulo = (row.que_se_implementa || '(sin acción)') + (row.plazo ? ' · ' + row.plazo : '');
+      ev.estado = ev.estado || 'idea';
+    });
+  });
+  agendaData.eventos = agendaData.eventos.filter((e) => e.origen !== 'plan366' || vivos.has(e.id));
+}
+
 async function cargar() {
-  const [ag, tem, con, anu, pro] = await Promise.all([
+  const [ag, tem, con, anu, pro, sis] = await Promise.all([
     leerJSON(AGENDA_KEY, null), leerJSON(TEMPORADA_KEY, []), leerJSON(CONTENIDO_KEY, null), leerJSON(ANUNCIOS_KEY, []), leerJSON(PROCESO_KEY, null),
+    leerJSON(HUB + ':brand-book.366-sistema', null),
   ]);
   agendaData = { eventos: Array.isArray(ag && ag.eventos) ? ag.eventos : [], temporadas: Array.isArray(ag && ag.temporadas) ? ag.temporadas : [] };
   campanas = Array.isArray(tem) ? tem.filter((c) => c && c.id) : [];
@@ -959,6 +988,7 @@ async function cargar() {
   idxAnuncios = {};
   (Array.isArray(anu) ? anu : []).forEach((it) => { if (it && it.id) idxAnuncios[it.id] = { p: it.producto_id || '', g: it.grupo_id || '', it }; });
   espejarFuentes(con, anu, campanas);
+  espejarPlan366(sis && sis.lista);
   proceso = AP.limpiarProceso(pro);
   if (window.__foco) {
     try { await Promise.race([window.__foco.ready, new Promise((r) => setTimeout(r, 4000))]); } catch (e) {}
@@ -1025,7 +1055,7 @@ function chipEvento(ev) {
   const chip = document.createElement('button');
   chip.type = 'button';
   chip.className = 'cal-chip origen-' + ev.origen;
-  const icon = ev.origen === 'contenido' ? (ev.origenTab === 'historias' ? '🎬' : '📄') : ev.origen === 'temporada' ? '🗓️' : '📣';
+  const icon = ev.origen === 'contenido' ? (ev.origenTab === 'historias' ? '🎬' : '📄') : ev.origen === 'temporada' ? '🗓️' : ev.origen === 'plan366' ? '🧭' : '📣';
   if (ev.estado === 'publicado') chip.classList.add('hecho');
   chip.textContent = (ev.estado === 'publicado' ? '✓ ' : icon + ' ') + tituloCorto(ev);
   chip.title = ev.titulo || '';
@@ -1655,6 +1685,13 @@ function pintarRelacionados(caja, lista, items) {
 function tareaDeEvento(ev) {
   const estado = ev.estado || 'idea';
   const it = (alcanceDeEvento(ev) || {}).it || null;
+  if (ev.origen === 'plan366') {
+    return {
+      tipo: 'Acción de tu plan 366', jefe: 'Jefe 366',
+      que: 'Es una acción de tu plan de implementación. Haz lo que dice y comprométete con esta fecha. Si quieres ver el detalle, ábrelo en el Jefe 366.',
+      detalles: [],
+    };
+  }
   if (ev.origen === 'contenido') {
     const hist = ev.origenTab === 'historias';
     return {
