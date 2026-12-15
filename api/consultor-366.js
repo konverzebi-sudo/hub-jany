@@ -209,6 +209,32 @@ function builderNombreGrupo(grupos, grupoId) {
   return g ? g.nombre : '';
 }
 
+// Análisis profundo del perfil en 7 partes (system-prompt-constructor-oferta-366.md). La parte
+// siguiente se calcula aquí desde lo GUARDADO, para que la IA no dependa de contar mensajes del chat.
+const PARTES_PERFIL_366 = [
+  { parte: 1, campos: ['descripcion_breve', 'situacion_compra', 'problema_resuelve', 'emocion_impulsa', 'que_convenceria'] },
+  { parte: 2, tabla: 'caracteristicas' },
+  { parte: 3, tabla: 'dolores' },
+  { parte: 4, tabla: 'miedos' },
+  { parte: 5, tabla: 'deseos' },
+  { parte: 6, tabla: 'objeciones', minFilas: 15 }, // se da en 3 tandas (5 internas, 5 externas, 5 hacia el producto)
+  { parte: 7, tabla: 'frases_reales' },
+];
+
+function filasLlenas(v) {
+  return Array.isArray(v) ? v.filter((f) => f && Object.values(f).some((x) => (x || '').toString().trim())).length : 0;
+}
+
+function builderEstadoPartesPerfil366(a) {
+  const lleno = (v) => (Array.isArray(v) ? v.some((f) => f && Object.values(f).some((x) => (x || '').toString().trim())) : (v || '').toString().trim() !== '');
+  const hechas = PARTES_PERFIL_366.map((p) => ({
+    parte: p.parte,
+    hecha: p.campos ? p.campos.some((c) => lleno(a[c])) : (p.minFilas ? filasLlenas(a[p.tabla]) >= p.minFilas : lleno(a[p.tabla])),
+  }));
+  const siguiente = hechas.find((p) => !p.hecha);
+  return { hechas, siguiente: siguiente ? siguiente.parte : null };
+}
+
 function builderFormatearAudiencias(items, grupos) {
   if (!Array.isArray(items) || items.length === 0) return null;
   const bloques = items
@@ -235,9 +261,13 @@ function builderFormatearAudiencias(items, grupos) {
       if (a.emocion_impulsa) l.push(`  Emoción que lo impulsa: ${a.emocion_impulsa}`);
       if (a.que_convenceria) l.push(`  Qué lo convencería: ${a.que_convenceria}`);
       if (a.insight_estrategico) l.push(`  Insight estratégico: ${a.insight_estrategico}`);
+      const estado = builderEstadoPartesPerfil366(a);
+      const resumenPartes = estado.hechas.map((p) => `Parte ${p.parte} ${p.hecha ? 'GUARDADA' : 'pendiente'}`).join(', ');
+      l.push(`  ESTADO DEL ANÁLISIS EN 7 PARTES (lo calcula la app desde lo guardado; es la verdad): ${resumenPartes}. ` +
+        (estado.siguiente ? `La SIGUIENTE parte que toca para este perfil es la Parte ${estado.siguiente} de 7. Usa ese número exacto, no cuentes mensajes del chat.` : 'Las 7 partes ya están guardadas para este perfil.'));
       Object.entries(TABLAS_AUDIENCIAS_366).forEach(([campo, { nombreGuardar, columnas }]) => {
         const f = builderFormatearFilasConLabel(a[campo], columnas);
-        if (f) l.push(`  ${nombreGuardar} (nombre exacto para ⚠️GUARDAR -- si agregas o ajustas filas, reentrega la tabla COMPLETA con estas filas ya incluidas más las nuevas, usando el nombre EXACTO de columna que ves aquí):\n${f}`);
+        if (f) l.push(`  ${nombreGuardar} (nombre exacto para 🤖✅ GUARDAR -- si agregas o ajustas filas, reentrega la tabla COMPLETA con estas filas ya incluidas más las nuevas, usando el nombre EXACTO de columna que ves aquí):\n${f}`);
       });
       return l.join('\n');
     });
@@ -364,7 +394,7 @@ async function builderLeerSistemas366(clienteId) {
   return [];
 }
 
-// Nombre EXACTO de ⚠️GUARDAR y columnas EXACTAS (deben calzar con CAMPO_LOOKUP/TABLA_CONFIGS de
+// Nombre EXACTO de 🤖✅ GUARDAR y columnas EXACTAS (deben calzar con CAMPO_LOOKUP/TABLA_CONFIGS de
 // consultor-366.html) para TODAS las tablas de las 4 secciones de Notas -- si aquí se le muestra
 // a la IA el contenido ya guardado con nombres de campo internos (ej. "mes", "titulo") en vez de
 // estos nombres reales, la IA no sabe cómo reproducirlos al querer agregar o ajustar filas y se
@@ -413,16 +443,15 @@ function builderFormatearFilasConLabel(filas, columnas) {
 function builderFormatearSistemas366(items, grupos) {
   if (!Array.isArray(items) || items.length === 0) return null;
   const bloques = items
-    .filter((p) => p && (p.nombre || p.contexto_general || (p.customer_journey && Object.keys(p.customer_journey).length)))
+    .filter((p) => p && (p.nombre || (p.customer_journey && Object.keys(p.customer_journey).length)))
     .map((p, i) => {
       const nombreG = builderNombreGrupo(grupos, p.grupo_id);
       const l = [`Sistema ${i + 1}${p.nombre ? ': ' + p.nombre : ''}${nombreG ? ` [Grupo: ${nombreG}]` : ''}`];
-      if (p.contexto_general) l.push(`  Contexto general: ${p.contexto_general}`);
       const cj = builderFormatearValorNota(p.customer_journey);
       if (cj) l.push(`  Tu Sistema 366 (qué hacemos por etapa):\n${cj}`);
       Object.entries(TABLAS_SISTEMA_366).forEach(([campo, { nombreGuardar, columnas }]) => {
         const f = builderFormatearFilasConLabel(p[campo], columnas);
-        if (f) l.push(`  ${nombreGuardar} (nombre exacto para ⚠️GUARDAR -- si agregas o ajustas filas, reentrega la tabla COMPLETA con estas filas ya incluidas más las nuevas, usando el nombre EXACTO de columna que ves aquí):\n${f}`);
+        if (f) l.push(`  ${nombreGuardar} (nombre exacto para 🤖✅ GUARDAR -- si agregas o ajustas filas, reentrega la tabla COMPLETA con estas filas ya incluidas más las nuevas, usando el nombre EXACTO de columna que ves aquí):\n${f}`);
       });
       if (p.info_faltante) l.push(`  Información faltante: ${p.info_faltante}`);
       if (p.reglas_equipo_ia) l.push(`  Reglas para el Equipo de Marketing IA: ${p.reglas_equipo_ia}`);
@@ -455,7 +484,7 @@ function builderFormatearComunicaciones366(items, grupos) {
       if (p.por_que_elegirnos) l.push(`  Por qué elegirnos: ${p.por_que_elegirnos}`);
       Object.entries(TABLAS_COMUNICACION_366).forEach(([campo, { nombreGuardar, columnas }]) => {
         const f = builderFormatearFilasConLabel(p[campo], columnas);
-        if (f) l.push(`  ${nombreGuardar} (nombre exacto para ⚠️GUARDAR -- si agregas o ajustas filas, reentrega la tabla COMPLETA con estas filas ya incluidas más las nuevas, usando el nombre EXACTO de columna que ves aquí):\n${f}`);
+        if (f) l.push(`  ${nombreGuardar} (nombre exacto para 🤖✅ GUARDAR -- si agregas o ajustas filas, reentrega la tabla COMPLETA con estas filas ya incluidas más las nuevas, usando el nombre EXACTO de columna que ves aquí):\n${f}`);
       });
       return l.join('\n');
     });
@@ -487,7 +516,7 @@ function builderFormatearProductos366(items, grupos) {
       if (p.insight_estrategico) l.push(`  Insight estratégico: ${p.insight_estrategico}`);
       Object.entries(TABLAS_PRODUCTO_366).forEach(([campo, { nombreGuardar, columnas }]) => {
         const f = builderFormatearFilasConLabel(p[campo], columnas);
-        if (f) l.push(`  ${nombreGuardar} (nombre exacto para ⚠️GUARDAR -- si agregas o ajustas filas, reentrega la tabla COMPLETA con estas filas ya incluidas más las nuevas, usando el nombre EXACTO de columna que ves aquí):\n${f}`);
+        if (f) l.push(`  ${nombreGuardar} (nombre exacto para 🤖✅ GUARDAR -- si agregas o ajustas filas, reentrega la tabla COMPLETA con estas filas ya incluidas más las nuevas, usando el nombre EXACTO de columna que ves aquí):\n${f}`);
       });
       return l.join('\n');
     });
@@ -584,7 +613,7 @@ async function manejarChatGuiado(req, res) {
     const primeraVez = modo === 'normal' && !yaHuboRespuesta && !activado;
     if (activado) {
       partesSystem.push(
-        'LA USUARIA YA ACTIVÓ SU JEFE: en la pantalla ya hizo el paso 1 (vio de qué trata el Jefe 366, comprobó el chat y confirmó con CONFIRMO JEFE el mensaje de prueba «Arranquemos Jefe»). NO te presentes de nuevo, NO repitas la bienvenida ni el mini-diagnóstico. Su mensaje (por ejemplo "seguimos") es la señal para arrancar: entra directo al PASO PREVIO — TU PRODUCTO, con UNA sola pregunta. Si su mensaje trae una pregunta concreta, respóndela en 1-2 líneas y enseguida arranca el PASO PREVIO.'
+        'LA USUARIA YA ACTIVÓ SU JEFE: en la pantalla ya hizo la activación (vio de qué trata el Jefe 366, comprobó el chat y confirmó con CONFIRMO JEFE el mensaje de prueba «Arranquemos Jefe»). NO te presentes de nuevo, NO repitas la bienvenida ni el mini-diagnóstico. Su mensaje (por ejemplo "seguimos") es la señal para arrancar: entra directo al PASO PREVIO — TU PRODUCTO, con UNA sola pregunta. Si su mensaje trae una pregunta concreta, respóndela en 1-2 líneas y enseguida arranca el PASO PREVIO.'
       );
     }
     const foco = body.foco && typeof body.foco === 'object' && typeof body.foco.nombre === 'string' && body.foco.nombre.trim() ? body.foco : null;
@@ -604,13 +633,15 @@ async function manejarChatGuiado(req, res) {
       partesSystem.push(
         'ESTADO REAL DEL MAPA PARA «' + String(em.producto || '').slice(0, 120) + '» (lo calcula la pantalla, igual que el tablero que ve la usuaria; es la verdad, no lo que recuerdes de la conversación):' + NL + lineas.join(NL) + NL +
         (primero ? 'Lo que toca ahora es el Paso ' + primero.paso + ' — ' + primero.pantalla + '. ' : 'Los cuatro pasos están completos. ') +
-        'REGLA DURA: el orden es el del mapa en pantalla (paso 2 → 3 → 4 → 5), el mismo que ve la usuaria. Cuando diga que quiere continuar o seguir, entra al PRIMER paso INCOMPLETO de esta lista. NUNCA entres a un paso posterior mientras uno anterior esté INCOMPLETO. Si ella te pide expresamente saltar, avísale en una línea cuál paso anterior sigue vacío y pregúntale si prefiere cerrarlo primero. Háblale siempre con "Paso N — Nombre" (como en el tablero), nunca con "Módulo N", y dile cuántos de los 4 pasos lleva completos.'
+        'Pasos completos ahora: ' + partes.filter((p) => p.completo).length + ' de ' + partes.length + '. ' +
+        'CELEBRACIÓN AL TERMINAR UNA ETAPA: si el último mensaje de la usuaria fue CONFIRMO JEFE y con eso un paso que antes estaba INCOMPLETO quedó COMPLETO, empieza tu respuesta con aplausos (👏👏) y "¡Felicidades! Terminamos la etapa N — Nombre del paso." (con el número y el nombre reales de la lista). Luego di "Lo que sigue es la etapa M — Nombre del paso", en una sola línea explica qué vamos a lograr en esa etapa, y termina con "Llevas X de N pasos completos." (cifras reales de arriba) y la pregunta para arrancarla. Si no se terminó ninguna etapa en este turno, no celebres.' +
+        'REGLA DURA: el orden es el del mapa en pantalla (paso 1 → 2 → 3 → 4), el mismo que ve la usuaria. Cuando diga que quiere continuar o seguir, entra al PRIMER paso INCOMPLETO de esta lista. NUNCA entres a un paso posterior mientras uno anterior esté INCOMPLETO. Si ella te pide expresamente saltar, avísale en una línea cuál paso anterior sigue vacío y pregúntale si prefiere cerrarlo primero. Háblale siempre con "Paso N — Nombre" (como en el tablero), nunca con "Módulo N", y dile cuántos de los 4 pasos lleva completos.'
       );
     }
 
     if (modo === 'normal' && body.confirmoSinBloque === true) {
       partesSystem.push(
-        'AVISO DEL SISTEMA (obligatorio): la usuaria acaba de escribir CONFIRMO JEFE, pero en tu mensaje anterior NO venía ningún bloque entre ⚠️INICIO y ⚠️GUARDAR, así que la pantalla NO guardó NADA. Tienes PROHIBIDO decir que algo quedó guardado, listo o confirmado. Discúlpate en UNA línea, vuelve a entregar ahora mismo el bloque completo con sus marcadores ⚠️INICIO / ⚠️GUARDAR: [nombre exacto] y pídele de nuevo que escriba CONFIRMO JEFE. No avances a otro tema todavía.'
+        'AVISO DEL SISTEMA (obligatorio): la usuaria acaba de escribir CONFIRMO JEFE, pero en tu mensaje anterior NO venía ningún bloque entre 🤖 INICIO y 🤖✅ GUARDAR, así que la pantalla NO guardó NADA. Tienes PROHIBIDO decir que algo quedó guardado, listo o confirmado. Discúlpate en UNA línea, vuelve a entregar ahora mismo el bloque completo con sus marcadores 🤖 INICIO / 🤖✅ GUARDAR: [nombre exacto] y pídele de nuevo que escriba CONFIRMO JEFE. No avances a otro tema todavía.'
       );
     }
     if (primeraVez) {
@@ -847,7 +878,7 @@ function temporadaFormatearCampana(camp, catalogo, grupos) {
 
 const TEMPORADA_INSTRUCCION_EXTRAER = [
   'INSTRUCCIÓN DEL SISTEMA (no es un mensaje del usuario): EXTRAE AHORA, de TODO lo conversado, lo que ya quedó acordado para llenar los cuadros del Documento.',
-  'Entrega SOLO bloques ⚠️INICIO / ⚠️GUARDAR con los nombres exactos de CAMPOS REALES DEL DOCUMENTO (nombre pelado, tablas fila por fila con "Columna: valor").',
+  'Entrega SOLO bloques 🤖 INICIO / 🤖✅ GUARDAR con los nombres exactos de CAMPOS REALES DEL DOCUMENTO (nombre pelado, tablas fila por fila con "Columna: valor").',
   'Incluye únicamente lo que el usuario ya aceptó o que tú entregaste como definitivo; si hubo varias versiones, la última aceptada. NO inventes ni rellenes lo que no se acordó.',
   'Las fechas de la campaña activa NO van por chat; el producto solo si se acordó por chat al arrancar la campaña (campo "Producto de la campaña"). Sin texto antes, entre ni después de los bloques. Si no hay nada acordado, responde exactamente: SIN_CAMBIOS',
 ].join(' ');
@@ -872,7 +903,7 @@ async function manejarChatTemporada(req, res) {
   const limpio = validos
     .slice(-BUILDER_MAX_MESSAGES)
     .map((m) => ({ role: m.role, content: m.content }));
-  // accion "extraer": la página pide sacar de TODA la conversación lo ya acordado, en bloques ⚠️INICIO/⚠️GUARDAR, para
+  // accion "extraer": la página pide sacar de TODA la conversación lo ya acordado, en bloques 🤖 INICIO/🤖✅ GUARDAR, para
   // llenar los cuadros del Documento (cuando el Jefe no los entregó, o al pulsar "Llenar cuadros con lo platicado").
   const extraer = body.accion === 'extraer';
   if (extraer) {

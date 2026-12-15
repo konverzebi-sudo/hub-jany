@@ -1,6 +1,6 @@
 # Taller "Tu Primer Asistente con IA" — estado, decisiones y pendientes
 
-Taller: **3 de diciembre de 2026, 11:00** (hora del centro de México). Actualizado: 2026-11-18.
+Taller: **3 de diciembre de 2026, 11:00** (hora del centro de México). Actualizado: 2026-12-07.
 
 Este documento es el respaldo del trabajo hecho en el chat. Con esto se puede retomar en una conversación nueva sin perder nada.
 
@@ -86,6 +86,75 @@ Este documento es el respaldo del trabajo hecho en el chat. Con esto se puede re
 - SQL 24: la dinámica 3 de la Master Class pasa a los 25 conceptos (modo `bloques`), copiados de primer-agente.
 - Jany va a mandar 5 en total.
 
+## Semana del taller: últimos cambios y clase en vivo (2026-12-02 al 12-07)
+
+Respaldo del chat largo de preparación y del día de la clase. Todo lo de esta lista está **mergeado y en línea**.
+
+### Guía (`guia-taller-ia.html`)
+
+- **Desbloqueo en pareja:** al abrir "Empieza por aquí" (clase 1) también se abre "Rompehielo" (clase 2) (`alternarClase`).
+- **Nombres de las dinámicas:** diapositiva 4 = "Dinámica 1 · ¡Presume TU NEGOCIO!" (misma pregunta de "a qué te dedicas"); diapositiva 9 = "Dinámica 2 · ¿Qué delegarías?" (`LINEA_TIEMPO`).
+- **Sección 10b "¡Obtén tu Hub de Jefes!"** (clase `9H` en `CURSO`):
+  - tablero de muestra interactivo (no funciona de verdad) en `taller-app/hub-muestra.html`: 12 Jefes con ejemplos de una pizzería, marketing y ventas. Todos los botones llevan a la página de venta.
+  - abajo, foto con precio (`img/hub-obten-abajo.webp`): **$3,700 HOY**, $5,800 tachado, a todo lo ancho, fondo blanco. Lleva a `https://clase.jefeshub.com/landing-hub-de-jefes-page`.
+- **Todo el manual al 80 %** en pantallas de 900 px o más (`html { zoom: .8 }`), y la barra morada llega hasta abajo (`aside { top:0; bottom:0 }`).
+- **Panel del ponente:** botón de candado por sección dentro del detalle; en "10 · Análisis del taller", botón **Enviar todos al Hub** (manda a todos los alumnos a la sección del Hub).
+- **"Abrir en ChatGPT"** primero copia el prompt y luego abre ChatGPT; "Copiar prompt" solo copia (ya no abre la ventana grande).
+- **Logo sin fondo:** en "Borra el fondo" hay un botón que descarga el logo que el alumno subió en el brief (`taller-app/?embed=marca&descargar=1`).
+- **Zoom y plan B de YouTube**, junto al círculo de Zoom (mismo estilo):
+  - 🎥 azul = Zoom
+  - ▶ rojo = YouTube para la computadora
+  - 📱 rojo = YouTube para el celular
+  - El canal activo lleva un aro lima.
+  - **Un clic** abre el link (el de Zoom abre la sesión: `https://zoom.us/s/6215331135`).
+  - **Doble clic** elige ese canal como transmisión oficial para los alumnos.
+  - **Clic derecho** permite ver o editar el link.
+  - Links guardados (llave `planblinks`):
+    - computadora: `https://youtube.com/live/ApTTHVXGKHQ?feature=share`
+    - celular: `https://youtube.com/live/Aj37bqUkIm4?feature=share`
+  - El plan B quedó **apagado** (llave `planb`).
+  - El panel verde de plan B se quitó; solo quedan los dos links que se pueden editar.
+
+### Plataforma (`taller-app/index.html`)
+
+- **Dinámica 3:** los botones se pintan según cuántos toques tienen, de azul oscuro (pocos) a rojo (muchos), y debajo aparece la leyenda de colores.
+- **Logo de ChatGPT** arreglado (`img/prompts/logo-chatgpt.svg`).
+- **Superprompt:** guía a los alumnos a la sección Imágenes IA para hacer imágenes y videos.
+- **Brief:** botón para descargar el logo sin fondo.
+- **Balance:** las métricas tienen nombres más claros.
+
+### YouTube como respaldo (cómo se armó)
+
+- La transmisión se hizo desde YouTube Studio, en "Transmitir en vivo", eligiendo el **celular** como cámara. El link del celular se puede volver a usar.
+- Va con retraso de varios segundos; para bajarlo, se elige "latencia ultrabaja" en la configuración de la transmisión.
+
+### Durante la clase (3 dic)
+
+- **Cámara de Zoom:** en el cuadro del ponente de la guía sale "Tu Zoom está en la app de Zoom". Así está hecho: Jany se ve en la app de Zoom. Si la cámara sale negra, hay que cerrar YouTube u otra app que esté usando la cámara.
+- **Audio:** revisar que el botón diga "Silenciar", elegir el micrófono correcto en la flecha junto a Audio, darle permiso de micrófono en Windows y usar "Probar altavoz y micrófono".
+- **Capacidad:** se revisó para 15 alumnos. Supabase, Vercel y Pages aguantan, y RLS está activado en todas las tablas del taller.
+- **Alumna con problema de acceso:** está en `invitados`, pero reportó que no podía entrar. Quedó pendiente ver qué mensaje le salía.
+
+### PR que se dejaron sin mergear (por decisión de Jany)
+
+- **#508** (cada alumno entra con su correo en la guía) y **#830** (página de gracias, crear cuenta solo con pago): tocan el ecosistema de pagos y accesos, así que **no se mergean**.
+- **#509** (docs viejos): este documento ya lo reemplaza.
+- En una tanda se mergearon también **#748** (cambio al guardado con token maestro, de seguridad), **#855** y **#960** (no son del taller). Falta que Jany decida si se revierte #748.
+
+### Pendientes
+
+1. Decidir si se revierte o se revisa #748.
+2. Campos de la campaña: decidir si el prompt solo da el texto o una lista por objetivo para copiar y pegar en el mismo chat. Se preguntó y no hubo respuesta.
+3. Cambiar la clave de Zoom (`1111`): está visible en `taller-app/config.js`. Se cambia en Zoom y luego en el archivo.
+4. Resolver el acceso de la alumna que no pudo entrar.
+
+### Cuidados técnicos
+
+- `guia-taller-ia.html` tiene saltos de línea CRLF: al editar con scripts, revisar que cada búsqueda encuentre el texto. Un `indexOf` que da -1 duplicó el archivo en #993; se cerró y se rehízo como #994.
+- `taller-app/index.html` tiene saltos LF.
+- Antes de subir: revisar la sintaxis de los `<script>` con `node --check` y correr `npm test` (252 pruebas).
+- `notas-canva-finales.sql` es privado: no se sube.
+
 ## Reglas de trabajo (de Jany)
 
 - Textos en primera persona de Jany, español sencillo. "Jefe", nunca "agente". Cambios aditivos.
@@ -94,6 +163,7 @@ Este documento es el respaldo del trabajo hecho en el chat. Con esto se puede re
 - Nada de claves, tokens ni datos personales en el código, en URLs ni en mensajes. La secret key y las claves de Zoom solo en Vercel.
 - Trabajar en worktrees dentro de `_claude_tmp` (el disco C: está lleno).
 - Supabase: Jany corre el SQL en el SQL Editor. Nunca se corre desde aquí.
+- No tocar el ecosistema de pagos y accesos (GHL → ghl-pago → invitados, verificar-pago, crear-clave, links de los correos). Tampoco se cambia nada en GoHighLevel: solo en nuestra plataforma.
 
 ## Cómo retomar en un chat nuevo
 

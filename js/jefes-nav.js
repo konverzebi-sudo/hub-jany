@@ -19,7 +19,7 @@
 
   // slug = ultimo tramo de la URL; files = archivo real por si se abre sin rewrites.
   var JEFES = [
-    { slug: 'jefe-366',              files: ['consultor-366.html'],            icono: 'jefe-366-gris',          nombre: 'Jefe 366' },
+    { slug: 'jefe-366',              files: ['consultor-366.html'],            icono: 'jefe-366-logo-negro', iconoOscuro: 'jefe-366-logo-blanco', nombre: 'Jefe 366' },
     { slug: 'jefe-anuncios',         files: ['jefe-anuncios.html'],            icono: 'jefe-anuncios-logo-negro', iconoOscuro: 'jefe-anuncios-logo-blanco', nombre: 'Jefe de Anuncios' },
     { slug: 'jefe-contenido',        files: ['jefe-contenido-v2.html'],        icono: 'jefe-contenido-logo-negro', iconoOscuro: 'jefe-contenido-logo-blanco', nombre: 'Jefe de Contenido' },
     { slug: 'jefe-produccion-video', files: ['consultor-produccion-video.html'], icono: 'jefe-produccion-video-logo-negro', iconoOscuro: 'jefe-produccion-video-logo-blanco', nombre: 'Jefe de Diseño con IA' },
@@ -73,7 +73,7 @@
     '@keyframes jnEntra{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}',
     '.jn-ico{flex:none;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:20px;line-height:1}',
     '.jn-ico img{width:28px;height:28px;border-radius:8px;object-fit:contain;display:block}',
-    '.jn-ico img[src*="jefe-366-gris"]{width:38px;height:auto;max-height:22px;border-radius:0;margin:0 -5px}',
+    '.jn-ico img[src*="jefe-366-logo"]{width:auto;height:26px;max-width:28px;border-radius:0}',
     '.jn-ico img[src*="jefe-produccion-video-logo"],.jn-ico img[src*="jefe-whatsapp-logo"],.jn-ico img[src*="jefe-finanzas-logo"],.jn-ico img[src*="jefe-faro-logo"]{width:30px;height:auto;max-height:28px;border-radius:0;margin:0 -1px}',
     '.jn-ico img[src*="jefe-herramientas-logo"],.jn-ico img[src*="jefe-prospeccion-logo"]{width:auto;height:28px;max-width:30px;border-radius:0}',
     '.jn-txt{overflow:hidden;text-overflow:ellipsis}',
@@ -81,6 +81,9 @@
     '.jn-foot .jn-toggle{flex:1;min-width:0;width:auto}',
     '.jn-pie-btn{flex:none;width:36px;height:36px;border-radius:50%;border:2px solid #B8F725;background:#B8F725;color:#0F0B16;display:flex;align-items:center;justify-content:center;font:800 16px Barlow,system-ui,sans-serif;text-decoration:none;cursor:pointer;padding:0}',
     '.jn-pie-btn[hidden]{display:none}',
+    '.jn-pie-ayuda{position:relative;overflow:hidden}',
+    '.jn-pie-ayuda.jn-off{background:transparent;color:rgba(243,238,249,.5);border-color:rgba(243,238,249,.5)}',
+    '.jn-pie-ayuda.jn-off::after{content:"";position:absolute;left:-10%;top:50%;width:120%;height:2px;margin-top:-1px;background:rgba(243,238,249,.7);transform:rotate(-45deg)}',
     '.jn-pie-adn{background:transparent;color:inherit;border-color:var(--line,#332A3D);font-size:16px}',
     '.jn-min .jn-foot{flex-direction:column;align-items:stretch}',
     '.jn-min .jn-pie-btn{align-self:center}',
@@ -218,6 +221,13 @@
     // Links de trabajo (carpeta de Drive y Business Manager): mismos círculos que las redes.
     '.jn-links .jn-red-off{opacity:.38;border-style:dashed}',
     '.jn-links .jn-red-off:hover{opacity:1}',
+    // Conectar el Drive: un solo botón para todos los Jefes, bajo la lista de Jefes (sale hasta que ya está conectado).
+    '.jn-drive{padding:4px 12px 10px}',
+    '.jn-drive[hidden]{display:none}',
+    '.jn-drive-btn{width:100%;min-height:40px;padding:8px 14px;border-radius:100px;border:1.5px solid var(--accent,#C0F800);background:var(--accent,#C0F800);color:#0F0B16;font:700 14px Barlow,sans-serif;cursor:pointer}',
+    '.jn-drive-btn.jn-drive-resalta{outline:3px solid #fff;outline-offset:2px}',
+    '.jn-drive-msg{margin:6px 2px 0;font:600 12px Barlow,sans-serif;color:var(--text-dim,#B6A9C7)}',
+    '.jn-min .jn-drive{display:none}',
     // En celular, dejar presionado abre el menú (y no el menú del navegador).
     '.jn-red{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}',
     '.jn-fab,.jn-scrim{display:none}',
@@ -696,6 +706,41 @@
   ];
   function hrefDe(v) { v = (v || '').trim(); return !v ? '' : /^https?:\/\//i.test(v) ? v : 'https://' + v; }
 
+  // Botón «Conectar mi Drive» bajo la lista de Jefes: se configura una vez para todos los Jefes.
+  // Desaparece cuando ya se conectó en este navegador (JHNube.yaConecto). Carga js/nube-drive.js si la página no lo trae.
+  function montarDrive(nav) {
+    var box = nav.querySelector('.jn-drive');
+    if (!box) return;
+    function pintar() {
+      var conecto = !!(window.JHNube && JHNube.yaConecto());
+      box.hidden = conecto;
+      box.innerHTML = conecto ? '' : '<button type="button" class="jn-drive-btn">Conectar mi Drive</button>';
+      if (!conecto && /[?&]conectar=1/.test(location.search)) {
+        var b = box.querySelector('.jn-drive-btn');
+        if (b) b.classList.add('jn-drive-resalta');
+      }
+    }
+    box.addEventListener('click', function (e) {
+      if (!e.target.closest('.jn-drive-btn') || !window.JHNube) return;
+      JHNube.conectar().then(function () {
+        pintar();
+        document.dispatchEvent(new Event('jh-drive-conectado'));
+      }).catch(function () {
+        box.insertAdjacentHTML('beforeend', '<p class="jn-drive-msg">No se conectó tu Drive. Intenta de nuevo.</p>');
+      });
+    });
+    function esperar(n) {
+      if (window.JHNube) return pintar();
+      if (n === 0 && !document.querySelector('script[src="/js/nube-drive.js"]')) {
+        var s = document.createElement('script');
+        s.src = '/js/nube-drive.js';
+        document.head.appendChild(s);
+      }
+      if (n < 60) setTimeout(function () { esperar(n + 1); }, 100);
+    }
+    esperar(0);
+  }
+
   function montarLinks(nav) {
     var cont = nav.querySelector('.jn-links');
     if (!cont) return;
@@ -706,7 +751,9 @@
       var FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       var conectado = !!carpetaHubId();
       var tituloCarpeta = conectado ? 'Carpeta Hub de Jefes en tu Drive' : 'Conecta tu Drive para crear la carpeta Hub de Jefes';
-      var carpetaFija = '<a class="jn-red" href="' + esc(carpetaHubHref()) + '" title="' + tituloCarpeta + '" aria-label="' + tituloCarpeta + '">' + FOLDER + '</a>';
+      // Con el Drive conectado, la carpeta abre en una pestaña nueva (no saca de la plataforma).
+      var abreNueva = conectado ? ' target="_blank" rel="noopener"' : '';
+      var carpetaFija = '<a class="jn-red" href="' + esc(carpetaHubHref()) + '"' + abreNueva + ' title="' + tituloCarpeta + '" aria-label="' + tituloCarpeta + '">' + FOLDER + '</a>';
       var misArchivos = '<a class="jn-red" href="' + prefix + '/archivos" title="Mis archivos" aria-label="Mis archivos">' + FOLDER + '</a>';
       cont.innerHTML = '<div class="jn-sec">Links de trabajo</div><div class="jn-redes">' + misArchivos + carpetaFija + LINKS.map(function (l) {
         var v = (valores[l.k] || '').trim();
@@ -1117,7 +1164,7 @@
     });
     html += '</div>';
     // Redes del negocio y luego Configuracion (ADN) al final de la lista, con un espacio antes.
-    html += '<div class="jn-spacer"></div><div class="jn-links" aria-label="Links de trabajo"></div><div class="jn-redes" aria-label="Mis redes"></div>';
+    html += '<div class="jn-drive" hidden></div><div class="jn-spacer"></div><div class="jn-links" aria-label="Links de trabajo"></div><div class="jn-redes" aria-label="Mis redes"></div>';
     html += '</div><div class="jn-foot"><button type="button" class="jn-toggle" aria-label="Mostrar u ocultar la barra de Jefes">' +
       chevron() + '<span>Ocultar barra</span></button>' +
       '<a class="jn-pie-btn jn-pie-adn" href="' + prefix + '/adn" title="ADN del negocio" aria-label="ADN del negocio">🧬</a>' +
@@ -1126,6 +1173,7 @@
     nav.innerHTML = html;
     montarRedes(nav);
     montarLinks(nav);
+    montarDrive(nav);
     presionLarga(nav.querySelector('.jn-redes'));
     montarOrden(nav);
 
@@ -1176,10 +1224,30 @@
       o.addEventListener('click', function (e) { if (e.target === o || e.target.tagName === 'BUTTON') o.remove(); });
       document.body.appendChild(o);
     }
-    if (ayuda) ayuda.addEventListener('click', function () {
-      if (window.GuiaJefe && window.GuiaJefe.tiene && window.GuiaJefe.tiene()) { window.GuiaJefe.ayuda(); return; }
-      sinGuia();
-    });
+    // Doble clic al "?" apaga (o vuelve a encender) la guía automática: ya no se abre sola en ningún Jefe.
+    // Un clic solo abre la guía a mano; se espera un instante para no abrirla en el primer clic del doble.
+    var ayudaT = null;
+    function guiaApagada() { try { return localStorage.getItem('gj_auto_off') === '1'; } catch (e) { return false; } }
+    function pintarAyuda() {
+      var off = guiaApagada();
+      ayuda.classList.toggle('jn-off', off);
+      ayuda.title = off ? 'Guía apagada: no se abre sola. Doble clic para encenderla' : 'Guía de uso. Doble clic para apagar la guía automática';
+    }
+    if (ayuda) {
+      pintarAyuda();
+      ayuda.addEventListener('click', function () {
+        clearTimeout(ayudaT);
+        ayudaT = setTimeout(function () {
+          if (window.GuiaJefe && window.GuiaJefe.tiene && window.GuiaJefe.tiene()) window.GuiaJefe.ayuda();
+          else sinGuia();
+        }, 260);
+      });
+      ayuda.addEventListener('dblclick', function () {
+        clearTimeout(ayudaT); ayudaT = null;
+        try { localStorage.setItem('gj_auto_off', guiaApagada() ? '0' : '1'); } catch (e) {}
+        pintarAyuda();
+      });
+    }
 
     function abrir(v) { document.body.classList.add('jn-anim'); document.body.classList.toggle('jn-open', v); }
     fab.addEventListener('click', function () { abrir(true); });
