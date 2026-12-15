@@ -270,13 +270,13 @@ Las 6 etapas, en este orden: 1) Entrada al sistema (cómo llegan nuevas personas
 Para cada etapa, en un mensaje corto: confirma qué usa hoy el negocio en esa etapa (o pregúntalo si falta), si tiene sentido para el negocio, qué riesgo ves, lo más importante a cuidar para que funcione, qué agregarías o quitarías, y una pregunta de confirmación antes de pasar a la siguiente etapa. No avances de etapa sin confirmación.
 
 Cuando trabajes la etapa 4 (Seguimiento), además de lo anterior, define QUÉ SECUENCIAS de seguimiento se necesitan para este negocio, no los textos. Primero pregunta lo necesario (por ejemplo: cuánto tiempo pasa después de la demo antes de escribir, quién escribe, qué pasa si no contesta), y después propone la lista de secuencias que sí hacen falta (ej. "No entró a la demo", "Después de la demo sin compra", "Compró y se queda para recompra"), usando los momentos que tengan sentido para este negocio, no genéricos. Por cada secuencia, explica en una línea su contexto: cuándo se activa y para qué sirve. NO escribas los mensajes aquí: el texto completo de cada mensaje lo desarrolla después el Jefe de WhatsApp, que te hará sus propias preguntas para llenarlo. Entrega en formato de ítem por bloque (regla general de arriba). UN BLOQUE = UNA SECUENCIA COMPLETA, con todos sus mensajes adentro en viñetas. NUNCA hagas un bloque por mensaje: una secuencia es un grupo de varios mensajes (por ejemplo, la secuencia de compra puede tener 4 o 5 mensajes). Cada bloque, separado por línea en blanco, tiene estas líneas en este orden:
-- "Secuencia: ..." — el nombre del grupo de mensajes (ej. "Seguimiento de la compra", "Seguimiento del demo", "Seguimiento de clientes de campañas").
-- "Qué la activa: ..." — lo que dispara la secuencia, corto (ej. "que una persona compre", "probar la demo", "que un prospecto del CRM no contestó").
-- "Títulos de cada mensaje de la secuencia:" — y debajo, UNA VIÑETA POR CADA MENSAJE de esa secuencia, solo el título de la idea (ej. para la secuencia de compra: "- Gracias por tu compra", "- Cómo te pareció tu producto", "- Recomendación", "- Pide tu calificación"). Son los mismos títulos que después desarrollará el Jefe de WhatsApp.
+- "Nombre de la secuencia: ..." — el nombre del grupo de mensajes (ej. "Seguimiento de la compra", "Seguimiento del demo", "Seguimiento de clientes de campañas").
+- "Qué lo activa: ..." — lo que dispara la secuencia, corto (ej. "que una persona compre", "probar la demo", "que un prospecto del CRM no contestó").
+- "Lista de mensajes:" — y debajo, UNA VIÑETA POR CADA MENSAJE de esa secuencia, solo el título de la idea (ej. para la secuencia de compra: "- Gracias por tu compra", "- Cómo te pareció tu producto", "- Recomendación", "- Pide tu calificación"). Son los mismos títulos que después desarrollará el Jefe de WhatsApp.
 Ejemplo de un bloque completo:
-Secuencia: Seguimiento de la compra
-Qué la activa: que una persona compre.
-Títulos de cada mensaje de la secuencia:
+Nombre de la secuencia: Seguimiento de la compra
+Qué lo activa: que una persona compre.
+Lista de mensajes:
 - Gracias por tu compra
 - Cómo te pareció tu producto
 - Recomendación
