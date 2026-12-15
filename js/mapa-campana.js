@@ -265,6 +265,77 @@
     return mapa.nodos.some(function (n) { return n.de === 'raiz' && RICOS[n.tipo] && (n.piezas || []).length; });
   }
 
+  // ── Ecosistema armado desde el Jefe 366 ──────────────────────────────────────────────────────
+  // eco: { nombre?, web:{landing,pago,gracias}, secuencias:[{titulo,activa,mensajes:[...]}] }
+  // Junta en el mapa los links del sitio y las secuencias de WhatsApp, y deja las campañas de contenido, historias y anuncios.
+  // Lo que todavía no existe (campañas sin piezas, páginas sin link) se marca prox:true y se dibuja claro con "Próximamente".
+  // Es idempotente: cada tarjeta que pone el Jefe 366 lleva eco (true o 'seq:<nombre>') y se reutiliza la próxima vez.
+  function textoNorm(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim(); }
+  function linkHttps(v) { v = String(v || '').trim(); return v ? (/^https?:\/\//i.test(v) ? v : 'https://' + v) : ''; }
+  function armarEcosistema(mapa, eco) {
+    if (!mapa || !eco) return false;
+    var antes = JSON.stringify(mapa.nodos);
+    var web = eco.web || {};
+    var raiz = mapa.nodos.find(function (n) { return n.id === 'raiz'; });
+    // El producto es la tarjeta de producto que ya cuelga de la raíz ("Tu ecosistema completo") o, si no hay, la raíz.
+    var P = mapa.nodos.find(function (n) { return n.tipo === 'producto' && n.id !== 'raiz'; }) || raiz;
+    if (!P) return false;
+    if (P === raiz && eco.nombre) P.titulo = eco.nombre;
+    function hijo(padre, tipo) { return padre ? mapa.nodos.find(function (n) { return n.de === padre.id && n.tipo === tipo; }) : null; }
+    function asegurar(padre, tipo, titulo) {
+      var h = hijo(padre, tipo);
+      if (h) return h;
+      h = crearNodo(mapa, padre.id, tipo, { titulo: titulo });
+      if (h) { h.eco = true; h.prox = true; }
+      return h;
+    }
+    asegurar(P, 'contenido', 'Campaña de contenido');
+    asegurar(P, 'historias', 'Campaña de historias');
+    var anu = asegurar(P, 'anuncios', 'Campaña de anuncios');
+    var obj = asegurar(anu, 'objetivo', 'Objetivo de Meta Ads');
+    // La landing y sus páginas: si ya hay una landing en este producto se usa; si no, se crea una (con las 3 páginas) colgada del objetivo.
+    var L = mapa.nodos.find(function (n) { return n.tipo === 'landing' && desciende(mapa, n.id, P.id); });
+    if (!L && obj) {
+      L = crearNodo(mapa, obj.id, 'landing', { titulo: 'Landing page' });
+      if (L) {
+        var c0 = L;
+        L.eco = true; L.prox = true;
+        ['pago', 'gracias', 'acceso'].forEach(function (t) { c0 = hijo(c0, t); if (c0) { c0.eco = true; c0.prox = true; } });
+      }
+    }
+    var cadena = [], acceso = null, gracias = null;
+    if (L) {
+      cadena.push(L);
+      ['pago', 'gracias', 'acceso'].forEach(function (t) { var h = hijo(cadena[cadena.length - 1], t); if (h) cadena.push(h); });
+      acceso = cadena.find(function (n) { return n.tipo === 'acceso'; }) || null;
+      gracias = cadena.find(function (n) { return n.tipo === 'gracias'; }) || null;
+      var links = { landing: linkHttps(web.landing), pago: linkHttps(web.pago), gracias: linkHttps(web.gracias), acceso: '' };
+      cadena.forEach(function (n) {
+        var v = links[n.tipo];
+        if (v && (!n.link || n.eco)) n.link = v;
+        if (n.eco) n.prox = !n.link;
+      });
+    }
+    // Las secuencias de WhatsApp van donde mejor encajan: la del demo cuelga de la landing, las de compra y clientes del acceso
+    // (o de la página de gracias) y las demás (prospectos fríos, campañas) del objetivo de los anuncios.
+    var vivas = {};
+    (eco.secuencias || []).forEach(function (s) {
+      if (!s || !s.titulo) return;
+      var k = 'seq:' + textoNorm(s.titulo);
+      vivas[k] = 1;
+      var t = textoNorm(s.titulo + ' ' + (s.activa || ''));
+      var padre = /demo|prueba/.test(t) ? L : /compra|cliente|recompra|fideliz|postventa/.test(t) ? (acceso || gracias || L) : obj;
+      padre = padre || obj || P;
+      var n = mapa.nodos.find(function (x) { return x.eco === k; });
+      if (!n) { n = crearNodo(mapa, padre.id, 'seg_wa', { titulo: s.titulo }); if (!n) return; n.eco = k; }
+      n.titulo = s.titulo; n.activa = s.activa || ''; n.mensajes = (s.mensajes || []).slice();
+    });
+    // Una secuencia que ya no está en el Jefe 366 se quita del mapa.
+    mapa.nodos.filter(function (n) { return typeof n.eco === 'string' && n.eco.indexOf('seq:') === 0 && !vivas[n.eco]; })
+      .forEach(function (n) { quitarNodo(mapa, n.id); });
+    return JSON.stringify(mapa.nodos) !== antes;
+  }
+
   // Líneas entre padre e hijo. `med` (opcional) = tamaños reales medidos en pantalla { id:{w,h} }.
   function conexiones(mapa, med) {
     var pos = {};
@@ -457,7 +528,15 @@
     '.mc-card.mini{width:64px;min-height:64px;height:64px;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;background:#E4E6DB}' +
     '.mc-card.mini .mc-tipo,.mc-card.mini .mc-tit{display:none}' +
     '.mc-card.mini .mc-cab{margin:0}' +
-    '.mc-card.mini .mc-sub{position:absolute;top:70px;left:-40px;width:144px;text-align:center;font-weight:700;color:#0F0E0C;font-size:12px}';
+    '.mc-card.mini .mc-sub{position:absolute;top:70px;left:-40px;width:144px;text-align:center;font-weight:700;color:#0F0E0C;font-size:12px}' +
+    // Lo que todavía no existe: colores muy clarito y la leyenda "Próximamente".
+    '.mc-card.prox{opacity:.55;transition:opacity .15s}.mc-card.prox:hover{opacity:1}' +
+    '.mc-card.rico.prox{border:1.5px dashed #C9CDBE;background:#FAFBF6;box-shadow:none}' +
+    '.mc-card.prox .mc-rc-logo{background:#EEF6C8}.mc-card.prox .mc-rc-t{color:#5D6055}' +
+    '.mc-card.prox .mc-rc-num{color:#9AA08C}.mc-card.prox .mc-rc-ir{background:#EEF6C8}' +
+    '.mc-card.prox .mc-disc{border-style:dashed;background:#FAFBF6}' +
+    '.mc-pildora.prox{background:#EEF6C8;color:#5D6055}' +
+    '.mc-pildora{max-width:220px;overflow:hidden;text-overflow:ellipsis}';
   var cssPuesto = false;
   function ponerCss() { if (cssPuesto || typeof document === 'undefined') return; cssPuesto = true; var s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); }
   var P = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
@@ -660,7 +739,8 @@
     // Tarjeta grande tipo Jefe. En Anuncios las tres etapas van en la misma tarjeta, separadas por una línea.
     function htmlRico(n) {
       var j = JEFE[n.tipo], mias = piezasDe(n), c = mias.length, cuerpo;
-      if (!c) cuerpo = '<div class="mc-rc-vacio">Todavía no hay piezas elegidas. Toca "Elegir piezas".</div>';
+      if (!c && n.prox) cuerpo = '<div class="mc-rc-vacio"><b>Próximamente</b> · tu ' + (n.tipo === 'anuncios' ? 'campaña de anuncios' : n.tipo === 'historias' ? 'campaña de historias' : 'campaña de contenido') + '. Aquí se conectará lo que vayas creando.</div>';
+      else if (!c) cuerpo = '<div class="mc-rc-vacio">Todavía no hay piezas elegidas. Toca "Elegir piezas".</div>';
       else if (n.tipo === 'anuncios') {
         var grupos = FASES.map(function (f) { return { t: f.t, ps: [] }; });
         grupos.push({ t: 'Sin etapa', ps: [] });
@@ -693,20 +773,24 @@
       var pild = '';
       if (tp === 'objetivo') { var mo = META_OBJ.find(function (o) { return o.k === n.objetivo; }); pild = 'Campaña de: ' + (mo ? mo.t : 'objetivo'); }
       else if (tp === 'seg_correo') pild = 'Seguimiento correo';
-      else if (tp === 'seg_wa') pild = 'Seguim. WhatsApp';
+      else if (tp === 'seg_wa') pild = (n.eco && n.titulo) ? n.titulo : 'Seguim. WhatsApp';
+      var prox = !!n.prox && !n.link;
+      if (prox && !pild) pild = 'Próximamente';
+      // Las secuencias que vienen del Jefe 366 muestran al pasar el ratón cuándo se activan y sus mensajes.
+      var tip = n.titulo + (n.activa ? '\nActiva: ' + n.activa : '') + ((n.mensajes || []).length ? '\n' + n.mensajes.map(function (m) { return '• ' + String(m).replace(/^[\s💬➕•\-]+/, ''); }).join('\n') : '');
       var boton = '<button type="button" class="mc-plus' + (tiene ? '' : ' fin') + '" data-plus="' + n.id + '" aria-label="Agregar a esta tarjeta" title="Agregar">+</button>';
-      return '<div class="' + cls + ' nodo" data-id="' + n.id + '" style="' + pos + ';--dh:' + d + 'px" title="' + esc(n.titulo) + '">' +
+      return '<div class="' + cls + (prox ? ' prox' : '') + ' nodo" data-id="' + n.id + '" style="' + pos + ';--dh:' + d + 'px" title="' + esc(tip) + '">' +
         '<div class="mc-disc ' + clase + (vista ? ' vista' : '') + '" style="width:' + d + 'px;height:' + d + 'px">' +
           (vista ? '<iframe src="' + esc(n.link) + '" loading="lazy" tabindex="-1" scrolling="no" aria-hidden="true" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin"></iframe>' : '') +
           (ICONOS[tp] || '') + (texto ? '<span>' + esc(texto) + '</span>' : '') + '</div>' +
-        (pild ? '<span class="mc-pildora">' + esc(pild) + '</span>' : '') + boton + '</div>';
+        (pild ? '<span class="mc-pildora' + (prox && pild === 'Próximamente' ? ' prox' : '') + '">' + esc(pild) + '</span>' : '') + boton + '</div>';
     }
     function dibujar() {
       tarj.innerHTML = st.mapa.nodos.map(function (n) {
         var tipo = TIPOS[n.tipo] || { t: n.tipo, hijos: [] };
         // Cada tarjeta tiene su "+": abre el menú con todas las opciones.
         var boton = '<button type="button" class="mc-plus" data-plus="' + n.id + '" aria-label="Agregar a esta tarjeta" title="Agregar">+</button>';
-        var cls = 'mc-card' + (RICOS[n.tipo] ? ' rico' + (n.h ? ' fijo' : '') + (n.todo ? ' todo' : '') : '') + (n.tipo === 'producto' ? ' raiz' : '') + (PAGINAS[n.tipo] ? ' pagina' : '') + (MINI[n.tipo] ? ' mini' : '') + (st.sel === n.id ? ' sel' : '');
+        var cls = 'mc-card' + (RICOS[n.tipo] ? ' rico' + (n.h ? ' fijo' : '') + (n.todo ? ' todo' : '') : '') + (n.tipo === 'producto' ? ' raiz' : '') + (PAGINAS[n.tipo] ? ' pagina' : '') + (MINI[n.tipo] ? ' mini' : '') + (st.sel === n.id ? ' sel' : '') + (RICOS[n.tipo] && n.prox && !piezasDe(n).length ? ' prox' : '');
         var pos = 'left:' + n.x + 'px;top:' + n.y + 'px' + (RICOS[n.tipo] ? (n.w ? ';width:' + n.w + 'px' : '') + (n.h ? ';height:' + n.h + 'px' : '') : '');
         if (RICOS[n.tipo]) return '<div class="' + cls + '" data-id="' + n.id + '" style="' + pos + '">' + htmlRico(n) + boton + '</div>';
         if (DISCOS[n.tipo]) return htmlDisco(n, cls, pos);
@@ -1157,12 +1241,14 @@
           if (raiz && opts.titulo) raiz.titulo = opts.titulo;
           if (cambio) acomodarUI(); else { dibujar(); verTodo(0.85); }
         } else if (opts.productoActual && traerPiezas(st.mapa, PZ)) { acomodarUI(); }
+        // Ecosistema del Jefe 366: se juntan los links del sitio y las secuencias, y lo que falta sale como "Próximamente".
+        if (opts.eco && armarEcosistema(st.mapa, opts.eco)) acomodarUI();
       }).catch(function () {});
     }
   }
 
   return {
-    TIPOS: TIPOS, META_OBJ: META_OBJ, traerPiezasPorProducto: traerPiezasPorProducto, hayRevueltas: hayRevueltas, FASES: FASES, ANCHO: ANCHO, ALTO: ALTO, ANCHO_RICO: ANCHO_RICO, SUGERIDOS: SUGERIDOS,
+    TIPOS: TIPOS, META_OBJ: META_OBJ, armarEcosistema: armarEcosistema, traerPiezasPorProducto: traerPiezasPorProducto, hayRevueltas: hayRevueltas, FASES: FASES, ANCHO: ANCHO, ALTO: ALTO, ANCHO_RICO: ANCHO_RICO, SUGERIDOS: SUGERIDOS,
     mapaVacio: mapaVacio, agregarHijo: agregarHijo, crearNodo: crearNodo, puedeUnir: puedeUnir, desciende: desciende,
     fusionarAnuncios: fusionarAnuncios, migrar: migrar, acomodar: acomodar, alinear: alinear, anchoDe: anchoDe, altoDe: altoDe,
     lineaEstado: lineaEstado, traerPiezas: traerPiezas, quitarNodo: quitarNodo, conexiones: conexiones, montar: montar

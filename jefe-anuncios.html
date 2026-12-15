@@ -754,6 +754,12 @@
   .chat-msg-actions button.done{color:#15803D;pointer-events:none;}
   .chat-empty{color:var(--text-dim);font-size:15px;}
 
+  /* Ecosistema en ventana (desde el Jefe 366): solo el mapa, sin barra, pestañas ni chat */
+  html.embed-eco body>*:not(.wrap):not(script):not(style){display:none!important}
+  html.embed-eco .wrap>*:not(#content){display:none!important}
+  html.embed-eco body{background:transparent!important;margin:0!important;padding:0!important}
+  html.embed-eco .wrap{padding:8px!important;margin:0!important;max-width:none!important}
+  html.embed-eco .est-mapa>.est-sec-t,html.embed-eco .hack-final-box{display:none!important}
   /* ESTRUCTURA DE ADS: Campaña > Conjunto de Anuncios > (nota + link a Anuncios) */
   .campana-card{background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:20px;padding:22px 24px;margin-bottom:18px;display:flex;flex-direction:column;gap:16px;box-shadow:var(--shadow-card);}
   .campana-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
@@ -1406,8 +1412,15 @@ let ultimaVista = '';
 // Al recargar la página se vuelve a la sección donde estabas (1, 2 o 3), no al inicio.
 const CLAVE_TAB = 'jh-anuncios-tab:' + CLIENTE_ID;
 try{ const t = sessionStorage.getItem(CLAVE_TAB); if(['generador','guardadas','estructura'].includes(t)) currentTab = t; }catch(e){}
+// "Ver ecosistema" (Jefe 366) llega con ?ecosistema=1: se abre directo la sección 3 (Estructura de Ads, el mapa).
+// Con &embed=1 (ventana dentro del Jefe 366) solo se ve el mapa y no se toca la sección recordada de esta página.
+const PARAMS_ECO = new URLSearchParams(location.search);
+const ECO_PEDIDO = PARAMS_ECO.get('ecosistema') === '1';
+const EMBED_ECO = ECO_PEDIDO && PARAMS_ECO.get('embed') === '1' && window.parent !== window;
+if(ECO_PEDIDO) currentTab = 'estructura';
+if(EMBED_ECO) document.documentElement.classList.add('embed-eco');
 function render(){
-  try{ sessionStorage.setItem(CLAVE_TAB, currentTab || ''); }catch(e){}
+  if(!EMBED_ECO){ try{ sessionStorage.setItem(CLAVE_TAB, currentTab || ''); }catch(e){} }
   const yAntes = window.scrollY, mismaVista = (ultimaVista === currentTab); ultimaVista = currentTab; // al elegir algo la página se queda donde estaba
   pintarStepper();
   if(chatClave!==null && claveChatActual()!==chatClave){ chatMessages = []; cargarChatPersistido(); }
@@ -2330,10 +2343,29 @@ function renderMapaEst(container){
   const titulo = prod ? prod.nombre : (grupo ? grupo.nombre : 'Tu ecosistema completo');
   if(!window.MapaCampana){ host.textContent = 'No se pudo cargar el mapa. Recarga la página.'; return; }
   host.innerHTML = '<p class="mc-ayuda" style="font-size:13px;color:#5D6055">Cargando el mapa…</p>';
-  piezasParaMapa().then(piezas=>{ if(host.isConnected) montarMapaEst(host, titulo, piezas); });
+  Promise.all([piezasParaMapa(), ecosistema366ParaMapa()]).then(([piezas, eco])=>{ if(host.isConnected) montarMapaEst(host, titulo, piezas, eco); });
+  if(ECO_PEDIDO) setTimeout(()=>{ try{ wrap.scrollIntoView({block:'start'}); }catch(e){} }, 400);
 }
-function montarMapaEst(host, titulo, piezasCargadas){
+// Lo que el Jefe 366 ya sabe de este negocio: links del sitio (Sistema para vender) y secuencias de WhatsApp (Plan de seguimiento).
+// El mapa los acomoda donde van y deja como "Próximamente" lo que todavía no existe. Solo se arma si hay algo o si se pidió el ecosistema.
+async function ecosistema366ParaMapa(){
+  let web = {}, sistemas = [];
+  try{ const r = await window.storage.get(CLIENTE_ID + ':brand-book.ecosistema-web'); web = r && r.value ? JSON.parse(r.value) : {}; }catch(e){ web = {}; }
+  try{ const r = await window.storage.get(CLIENTE_ID + ':brand-book.366-sistema'); const d = r && r.value ? JSON.parse(r.value) : {}; sistemas = Array.isArray(d.lista) ? d.lista : []; }catch(e){ sistemas = []; }
+  const prod = productos.find(p=>p&&p.id===productoId);
+  // Con un producto elegido se usa el sistema que se llama igual; si no, el único (o el primero) que haya.
+  const sis = (prod && sistemas.find(s=>s && claveNombre(s.nombre||'')===claveNombre(prod.nombre||''))) || sistemas[0] || null;
+  const secuencias = ((sis && sis.secuencia_seguimiento) || []).filter(f=>f && f.titulo).map(f=>({
+    titulo: String(f.titulo).trim(), activa: String(f.activa||'').trim(),
+    mensajes: String(f.mensaje||'').split('\n').map(x=>x.trim()).filter(Boolean)
+  }));
+  const hayWeb = !!(web && (web.landing || web.pago || web.gracias));
+  if(!ECO_PEDIDO && !hayWeb && !secuencias.length) return null;
+  return { nombre: (!productoId && !grupoId && sis && sis.nombre) ? sis.nombre : '', web: web || {}, secuencias };
+}
+function montarMapaEst(host, titulo, piezasCargadas, eco){
   window.MapaCampana.montar(host, {
+    eco: eco || null,
     key: CLIENTE_ID + ':anuncios-mapa:' + (productoId || grupoId || 'todo'),
     titulo,
     storage: window.storage,
@@ -4789,7 +4821,8 @@ cargarInicial().then(async ()=>{
   // El chat ya no es lo primero: se abre directo en el Generador con IA, salvo que se recargue la página: ahí vuelve a la sección donde estabas.
   irATab(llegada ? 'generador' : (currentTab || 'generador'));
   // Se abre sola solo si no se ha visto y no se apagó la guía (doble clic al "?" de la barra). Llegar desde otro Jefe ya no la vuelve a abrir.
-  if(!tutVisto() && !(function(){ try{ return localStorage.getItem('gj_auto_off')==='1'; }catch(e){ return false; } })()) setTimeout(tutIniciar, 900);
+  // (Si se llega desde "Ver ecosistema" no se abre: el tutorial regresaría al Generador.)
+  if(!ECO_PEDIDO && !tutVisto() && !(function(){ try{ return localStorage.getItem('gj_auto_off')==='1'; }catch(e){ return false; } })()) setTimeout(tutIniciar, 900);
 });
 </script>
 <script src="/js/jefes-nav.js" defer></script>
