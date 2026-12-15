@@ -667,6 +667,13 @@
     .plan-tabla .plan-agregar td { background: transparent; }
     .seq-tabla th:first-child, .seq-tabla td:first-child { width: 18%; }
     /* Sitio web y links de trabajo (Sistema para vender 366) */
+    .eco-ov { position: fixed; inset: 0; z-index: 10000; background: rgba(15,14,12,.55); display: flex; align-items: center; justify-content: center; padding: 14px; }
+    .eco-ov-box { width: min(1280px, 100%); height: 100%; background: #fff; border-radius: 18px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
+    .eco-ov-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom: 1.5px solid #E4E6DB; font: 400 22px "Bebas Neue", sans-serif; letter-spacing: .02em; }
+    .eco-ov-bar span { display: flex; align-items: center; gap: 12px; font: 700 13px Barlow, sans-serif; }
+    .eco-ov-ir { color: #0F0E0C; text-decoration: underline; }
+    .eco-ov-x { width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid #0F0E0C; background: #fff; color: #0F0E0C; font-size: 15px; cursor: pointer; }
+    .eco-ov iframe { flex: 1; width: 100%; border: 0; background: #fff; }
     .eco-web-card { margin-top: 18px; background: var(--surface-2); border: 1.5px solid var(--line); border-radius: 14px; padding: 16px 16px 14px; }
     .eco-web-t { margin: 0 0 4px; font-family: "Inter Tight", sans-serif; font-weight: 800; font-size: 16px; color: var(--text); }
     .eco-web-help { margin: 0 0 12px; font-size: 12.5px; color: var(--text-dim); line-height: 1.5; }
@@ -4675,6 +4682,31 @@ function pintarBotonEcosistema366(tieneDatos) {
   const rutas = window.__hub && window.__hub.rutas ? window.__hub.rutas('/jefe-anuncios') : null;
   const base = rutas && CLIENTE_ID ? rutas[CLIENTE_ID] : '/jefe-anuncios';
   a.setAttribute('href', base + '?ecosistema=1');
+  if (!a.dataset.popup) {
+    a.dataset.popup = '1';
+    // Clic normal: el mapa se abre aquí mismo en una ventana. Ctrl/clic medio sigue abriendo el Jefe de Anuncios (sección 3).
+    a.addEventListener('click', (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+      e.preventDefault();
+      abrirEcosistemaVentana(a.getAttribute('href'));
+    });
+  }
+}
+// Es el mismo mapa de la sección 3 del Jefe de Anuncios (misma página, solo el mapa): lo que se edita aquí se ve allá y al revés.
+function abrirEcosistemaVentana(href) {
+  const url = new URL(href, location.href);
+  url.searchParams.set('embed', '1');
+  const ov = document.createElement('div');
+  ov.className = 'eco-ov';
+  ov.innerHTML = '<div class="eco-ov-box" role="dialog" aria-modal="true" aria-label="Ecosistema">' +
+    '<div class="eco-ov-bar"><b>Tu ecosistema</b><span><a class="eco-ov-ir" href="' + href.replace(/"/g, '&quot;') + '">Abrir en Jefe de Anuncios ›</a>' +
+    '<button type="button" class="eco-ov-x" aria-label="Cerrar">✕</button></span></div>' +
+    '<iframe title="Ecosistema" src="' + url.pathname + url.search + '"></iframe></div>';
+  const cerrar = () => { ov.remove(); document.removeEventListener('keydown', tecla); };
+  const tecla = (e) => { if (e.key === 'Escape') cerrar(); };
+  ov.addEventListener('click', (e) => { if (e.target === ov || e.target.closest('.eco-ov-x')) cerrar(); });
+  document.addEventListener('keydown', tecla);
+  document.body.appendChild(ov);
 }
 async function cargarEcosistemaWeb() {
   if (!document.getElementById('eco-web-card') || !window.storage) return;

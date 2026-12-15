@@ -164,3 +164,27 @@ test('alinear: respeta quién cuelga de quién y el orden, y quita encimados', (
   assert.ok(b.y >= a.y + M.altoDe(a));
   assert.ok(obj.x > b.x);
 });
+
+test('Ecosistema 366: junta links y secuencias, deja lo que falta como próximamente y no se repite', () => {
+  const m = M.mapaVacio('Mi negocio');
+  const eco = { web: { landing: 'sitio.com/lp', pago: 'https://pago.com', gracias: '' }, secuencias: [
+    { titulo: 'Seguimiento del demo', activa: 'inicia la demo', mensajes: ['💬 A', '➕ B'] },
+    { titulo: 'Seguimiento de la compra', activa: 'compra', mensajes: ['💬 C'] },
+    { titulo: 'Prospectos del CRM', activa: 'responden', mensajes: ['💬 D'] }] };
+  assert.strictEqual(M.armarEcosistema(m, eco), true);
+  assert.strictEqual(M.armarEcosistema(m, eco), false, 'la segunda vez no cambia nada');
+  const por = (t) => m.nodos.find((n) => n.tipo === t);
+  ['contenido', 'historias', 'anuncios'].forEach((t) => assert.ok(por(t).prox, t + ' queda como próximamente'));
+  assert.strictEqual(por('landing').link, 'https://sitio.com/lp');
+  assert.strictEqual(por('landing').prox, false);
+  assert.strictEqual(por('pago').link, 'https://pago.com');
+  assert.ok(por('gracias').prox && por('acceso').prox, 'sin link = próximamente');
+  const seq = (t) => m.nodos.find((n) => n.titulo === t);
+  const tipoPadre = (n) => m.nodos.find((x) => x.id === n.de).tipo;
+  assert.strictEqual(tipoPadre(seq('Seguimiento del demo')), 'landing');
+  assert.strictEqual(tipoPadre(seq('Seguimiento de la compra')), 'acceso');
+  assert.strictEqual(tipoPadre(seq('Prospectos del CRM')), 'objetivo');
+  eco.secuencias.pop();
+  assert.strictEqual(M.armarEcosistema(m, eco), true);
+  assert.strictEqual(m.nodos.filter((n) => n.tipo === 'seg_wa').length, 2, 'la secuencia quitada sale del mapa');
+});
