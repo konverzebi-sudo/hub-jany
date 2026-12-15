@@ -40,6 +40,9 @@ Formato según el tipo:
 - IMAGEN: un solo párrafo en español con sujeto, escena, composición y encuadre, luz, estilo y paleta de colores,
   texto en la imagen (solo si el post lo necesita) y formato (vertical 4:5 para post, 9:16 para reel o historia).
   Cierra con "Evita: ..." y 3 o 4 cosas que no deben aparecer.
+- CARRUSEL (si el formato del post es carrusel): un solo texto con un bloque por lámina, numerados ("Lámina 1 (portada): ...",
+  "Lámina 2: ..." hasta el cierre), siguiendo la sección B de las REGLAS DE CALIDAD: misma paleta y letras en todas,
+  acomodo distinto en cada una, portada que detenga el scroll sola y cierre con una sola acción. Formato 4:5.
 - VIDEO (reglas OBLIGATORIAS, el usuario solo tiene 1-2 generaciones de video gratis al día):
   - Formato vertical 9:16. **Duración: mínimo 15 segundos, siempre**: pide explícitamente "duración total de 15 a 20
     segundos" y haz que las escenas sumen justo eso (nunca menos de 15 ni más de 20).
