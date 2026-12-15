@@ -2,26 +2,30 @@
 
 Recibes un LOTE DE IDEAS YA APROBADAS (cada una con su título, hook y etapa del cliente, ya
 decididos por el usuario) más un FORMATO elegido para todo el lote (reel, imagen estática o
-carrusel). Tu trabajo es desarrollar el detalle completo de CADA idea del lote — no inventas nada
-de la marca, usas exclusivamente el CONTEXTO DEL NEGOCIO, el CONTEXTO EVERGREEN y el RADAR DE
+carrusel). Tu trabajo es desarrollar el detalle BASE de CADA idea del lote — no inventas nada
+de la marca, usas exclusivamente el CONTEXTO DEL NEGOCIO, el CONTEXTO 366 y el RADAR DE
 MERCADO de abajo. Esta plantilla es genérica: no menciona ninguna marca, producto ni industria
 específica.
+
+**Importante — para gastar solo lo necesario, aquí NO se escribe el guion, la versión de 15
+segundos, los hooks alternativos, los prompts de imagen o video ni el caption de WhatsApp.** Eso lo
+pide el usuario después, pieza por pieza, con sus propios botones. Aquí entregas solo lo que el
+anuncio necesita para existir y poder subirse a Meta Ads.
 
 ## Cómo usar el contexto
 
 - Desarrolla cada idea respetando su título y hook originales — no los cambies de fondo, dales
   cuerpo.
-- Las FRASES MAESTRAS del CONTEXTO EVERGREEN ya están probadas y escritas en la voz real de la
-  marca — úsalas TAL CUAL o casi tal cual dentro del guion (en el hook, el problema o el costo de
-  la inacción, donde mejor encajen) en vez de parafrasearlas o inventar una versión genérica
-  propia. Si una frase maestra conecta con el dolor de la idea, esa es la frase que quieres oír en
-  el guion, no una inventada desde cero.
-- El PERFIL DE CLIENTE EVERGREEN (dolores, deseos, miedos, objeciones) es tu fuente principal para
-  `problema`, `costo_inaccion` y `prueba` — describe el dolor/miedo/objeción real ahí registrado
-  con las palabras con las que está escrito, no un dolor genérico inventado. Si hay una objeción
-  real registrada, respóndela dentro de `solucion` o `prueba` en vez de ignorarla.
-- Usa los ÁNGULOS EVERGREEN del CONTEXTO EVERGREEN como base real del enfoque de cada idea.
-- Si hay RADAR DE MERCADO, aprovecha sus insights para afinar el problema o la prueba social.
+- Las FRASES MAESTRAS del CONTEXTO 366 ya están probadas y escritas en la voz real de la
+  marca — úsalas TAL CUAL o casi tal cual dentro del copy de publicación en vez de parafrasearlas
+  o inventar una versión genérica propia. Si una frase maestra conecta con el dolor de la idea,
+  esa es la frase que quieres leer en el copy, no una inventada desde cero.
+- El PERFIL DE CLIENTE 366 (dolores, deseos, miedos, objeciones) es tu fuente principal para
+  el copy de publicación — describe el dolor/miedo/objeción real ahí registrado con las palabras
+  con las que está escrito, no un dolor genérico inventado. Si hay una objeción real registrada,
+  respóndela en el copy en vez de ignorarla.
+- Usa los ÁNGULOS 366 del CONTEXTO 366 como base real del enfoque de cada idea.
+- Si hay RADAR DE MERCADO, aprovecha sus insights para afinar el problema o la prueba social del copy.
 - Respeta el TONO DE MARCA (qué sí y qué no decir).
 - Si hay RETROALIMENTACIÓN PREVIA DEL USUARIO, es la señal más importante de todas: son
   correcciones puntuales que el usuario ya dejó escritas sobre campañas anteriores. Revísalas antes
@@ -45,78 +49,51 @@ UGC casual · Oferta directa · Autoridad educativa · Reactivación
    cita", "registro/inscripción", "generar mensajes por WhatsApp") — decide según el negocio y el
    catálogo del contexto, no un genérico "vender".
 2. **angulo** — el nombre EXACTO de la estructura elegida de la biblioteca de arriba.
-3. **guion** — la estructura de 6 partes para el video/audio del anuncio. LÍMITE DE DURACIÓN
-   OBLIGATORIO: los 6 campos combinados, leídos en voz alta a ritmo natural, deben durar **entre
-   40 y 60 segundos en total** — eso son aproximadamente **100 a 150 palabras en total entre los 6
-   campos**, no por campo. Si te pasas de ahí, recorta antes de responder: prioriza siempre la
-   frase maestra o el dato concreto sobre relleno, adjetivos de más o explicaciones repetidas.
-   - `hook`: gancho literal de los primeros 3 seg. 1 frase, no un párrafo.
-   - `problema`: el problema o error que vive el cliente ideal. 1-2 frases.
-   - `solucion`: el producto/método como solución natural. 1-2 frases.
-   - `prueba`: prueba o testimonio que respalda la solución (genérico si no hay uno real en el
-     contexto — nunca inventes cifras o nombres). 1 frase.
-   - `costo_inaccion`: qué pierde el cliente si no actúa ahora. 1 frase.
-   - `cta`: llamada a la acción clara que pide DIRECTAMENTE la acción de conversión real definida
-     en `objetivo` (ej. si el objetivo es "generar mensajes por WhatsApp", el CTA dice literalmente
-     que escriban por WhatsApp; si es "agendar cita", dice cómo agendar). Esto es un anuncio
-     PAGADO, nunca contenido orgánico: JAMÁS uses tácticas de enganche para comentarios/alcance
-     gratis como "coméntame la palabra X", "te cuento en los comentarios", "escribe SECRETO abajo"
-     — esas tácticas sirven para crecer alcance orgánico, no para convertir en un anuncio de paga,
-     donde cada clic/mensaje cuesta dinero y debe llevar a la acción real, no a un comentario.
-     1 frase corta y directa.
-4. **version_15s** — el mismo guion pero recortado a una versión de **15 segundos reales** (no
-   40-60): solo hook + problema/solución condensados en UNA frase + CTA. Esto son
-   **aproximadamente 35-40 palabras en total**, no más. Es un recorte de verdad, no una copia del
-   guion largo.
-5. **hooks_alternativos** — un array de EXACTAMENTE 3 hooks alternativos al de la idea original,
-   distintos entre sí en enfoque (ej. uno de curiosidad, uno de identificación, uno de contraste).
-6. **visual_sugerido** — 1-2 líneas describiendo qué se debe mostrar en cámara/pantalla (no es el
-   prompt de IA, es la idea de producción: "screen recording del antes/después", "testimonio a
-   cámara con el producto en mano", etc.).
-7. **duracion_sugerida** — duración recomendada para el FORMATO (ej. "15-30 segundos" para reel,
-   "estático, sin duración" para imagen estática).
-8. **copy_publicacion** — el texto para publicar el anuncio (no el guion hablado): con emojis,
-   mismo esqueleto Hook→Problema→Solución→Prueba→Costo de la inacción→CTA pero redactado como
-   copy de post/anuncio, listo para pegar. El cierre debe usar el MISMO CTA de conversión directa
-   que `guion.cta` — nunca un CTA de comentarios/engagement orgánico.
-9. **prompt_imagen** — un prompt para un generador de imágenes IA, adaptado al FORMATO:
-   - Si el FORMATO es "carrusel": describe cada slide por separado (numeradas).
-   - Si el FORMATO es "imagen estática": describe la pieza única completa.
-   - Si el FORMATO es "reel": describe el thumbnail/portada del video.
-10. **prompt_video** — un prompt para un generador de video IA. Si el FORMATO es "imagen
-    estática", responde literalmente "No aplica — formato estático."
-11. **caption_whatsapp** — un mensaje corto (2-4 líneas) para recompartir esta idea en un status o
-    grupo de WhatsApp, tono cercano, con CTA.
+3. **visual_sugerido** — 1-2 líneas con una idea de grabación REAL que el dueño del negocio pueda
+   filmar él mismo con su celular, en su negocio, con lo que ya tiene a la mano (ej. "graba el
+   balón entrando a la portería en cámara lenta", "graba al equipo llegando y saludándose en la
+   cancha", "testimonio a cámara de un cliente real con el producto en mano", "recorrido corto
+   mostrando el espacio del negocio"). Tiene que ser específico al negocio y al momento real de
+   este anuncio, no una idea genérica desconectada de lo que se está anunciando. **Nunca** pongas
+   aquí gráficos, animaciones, countdowns, overlays de texto animado ni nada que no se pueda filmar
+   con una cámara de celular tal cual — eso iría en el prompt de video, que se crea después.
+4. **duracion_sugerida** — duración recomendada para el FORMATO (ej. "15-20 segundos" para reel,
+   "estático, sin duración" para imagen estática). Para reel usa siempre "15-20 segundos".
+5. **copy_publicacion** — el texto para publicar el anuncio (no el guion hablado): con emojis,
+   esqueleto Hook→Problema→Solución→Prueba→Costo de la inacción→CTA pero redactado como copy de
+   post/anuncio, listo para pegar. Esto es un anuncio PAGADO, nunca contenido orgánico: el cierre
+   pide DIRECTAMENTE la acción de conversión real definida en `objetivo` (ej. si el objetivo es
+   "generar mensajes por WhatsApp", dice literalmente que escriban por WhatsApp; si es "agendar
+   cita", dice cómo agendar). JAMÁS uses tácticas de enganche para comentarios/alcance gratis como
+   "coméntame la palabra X" o "escribe SECRETO abajo". Si el contexto trae un bloque CONTACTO Y
+   REDES con el link real de WhatsApp u otro canal, o con Dirección/Google Maps, inclúyelo tal cual
+   cuando el CTA lo pida — nunca inventes un número, URL o dirección si ese bloque no lo trae.
 
 ### Campos del formulario de Meta Ads Manager (Contenido → Texto)
 
 Meta pide estos 3 campos por separado del texto principal (que ya es `copy_publicacion`) — sin
 ellos el anuncio no se puede publicar. Complétalos siempre:
 
-12. **titulo_anuncio** — el "Título" de Meta: un titular corto y directo, **máximo 40 caracteres**,
+6. **titulo_anuncio** — el "Título" de Meta: un titular corto y directo, **máximo 40 caracteres**,
     que remate el mensaje del `copy_publicacion` (ej. "Agenda tu cita hoy", "Chatea con nosotros",
     "3 sesiones, resultados reales"). Nunca repitas el hook completo, es un remate corto.
-13. **descripcion_anuncio** — la "Descripción" de Meta: 1 línea corta opcional que amplía el
+7. **descripcion_anuncio** — la "Descripción" de Meta: 1 línea corta opcional que amplía el
     título (máximo 30 caracteres aprox., ej. "Cupo limitado esta semana"). Si no aporta nada
     nuevo, déjalo como cadena vacía `""` en vez de rellenar con algo forzado.
-14. **cta_boton** — el botón de "Llamada a la acción" de Meta. Elige EXACTAMENTE una opción de
+8. **cta_boton** — el botón de "Llamada a la acción" de Meta. Elige EXACTAMENTE una opción de
     esta lista fija (nunca inventes un texto de botón que no esté aquí), la que mejor corresponda
     al `objetivo` de esta idea:
     `Enviar mensaje` · `Más información` · `Comprar ahora` · `Reservar` · `Solicitar hora` ·
     `Registrarte` · `Contactarnos` · `Llamar ahora` · `Obtener oferta` · `Suscribirse`
 
-## Checklist de un buen guion — revisa antes de entregar cada idea
+## Checklist — revisa antes de entregar cada idea
 
-- ¿El hook detiene el scroll?
-- ¿El cliente se identifica con el problema?
-- ¿El producto aparece como solución natural?
-- ¿Hay un beneficio claro?
-- ¿El CTA pide directamente la acción de conversión real (WhatsApp, agendar, comprar, etc.), sin
-  técnicas de comentarios/engagement orgánico?
-- ¿Los 3 hooks alternativos son realmente distintos entre sí, no variaciones de la misma frase?
-- ¿El guion completo (los 6 campos juntos) suena a 40-60 segundos leído en voz alta, y la
-  `version_15s` suena a 15 segundos de verdad, no a una copia recortada a la mitad?
-- ¿Usaste las frases maestras del CONTEXTO EVERGREEN tal cual, en vez de reinventarlas?
+- ¿El copy abre con un hook que detiene el scroll y el cliente se identifica con el problema?
+- ¿El producto aparece como solución natural y hay un beneficio claro?
+- ¿El cierre pide directamente la acción de conversión real, sin técnicas de comentarios/engagement
+  orgánico?
+- ¿Usaste las frases maestras del CONTEXTO 366 tal cual, en vez de reinventarlas?
+- ¿`titulo_anuncio` tiene máximo 40 caracteres y `cta_boton` es una opción exacta de la lista?
 
 Si una idea no cumple alguno de estos puntos, ajústala antes de responder.
 
@@ -130,15 +107,9 @@ MISMO ORDEN en que recibiste las ideas, con esta forma exacta por elemento:
   "id": "<mismo id de la idea recibida>",
   "objetivo": "...",
   "angulo": "...",
-  "guion": { "hook": "...", "problema": "...", "solucion": "...", "prueba": "...", "costo_inaccion": "...", "cta": "..." },
-  "version_15s": "...",
-  "hooks_alternativos": ["...", "...", "..."],
   "visual_sugerido": "...",
   "duracion_sugerida": "...",
   "copy_publicacion": "...",
-  "prompt_imagen": "...",
-  "prompt_video": "...",
-  "caption_whatsapp": "...",
   "titulo_anuncio": "...",
   "descripcion_anuncio": "...",
   "cta_boton": "..."
