@@ -448,6 +448,9 @@
     '.mc-lleva-t{font:700 11.5px Barlow,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#5D6055}' +
     '.mc-panel label.mc-lleva-op{display:flex;align-items:center;gap:8px;font:500 14px Barlow,sans-serif;letter-spacing:0;text-transform:none;color:#0F0E0C}' +
     '.mc-lleva-op input{width:auto;padding:0}' +
+    '.mc-lin .mc-quitar{opacity:0;transition:opacity .12s}' +
+    '.mc-lin:hover .mc-quitar{opacity:1}' +
+    '.mc-quitar:hover circle{fill:#C9F507}' +
     '.mc-card.multi{box-shadow:0 0 0 3px #C9F507,0 0 0 6px rgba(15,14,12,.35)}' +
     '.mc-conectar{position:absolute;right:-10px;width:20px;height:20px;margin-top:-10px;border-radius:50%;background:#C9F507;border:2px solid #0F0E0C;box-sizing:border-box;cursor:crosshair;opacity:0;transition:opacity .12s;z-index:3}' +
     '.mc-card:hover .mc-conectar,.mc-card.sel .mc-conectar,.mc-card.multi .mc-conectar,.mc-mundo.uniendo .mc-conectar{opacity:1}' +
@@ -741,13 +744,28 @@
       $('porc').textContent = Math.round(st.z * 100) + '%';
     }
     function dibujarLineas() {
-      svg.innerHTML = conexiones(st.mapa, st.med).map(function (c) {
-        var mx = (c.x1 + c.x2) / 2;
+      // Cada línea va del padre (de donde sale) a la tarjeta que lleva: la punta de flecha marca el sentido.
+      // Al pasar el ratón por la línea aparece un botón × en el centro para quitarla.
+      svg.innerHTML = '<defs><marker id="mc-flecha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0F0E0C"/></marker></defs>' +
+        conexiones(st.mapa, st.med).map(function (c) {
+        var mx = (c.x1 + c.x2) / 2, my = (c.y1 + c.y2) / 2;
         var d = 'M' + c.x1 + ',' + c.y1 + ' C' + mx + ',' + c.y1 + ' ' + mx + ',' + c.y2 + ' ' + c.x2 + ',' + c.y2;
-        // La línea ancha y transparente sirve para pescarla con el ratón (doble clic = quitar la conexión).
-        return '<path d="' + d + '" fill="none" stroke="#0F0E0C" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>' +
-          '<path d="' + d + '" fill="none" stroke="transparent" stroke-width="16" style="pointer-events:stroke;cursor:pointer" data-hijo="' + c.hijo + '" data-padre="' + c.padre + '"><title>Doble clic para quitar esta conexión</title></path>';
+        return '<g class="mc-lin">' +
+          '<path d="' + d + '" fill="none" stroke="#0F0E0C" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round" marker-end="url(#mc-flecha)"/>' +
+          // La línea ancha y transparente sirve para pescarla con el ratón.
+          '<path d="' + d + '" fill="none" stroke="transparent" stroke-width="16" style="pointer-events:stroke;cursor:pointer" data-hijo="' + c.hijo + '" data-padre="' + c.padre + '"><title>Flecha: de la tarjeta de origen a la que lleva</title></path>' +
+          '<g class="mc-quitar" data-quitar-hijo="' + c.hijo + '" data-quitar-padre="' + c.padre + '" style="pointer-events:all;cursor:pointer">' +
+            '<title>Quitar esta conexión</title>' +
+            '<circle cx="' + mx + '" cy="' + my + '" r="11" fill="#fff" stroke="#0F0E0C" stroke-width="1.5"/>' +
+            '<path d="M' + (mx - 4) + ',' + (my - 4) + ' L' + (mx + 4) + ',' + (my + 4) + ' M' + (mx + 4) + ',' + (my - 4) + ' L' + (mx - 4) + ',' + (my + 4) + '" stroke="#0F0E0C" stroke-width="2" stroke-linecap="round"/>' +
+          '</g></g>';
       }).join('');
+    }
+    function quitarConexion(hijoId, padreId) {
+      var h = nodo(hijoId); if (!h) return;
+      if (h.de === padreId) h.de = '';
+      if (h.tambien) { h.tambien = h.tambien.filter(function (x) { return x !== padreId; }); if (!h.tambien.length) delete h.tambien; }
+      dibujar(); guardar();
     }
     function subtitulo(n) {
       if (n.tipo === 'objetivo') {
@@ -1151,10 +1169,7 @@
     }
     svg.addEventListener('dblclick', function (e) {
       var l = e.target.closest && e.target.closest('[data-hijo]'); if (!l) return;
-      var h = nodo(l.dataset.hijo); if (!h) return;
-      if (h.tambien && h.tambien.indexOf(l.dataset.padre) >= 0) { h.tambien = h.tambien.filter(function (x) { return x !== l.dataset.padre; }); if (!h.tambien.length) delete h.tambien; }
-      else if (h.de === l.dataset.padre) h.de = '';
-      dibujar(); guardar();
+      quitarConexion(l.dataset.hijo, l.dataset.padre);
     });
     function aplicarHistorial(snap) {
       st.mapa = JSON.parse(snap); ultimo = snap; tUlt = 0;
@@ -1261,6 +1276,8 @@
 
     host.addEventListener('click', function (e) {
       if (e.target === popEl) { cerrarPop(); return; }
+      var qc = e.target.closest && e.target.closest('[data-quitar-hijo]');
+      if (qc) { quitarConexion(qc.dataset.quitarHijo, qc.dataset.quitarPadre); return; }
       var ab = e.target.closest('[data-abrir]');
       if (ab) { if (opts.onAbrirPieza) opts.onAbrirPieza(ab.dataset.abrirTipo, ab.dataset.abrir); return; }
       var ir = e.target.closest('[data-ir]');
