@@ -763,6 +763,7 @@
 <div class="wrap" id="wrap">
   <script>(function(){var b=window.__hub.slug!=='jefeshub'?'/'+window.__hub.slug:null;if(b)document.getElementById('back-hub').href=b;})();</script>
   <script src="/js/storage-client.js"></script>
+  <script src="/js/marca-logo.js"></script>
   <script src="/js/formatos-imagen.js"></script>
   <script src="/js/nombres-drive.js"></script>
   <script src="/js/nube-drive.js"></script>
@@ -866,21 +867,7 @@
             <label class="guarda-chk"><input type="checkbox" id="mat-guardar" checked> 💾 Guardar en mi carpeta «Mis referencias» (material que sí uso)</label>
             <button type="button" class="elegir-btn" data-elegir="misref">📁 Elegir de mis archivos</button>
           </div>
-          <div class="marca-box solo-img" id="marca-box" style="display:none;">
-            <label class="marca-chk"><input type="checkbox" id="marca-on" checked> Agregar logotipo o @ a la imagen</label>
-            <div class="marca-op" id="marca-op">
-              <div class="marca-fila" role="radiogroup" aria-label="Qué poner">
-                <label><input type="radio" name="marca-modo" value="logo" checked> Logotipo</label>
-                <label><input type="radio" name="marca-modo" value="arroba"> @ de mi marca (en texto)</label>
-              </div>
-              <input type="text" id="marca-arroba" class="marca-txt" maxlength="40" placeholder="@tumarca" hidden>
-              <div class="marca-fila" role="radiogroup" aria-label="Dónde va">
-                <label><input type="radio" name="marca-pos" value="abajo" checked> Centrado abajo</label>
-                <label><input type="radio" name="marca-pos" value="arriba"> Centrado arriba</label>
-              </div>
-              <p class="ref-nota">Siempre con margen para que no se corte al publicar.</p>
-            </div>
-          </div>
+          <div class="marca-box solo-img" id="marca-box" style="display:none;"></div>
           <p class="ref-nota" id="mem-nota" hidden><span></span> <button type="button" class="link-btn" id="mem-borrar">Borrar lo aprendido</button></p>
           <div class="sel-modal" id="sel-modal" hidden>
             <div class="sel-caja" role="dialog" aria-modal="true" aria-labelledby="sel-tit">
@@ -1785,24 +1772,13 @@ $('mat-file').addEventListener('change', async (e) => { const fs = [...(e.target
 
 // ── Logotipo o @ dentro de la imagen (siempre centrado, abajo o arriba, con margen) ──
 const MARCA_ARROBA_KEY = CLIENTE_ID + ':px-arroba';
+// El bloque (casillas, logo o @, posición) vive en js/marca-logo.js y se comparte con el Jefe de Contenido y el de Anuncios.
 function pintarMarca(){
   const caja = $('marca-box'); if (!caja) return;
   caja.style.display = (modo === 'imagen' && tipoCrear !== 'video') ? '' : 'none';
-  $('marca-op').classList.toggle('off', !$('marca-on').checked);
-  const arr = document.querySelector('input[name="marca-modo"]:checked').value === 'arroba';
-  $('marca-arroba').hidden = !arr;
 }
-function marcaParaEnviar(){
-  if (!$('marca-on').checked) return { modo: 'ninguno' };
-  const modo2 = document.querySelector('input[name="marca-modo"]:checked').value;
-  const pos = document.querySelector('input[name="marca-pos"]:checked').value;
-  const texto = ($('marca-arroba').value || '').trim().replace(/^@?/, '@').slice(0, 40);
-  if (modo2 === 'arroba' && texto.length > 1) return { modo: 'arroba', texto, posicion: pos };
-  return { modo: 'logo', posicion: pos };
-}
-try { $('marca-arroba').value = localStorage.getItem(MARCA_ARROBA_KEY) || ''; } catch (e) {}
-$('marca-box').addEventListener('change', () => { try { localStorage.setItem(MARCA_ARROBA_KEY, $('marca-arroba').value.trim()); } catch (e) {} pintarMarca(); });
-$('marca-arroba').addEventListener('input', () => { try { localStorage.setItem(MARCA_ARROBA_KEY, $('marca-arroba').value.trim()); } catch (e) {} });
+function marcaParaEnviar(){ return MarcaLogo.payload(CLIENTE_ID); }
+MarcaLogo.montar($('marca-box'), CLIENTE_ID);
 
 function pintarRef(){
   $('ref-row').style.display = (modo === 'imagen' || tipoCrear === 'video') ? '' : 'none';

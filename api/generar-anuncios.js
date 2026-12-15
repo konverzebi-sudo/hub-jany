@@ -1302,7 +1302,16 @@ async function manejarModoPieza(body, res) {
   } else if (tipo === 'whatsapp') {
     pieza = { caption_whatsapp: text };
   } else if (tipo === 'imagen') {
-    pieza = { prompt_imagen: text };
+    // Logotipo o @ elegido en el bloque de la marca: queda escrito en el prompt para el Jefe de Diseño.
+    const m = body.marca && typeof body.marca === 'object' ? body.marca : null;
+    const donde = m && m.posicion === 'arriba' ? 'centrado arriba' : 'centrado abajo';
+    let linea = '';
+    if (m && m.modo === 'arroba' && typeof m.texto === 'string' && m.texto.trim().length > 1) {
+      linea = `Firma de la marca en texto, ${donde}, con margen para que no se corte: «${m.texto.replace(/[^\p{L}\p{N}@._-]/gu, '').slice(0, 40)}».`;
+    } else if (m && m.modo === 'logo') {
+      linea = `Logotipo real de la marca, ${donde}, con margen para que no se corte (sin redibujarlo).`;
+    }
+    pieza = { prompt_imagen: linea ? `${text}\n\n${linea}` : text };
   } else {
     pieza = { prompt_video: text };
   }

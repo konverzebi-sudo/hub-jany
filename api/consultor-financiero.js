@@ -852,9 +852,13 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina, f
   } else if (mModo === 'ninguno') {
     lineas.push('No pongas logotipo, firma ni marca de agua de la marca en la imagen.');
   } else {
-    logo = visual && logoDesdeDataUrl(visual.logo);
+    // Logo elegido por la persona (visual.logos[].id); si no eligió ninguno, el principal (visual.logo).
+    const elegido = marca && marca.logoId && Array.isArray(visual && visual.logos)
+      ? visual.logos.find((l) => l && l.id === marca.logoId) : null;
+    const dataLogo = elegido ? elegido.dataUrl : (visual && visual.logo);
+    logo = logoDesdeDataUrl(dataLogo);
     if (logo) lineas.push(`La última imagen adjunta es el logo REAL de la marca: colócalo pequeño y exactamente igual (sin redibujarlo ni cambiar sus colores) ${mDonde}. La escena es nueva: no copies la composición del logo.`);
-    else if (visual && visual.logo) lineas.push(`No dibujes ni inventes un logo: deja un espacio limpio ${mDonde} para pegar el logo real después.`);
+    else if (dataLogo) lineas.push(`No dibujes ni inventes un logo: deja un espacio limpio ${mDonde} para pegar el logo real después.`);
   }
   const titulo = post && (post.titulo || '').toString().trim().slice(0, 90);
   const contexto = post && (post.contexto || '').toString().trim().slice(0, 2500);

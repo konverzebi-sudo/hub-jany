@@ -79,6 +79,7 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
 - **Rama/PR:** en `main` (#530 del 18 nov; marca de IA #826 del 25 nov). Conversación: `c2c134e7` (agentes).
 - **Reglas de calidad** (PR #1094, en línea 9 dic): detalle, piezas y chat cargan `prompts/reglas-calidad-contenido.md` (texto que suena a persona, carruseles, imágenes).
 - **Pendiente:** ninguno abierto en la conversación. Revisar si tiene sugerencias al picar el chat.
+- **Logo o @ (dic 2026):** bloque abajo del creador de piezas (`js/marca-logo.js`); en la pieza de imagen queda escrito en el prompt para el Jefe de Diseño.
 
 ## Jefe de Contenido — `/jefe-contenido`
 
@@ -138,6 +139,7 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
   arrastrar tarjetas entre etapas en celular (hoy solo con mouse).
 - **Cómo probar en local:** `.claude/launch.json` → "video-chat-wt" apunta a la carpeta del worktree en turno (cámbiala antes de
   `preview_start`). Los datos reales se pueden ver solo leyendo en agentes.jefeshub.com (`state.contenido`); en local no hay API.
+- **Logo o @ (dic 2026):** bloque abajo de «Más opciones» en el editor del post (`js/marca-logo.js`); se manda como `marca` a `api/consultor-financiero.js` en «Imágenes con IA».
 
 ## Jefe Productor IA — `/jefe-produccion-video`
 
@@ -161,6 +163,7 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
 - **Carrusel en 3 tamaños** (11 dic): al elegir Carrusel salen Cuadrado 1:1 / Oficial carrusel 4:5 (default) / Historias 9:16
   (`FORMAS_CARRUSEL`, `formaSuelto` en el generador y `st.forma` en «crear imagen» del post); se manda `forma` a `api/consultor-financiero.js`
   y la imagen se recorta con `FI.ajustar` al tamaño elegido.
+- **Logo o @ de la marca (dic 2026):** la elección (qué logo de los de tu ADN, o tu @ en texto, y si va abajo o arriba) está en `js/marca-logo.js`, compartido con Contenido y Anuncios. Se guarda por hub en el navegador (`<hub>:marca-logo-pref`). El logo sale del ADN (`brand-book.visual.logos`).
 
 ## Jefe de WhatsApp y Ventas — `/jefe-whatsapp`
 
