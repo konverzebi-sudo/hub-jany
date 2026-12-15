@@ -370,6 +370,30 @@ function iguales24(a, b) {
 }
 
 // ¿La llave del hub que manda el navegador le permite escribir esta key?
+// Clave que guarda el estado de "Taller en Vivo" (la orden de "Mandar a todos a")
+const CLASE_VIVO_KEY = 'jefeshub:taller-en-vivo';
+
+// ¿Quien manda la sesión (Bearer) es ponente o soporte de algún taller? Se confirma con Supabase.
+async function sesionEquipoValida(req) {
+  try {
+    const m = /^Bearer\s+(\S+)$/i.exec((req.headers.authorization || '').toString().trim());
+    const url = (process.env.TALLER_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+    const svc = (process.env.TALLER_SUPABASE_SERVICE_KEY || '').trim();
+    if (!m || !url || !svc) return false;
+    const u = await fetch(url + '/auth/v1/user', { headers: { apikey: svc, Authorization: 'Bearer ' + m[1] } });
+    if (!u.ok) return false;
+    const usuario = await u.json();
+    if (!usuario || !usuario.id) return false;
+    const r = await fetch(url + '/rest/v1/miembros?select=rol&user_id=eq.' + encodeURIComponent(usuario.id) + '&rol=in.(ponente,soporte)&limit=1',
+      { headers: { apikey: svc } });
+    if (!r.ok) return false;
+    const filas = await r.json();
+    return Array.isArray(filas) && filas.length > 0;
+  } catch (e) {
+    return false;
+  }
+}
+
 function accesoHubValido(req, key) {
   const codigo = (req.headers['x-hub-codigo'] || '').toString().trim();
   const i = key.indexOf(':');
@@ -390,6 +414,24 @@ async function manejarAccesoHub(req, res) {
   const slug = (req.query.cliente || '').toString();
   if (!SLUG_HUB.test(slug) || !(await hubExiste(slug))) return res.status(400).json({ error: 'Hub inválido.' });
   return res.status(200).json({ codigo: codigoAccesoHub(slug) });
+}
+
+// GET respaldo-hub?cliente=<hub> (solo con el token maestro): todos los datos guardados de ese hub,
+// para bajarlos a un archivo de respaldo. Las llaves de acceso no se guardan en la base, así que no salen.
+async function manejarRespaldoHub(req, res) {
+  if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return res.status(405).json({ error: 'Method not allowed' }); }
+  const token = (req.headers['x-storage-token'] || '').toString().trim();
+  const expected = (process.env.STORAGE_WRITE_TOKEN || '').trim();
+  if (!token || !expected || token !== expected) return res.status(401).json({ error: 'No autorizado.' });
+  const slug = (req.query.cliente || '').toString();
+  if (!SLUG_HUB.test(slug) || !(await hubExiste(slug))) return res.status(400).json({ error: 'Hub inválido.' });
+  const { rows } = await sql`SELECT key, value, updated_at FROM kv_store WHERE starts_with(key, ${slug + ':'}) ORDER BY key`;
+  return res.status(200).json({
+    hub: slug,
+    fecha: new Date().toISOString(),
+    total: rows.length,
+    datos: rows.map((r) => ({ key: r.key, actualizado: r.updated_at, valor: r.value })),
+  });
 }
 
 function codigoAdnPrevio(cliente) {
@@ -777,7 +819,7 @@ async function manejarRegistrosEvento(req, res) {
 // - Las llaves <hub>:saldo y los registros de uso solo los escribe el servidor (ver más abajo).
 const SLUG_HUB = /^[a-z0-9][a-z0-9-]{1,39}$/;
 const HUBS_FIJOS = ['jefeshub', 'rancho-seco', 'rim', 'optica-one'];
-const LLAVES_SOLO_SERVIDOR = /:(saldo|uso-tokens-log|uso-tokens-mensual)$/;
+const LLAVES_SOLO_SERVIDOR = /:(saldo|uso-tokens-log|uso-tokens-mensual|uso-medios-mensual)$/;
 
 async function hubExiste(slug) {
   if (HUBS_FIJOS.includes(slug)) return true;
@@ -791,7 +833,8 @@ async function manejarSaldo(req, res) {
   if (!SLUG_HUB.test(slug)) return res.status(400).json({ error: 'Hub inválido.' });
   try {
     const ahora = new Date().toISOString();
-    const e = saldo.estado(await saldo.cargar(slug, kvLeer, ahora), slug, ahora);
+    const reg = await kvLeer('hubs:registro').catch(() => null);
+    const e = saldo.estado(await saldo.cargar(slug, kvLeer, ahora, reg), slug, ahora, saldo.opcionesDe(slug, reg));
     const link = (process.env.STRIPE_LINK_PAQUETE || '').trim();
     e.linkCompra = link ? link + (link.includes('?') ? '&' : '?') + 'client_reference_id=' + encodeURIComponent(slug) : null;
     return res.status(200).json(e);
@@ -871,9 +914,10 @@ module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store, max-age=0');
   // jefeshub.com (GitHub Pages) vive en otro origen que agentes.jefeshub.com
   // (Vercel) — sin esto el navegador bloquea el fetch desde /davilada o el diagnóstico.
-  res.setHeader('Access-Control-Allow-Origin', 'https://jefeshub.com');
+  const origenPermitido = ['https://jefeshub.com', 'https://clase.jefeshub.com'].includes(req.headers.origin) ? req.headers.origin : 'https://jefeshub.com';
+  res.setHeader('Access-Control-Allow-Origin', origenPermitido);
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Storage-Token, X-Hub-Codigo, X-Leads-Token, X-Evento-Codigo');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Storage-Token, X-Hub-Codigo, X-Leads-Token, X-Evento-Codigo, Authorization');
   if (req.method === 'OPTIONS') {
     return res.status(204).end();
   }
@@ -914,9 +958,17 @@ module.exports = async function handler(req, res) {
   if (key === 'ghl-pago') {
     return tallerPago.manejarPagoGhl(req, res);
   }
+  // La página de gracias de GHL revisa que el correo ya haya pagado antes de crear la contraseña.
+  if (key === 'verificar-pago') {
+    return tallerPago.manejarVerificarPago(req, res);
+  }
 
   if (key === 'acceso-hub') {
     return manejarAccesoHub(req, res);
+  }
+
+  if (key === 'respaldo-hub') {
+    return manejarRespaldoHub(req, res);
   }
 
   // El saldo y los registros de uso de cada hub solo los escribe el servidor: el token
@@ -953,7 +1005,10 @@ module.exports = async function handler(req, res) {
       const expected = (process.env.STORAGE_WRITE_TOKEN || '').trim();
       // Token maestro (dueña / equipo) o la llave de acceso del hub dueño de esta key (clientes).
       if (!(token && expected && token === expected) && !accesoHubValido(req, key)) {
-        return res.status(401).json({ error: 'No autorizado.' });
+        // Estado de la clase en vivo: también lo puede guardar ponente o soporte con su sesión (entra con correo y contraseña)
+        if (!(key === CLASE_VIVO_KEY && (await sesionEquipoValida(req)))) {
+          return res.status(401).json({ error: 'No autorizado.' });
+        }
       }
     }
     const body = req.body || {};
