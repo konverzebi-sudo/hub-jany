@@ -1541,6 +1541,16 @@ function inicializarMapa366() {
   }
   // Una pregunta está llena si tiene algo escrito (texto, número, opción elegida o una fila con contenido).
   function unidadLlena(u) {
+    // Las tablas ya traen filas con su texto de fábrica (Gancho, Corto plazo, Dolor...): solo cuenta lo que la persona escribió encima.
+    const tabla = u.querySelector('.tabla-notas-container');
+    if (tabla) {
+      const cfg = TABLA_CONFIGS[tabla.id] || TABLA_CONFIGS[tabla.id.replace(/-\d+$/, '')] || {};
+      const base = cfg.filasIniciales || [];
+      return (tabla._filas || []).some((fila, i) => Object.keys(fila || {}).some((k) => {
+        const v = (fila[k] == null ? '' : fila[k]).toString().trim();
+        return v !== '' && v !== ((base[i] || {})[k] == null ? '' : base[i][k]).toString().trim();
+      }));
+    }
     return Array.from(u.querySelectorAll('textarea, input, select')).some((c) => {
       if (c.type === 'file' || c.type === 'checkbox' || c.type === 'radio' || c.type === 'button') return false;
       return (c.value || '').toString().trim() !== '';
@@ -1548,8 +1558,8 @@ function inicializarMapa366() {
   }
   // ¿Esta pregunta cuenta para el %? Sí si tiene dónde escribir y no es opcional.
   function unidadContable(u) {
-    if (u.classList.contains('grupo-mini')) return false;
-    if (!u.querySelector('textarea, input:not([type="file"]):not([type="checkbox"]):not([type="radio"]):not([type="button"]), select, .tabla-notas-container')) return false;
+    if (u.classList.contains('grupo-mini') || u.classList.contains('codigo-campo')) return false; // el código lo pone la plataforma
+    if (!u.querySelector('textarea:not([disabled]), input:not([type="file"]):not([type="checkbox"]):not([type="radio"]):not([type="button"]), select, .tabla-notas-container')) return false;
     const lab = u.querySelector(':scope > label');
     return !(lab && /opcional|si no, se usa/i.test(lab.textContent || ''));
   }
