@@ -1159,9 +1159,6 @@ const HIGGS_MAX_IMAGENES = 6;
 const HIGGS_TIPOS = ['image/jpeg', 'image/png', 'image/webp'];
 const HIGGS_IMAGEN_MAX_B64 = 2500000;
 function higgsModelo() { return (process.env.HIGGS_MODEL || 'bytedance/seedance-2.5').replace(/[^\w./-]/g, ''); }
-// Modo solo texto (sin imagen): usa el texto a video de Seedance 2.0, que documenta Higgsfield (4 a 15 segundos).
-const HIGGS_MODELO_TEXTO = 'bytedance/seedance-2.0';
-const HIGGS_DURACION_TEXTO_MAX = 15;
 
 // La documentación pide «Key ID:SECRET». Se acepta: HF_API_KEY_ID + (HF_API_KEY_SECRET o HF_API_KEY como secreto),
 // o una sola HF_API_KEY que ya traiga el formato ID:SECRET.
@@ -1268,9 +1265,7 @@ async function handleHiggsfield(req, res, body) {
   const imagenes = higgsImagenes(body);
   const videos = higgsVideos(body);
   if (!txtPlan(body.prompt, 2500)) return res.status(400).json({ error: 'Falta el prompt del video.' });
-  // Sin imagen ni video, solo se permite el modo texto (el video sale del texto del post).
-  const modoTexto = body.modo === 'texto' && !imagenes.length && !videos.length;
-  if (!modoTexto && !imagenes.length && !videos.length) return res.status(400).json({ error: 'Agrega al menos una imagen o un video de referencia.' });
+  if (!imagenes.length && !videos.length) return res.status(400).json({ error: 'Agrega al menos una imagen o un video de referencia.' });
 
   // Costo estimado antes de gastar: gratis, y es lo que la persona confirma.
   if (accion === 'estimar') {
@@ -1297,10 +1292,8 @@ async function handleHiggsfield(req, res, body) {
 
   // 2) Mandar el pedido (con Idempotency-Key: un reintento por timeout no cobra dos veces).
   const parametros = higgsParametros(body, urls, videos);
-  if (modoTexto) parametros.duration = Math.min(HIGGS_DURACION_TEXTO_MAX, parametros.duration);
-  const usdEstimado = modoTexto ? null : await higgsEstimar(auth, body, urls.length, videos.length).catch(() => null);
-  const ruta = modoTexto ? `/${HIGGS_MODELO_TEXTO}/text-to-video` : `/${higgsModelo()}/reference-to-video`;
-  const r = await higgsFetch(auth, ruta, { method: 'POST', headers: { 'Idempotency-Key': require('crypto').randomUUID() }, body: JSON.stringify(parametros) });
+  const usdEstimado = await higgsEstimar(auth, body, urls.length, videos.length).catch(() => null);
+  const r = await higgsFetch(auth, `/${higgsModelo()}/reference-to-video`, { method: 'POST', headers: { 'Idempotency-Key': require('crypto').randomUUID() }, body: JSON.stringify(parametros) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok || !d.request_id) {
     if (r.status === 401 || r.status === 403) return res.status(401).json({ error: 'Higgsfield no aceptó la llave.' });
