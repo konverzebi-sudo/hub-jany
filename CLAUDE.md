@@ -55,6 +55,13 @@ Si Jany dice "agrégalo al CLAUDE.md", se agrega aquí en pocas líneas.
 
 Vercel Hobby: **máximo 12 funciones**. Lógica nueva va dentro de un archivo de `api/` existente, no en uno nuevo.
 
+## Entrada de cada hub (formato nuevo, decidido por Jany)
+
+- La entrada de todo hub de cliente es **`/<hub>/buscar`**: buscador "¿En qué te ayudo hoy?" + widgets, con el título "HUB DE JEFES DE: <nombre>". Es el formato de Jany (`/buscar`).
+- Hubs base: `rancho-seco`, `rim`, `optica-one`, y los nuevos del Hub de Hubs. `jefeshub` usa `/`.
+- Hub de Hubs (`/hubs`, y la pestaña de jefeshub.com/x): clic en logo o nombre muestra los botones; doble clic abre `/<hub>/buscar`.
+- `js/hub-de-hubs.js` se genera desde `hubs.html`: al cambiar uno, cambiar el otro.
+
 ## Los Jefes
 
 Ruta del hub de Jany sin prefijo; clientes: `/<hub>/<ruta>`. Hubs (mapa de Jefes): `consultor.html` (Jany),
@@ -66,7 +73,7 @@ Ruta del hub de Jany sin prefijo; clientes: `/<hub>/<ruta>`. Hubs (mapa de Jefes
 | Jefe 366 | `/jefe-366` | `consultor-366.html` | `consultor-366.js`, `generar-ideas-366.js` |
 | Jefe de Anuncios | `/jefe-anuncios` | `jefe-anuncios.html` | `generar-anuncios.js` |
 | Jefe de Contenido | `/jefe-contenido` | `jefe-contenido-v2.html` | `generar-guion-organico.js`, `sugerir-contenido.js` |
-| Jefe Productor IA | `/jefe-produccion-video` | `consultor-produccion-video.html` | `consultor-financiero.js` (imágenes) |
+| Jefe de Diseño con IA | `/jefe-produccion-video` | `consultor-produccion-video.html` | `consultor-financiero.js` (imágenes) |
 | Jefe de WhatsApp y Ventas | `/jefe-whatsapp` | `jefe-conversion-ventas.html` | `jefe-conversion.js`, `jefe-estrategia-whatsapp.js` |
 | Jefe del Faro | `/jefe-radar` | `consultor-radar-mercado.html` | `consultor-radar.js` |
 | Jefe de Finanzas | `/jefe-financiero` | `consultor-financiero.html` | `consultor-financiero.js` |

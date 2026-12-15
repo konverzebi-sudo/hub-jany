@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Jefe de WhatsApp y Ventas — JefesHub</title>
-<link rel="icon" type="image/png" href="/img/fav/jefe-whatsapp.png">
+<link rel="icon" type="image/png" href="/img/fav/jefe-whatsapp.png?v=2">
 <link rel="apple-touch-icon" href="/img/favicon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800;900&family=Bebas+Neue&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -14,6 +14,8 @@
 <style>
   #chatFab{display:none !important;}
   .cara{max-width:880px;margin:18px auto 8px;padding:0 16px;}
+  /* Pantalla 1 (logo, chat y productos) y pantalla 2 (temáticas) en la misma página: la 2 aparece al usar el chat */
+  body:not(.pantalla2) .stage{display:none !important;}
   .cara-bar{position:relative;display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid var(--line,#E5E7EB);border-radius:999px;padding:6px 10px 6px 14px;box-shadow:0 6px 18px rgba(0,0,0,.06);}
   .cara-chip{flex:0 0 auto;font:700 14px 'Inter Tight',sans-serif;background:var(--accent,#C0F800);color:#1A1A1A;border-radius:999px;padding:6px 12px;white-space:nowrap;max-width:46%;overflow:hidden;text-overflow:ellipsis;}
   .cara-slot{flex:1;min-width:0;position:relative;}
@@ -358,6 +360,17 @@
   </div>
 
 </main>
+<script>
+(function () {
+  function mostrarPantalla2() { document.body.classList.add('pantalla2'); }
+  var li = document.getElementById('liveInput');
+  if (li) { li.addEventListener('focus', mostrarPantalla2); li.addEventListener('input', mostrarPantalla2); }
+  var cards = document.getElementById('caraCards');
+  if (cards) cards.addEventListener('click', function (e) { if (e.target.closest('.cara-card')) mostrarPantalla2(); });
+  var fab = document.getElementById('chatFab');
+  if (fab) fab.addEventListener('click', mostrarPantalla2);
+})();
+</script>
 
 <footer id="ventas-footer">Jefe WhatsApp y Ventas — construido sobre tu manual de ventas por mensaje</footer>
 
@@ -1539,6 +1552,25 @@ GuiaJefe.registrar({
   await cargarTarjetas();
   if(window.__foco) window.__foco.onChange(alCambiarFoco);
   if(llegada) GuiaJefe.iniciar('whatsapp');
+  // Llegada desde el Mapa de campaña (Jefe de Anuncios) con "Pedir sugerencia": el producto queda en el filtro y el Jefe da su
+  // recomendación según el lugar del paso en la cadena. Los datos vienen por sessionStorage (no por la URL).
+  if(new URLSearchParams(location.search).get('sugerir') === 'mapa'){
+    let p = null;
+    try{ p = JSON.parse(sessionStorage.getItem('jh-sugerir-wa') || 'null'); sessionStorage.removeItem('jh-sugerir-wa'); }catch(e){ p = null; }
+    if(p && Date.now() - (p.t || 0) < 10 * 60 * 1000){
+      if(p.productoId && window.__foco){ try{ window.__foco.set(p.productoId); }catch(e){} await new Promise((r) => setTimeout(r, 700)); }
+      const texto = [
+        'Estoy armando mi mapa de campaña de ' + (p.producto ? 'el producto «' + p.producto + '»' : 'mi producto') + ' y llegué al paso «' + p.fase + '».',
+        'Este paso ' + p.lugar + '.',
+        p.objetivo ? 'Los anuncios tienen el objetivo de Meta Ads: ' + p.objetivo + '.' : '',
+        p.link ? 'La página de la campaña es: ' + p.link : '',
+        p.nota ? 'Nota mía: ' + p.nota : '',
+        'No es un mensaje de un cliente: quiero tu recomendación como Jefe de WhatsApp y Ventas. Dime qué mensaje o secuencia conviene en este punto (cuándo mandarlo, qué decir, qué pedir) y cuál es el error más común aquí. Usa todo lo que sabes de mi negocio, mi producto y mi cliente.'
+      ].filter(Boolean).join('\n');
+      document.getElementById('liveInput').value = texto;
+      askAgent();
+    }
+  }
 })();
 </script>
 <div class="modal-fondo" id="confirmEst" hidden role="dialog" aria-modal="true" aria-labelledby="confirmEstTitulo">
