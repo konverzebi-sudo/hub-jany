@@ -633,6 +633,8 @@ async function manejarChatGuiado(req, res) {
       partesSystem.push(
         'ESTADO REAL DEL MAPA PARA «' + String(em.producto || '').slice(0, 120) + '» (lo calcula la pantalla, igual que el tablero que ve la usuaria; es la verdad, no lo que recuerdes de la conversación):' + NL + lineas.join(NL) + NL +
         (primero ? 'Lo que toca ahora es el Paso ' + primero.paso + ' — ' + primero.pantalla + '. ' : 'Los cuatro pasos están completos. ') +
+        'Pasos completos ahora: ' + partes.filter((p) => p.completo).length + ' de ' + partes.length + '. ' +
+        'CELEBRACIÓN AL TERMINAR UNA ETAPA: si el último mensaje de la usuaria fue CONFIRMO JEFE y con eso un paso que antes estaba INCOMPLETO quedó COMPLETO, empieza tu respuesta con aplausos (👏👏) y "¡Felicidades! Terminamos la etapa N — Nombre del paso." (con el número y el nombre reales de la lista). Luego di "Lo que sigue es la etapa M — Nombre del paso", en una sola línea explica qué vamos a lograr en esa etapa, y termina con "Llevas X de N pasos completos." (cifras reales de arriba) y la pregunta para arrancarla. Si no se terminó ninguna etapa en este turno, no celebres.' +
         'REGLA DURA: el orden es el del mapa en pantalla (paso 1 → 2 → 3 → 4), el mismo que ve la usuaria. Cuando diga que quiere continuar o seguir, entra al PRIMER paso INCOMPLETO de esta lista. NUNCA entres a un paso posterior mientras uno anterior esté INCOMPLETO. Si ella te pide expresamente saltar, avísale en una línea cuál paso anterior sigue vacío y pregúntale si prefiere cerrarlo primero. Háblale siempre con "Paso N — Nombre" (como en el tablero), nunca con "Módulo N", y dile cuántos de los 4 pasos lleva completos.'
       );
     }
