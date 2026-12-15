@@ -258,7 +258,7 @@
   table.evergreen-table th{text-align:left;font-size:12.5px;font-weight:700;color:var(--text-dim);font-family:'Barlow',sans-serif;padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--surface-2);}
   table.evergreen-table td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top;}
   table.evergreen-table tr:last-child td{border-bottom:none;}
-  table.evergreen-table textarea{width:100%;min-height:44px;background:transparent;border:1px solid transparent;border-radius:6px;color:var(--text);padding:7px 8px;font-family:Barlow,sans-serif;font-size:14px;outline:none;resize:vertical;}
+  table.evergreen-table textarea{width:100%;min-height:44px;background:transparent;border:1px solid transparent;border-radius:6px;color:var(--text);padding:7px 8px;font-family:Barlow,sans-serif;font-size:14px;outline:none;resize:vertical;overflow:hidden;box-sizing:border-box;}
   table.evergreen-table textarea:hover{border-color:var(--line);}
   table.evergreen-table textarea:focus{border-color:var(--accent);background:var(--surface-2);}
   .evergreen-row-del{background:transparent;border:none;color:var(--text-dim);cursor:pointer;font-size:13px;padding:4px 8px;}
@@ -3254,10 +3254,31 @@ function pintarEvergreenIdeas(container){
   }));
   document.getElementById('evergreen-gen-btn').addEventListener('click', generarIdeasEvergreen);
 
+  // Las 3 cajas de una fila siempre miden lo mismo: se ajustan al texto más largo
+  // y, si Jany estira una con el tirador, las demás de la fila la siguen.
+  const filaAltura = (tr, h)=>{ tr.__h = h; tr.querySelectorAll('textarea').forEach(t=>{ t.style.height = h+'px'; }); };
+  const filaAuto = (tr)=>{
+    const tas = [...tr.querySelectorAll('textarea')];
+    tas.forEach(t=>{ t.style.height='auto'; });
+    filaAltura(tr, Math.max(44, ...tas.map(t=>t.scrollHeight+2)));
+  };
+  const filaObs = new ResizeObserver(entries=>{
+    entries.forEach(en=>{
+      const t = en.target, tr = t.closest('tr');
+      if(!tr || tr.__h == null) return;
+      const h = Math.round(t.getBoundingClientRect().height);
+      if(Math.abs(h - tr.__h) > 1) filaAltura(tr, h);
+    });
+  });
+  wrap.querySelectorAll('table.evergreen-table tbody tr').forEach(tr=>{
+    filaAuto(tr);
+    tr.querySelectorAll('textarea').forEach(t=>filaObs.observe(t));
+  });
   wrap.querySelectorAll('textarea[data-cat]').forEach(ta=>{
     ta.addEventListener('input', (e)=>{
       const { cat, i, key } = e.target.dataset;
       evergreenDatosActuales()[cat][+i][key] = e.target.value;
+      filaAuto(e.target.closest('tr'));
       scheduleEvergreenSave();
     });
   });
