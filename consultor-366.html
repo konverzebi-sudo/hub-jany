@@ -2848,7 +2848,7 @@ function enviarMensajeConstructor() {
 /* ─── VOZ DEL JEFE 366: dictar con el micrófono y escuchar las respuestas (si el navegador lo permite) ─── */
 const VOZ366_LS = 'j366-voz-respuestas';
 const REC366 = window.SpeechRecognition || window.webkitSpeechRecognition;
-let recVoz366 = null, dictando366 = false;
+let recVoz366 = null, dictando366 = false, quiereDictar366 = false;
 // Se quitó el botón de leer en voz alta (🔊) y el de conversación (💬): aquí no hay forma de prenderlos.
 function vozLeerActiva366() { return false; }
 function pintarVoz366() {
@@ -2864,20 +2864,34 @@ function iniciarVoz366() {
 }
 function toggleDictado366() {
   if (!REC366) return;
-  if (dictando366) { if (recVoz366) recVoz366.stop(); return; }
+  if (dictando366) { quiereDictar366 = false; if (recVoz366) recVoz366.stop(); return; }
   if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
-  recVoz366 = new REC366();
-  recVoz366.lang = 'es-MX';
-  recVoz366.continuous = false;
-  recVoz366.interimResults = false;
-  recVoz366.onresult = (ev) => {
-    const input = document.getElementById('builderInput');
-    const txt = Array.from(ev.results).map((r) => r[0].transcript).join(' ').trim();
-    if (input && txt) { input.value = (input.value ? input.value.trimEnd() + ' ' : '') + txt; input.dispatchEvent(new Event('input')); }
+  // Sigue escuchando hasta que la persona lo apague (el navegador corta solo tras una pausa o al rato de silencio).
+  quiereDictar366 = true;
+  const arrancar = () => {
+    recVoz366 = new REC366();
+    recVoz366.lang = 'es-MX';
+    recVoz366.continuous = true;
+    recVoz366.interimResults = false;
+    recVoz366.onresult = (ev) => {
+      const input = document.getElementById('builderInput');
+      // Solo lo nuevo desde resultIndex: con continuous, ev.results trae también lo ya dictado.
+      const txt = Array.from(ev.results).slice(ev.resultIndex).map((r) => r[0].transcript).join(' ').trim();
+      if (input && txt) { input.value = (input.value ? input.value.trimEnd() + ' ' : '') + txt; input.dispatchEvent(new Event('input')); }
+    };
+    recVoz366.onend = () => {
+      // Si la persona no lo apagó, se vuelve a encender solo.
+      if (quiereDictar366) { try { arrancar2(); return; } catch (e) { /* cae abajo */ } }
+      dictando366 = false; pintarVoz366();
+    };
+    recVoz366.onerror = (ev) => {
+      if (ev && (ev.error === 'not-allowed' || ev.error === 'service-not-allowed')) { quiereDictar366 = false; dictando366 = false; pintarVoz366(); }
+      // no-speech y aborted no paran el dictado: onend lo vuelve a encender.
+    };
+    recVoz366.start();
   };
-  recVoz366.onend = () => { dictando366 = false; pintarVoz366(); };
-  recVoz366.onerror = () => { dictando366 = false; pintarVoz366(); };
-  try { recVoz366.start(); dictando366 = true; } catch (e) { dictando366 = false; }
+  const arrancar2 = () => { arrancar(); dictando366 = true; pintarVoz366(); };
+  try { arrancar(); dictando366 = true; } catch (e) { dictando366 = false; quiereDictar366 = false; }
   pintarVoz366();
 }
 function toggleVoz366() {
@@ -2932,7 +2946,7 @@ function escucharConv366() {
 function toggleConversacion366() {
   if (convVoz366) { apagarConv366(); return; }
   if (!REC366 || typeof speechSynthesis === 'undefined') return;
-  if (dictando366 && recVoz366) { try { recVoz366.stop(); } catch (e) {} }
+  if (dictando366 && recVoz366) { quiereDictar366 = false; try { recVoz366.stop(); } catch (e) {} }
   convVoz366 = true;
   pintarConv366();
   if (!builderBusy) escucharConv366();
