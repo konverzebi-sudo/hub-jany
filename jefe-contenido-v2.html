@@ -253,14 +253,23 @@
   .evergreen-cat{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin-top:14px;}
   .evergreen-cat-title{font-family:'Inter Tight',sans-serif;font-weight:700;font-size:15px;margin:0 0 4px;}
   .evergreen-cat-desc{color:var(--text-dim);font-size:12px;margin:0 0 12px;}
-  .evergreen-table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;}
-  table.evergreen-table{width:100%;border-collapse:collapse;min-width:640px;}
-  table.evergreen-table th{text-align:left;font-size:12.5px;font-weight:700;color:var(--text-dim);font-family:'Barlow',sans-serif;padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--surface-2);}
-  table.evergreen-table td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top;}
-  table.evergreen-table tr:last-child td{border-bottom:none;}
-  table.evergreen-table textarea{width:100%;min-height:44px;background:transparent;border:1px solid transparent;border-radius:6px;color:var(--text);padding:7px 8px;font-family:Barlow,sans-serif;font-size:14px;outline:none;resize:vertical;}
-  table.evergreen-table textarea:hover{border-color:var(--line);}
-  table.evergreen-table textarea:focus{border-color:var(--accent);background:var(--surface-2);}
+  .evg-list{display:flex;flex-direction:column;gap:10px;margin-bottom:10px;}
+  .evg-card{background:#fff;border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:14px;overflow:hidden;transition:box-shadow .15s,transform .15s;}
+  .evg-card:hover{box-shadow:0 6px 18px rgba(0,0,0,.08);}
+  .evg-card.sel{background:#fbffe6;}
+  .evg-head{display:flex;align-items:center;gap:14px;padding:14px 16px;cursor:pointer;}
+  .evg-check{width:26px;height:26px;flex:none;accent-color:#000;cursor:pointer;}
+  .evg-num{font-family:'Bebas Neue',sans-serif;font-size:22px;color:var(--text-dim);flex:none;min-width:26px;text-align:center;}
+  .evg-txt{flex:1;min-width:0;}
+  .evg-titulo{font-family:'Inter Tight',sans-serif;font-weight:800;font-size:17px;line-height:1.25;color:var(--text);margin:0;}
+  .evg-gancho{font-family:'Barlow',sans-serif;font-style:italic;font-size:13.5px;color:var(--text-dim);margin:4px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .evg-chev{flex:none;font-size:14px;color:var(--text-dim);transition:transform .2s;}
+  .evg-card.open .evg-chev{transform:rotate(180deg);}
+  .evg-body{display:none;padding:2px 16px 16px 16px;border-top:1px dashed var(--line);}
+  .evg-card.open .evg-body{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;padding-top:14px;}
+  .evg-campo label{display:block;font-family:'Barlow',sans-serif;font-weight:700;font-size:12.5px;color:var(--text-dim);margin-bottom:5px;}
+  .evg-campo textarea{width:100%;min-height:90px;box-sizing:border-box;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:9px 11px;font-family:Barlow,sans-serif;font-size:14px;line-height:1.45;outline:none;resize:vertical;}
+  .evg-campo textarea:focus{border-color:var(--accent);}
   .evergreen-row-del{background:transparent;border:none;color:var(--text-dim);cursor:pointer;font-size:13px;padding:4px 8px;}
   .evergreen-row-del:hover{color:#EF4444;}
   .evergreen-row-add{background:transparent;border:1px dashed var(--line);color:var(--text-dim);font-family:Barlow,sans-serif;font-size:12px;padding:7px 12px;border-radius:8px;cursor:pointer;}
@@ -3007,10 +3016,27 @@ const EVERGREEN_CATEGORIAS = [
   { key:'testimonio', label:'⭐ Contenido De Testimonio', desc:'Casos reales, resultados, prueba social.' },
 ];
 const EVERGREEN_COLUMNAS = [
-  { key:'idea', label:'Idea' },
-  { key:'video', label:'Video (Reels/TikTok)' },
-  { key:'stories', label:'Stories' },
+  { key:'idea', label:'Idea completa', icon:'💡' },
+  { key:'video', label:'Video (Reels/TikTok)', icon:'🎬' },
+  { key:'stories', label:'Stories', icon:'📱' },
 ];
+const evergreenAbiertas = new Set();
+function evgAuto(t){ t.style.height='auto'; t.style.height=Math.max(90,t.scrollHeight+2)+'px'; }
+// Título corto y llamativo sacado de la idea (primera frase, máx. ~80 letras)
+function evgTitulo(f){
+  const t=String(f.idea||'').replace(/\s+/g,' ').trim();
+  if(!t) return 'Idea nueva — toca para escribirla';
+  let x=t.split(/(?<=[.!?…])\s|\s[—–]\s/)[0];
+  if(x.length>80){ x=x.slice(0,80); x=x.slice(0,x.lastIndexOf(' ')>40?x.lastIndexOf(' '):80)+'…'; }
+  return x;
+}
+// Gancho del video como subtítulo
+function evgGancho(f){
+  const v=String(f.video||'').replace(/\s+/g,' ').trim();
+  if(!v) return 'Toca para ver el video y las historias';
+  const m=v.match(/[\'\"“‘]([^\'\"”’]{8,})[\'\"”’]/);
+  return '“'+(m?m[1]:v.replace(/^Gancho:\s*/i,''))+'”';
+}
 const EVERGREEN_TIPO_MAP = { viral:'conexion', educativo:'educativo', venta:'venta', entretenimiento:'entretenimiento', testimonio:'testimonio' };
 let evergreenGrupos = [];
 let evergreenProductos = [];
@@ -3225,16 +3251,22 @@ function pintarEvergreenIdeas(container){
     box.innerHTML = `
       <p class="evergreen-cat-title">${cat.label}</p>
       <p class="evergreen-cat-desc">${cat.desc}</p>
-      <div class="evergreen-table-wrap">
-        <table class="evergreen-table">
-          <thead><tr><th></th>${EVERGREEN_COLUMNAS.map(c=>`<th>${c.label}</th>`).join('')}<th></th></tr></thead>
-          <tbody>
-            ${filas.map((fila,i)=>`
-              <tr><td style="text-align:center;"><input type="checkbox" class="evergreen-row-check" data-cat="${cat.key}" data-i="${i}"${fila.selected?' checked':''}></td>${EVERGREEN_COLUMNAS.map(c=>`<td><textarea data-cat="${cat.key}" data-i="${i}" data-key="${c.key}">${escHtml(fila[c.key])}</textarea></td>`).join('')}
-              <td><button type="button" class="evergreen-row-del" data-cat="${cat.key}" data-i="${i}">✕</button></td></tr>
-            `).join('')}
-          </tbody>
-        </table>
+      <div class="evg-list">
+        ${filas.map((fila,i)=>{
+          const k=cat.key+':'+i, abierta=evergreenAbiertas.has(k);
+          return `<div class="evg-card${abierta?' open':''}${fila.selected?' sel':''}" data-k="${k}">
+            <div class="evg-head">
+              <input type="checkbox" class="evergreen-row-check evg-check" data-cat="${cat.key}" data-i="${i}"${fila.selected?' checked':''} title="Seleccionar">
+              <span class="evg-num">${String(i+1).padStart(2,'0')}</span>
+              <div class="evg-txt"><p class="evg-titulo">${escHtml(evgTitulo(fila))}</p><p class="evg-gancho">${escHtml(evgGancho(fila))}</p></div>
+              <button type="button" class="evergreen-row-del" data-cat="${cat.key}" data-i="${i}" title="Quitar">✕</button>
+              <span class="evg-chev">▼</span>
+            </div>
+            <div class="evg-body">
+              ${EVERGREEN_COLUMNAS.map(c=>`<div class="evg-campo"><label>${c.icon} ${c.label}</label><textarea data-cat="${cat.key}" data-i="${i}" data-key="${c.key}">${escHtml(fila[c.key])}</textarea></div>`).join('')}
+            </div>
+          </div>`;
+        }).join('')}
       </div>
       <button type="button" class="evergreen-row-add" data-cat="${cat.key}">+ Agregar fila</button>
     `;
@@ -3254,10 +3286,24 @@ function pintarEvergreenIdeas(container){
   }));
   document.getElementById('evergreen-gen-btn').addEventListener('click', generarIdeasEvergreen);
 
+  wrap.querySelectorAll('.evg-card.open textarea').forEach(evgAuto);
+  wrap.querySelectorAll('.evg-head').forEach(h=>{
+    h.addEventListener('click', (e)=>{
+      if(e.target.closest('.evergreen-row-check, .evergreen-row-del')) return;
+      const card=h.closest('.evg-card'), k=card.dataset.k;
+      card.classList.toggle('open');
+      if(card.classList.contains('open')){ evergreenAbiertas.add(k); card.querySelectorAll('textarea').forEach(evgAuto); } else evergreenAbiertas.delete(k);
+    });
+  });
   wrap.querySelectorAll('textarea[data-cat]').forEach(ta=>{
     ta.addEventListener('input', (e)=>{
       const { cat, i, key } = e.target.dataset;
-      evergreenDatosActuales()[cat][+i][key] = e.target.value;
+      const fila = evergreenDatosActuales()[cat][+i];
+      fila[key] = e.target.value;
+      evgAuto(e.target);
+      const card = e.target.closest('.evg-card');
+      card.querySelector('.evg-titulo').textContent = evgTitulo(fila);
+      card.querySelector('.evg-gancho').textContent = evgGancho(fila);
       scheduleEvergreenSave();
     });
   });
@@ -3265,13 +3311,16 @@ function pintarEvergreenIdeas(container){
     btn.addEventListener('click', ()=>{
       const { cat, i } = btn.dataset;
       evergreenDatosActuales()[cat].splice(+i, 1);
+      evergreenAbiertas.clear();
       pintarEvergreenIdeas(container);
       scheduleEvergreenSave();
     });
   });
   wrap.querySelectorAll('.evergreen-row-add').forEach(btn=>{
     btn.addEventListener('click', ()=>{
-      evergreenDatosActuales()[btn.dataset.cat].push({ idea:'', video:'', stories:'', selected:false });
+      const arr = evergreenDatosActuales()[btn.dataset.cat];
+      arr.push({ idea:'', video:'', stories:'', selected:false });
+      evergreenAbiertas.add(btn.dataset.cat+':'+(arr.length-1));
       pintarEvergreenIdeas(container);
       scheduleEvergreenSave();
     });
@@ -3280,6 +3329,7 @@ function pintarEvergreenIdeas(container){
     cb.addEventListener('change', (e)=>{
       const { cat, i } = e.target.dataset;
       evergreenDatosActuales()[cat][+i].selected = e.target.checked;
+      e.target.closest('.evg-card').classList.toggle('sel', e.target.checked);
       updateEvergreenSelCount();
     });
   });
