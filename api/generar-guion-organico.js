@@ -699,7 +699,8 @@ module.exports = async function handler(req, res) {
       const imagenes = Array.isArray(body.imagenes)
         ? body.imagenes.filter((img) => img && img.mediaType && img.data).slice(0, 4)
         : [];
-      if (imagenes.length) lineas.push('', 'Las imágenes adjuntas son el MATERIAL REAL (si vienen de un video, son cuadros de ese video).');
+      if (imagenes.length && body.refGuardado) lineas.push('', 'Las imágenes adjuntas son el MATERIAL DE REFERENCIA guardado del post (si vienen de un video, son cuadros de ese video). Intégralo en el prompt donde mejor convenga.');
+      else if (imagenes.length) lineas.push('', 'Las imágenes adjuntas son el MATERIAL REAL (si vienen de un video, son cuadros de ese video).');
       lineas.push('', 'Escribe ahora el prompt de ' + tipo + '.');
       const partes = imagenes.map((img) => ({ type: 'image', source: { type: 'base64', media_type: img.mediaType, data: img.data } }));
       partes.push({ type: 'text', text: lineas.join('\n') });

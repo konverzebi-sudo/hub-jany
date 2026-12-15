@@ -3975,7 +3975,7 @@ function draftDeItem(tab, r){
   return {
     gancho:r.gancho||'', estado:r.estado||'idea', fecha:r.fecha||'', hora:r.hora||'',
     formato:formatoDeItem(r,tab), redes:(Array.isArray(r.redes)?r.redes:REDES_DEFAULT).slice(),
-    miniatura:r.miniatura||'', caption:r.caption||'', descripcion:r.descripcion||'', ganchoIdea:r.ganchoIdea||'',
+    miniatura:r.miniatura||'', refImgs:Array.isArray(r.refImgs)?r.refImgs.slice(0,3):[], caption:r.caption||'', descripcion:r.descripcion||'', ganchoIdea:r.ganchoIdea||'',
     guion:r.guion||'', promptImagen:r.promptImagen||'', promptVideo:r.promptVideo||'', captionWa:r.captionWa||'',
     linkVirgen:r.linkVirgen||'', linkArchivo:r.linkArchivo||'', linkFinal:r.linkFinal||'', linkPub:r.linkPub||'', linkRef:r.linkRef||'',
     productoId:r.productoId||'', folio:r.folio||'', copyIA:!!r.copyIA,
@@ -4427,6 +4427,14 @@ async function ponerArchivoEnPost(file, desdeClic){
   if(ctx.archivoLocal) URL.revokeObjectURL(ctx.archivoLocal.url);
   ctx.archivoLocal = { file, url: URL.createObjectURL(file), esVideo: /^video\//.test(file.type) };
   ctx.fuente = null;
+  { // Material de referencia: se guarda con el post (imagen o 3 cuadros del video) para que la IA lo vea cuando el post no tenga material.
+    try{
+      const refs = ctx.archivoLocal.esVideo
+        ? await fotogramasDeVideo(file,3).then(cs=>Promise.all(cs.map(c=>reducirDataURL('data:image/jpeg;base64,'+c.data,640,0.7))))
+        : [await reducirDataURL(await leerImagenComoDataURL(file),640,0.7)];
+      if(editorCtx===ctx) ctx.draft.refImgs = refs.filter(Boolean).slice(0,3);
+    }catch(e){}
+  }
   if(ctx.id) videosPorPost.set(ctx.id, file);
   actualizarPreviewEditor();
   if(ctx.pintarMaterial) ctx.pintarMaterial();
@@ -4605,7 +4613,10 @@ async function generarPromptMedio(tipo, box){
   const ctx=editorCtx, d=ctx.draft, m=MEDIO_META[tipo];
   const st=box.querySelector('.ed-medio-status'), btn=box.querySelector('.ed-medio-gen');
   if(!d.gancho.trim() && !d.caption.trim()){ st.textContent='⚠️ Escribe primero el título o el caption del post.'; return; }
-  const imagenes=ctx.medioAdj[tipo].flatMap(a=>a.imgs);
+  let imagenes=ctx.medioAdj[tipo].flatMap(a=>a.imgs);
+  // Si no subiste material en esta caja, la IA usa el material de referencia guardado del post.
+  const usaRefGuardado=!imagenes.length && Array.isArray(d.refImgs) && d.refImgs.length>0;
+  if(usaRefGuardado) imagenes=d.refImgs.map(u=>({mediaType:'image/jpeg', data:u.split(',')[1]}));
   btn.disabled=true; st.textContent='⏳ Creando tu prompt…';
   try{
     const resp=await fetch('/api/generar-guion-organico',{
@@ -4613,7 +4624,7 @@ async function generarPromptMedio(tipo, box){
       body:JSON.stringify({
         cliente:CLIENTE_ID, modo:'prompt-medio', tipo,
         post:{gancho:d.gancho, formato:(FORMATOS_META[d.formato]||{}).label||d.formato, caption:d.caption, guion:d.guion, notas:d.notas},
-        texto:box.querySelector('.ed-medio-texto').value, imagenes,
+        texto:box.querySelector('.ed-medio-texto').value, imagenes, refGuardado:usaRefGuardado,
       }),
     });
     const crudo=await resp.text();
@@ -5511,6 +5522,7 @@ function guardarEditor(){
   else { delete row.productoId; delete row.productoNombre; }
   if(draft.etapa!==(row.etapa||getDefaults(row).etapa)) row.etapa=draft.etapa;
   if(draft.miniatura) row.miniatura=draft.miniatura; else delete row.miniatura;
+  if(draft.refImgs && draft.refImgs.length) row.refImgs=draft.refImgs.slice(0,3); else delete row.refImgs;
   if(+draft.semana!==semanaDeFase(row.fase)){
     const suffix=tab==='historias' ? FASE_SUFFIJOS[+draft.semana]||'' : '';
     row.fase=suffix ? `Semana ${draft.semana} · ${suffix}` : `Semana ${draft.semana}`;

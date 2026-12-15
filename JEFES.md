@@ -135,6 +135,7 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
   IA para <producto> (366), Usa este gancho… (banco), IA por ángulos. La sección suelta "Ideas para hoy" quedó oculta.
 - **Sin franja de links arriba** (#1136): `pintarIconos()` ya no pinta `#cx-icons` (se asomaba vacío al abrir); carpeta, Business Manager
   e Inspiración viven solo en "Links de trabajo" de la barra de la izquierda (`js/jefes-nav.js`).
+- **Material de referencia (dic 2026):** lo que se sube como material del post (imagen, o 3 cuadros del video) se guarda con el post (`refImgs`, JPEG reducido) y «Crear prompt» lo usa como material real cuando la caja del medio está vacía (`refGuardado` → `api/generar-guion-organico.js`). Hacer video (texto) aún no lo usa.
 - **Pendientes (solo si Jany los pide):** guardar las láminas del carrusel en Drive (hoy solo viven en la sesión) para verlas en el tablero;
   arrastrar tarjetas entre etapas en celular (hoy solo con mouse).
 - **Cómo probar en local:** `.claude/launch.json` → "video-chat-wt" apunta a la carpeta del worktree en turno (cámbiala antes de
