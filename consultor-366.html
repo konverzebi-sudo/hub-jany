@@ -2921,6 +2921,8 @@ function enviarMensajeConstructor() {
 const VOZ366_LS = 'j366-voz-respuestas';
 const REC366 = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recVoz366 = null, dictando366 = false, quiereDictar366 = false;
+const SILENCIO_DICTADO_MS = 33000; // sin voz durante 33 s, el dictado se apaga solo
+let silencioTimer366 = null;
 // Se quitó el botón de leer en voz alta (🔊) y el de conversación (💬): aquí no hay forma de prenderlos.
 function vozLeerActiva366() { return false; }
 function pintarVoz366() {
@@ -2944,16 +2946,27 @@ function iniciarVoz366() {
 }
 function toggleDictado366() {
   if (!REC366) return;
-  if (dictando366) { quiereDictar366 = false; if (recVoz366) recVoz366.stop(); return; }
+  if (dictando366) { quiereDictar366 = false; clearTimeout(silencioTimer366); if (recVoz366) recVoz366.stop(); return; }
   if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
   // Sigue escuchando hasta que la persona lo apague (el navegador corta solo tras una pausa o al rato de silencio).
   quiereDictar366 = true;
+  // Si pasan 33 segundos sin voz, el micrófono se apaga solo. Cada vez que se oye algo, el reloj vuelve a empezar.
+  const reiniciarSilencio = () => {
+    clearTimeout(silencioTimer366);
+    silencioTimer366 = setTimeout(() => {
+      quiereDictar366 = false;
+      if (recVoz366) { try { recVoz366.stop(); } catch (e) {} }
+    }, SILENCIO_DICTADO_MS);
+  };
   const arrancar = () => {
     recVoz366 = new REC366();
     recVoz366.lang = 'es-MX';
     recVoz366.continuous = true;
     recVoz366.interimResults = false;
+    recVoz366.onspeechstart = reiniciarSilencio;
+    recVoz366.onsoundstart = reiniciarSilencio;
     recVoz366.onresult = (ev) => {
+      reiniciarSilencio();
       const input = document.getElementById('builderInput');
       // Solo lo nuevo desde resultIndex: con continuous, ev.results trae también lo ya dictado.
       const txt = Array.from(ev.results).slice(ev.resultIndex).map((r) => r[0].transcript).join(' ').trim();
@@ -2962,6 +2975,7 @@ function toggleDictado366() {
     recVoz366.onend = () => {
       // Si la persona no lo apagó, se vuelve a encender solo.
       if (quiereDictar366) { try { arrancar2(); return; } catch (e) { /* cae abajo */ } }
+      clearTimeout(silencioTimer366);
       dictando366 = false; pintarVoz366();
     };
     recVoz366.onerror = (ev) => {
@@ -2971,7 +2985,7 @@ function toggleDictado366() {
     recVoz366.start();
   };
   const arrancar2 = () => { arrancar(); dictando366 = true; pintarVoz366(); };
-  try { arrancar(); dictando366 = true; } catch (e) { dictando366 = false; quiereDictar366 = false; }
+  try { arrancar(); dictando366 = true; reiniciarSilencio(); } catch (e) { dictando366 = false; quiereDictar366 = false; }
   pintarVoz366();
 }
 function toggleVoz366() {
