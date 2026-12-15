@@ -1,1 +1,0 @@
-import{_n as e}from"./index-Kao57Fpl.js";function t(t,n,r){return e(t,-n,r)}export{t};

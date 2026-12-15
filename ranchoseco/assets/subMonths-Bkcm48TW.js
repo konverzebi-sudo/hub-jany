@@ -1,1 +1,0 @@
-import{Jt as e}from"./index-Dvapx1vN.js";function t(t,n,r){return e(t,-n,r)}export{t};
