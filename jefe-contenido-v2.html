@@ -4457,6 +4457,11 @@ const MEDIO_META = {
   video:{ico:'🎬', boton:'Crear prompt de video con IA', campo:'promptVideo', titulo:'Prompt de video'},
 };
 const MEDIO_MAX_IMAGENES = 4;
+// Botón «Hacer video» (solo video): elige los segundos (4 a 15, lo que admite el modo texto) y genera con el texto del post.
+function videoExtrasHTML(){
+  let o=''; for(let s=4;s<=15;s++) o+=`<option value="${s}"${s===5?' selected':''}>${s} s</option>`;
+  return `<label class="ed-vid-seg-l">Segundos <select class="ed-vid-seg">${o}</select></label><button type="button" class="btn btn-solid ed-video-hacer">🎬 Hacer video</button>`;
+}
 function medioEditorHTML(tipo, draft){
   const m=MEDIO_META[tipo];
   return `<div class="ed-medio" data-medio="${tipo}">
@@ -4467,7 +4472,8 @@ function medioEditorHTML(tipo, draft){
         <label class="btn-guion" style="cursor:pointer;">📎 Agregar imágenes o videos<input type="file" class="ed-medio-file" accept="image/*,video/*" multiple style="display:none;"></label>
         <span class="ed-medio-prev"></span>
       </div>
-      <div class="ed-medio-go"><button type="button" class="btn btn-solid ed-medio-gen">Crear prompt</button><span class="ed-medio-status mode-status"></span></div>
+      <div class="ed-medio-go"><button type="button" class="btn btn-solid ed-medio-gen">Crear prompt</button>${tipo==='video'?videoExtrasHTML():''}<span class="ed-medio-status mode-status"></span></div>
+      ${tipo==='video'?'<div class="ed-vid-out" hidden></div>':''}
     </div>
     <div class="ed-medio-box" hidden>
       <div class="ed-label">${m.titulo}</div>
@@ -4568,6 +4574,7 @@ function enlazarMedios(ov){
       pintarPrev();
     });
     box.querySelector('.ed-medio-gen').addEventListener('click',()=>generarPromptMedio(tipo,box));
+    const hv=box.querySelector('.ed-video-hacer'); if(hv) hv.addEventListener('click',()=>hacerVideoPost(box));
     box.querySelector('.ed-medio-copiar').addEventListener('click',e=>{
       const txt=ctx.draft[m.campo]; if(!txt) return;
       const b=e.currentTarget, antes=b.innerHTML;
@@ -4603,6 +4610,53 @@ async function generarPromptMedio(tipo, box){
     st.textContent='';
   }catch(err){ st.textContent='⚠️ '+err.message; }
   btn.disabled=false;
+}
+// «Hacer video»: genera el video con el texto del post (gancho, caption, guion, notas y prompt si ya existe).
+// Cobra de la cuenta de Higgsfield, así que pide confirmación y el backend tiene tope diario por marca.
+async function hacerVideoPost(box){
+  const ctx=editorCtx, d=ctx.draft;
+  const out=box.querySelector('.ed-vid-out'), btn=box.querySelector('.ed-video-hacer');
+  const segundos=parseInt(box.querySelector('.ed-vid-seg').value,10)||5;
+  const texto=[d.gancho,d.caption,d.guion,d.notas,d.promptVideo].map(x=>(x||'').toString().trim()).filter(Boolean).join('\n\n');
+  out.hidden=false;
+  if(!texto){ out.textContent='⚠️ Escribe primero el título o el caption del post.'; return; }
+  if(!window.confirm(`Este video dura ${segundos} segundos y se cobra de tu saldo de Higgsfield. ¿Lo generamos?`)){ out.textContent=''; return; }
+  btn.disabled=true; out.textContent='⏳ Enviando el video a Higgsfield…';
+  try{
+    const r=await fetch(API_IMAGEN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agente:'diseno-higgsfield',accion:'enviar',confirmar:true,modo:'texto',cliente:CLIENTE_ID,prompt:texto,segundos,formato:'9:16',resolucion:'720p',audio:true})});
+    const data=await r.json().catch(()=>({}));
+    if(!r.ok||!data.id) throw new Error(data.error||'No se pudo enviar el video.');
+    out.textContent='⏳ Haciendo el video… puede tardar varios minutos.';
+    for(let i=0;i<90;i++){
+      await new Promise(res=>setTimeout(res,10000));
+      const e=await fetch(API_IMAGEN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agente:'diseno-higgsfield',accion:'estado',id:data.id,cliente:CLIENTE_ID})});
+      const s=await e.json().catch(()=>({}));
+      if(s.error) throw new Error(s.error);
+      if(s.estado==='completed' && s.video){ out.innerHTML=`<video controls playsinline src="${escHtml(s.video)}" style="max-width:100%;border-radius:12px"></video><div><a href="${escHtml(s.video)}" target="_blank" rel="noopener">Abrir o descargar video ↗</a></div><div class="ed-vid-drive">⏳ Guardando copia en tu Drive…</div>`; await guardarVideoEnDrive(s.video, out); break; }
+      if(s.error===undefined && (s.estado==='failed'||s.estado==='nsfw'||s.estado==='canceled')){ out.textContent='⚠️ No se pudo hacer el video. No se cobró.'; break; }
+    }
+  }catch(err){ out.textContent='⚠️ '+err.message; }
+  btn.disabled=false;
+}
+// Copia el video de Higgsfield a la carpeta de Contenido de tu Drive (mismo nombre Cc_… que el post) y lo deja en las notas.
+// Higgsfield borra sus archivos a los pocos días: por eso se guarda una copia propia.
+async function guardarVideoEnDrive(urlVideo, out){
+  const aviso=out.querySelector('.ed-vid-drive'); if(!aviso) return;
+  const ctx=editorCtx, d=ctx.draft, nube=window.JHNube;
+  try{
+    if(!nube) throw new Error('Drive no está disponible en esta página.');
+    if(!nube.conectadoAhora()) await nube.conectar();
+    const blob=await (await fetch(urlVideo)).blob();
+    if(!d.folio) d.folio=nombreFolio(await siguienteNumeroCc(), ctx.tab);
+    const nom=d.folio+'-video.mp4';
+    const r=await nube.subir(new File([blob],nom,{type:blob.type||'video/mp4'}), nom, nube.CARPETAS.contenido);
+    const link='https://drive.google.com/file/d/'+r.id+'/view';
+    d.notas=((d.notas||'')+'\n\nVideo en Drive: '+link).trim();
+    aviso.innerHTML=`✅ Guardado en tu Drive · <a href="${escHtml(link)}" target="_blank" rel="noopener">abrir en Drive ↗</a>`;
+    try{ guardarEditor(); await doSave(); }catch(e){}
+  }catch(err){
+    aviso.textContent='⚠️ No pude copiar el video a tu Drive ('+err.message+'). Descárgalo desde el enlace de arriba y súbelo con «Subir material».';
+  }
 }
 // Guarda el post y abre el Jefe de Diseño con IA con este prompt y este post listos para trabajar.
 async function irAProductor(tipo){
