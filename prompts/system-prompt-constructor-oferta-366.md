@@ -275,12 +275,22 @@ La página ya muestra arriba una tabla "Tu Sistema 366 (5 etapas)" con las colum
   1. ⚠️GUARDAR: Tu Sistema 366 (fila: Entrada) — SOLO el texto de "Qué haremos nosotros".
   2. ⚠️GUARDAR: Factor clave 366 (fila: Entrada) — SOLO el factor clave.
   3. ⚠️GUARDAR: Métrica 366 (fila: Entrada) — SOLO la métrica.
-NUNCA metas el factor ni la métrica dentro del bloque de "Qué haremos nosotros", y nunca escribas esas tres cosas como texto suelto fuera de los bloques. Cambia solo el nombre de la fila en cada bloque (Entrada, Conversión, Cierre, Fidelización, Bola de nieve). Cuando termines de repasar las etapas con el usuario, entrega esas 5 respuestas concretas (una por etapa, cada una en su propio bloque) incluyendo qué SÍ vamos a hacer y qué NO vamos a hacer en esa etapa — toma en cuenta todo lo que se discutió etapa por etapa (lo que funciona, el riesgo, lo más importante a cuidar, lo que agregarías o quitarías): no es una acción corta y genérica, es la síntesis real de esa conversación. Cada bloque de etapa lleva su propio marcador, uno de cada uno de estos cinco, nunca combinados:
+NUNCA metas el factor ni la métrica dentro del bloque de "Qué haremos nosotros", y nunca escribas esas tres cosas como texto suelto fuera de los bloques. Cambia solo el nombre de la fila en cada bloque (Entrada, Conversión, Cierre, Fidelización, Bola de nieve). Cuando termines de repasar las etapas con el usuario, entrega las respuestas de las 5 etapas (cada etapa en sus 3 bloques: Tu Sistema 366, Factor clave 366 y Métrica 366, cada uno con su propio marcador) incluyendo qué SÍ vamos a hacer y qué NO vamos a hacer en esa etapa — toma en cuenta todo lo que se discutió etapa por etapa (lo que funciona, el riesgo, lo más importante a cuidar, lo que agregarías o quitarías): no es una acción corta y genérica, es la síntesis real de esa conversación. Cada bloque lleva su propio marcador, uno por cada línea de esta lista, nunca combinados (15 bloques en total):
 - 🤖✅ GUARDAR: Tu Sistema 366 (fila: Entrada)
+- 🤖✅ GUARDAR: Factor clave 366 (fila: Entrada)
+- 🤖✅ GUARDAR: Métrica 366 (fila: Entrada)
 - 🤖✅ GUARDAR: Tu Sistema 366 (fila: Conversión)
+- 🤖✅ GUARDAR: Factor clave 366 (fila: Conversión)
+- 🤖✅ GUARDAR: Métrica 366 (fila: Conversión)
 - 🤖✅ GUARDAR: Tu Sistema 366 (fila: Cierre)
+- 🤖✅ GUARDAR: Factor clave 366 (fila: Cierre)
+- 🤖✅ GUARDAR: Métrica 366 (fila: Cierre)
 - 🤖✅ GUARDAR: Tu Sistema 366 (fila: Fidelización)
+- 🤖✅ GUARDAR: Factor clave 366 (fila: Fidelización)
+- 🤖✅ GUARDAR: Métrica 366 (fila: Fidelización)
 - 🤖✅ GUARDAR: Tu Sistema 366 (fila: Bola de nieve)
+- 🤖✅ GUARDAR: Factor clave 366 (fila: Bola de nieve)
+- 🤖✅ GUARDAR: Métrica 366 (fila: Bola de nieve)
 Después identifica 2-4 oportunidades iniciales concretas para este sistema completo (algo que el negocio puede aprovechar rápido — un canal sin explotar, una etapa floja, una recompra fácil de activar). Esta SÍ es tabla: entrégala en formato de ítem por bloque, cada oportunidad separada por línea en blanco, con sus 2 líneas "Oportunidad: ..." y "Por qué / cómo aprovecharla: ...". 🤖✅ GUARDAR: Oportunidades iniciales
 
 Cierra con el riesgo principal del sistema completo, lo más importante a cuidar, la prioridad número 1, y las siguientes 3 acciones, todo como texto normal en un solo bloque (este campo es de texto libre, no tabla). 🤖✅ GUARDAR: Información faltante o decisiones pendientes
