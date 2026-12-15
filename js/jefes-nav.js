@@ -19,7 +19,7 @@
 
   // slug = ultimo tramo de la URL; files = archivo real por si se abre sin rewrites.
   var JEFES = [
-    { slug: 'jefe-366',              files: ['consultor-366.html'],            icono: 'jefe-366-gris',          nombre: 'Jefe 366' },
+    { slug: 'jefe-366',              files: ['consultor-366.html'],            icono: 'jefe-366-logo-negro', iconoOscuro: 'jefe-366-logo-blanco', nombre: 'Jefe 366' },
     { slug: 'jefe-anuncios',         files: ['jefe-anuncios.html'],            icono: 'jefe-anuncios-logo-negro', iconoOscuro: 'jefe-anuncios-logo-blanco', nombre: 'Jefe de Anuncios' },
     { slug: 'jefe-contenido',        files: ['jefe-contenido-v2.html'],        icono: 'jefe-contenido-logo-negro', iconoOscuro: 'jefe-contenido-logo-blanco', nombre: 'Jefe de Contenido' },
     { slug: 'jefe-produccion-video', files: ['consultor-produccion-video.html'], icono: 'jefe-produccion-video-logo-negro', iconoOscuro: 'jefe-produccion-video-logo-blanco', nombre: 'Jefe Productor IA' },
@@ -73,7 +73,7 @@
     '@keyframes jnEntra{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}',
     '.jn-ico{flex:none;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:20px;line-height:1}',
     '.jn-ico img{width:28px;height:28px;border-radius:8px;object-fit:contain;display:block}',
-    '.jn-ico img[src*="jefe-366-gris"]{width:38px;height:auto;max-height:22px;border-radius:0;margin:0 -5px}',
+    '.jn-ico img[src*="jefe-366-logo"]{width:auto;height:26px;max-width:28px;border-radius:0}',
     '.jn-ico img[src*="jefe-produccion-video-logo"],.jn-ico img[src*="jefe-whatsapp-logo"],.jn-ico img[src*="jefe-finanzas-logo"],.jn-ico img[src*="jefe-faro-logo"]{width:30px;height:auto;max-height:28px;border-radius:0;margin:0 -1px}',
     '.jn-ico img[src*="jefe-herramientas-logo"],.jn-ico img[src*="jefe-prospeccion-logo"]{width:auto;height:28px;max-width:30px;border-radius:0}',
     '.jn-txt{overflow:hidden;text-overflow:ellipsis}',

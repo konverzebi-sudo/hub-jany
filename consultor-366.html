@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
   <title>Jefe 366 — JefesHub</title>
-<link rel="icon" type="image/png" href="/img/fav/jefe-366.png">
+<link rel="icon" type="image/png" href="/img/fav/jefe-366.png?v=2">
 <link rel="apple-touch-icon" href="/img/favicon-180.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800;900&family=Bebas+Neue&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -491,6 +491,8 @@
     .ideas-cta { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; text-align: center; margin-top: 6px; }
     .ideas-cta p { font-size: 13px; color: var(--text-dim); margin: 0 0 10px; }
     .ideas-cta a { display: inline-flex; align-items: center; gap: 6px; background: var(--surface); border: 1.5px solid var(--line); color: var(--text); font-size: 13px; font-weight: 600; padding: 8px 16px; border-radius: 9px; text-decoration: none; transition: 0.15s; }
+    .ideas-cta-ico { display: block; height: 56px; width: auto; max-width: 80px; margin: 0 auto 8px; object-fit: contain; }
+    .ideas-cta a .ideas-cta-btn-ico { height: 20px; width: auto; max-width: 28px; object-fit: contain; }
     .ideas-cta a:hover { border-color: var(--accent); color: var(--accent-text); }
 
     /* ── CALCULADORA ── */
@@ -812,8 +814,9 @@
       </div>
     </div>
     <div class="ideas-cta">
+      <img class="ideas-cta-ico" src="/img/jefe-contenido-logo-verde.webp" alt="" aria-hidden="true">
       <p>Te comunico directo con el Jefe de Contenido — él ya tiene tu 366 actualizado para darte las mejores ideas de contenido. Te llevo con el producto que estamos trabajando ya elegido y las 5 categorías listas, y una guía paso a paso te explica qué hace cada botón.</p>
-      <a id="contenidoLink" href="/jefe-contenido#366">→ Ir con el Jefe de Contenido</a>
+      <a id="contenidoLink" href="/jefe-contenido#366"><img class="ideas-cta-btn-ico" src="/img/jefe-contenido-logo-negro.webp" alt="" aria-hidden="true"> Ir con el Jefe de Contenido</a>
     </div>
   </section>
 
@@ -826,8 +829,9 @@
       </div>
     </div>
     <div class="ideas-cta">
+      <img class="ideas-cta-ico" src="/img/jefe-anuncios-logo-lima.webp" alt="" aria-hidden="true">
       <p>Te comunico directo con el Jefe de Anuncios — él ya tiene tu 366 actualizado para darte las mejores ideas para tus anuncios pagados. Te llevo con el producto que estamos trabajando ya elegido y una guía paso a paso te explica qué hace cada botón.</p>
-      <a id="anunciosLink" href="/jefe-anuncios">→ Ir con el Jefe de Anuncios</a>
+      <a id="anunciosLink" href="/jefe-anuncios"><img class="ideas-cta-btn-ico" src="/img/jefe-anuncios-logo-negro.webp" alt="" aria-hidden="true"> Ir con el Jefe de Anuncios</a>
     </div>
   </section>
 
@@ -840,8 +844,9 @@
       </div>
     </div>
     <div class="ideas-cta">
+      <img class="ideas-cta-ico" src="/img/jefe-whatsapp-logo-lima.webp" alt="" aria-hidden="true">
       <p>Los dos viven y se editan en el Jefe WhatsApp y Ventas — no se duplican aquí. Ahí armas tu guión real (tarjetas por temperatura del lead, con IA que ya lee tu ADN y todo tu Sistema 366), y pegas capturas y transcripciones reales que alimentan también este Documento Maestro. Te llevo con el producto que estamos trabajando y una guía paso a paso te explica qué hace cada botón.</p>
-      <a id="waLinkBtn" href="/jefe-whatsapp">→ Ir al Jefe WhatsApp y Ventas</a>
+      <a id="waLinkBtn" href="/jefe-whatsapp"><img class="ideas-cta-btn-ico" src="/img/jefe-whatsapp-logo-negro.webp" alt="" aria-hidden="true"> Ir al Jefe WhatsApp y Ventas</a>
     </div>
   </section>
 
@@ -1929,6 +1934,14 @@ function perteneceAProducto366(item, tipo, uid, nombreNorm) {
   if (item.producto_uid && item.producto_uid === uid) return true;
   if (tipo === 'perfil' && nombreNorm && lineasNorm366(item.producto_relacionado).indexOf(nombreNorm) !== -1) return true;
   return false;
+}
+
+/* Nombre del producto al que pertenece una ficha (por su producto_uid); si no tiene, el del foco actual. */
+function nombreProductoDeFicha366(ficha) {
+  if (typeof productosState === 'undefined') return '';
+  const uid = (ficha && ficha.producto_uid) || focoProducto366;
+  const prod = uid ? productosState.find((x) => x && x.uid === uid) : null;
+  return prod && prod.nombre ? String(prod.nombre).trim() : '';
 }
 
 function productoFoco366() {
@@ -3971,6 +3984,9 @@ function capturarSistemasDesdeDOM() {
   });
 }
 
+/* El nombre del sistema solo se ve en cajita cuando está vacío o cuando se pica su nombre para editarlo. */
+let editandoNombreSistema366 = false;
+
 function sincronizarNombreSistema(i, valor) {
   if (sistemasState[i]) sistemasState[i].nombre = valor;
   renderEsTabs();
@@ -3982,17 +3998,24 @@ function renderEsTabs() {
   actualizarTituloActivo('es-titulo-activo', 'Sistema para vender 366', (sistemasState[sistemaActivo] || {}).nombre);
   nav.innerHTML = '';
   const indices = indicesDelFoco366(sistemasState, 'sistema');
-  pintarPestanas366(nav, indices, sistemasState, () => sistemaActivo, 'Sistema', (i) => { capturarSistemasDesdeDOM(); sistemaActivo = i; renderEsTabs(); renderEsPanels(); });
+  pintarPestanas366(nav, indices, sistemasState, () => sistemaActivo, 'Sistema', (i) => {
+    capturarSistemasDesdeDOM();
+    // al picar el nombre de la ficha activa se abre la cajita para editarlo
+    const mismo = i === sistemaActivo && ((sistemasState[i] || {}).nombre || '').toString().trim();
+    editandoNombreSistema366 = !!mismo && !editandoNombreSistema366;
+    sistemaActivo = i; renderEsTabs(); renderEsPanels();
+  });
   nav.appendChild(selectorAgregarHtml('sistema', sistemasState, '+ Agregar sistema', indices));
 }
 
 function panelHtmlEs(p, i) {
-  const ta = (campo, label, placeholder, minH) => `<div class="field"><label>${escaparHtmlBuilder(label)}</label><textarea id="es-${campo}-${i}"${minH ? ` style="min-height:${minH}px;"` : ''} placeholder="${escaparAttrBuilder(placeholder || '')}" oninput="${campo === 'nombre' ? `sincronizarNombreSistema(${i},this.value)` : ''}">${escaparHtmlBuilder(p[campo] || '')}</textarea></div>`;
+  const ocultarNombre = !editandoNombreSistema366 && (p.nombre || '').toString().trim();
+  const ta = (campo, label, placeholder, minH) => `<div class="field"${campo === 'nombre' && ocultarNombre ? ' style="display:none"' : ''}><label>${escaparHtmlBuilder(label)}</label><textarea id="es-${campo}-${i}" onchange="${campo === 'nombre' ? 'editandoNombreSistema366=false' : ''}"${minH ? ` style="min-height:${minH}px;"` : ''} placeholder="${escaparAttrBuilder(placeholder || '')}" oninput="${campo === 'nombre' ? `sincronizarNombreSistema(${i},this.value)` : ''}">${escaparHtmlBuilder(p[campo] || '')}</textarea></div>`;
   const tabla = (campo, label) => `<div class="field"><label>${escaparHtmlBuilder(label)}</label><div id="es-${campo}-${i}" class="tabla-notas-container"></div></div>`;
   return `
     <div class="card">
       <p class="card-label">Este sistema</p>
-      ${ta('nombre', 'Nombre de este sistema (opcional, ej. Torneo)', 'Ej. Publicidad, Torneo...')}
+      ${ta('nombre', 'Sistema para vender tu ' + (nombreProductoDeFicha366(p) || '___'), 'Ej. Publicidad, Torneo...')}
       ${grupoMiniHtml('sistema', i, p.grupo_id)}
     </div>
     <div class="card">
