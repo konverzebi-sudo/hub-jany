@@ -19,6 +19,7 @@
     --chalk: #F3F6E8;
     --chalk-dim: #A8B490;
     --line: #262D10;
+    --locked: var(--surface);
   }
   *{box-sizing:border-box; margin:0; padding:0;}
   html, body{ height:100%; }
@@ -29,7 +30,9 @@
     overflow: hidden;
   }
 
-  /* Grafo a pantalla completa */
+  /* ═══════════════ VISTA: GRAFO (nueva) ═══════════════ */
+  #vista-grafo{ display:none; }
+  body.vista-grafo #vista-grafo{ display:block; }
   .graph-full{ position: fixed; inset: 0; }
   .center-aura{
     position: fixed; top: 50%; left: 50%; width: 900px; height: 900px;
@@ -54,11 +57,9 @@
   .graph-node.satellite{ pointer-events: none; }
   .graph-node.satellite circle{ fill: var(--chalk); opacity: .4; }
   .graph-node circle{ stroke-width: 1.5; transition: filter .15s ease; pointer-events: all; }
-  /* Sin circulo alrededor del icono -- solo queda como area de click/arrastre invisible */
   .graph-node.active circle, .graph-node.locked circle{ fill: none; stroke: none; }
   .graph-node.active .node-icon, .graph-node.active .node-emoji{
-    filter: drop-shadow(0 0 8px rgba(184,247,37,0.4));
-    transition: filter .15s ease;
+    filter: drop-shadow(0 0 8px rgba(184,247,37,0.4)); transition: filter .15s ease;
   }
   .graph-node.active:hover .node-icon, .graph-node.active:hover .node-emoji{ filter: drop-shadow(0 0 16px rgba(184,247,37,0.7)); }
   .graph-node.locked .node-icon, .graph-node.locked .node-emoji{ filter: grayscale(1); opacity: .45; }
@@ -69,19 +70,8 @@
   .graph-node.active .node-label{ fill: var(--chalk); }
   .graph-node .node-num{ font-family:'Barlow',monospace; font-size: 9px; letter-spacing: .1em; text-anchor: middle; fill: var(--chalk-dim); opacity: .9; pointer-events: none; paint-order: stroke; stroke: rgba(0,0,0,.6); stroke-width: 3px; stroke-linejoin: round; }
   .graph-node .node-icon{ pointer-events: none; }
-
-  /* Nodo central: ADN del negocio */
-  .graph-node.adn-node circle{
-    fill: var(--surface-2);
-    stroke: #555;
-    stroke-width: 2;
-    filter: drop-shadow(0 0 10px rgba(255,255,255,0.08));
-  }
-  .graph-node.adn-node.connected circle{
-    stroke: var(--accent);
-    filter: drop-shadow(0 0 18px rgba(184,247,37,0.5));
-    animation: adn-pulse 2.2s ease-in-out infinite;
-  }
+  .graph-node.adn-node circle{ fill: var(--surface-2); stroke: #555; stroke-width: 2; filter: drop-shadow(0 0 10px rgba(255,255,255,0.08)); }
+  .graph-node.adn-node.connected circle{ stroke: var(--accent); filter: drop-shadow(0 0 18px rgba(184,247,37,0.5)); animation: adn-pulse 2.2s ease-in-out infinite; }
   @keyframes adn-pulse{ 0%,100%{ filter: drop-shadow(0 0 14px rgba(184,247,37,0.4)); } 50%{ filter: drop-shadow(0 0 26px rgba(184,247,37,0.75)); } }
   .graph-node.adn-node .node-emoji{ font-size: 30px; }
   .graph-node.adn-node .node-label{ font-size: 12px; fill: var(--chalk); }
@@ -90,8 +80,6 @@
   .graph-node.adn-node.connected .adn-icono{ opacity:1; }
   .graph-node.adn-node .node-status{ font-family:'Barlow',monospace; font-size: 9px; letter-spacing: .12em; text-transform:uppercase; text-anchor: middle; fill: #888; pointer-events: none; }
   .graph-node.adn-node.connected .node-status{ fill: var(--accent); }
-
-  /* Overlay superior: breadcrumb de marca */
   .top-overlay{
     position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 10;
     display:inline-flex; align-items:center; white-space:nowrap;
@@ -160,11 +148,134 @@
   }
 </style>
 </head>
-<body>
+<body class="vista-grafo">
 
-<div class="graph-full">
-  <div class="center-aura"></div>
-  <svg id="hub-graph"></svg>
+<!-- ═══════════════ VISTA: CUADROS (clasica) ═══════════════ -->
+<div id="vista-cuadros">
+<div class="wrap">
+
+  <div style="display:inline-flex;align-items:center;gap:8px;font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.13em;text-transform:uppercase;color:#A8B490;margin-bottom:14px;padding:5px 14px;border:1px solid #262D10;border-radius:100px;background:rgba(255,255,255,.03);">
+    <span style="color:#B8F725;">JefesHub</span><span style="opacity:.4;">·</span>
+    <span>Centro de Control</span><span style="opacity:.4;">·</span>
+    <span class="brand-marca-label" style="color:#B8F725;">JefesHub</span>
+  </div>
+  <div class="eyebrow">Centro de mando · JefesHub</div>
+  <h1>Hub de <span>Jefes</span></h1>
+  <p class="sub">Tu equipo de marketing con inteligencia artificial. Cada agente resuelve una función específica del sistema de ventas.</p>
+
+  <a class="adn-bar" href="/adn">
+    <span class="adn-dot" id="adn-dot"></span>
+    <div class="adn-info">
+      <div class="adn-sublabel">El primer paso es conocernos...</div>
+      <div class="adn-title" id="adn-title">LLENA AQUÍ EL ADN DE TU NEGOCIO</div>
+    </div>
+    <span class="adn-pill" id="adn-pill">Pendiente</span>
+    <span class="adn-arrow">›</span>
+  </a>
+
+  <div class="tokens-bar">
+    <span class="tokens-bar-label">🔢 Tokens usados en este Hub</span>
+    <span class="tokens-bar-value" id="tokens-bar-value">Cargando…</span>
+  </div>
+
+  <div class="grid">
+
+    <div class="card active">
+      <div class="num">01</div>
+      <h3>🌱 Jefe 366</h3>
+      <p>Diseña el sistema base de ventas recurrentes: entrada, cierre, seguimiento y fidelización.</p>
+      <div class="tag"><span class="live-dot"></span> Activo ahora</div>
+      <a class="cta" href="/consultor-evergreen">Entrar al agente →</a>
+    </div>
+
+    <div class="card active">
+      <div class="num">02</div>
+      <h3>🗓️ Jefe de Contenido</h3>
+      <p>Planeador de historias con banco de ideas, guiones, creativos y calendarios alineados a tu sistema de ventas.</p>
+      <div class="tag"><span class="live-dot"></span> Activo ahora</div>
+      <a class="cta" href="/consultor-contenido">Entrar al agente →</a>
+    </div>
+
+    <div class="card active">
+      <div class="num">03</div>
+      <h3>📳 Jefe WhatsApp y Ventas</h3>
+      <p>Termómetro de conversación, banco de objeciones, seguimiento y reactivación — respuestas listas para copiar y pegar.</p>
+      <div class="tag"><span class="live-dot"></span> Activo ahora</div>
+      <a class="cta" href="/consultor-whatsapp">Entrar al agente →</a>
+    </div>
+
+    <div class="card active">
+      <div class="num">04</div>
+      <h3>💰 Jefe de Finanzas</h3>
+      <p>Calcula CPA máximo, presupuesto y punto de equilibrio antes de invertir en campañas.</p>
+      <div class="tag"><span class="live-dot"></span> Activo ahora</div>
+      <a class="cta" href="/consultor-financiero">Entrar al agente →</a>
+    </div>
+
+    <div class="card active">
+      <div class="num">05</div>
+      <h3>☢️ Jefe del Faro</h3>
+      <p>Observa cuentas de referencia, detecta patrones de contenido y los convierte en insights accionables sin perder tu voz.</p>
+      <div class="tag"><span class="live-dot"></span> Activo ahora</div>
+      <a class="cta" href="/consultor-radar">Entrar al agente →</a>
+    </div>
+
+    <div class="card active">
+      <div class="num">06</div>
+      <h3>📣 Jefe de Anuncios</h3>
+      <p>Banco de anuncios evergreen: hooks, testimonios y remarketing para Meta Ads.</p>
+      <div class="tag"><span class="live-dot"></span> Activo ahora</div>
+      <a class="cta" href="/consultor-anuncios">Entrar al agente →</a>
+    </div>
+
+    <div class="card active">
+      <div class="num">07</div>
+      <h3>🎨 Jefe Productor IA</h3>
+      <p>Convierte guiones e ideas en videos, textos y visuales listos para producir.</p>
+      <div class="tag"><span class="live-dot"></span> Activo ahora</div>
+      <a class="cta" href="/consultor-produccion-video">Entrar al agente →</a>
+    </div>
+
+    <div class="card active">
+      <div class="num">08</div>
+      <h3>🚦 Jefe de Conversión</h3>
+      <p>Audita tu tienda online o tu cita/llamada/evento, mide tus tasas reales y construye el manual para mejorar tu cierre.</p>
+      <div class="tag"><span class="live-dot"></span> Activo ahora</div>
+      <a class="cta" href="/consultor-cierre">Entrar al agente →</a>
+    </div>
+
+    <div class="card active">
+      <div class="num">09</div>
+      <h3>👁️ Jefe de Mejora Constante</h3>
+      <p>Lee métricas, detecta fugas y arma el plan de mejora semanal.</p>
+      <div class="tag"><span class="live-dot"></span> Activo ahora</div>
+      <a class="cta" href="/consultor-optimizacion">Entrar al agente →</a>
+    </div>
+
+    <div class="card active">
+      <div class="num">10</div>
+      <h3>🕐 Campañas de Temporada</h3>
+      <p>Precampaña, campaña activa y postcampaña para fechas y promociones clave.</p>
+      <div class="tag"><span class="live-dot"></span> Activo ahora</div>
+      <a class="cta" href="/consultor-temporada">Entrar al agente →</a>
+    </div>
+
+    <div class="card active">
+      <div class="num">11</div>
+      <h3>📅 Jefe de Agenda</h3>
+      <p>Une en un solo calendario todo lo que ya tiene fecha en los demás Jefes.</p>
+      <div class="tag"><span class="live-dot"></span> Activo ahora</div>
+      <a class="cta" href="/consultor-agenda">Entrar al agente →</a>
+    </div>
+
+  </div>
+
+  <footer>
+    <span>JefesHub</span>
+    <span>Equipo de Marketing IA por <a href="https://jefeshub.com" style="color:var(--accent); text-decoration:none;">JefesHub</a></span>
+  </footer>
+
+</div>
 </div>
 
 <div class="top-overlay">
@@ -368,6 +479,10 @@ const REQUISITO_TEXTO = {
     .force('vida', fuerzaVida)
     .force('anillo', fuerzaAnillo)
     .alphaTarget(ALPHA_VIDA);
+  // Expuesto para que el toggle de vista pueda pausar/reanudar el grafo
+  // cuando esta oculto (no gastar CPU de mas dibujando algo que no se ve).
+  window.__hubSimulation = simulation;
+  window.__ALPHA_VIDA = ALPHA_VIDA;
 
   const link = graphGroup.append('g').selectAll('line')
     .data(linksData).join('line')
@@ -538,7 +653,7 @@ const REQUISITO_TEXTO = {
     pintarEstrellas();
   });
 
-  // ---------- ADN + tokens (misma logica de siempre, ahora actualiza el grafo) ----------
+  // ---------- ADN + tokens: una sola lectura, actualiza AMBAS vistas ----------
   (async function checkADN(){
     try{
       const result = await window.storage.get(CLIENTE_ID + ':brand-book.identidad');
@@ -546,8 +661,17 @@ const REQUISITO_TEXTO = {
         const data = JSON.parse(result.value);
         const nombre = data.nombre || '';
         if(nombre){
-          const marcaLabel = document.getElementById('brand-marca-label');
-          if(marcaLabel) marcaLabel.textContent = nombre;
+          document.querySelectorAll('.brand-marca-label').forEach(el => el.textContent = nombre);
+          // vista cuadros
+          const adnDot = document.getElementById('adn-dot');
+          if(adnDot) adnDot.classList.add('ok');
+          const fabDot = document.getElementById('fab-dot');
+          if(fabDot) fabDot.style.background = '#B8F725';
+          const adnPill = document.getElementById('adn-pill');
+          if(adnPill){ adnPill.textContent = 'Conectado'; adnPill.classList.add('ok'); }
+          const adnTitle = document.getElementById('adn-title');
+          if(adnTitle) adnTitle.textContent = nombre;
+          // vista grafo
           const adnG = document.querySelector('.graph-node.adn-node');
           if(adnG) adnG.classList.add('connected');
           ajustarTextoADN(document.getElementById('adn-node-label'), nombre);
@@ -566,9 +690,13 @@ const REQUISITO_TEXTO = {
       const inputT = items.reduce((s, it) => s + (it.inputTokens || 0), 0);
       const outputT = items.reduce((s, it) => s + (it.outputTokens || 0), 0);
       const total = inputT + outputT;
-      document.getElementById('tokens-pill').textContent = total > 0
-        ? `🔢 ${total.toLocaleString('es-MX')} tokens (entrada: ${inputT.toLocaleString('es-MX')} · salida: ${outputT.toLocaleString('es-MX')})`
-        : '🔢 Todavía no hay uso registrado';
+      const detalle = total > 0
+        ? `${total.toLocaleString('es-MX')} (entrada: ${inputT.toLocaleString('es-MX')} · salida: ${outputT.toLocaleString('es-MX')})`
+        : 'Todavía no hay uso registrado';
+      const tokensBar = document.getElementById('tokens-bar-value');
+      if(tokensBar) tokensBar.textContent = detalle;
+      const tokensPill = document.getElementById('tokens-pill');
+      if(tokensPill) tokensPill.textContent = '🔢 ' + detalle;
     }catch(e){
       if (e === 'oculto') return;
       document.getElementById('tokens-pill').textContent = '🔢 No se pudo cargar el uso';
