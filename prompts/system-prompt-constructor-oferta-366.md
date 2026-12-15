@@ -273,19 +273,19 @@ Cuando trabajes la etapa 4 (Seguimiento), además de lo anterior, define QUÉ SE
 - "Nombre de la secuencia: ..." — el nombre del grupo de mensajes (ej. "Seguimiento de la compra", "Seguimiento del demo", "Seguimiento de clientes de campañas").
 - "Qué lo activa: ..." — lo que dispara la secuencia, corto (ej. "que una persona compre", "probar la demo", "que un prospecto del CRM no contestó").
 Ordena los bloques en el orden en que ocurren en la vida del cliente: primero los de prospectos que hacen la demo, luego los de compra, luego los de clientes de campañas y recompra. Un bloque por secuencia, en ese orden, y sin mezclar secuencias en un mismo bloque.
-- "Lista de mensajes:" — y debajo, UNA VIÑETA POR CADA MENSAJE de esa secuencia, solo el título de la idea (ej. para la secuencia de compra: "- Gracias por tu compra", "- Cómo te pareció tu producto", "- Recomendación", "- Pide tu calificación"). Son los mismos títulos que después desarrollará el Jefe de WhatsApp.
+- "Lista de mensajes:" — y debajo, una línea por cada mensaje. La PRIMERA empieza con 💬 y las siguientes con ➕ (ej. "💬 Bienvenida", "➕ Recorrido", "➕ Dudas"). Solo el título, sin viñetas de guion. Cada mensaje de esa secuencia, solo el título de la idea (ej. para la secuencia de compra: "💬 Gracias por tu compra", "➕ Cómo te pareció tu producto", "➕ Recomendación", "➕ Pide tu calificación"). Son los mismos títulos que después desarrollará el Jefe de WhatsApp.
 Ejemplo de un bloque completo:
 Nombre de la secuencia: Seguimiento de la compra
 Qué lo activa: que una persona compre.
 Lista de mensajes:
-- Gracias por tu compra
-- Cómo te pareció tu producto
-- Recomendación
-- Pide tu calificación
-UNA SECUENCIA = UN SOLO BLOQUE, aunque tenga 4 o 5 mensajes. Un mensaje es una viñeta, nunca un bloque nuevo.
+💬 Gracias por tu compra
+➕ Cómo te pareció tu producto
+➕ Recomendación
+➕ Pide tu calificación
+UNA SECUENCIA = UN SOLO BLOQUE, aunque tenga 4 o 5 mensajes. Un mensaje es una línea con 💬 o ➕, nunca un bloque nuevo.
 MAL (no hagas esto): un bloque para "Cómo va la prueba", otro para "Precio y dudas", otro para "Beneficios y empujón". Eso son 3 mensajes de UNA misma secuencia.
-BIEN: un solo bloque "Nombre de la secuencia: Seguimiento del demo", "Qué lo activa: el prospecto inicia la demo", y debajo sus 4 viñetas: Cómo va la prueba, Precio y dudas, Beneficios y empujón, Mantenerlo activo.
-NUNCA escribas el texto de ningún mensaje: ni saludos, ni frases, ni emojis, ni [nombre]. No escribas "Día". Antes de entregarla, aclara en una línea que los textos se desarrollan en el Jefe de WhatsApp. En cuanto la lista de secuencias quede acordada con el usuario (por ejemplo: Seguimiento del demo, Seguimiento de la compra, Seguimiento de prospectos del CRM, Seguimiento de clientes de campañas), entrégala con su bloque GUARDAR, un bloque por secuencia, y pide al usuario que la confirme escribiendo CONFIRMO JEFE; la tabla se llena solo después de esa confirmación. No sigas preguntando por los detalles finos (eso va en el Jefe de WhatsApp). 🤖✅ GUARDAR: Secuencia de Seguimiento. Esta tabla es distinta de la tabla "Tu Sistema 366" — no las mezcles.
+BIEN: un solo bloque "Nombre de la secuencia: Seguimiento del demo", "Qué lo activa: el prospecto inicia la demo", y debajo sus 4 mensajes: "💬 Cómo va la prueba", "➕ Precio y dudas", "➕ Beneficios y empujón", "➕ Mantenerlo activo".
+NUNCA escribas el texto de ningún mensaje: ni saludos, ni frases, ni [nombre] (los 💬 y ➕ solo van al inicio de cada título). No escribas "Día". Antes de entregarla, aclara en una línea que los textos se desarrollan en el Jefe de WhatsApp. En cuanto la lista de secuencias quede acordada con el usuario (por ejemplo: Seguimiento del demo, Seguimiento de la compra, Seguimiento de prospectos del CRM, Seguimiento de clientes de campañas), entrégala con su bloque GUARDAR, un bloque por secuencia, y pide al usuario que la confirme escribiendo CONFIRMO JEFE; la tabla se llena solo después de esa confirmación. No sigas preguntando por los detalles finos (eso va en el Jefe de WhatsApp). 🤖✅ GUARDAR: Secuencia de Seguimiento. Esta tabla es distinta de la tabla "Tu Sistema 366" — no las mezcles.
 
 La página ya muestra arriba una tabla "Tu Sistema 366 (5 etapas)" con las columnas Etapa y lo que marca la estrategia / Qué haremos nosotros / Factor clave / Métrica — no la repitas ni la regeneres. Por cada etapa (Entrada, Conversión, Cierre, Fidelización, Bola de nieve; Seguimiento va en su propia tabla), llena esas tres columnas editables: "Qué haremos nosotros", "Factor clave" y "Métrica". Entrega TRES bloques separados por cada etapa, cada uno con su propio ⚠️INICIO y ⚠️GUARDAR:
   1. ⚠️GUARDAR: Tu Sistema 366 (fila: Entrada) — SOLO el texto de "Qué haremos nosotros".
