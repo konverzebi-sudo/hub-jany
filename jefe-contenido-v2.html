@@ -4632,11 +4632,31 @@ async function hacerVideoPost(box){
       const e=await fetch(API_IMAGEN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agente:'diseno-higgsfield',accion:'estado',id:data.id,cliente:CLIENTE_ID})});
       const s=await e.json().catch(()=>({}));
       if(s.error) throw new Error(s.error);
-      if(s.estado==='completed' && s.video){ out.innerHTML=`<video controls playsinline src="${escHtml(s.video)}" style="max-width:100%;border-radius:12px"></video><div><a href="${escHtml(s.video)}" target="_blank" rel="noopener">Abrir o descargar video ↗</a></div>`; break; }
+      if(s.estado==='completed' && s.video){ out.innerHTML=`<video controls playsinline src="${escHtml(s.video)}" style="max-width:100%;border-radius:12px"></video><div><a href="${escHtml(s.video)}" target="_blank" rel="noopener">Abrir o descargar video ↗</a></div><div class="ed-vid-drive">⏳ Guardando copia en tu Drive…</div>`; await guardarVideoEnDrive(s.video, out); break; }
       if(s.error===undefined && (s.estado==='failed'||s.estado==='nsfw'||s.estado==='canceled')){ out.textContent='⚠️ No se pudo hacer el video. No se cobró.'; break; }
     }
   }catch(err){ out.textContent='⚠️ '+err.message; }
   btn.disabled=false;
+}
+// Copia el video de Higgsfield a la carpeta de Contenido de tu Drive (mismo nombre Cc_… que el post) y lo deja en las notas.
+// Higgsfield borra sus archivos a los pocos días: por eso se guarda una copia propia.
+async function guardarVideoEnDrive(urlVideo, out){
+  const aviso=out.querySelector('.ed-vid-drive'); if(!aviso) return;
+  const ctx=editorCtx, d=ctx.draft, nube=window.JHNube;
+  try{
+    if(!nube) throw new Error('Drive no está disponible en esta página.');
+    if(!nube.conectadoAhora()) await nube.conectar();
+    const blob=await (await fetch(urlVideo)).blob();
+    if(!d.folio) d.folio=nombreFolio(await siguienteNumeroCc(), ctx.tab);
+    const nom=d.folio+'-video.mp4';
+    const r=await nube.subir(new File([blob],nom,{type:blob.type||'video/mp4'}), nom, nube.CARPETAS.contenido);
+    const link='https://drive.google.com/file/d/'+r.id+'/view';
+    d.notas=((d.notas||'')+'\n\nVideo en Drive: '+link).trim();
+    aviso.innerHTML=`✅ Guardado en tu Drive · <a href="${escHtml(link)}" target="_blank" rel="noopener">abrir en Drive ↗</a>`;
+    try{ guardarEditor(); await doSave(); }catch(e){}
+  }catch(err){
+    aviso.textContent='⚠️ No pude copiar el video a tu Drive ('+err.message+'). Descárgalo desde el enlace de arriba y súbelo con «Subir material».';
+  }
 }
 // Guarda el post y abre el Jefe de Diseño con IA con este prompt y este post listos para trabajar.
 async function irAProductor(tipo){
