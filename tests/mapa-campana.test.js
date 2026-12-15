@@ -202,3 +202,24 @@ test('conexiones: una tarjeta puede llevar a varias (tambien) y quitarNodo limpi
   assert.equal(wa.tambien, undefined);
   assert.ok(pago);
 });
+
+test('alinear: no junta todo, solo iguala lo que casi está alineado', () => {
+  const m = M.mapaVacio('P');
+  const a = { id: 'a', tipo: 'landing', titulo: 'L', de: 'raiz', x: 0, y: 0 };
+  const b = { id: 'b', tipo: 'pago', titulo: 'P', de: 'a', x: 0, y: 0 };
+  m.nodos.push(a, b);
+  a.x = 500; a.y = 270; b.x = 900; b.y = 258; // b está un poco arriba y muy lejos a la derecha
+  M.alinear(m, {});
+  assert.ok(b.x - a.x >= 300, 'no se juntan');
+  assert.equal(M.altoDe(a) / 2 + a.y, M.altoDe(b) / 2 + b.y, 'quedan alineadas por el centro');
+});
+
+test('descendientes: trae todo lo que cuelga de una tarjeta', () => {
+  const m = M.mapaVacio('P');
+  const a = { id: 'a', tipo: 'landing', titulo: 'L', de: 'raiz', x: 0, y: 0 };
+  const b = { id: 'b', tipo: 'pago', titulo: 'P', de: 'a', x: 0, y: 0 };
+  const c = { id: 'c', tipo: 'gracias', titulo: 'G', de: 'b', x: 0, y: 0 };
+  m.nodos.push(a, b, c);
+  assert.deepEqual(M.descendientes(m, a.id).sort(), [b.id, c.id].sort());
+  assert.deepEqual(M.descendientes(m, c.id), []);
+});
