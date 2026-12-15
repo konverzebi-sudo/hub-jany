@@ -88,6 +88,67 @@ async function fetchConTimeout(url, opts, ms) {
   }
 }
 
+// Miniatura de un post de Instagram (?ig=<codigo>) para las tarjetas de Jefe de Contenido.
+// El CDN de Instagram manda la imagen con "cross-origin-resource-policy: same-origin", así que el
+// navegador no la deja mostrar en otra página; se pide desde aquí y se devuelve con caché de un día.
+// Solo se consulta instagram.com con un código validado, no sirve para pedir otras direcciones.
+async function miniaturaInstagram(req, res) {
+  const code = String(req.query.ig || '');
+  if (!/^[\w-]{5,30}$/.test(code)) return res.status(400).end('código inválido');
+  try {
+    const r = await fetch('https://www.instagram.com/p/' + code + '/media/?size=l', {
+      redirect: 'follow',
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36' },
+    });
+    const tipo = r.headers.get('content-type') || '';
+    if (!r.ok || !tipo.startsWith('image/')) return res.status(404).end('sin imagen');
+    const buf = Buffer.from(await r.arrayBuffer());
+    res.setHeader('Content-Type', tipo);
+    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800');
+    return res.status(200).send(buf);
+  } catch (err) {
+    return res.status(502).end('no se pudo pedir la imagen');
+  }
+}
+
+// Vista previa de un link compartido de Google Fotos (?gfotos=<link>) para el material del Jefe de Contenido.
+// Google Fotos no deja incrustar sus páginas; su página sí trae la foto de portada (og:image, en
+// googleusercontent.com), así que aquí se lee esa portada y se redirige a ella. Solo acepta links de Google
+// Fotos y solo redirige a imágenes de googleusercontent.com, así que no sirve para pedir otras direcciones.
+const HOSTS_GFOTOS = ['photos.app.goo.gl', 'photos.google.com', 'goo.gl'];
+function esLinkGoogleFotos(url) {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && HOSTS_GFOTOS.includes(u.hostname.toLowerCase());
+  } catch (e) { return false; }
+}
+async function portadaGoogleFotos(req, res) {
+  const link = String(req.query.gfotos || '');
+  if (!esLinkGoogleFotos(link)) return res.status(400).end('link inválido');
+  try {
+    const r = await fetchConTimeout(link, {
+      redirect: 'follow',
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36' },
+    }, 8000);
+    const final = new URL(r.url || link);
+    if (!r.ok || !HOSTS_GFOTOS.includes(final.hostname.toLowerCase())) return res.status(404).end('sin portada');
+    const html = (await r.text()).slice(0, 400000);
+    const m = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)
+      || html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
+    let img = m ? m[1].replace(/&amp;/g, '&') : '';
+    let ih = '';
+    try { ih = new URL(img).hostname.toLowerCase(); } catch (e) { img = ''; }
+    if (!img || !(ih === 'googleusercontent.com' || ih.endsWith('.googleusercontent.com'))) return res.status(404).end('sin portada');
+    // Portada más grande que la de la tarjeta de redes (=w600-h315-p-k): ancho 900 sin recortar.
+    img = img.replace(/=w\d+-h\d+[^&?#]*$/, '=w900');
+    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800');
+    res.setHeader('Location', img);
+    return res.status(302).end();
+  } catch (err) {
+    return res.status(502).end('no se pudo leer el link');
+  }
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store, max-age=0');
 
@@ -95,6 +156,9 @@ module.exports = async function handler(req, res) {
     res.setHeader('Allow', 'GET');
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
+
+  if (req.query.ig) return miniaturaInstagram(req, res);
+  if (req.query.gfotos) return portadaGoogleFotos(req, res);
 
   const ip = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown')
     .toString()

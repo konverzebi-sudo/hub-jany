@@ -1,0 +1,1598 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<script src="/js/hub-tenant.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jefe de Finanzas — JefesHub</title>
+<link rel="icon" type="image/png" href="/img/fav/jefe-financiero.png?v=2">
+<link rel="apple-touch-icon" href="/img/favicon-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800;900&family=Bebas+Neue&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      /* Piel clara = mismos tokens que Jefe 366, Contenido, Anuncios y Diseño con IA */
+      --bg: #FFFFFF;
+      --surface: #FFFFFF;
+      --surface-2: #F3F3F3;
+      --line: #E2E2E2;
+      --text: #1A1A1A;
+      --text-dim: #5F5F5F;
+      --accent: #C0F800;
+      --accent-soft: #F1FFC2;
+      --accent-text: #4E7A00;
+      --adq: #6366F1;
+      --con: #0EA5E9;
+      --conv-soft: #E6F8EC;
+      --shadow-card: 0 1px 2px rgba(0,0,0,.04), 0 6px 18px rgba(0,0,0,.06);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Barlow', sans-serif; font-size: 16px; -webkit-font-smoothing: antialiased; min-height: 100vh; }
+    h1, h2, h3 { font-family: 'Inter Tight', sans-serif; }
+
+    /* Barra fija: pill de regreso + nombre del Jefe */
+    .topbar { position: fixed; top: 0; left: 0; right: 0; height: 70px; z-index: 60; display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 10px; padding: 0 18px; background: var(--surface); border-bottom: 1px solid var(--line); }
+    .topbar h1 { justify-self: center; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-size: clamp(20px, 2.6vw, 28px); font-weight: 800; line-height: 1.15; }
+    .back-link { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; font-family: 'Barlow', sans-serif; font-weight: 600; font-size: 14px; color: var(--text-dim); text-decoration: none; padding: 7px 16px; border: 1px solid var(--line); border-radius: 100px; background: var(--surface); transition: .15s; }
+    .back-link:hover { border-color: var(--accent); color: var(--accent-text); }
+    * { scrollbar-width: thin; scrollbar-color: rgba(0,0,0,.22) transparent; }
+    *::-webkit-scrollbar { width: 8px; height: 8px; }
+    *::-webkit-scrollbar-track { background: transparent; }
+    *::-webkit-scrollbar-thumb { background: rgba(0,0,0,.22); border-radius: 8px; }
+    *::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,.36); }
+
+    header { padding: 92px 20px 8px; text-align: center; margin: 0 auto; }
+    .hero-logo { display: block; margin: 0 auto 10px; }
+    .hero-logo img { width: 130px; max-width: 50%; height: auto; display: block; margin: 0 auto; }
+    header p { color: var(--text-dim); font-size: 16px; line-height: 1.5; margin: 0 auto 22px; max-width: 640px; }
+
+    main { margin: 0 auto; padding: 12px 20px 80px; display: flex; flex-direction: column; gap: 24px; }
+
+    /* ── PESTAÑAS (una calculadora a la vez) ── */
+    .calc-tabs { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .calc-tab { font-family: 'Inter Tight', sans-serif; font-weight: 700; font-size: 14px; padding: 10px 20px; border-radius: 100px; border: none; background: var(--surface-2); color: #333; cursor: pointer; transition: .15s; }
+    .calc-tab:hover { background: #E8E8E8; }
+    .calc-tab.active { background: var(--accent); color: #1A1A1A; font-weight: 800; }
+
+    /* Datos a la izquierda, resultados a la derecha: ves el cambio mientras escribes */
+    .panel { display: none; }
+    .panel.active { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 20px; align-items: start; }
+    .panel > .panel-intro, .panel > .info-note { grid-column: 1 / -1; }
+    #panel-lectura.active, #panel-simulador.active { grid-template-columns: minmax(0,1fr); max-width: 900px; margin: 0 auto; width: 100%; }
+    .panel-intro h2 { font-size: 24px; font-weight: 800; margin: 0 0 6px; }
+    .panel-intro p { font-size: 16px; color: var(--text-dim); margin: 0; line-height: 1.5; max-width: 760px; }
+
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 22px 24px; box-shadow: var(--shadow-card); }
+    .card:has(> .card-label:not(.results)) { border-left: 4px solid var(--accent); }
+    .card:has(> .card-label.results) { border-left: 4px solid var(--con); }
+    .card-label { font-family: 'Inter Tight', sans-serif; font-size: 18px; font-weight: 800; color: var(--text); margin: 0 0 6px; }
+
+    .field-row { display: grid; grid-template-columns: minmax(0,1fr) 150px; gap: 16px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+    .field-row:has(.text-input), .field-row:has(select) { grid-template-columns: minmax(0,1fr) 190px; }
+    .field-row:last-of-type { border-bottom: none; }
+    .field-label { font-size: 15px; font-weight: 600; line-height: 1.35; }
+    .field-hint { font-size: 13.5px; color: var(--text-dim); margin-top: 4px; line-height: 1.45; }
+    .field-input { background: var(--surface); border: 1px solid #CFCFCF; border-radius: 12px; color: var(--text); padding: 11px 14px; font-family: 'Barlow', sans-serif; font-size: 16px; font-weight: 600; width: 100%; transition: .15s; }
+    .field-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px rgba(192,248,0,.28); }
+    .field-input.text-input { text-align: left; }
+    .field-input:not(.text-input) { text-align: right; }
+    select.field-input { text-align: left; }
+
+    .result-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 16px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+    .result-label { font-size: 15px; font-weight: 600; }
+    .result-hint { font-size: 13.5px; color: var(--text-dim); margin-top: 3px; line-height: 1.45; }
+    .result-value { font-family: 'Inter Tight', sans-serif; font-size: 22px; font-weight: 800; color: var(--text); white-space: nowrap; text-align: right; }
+    /* Mientras falta un dato, el valor es un aviso corto (no un numerote) */
+    .result-value.pend { font-family: 'Barlow', sans-serif; font-size: 14px; font-weight: 600; color: var(--text-dim); white-space: normal; max-width: 190px; line-height: 1.3; }
+
+    .diag-banner { padding: 14px 16px; border-radius: 14px; font-size: 15px; line-height: 1.5; margin-top: 12px; font-weight: 500; }
+    .diag-ok { background: var(--conv-soft); border: 1px solid #BFE8CD; color: #14632F; }
+    .diag-warn { background: #FFF6DB; border: 1px solid #F2DD9B; color: #7A5B00; }
+    .diag-danger { background: #FDEBEB; border: 1px solid #F5C2C2; color: #A72323; }
+    .diag-info { background: var(--surface-2); border: 1px solid var(--line); color: var(--text-dim); }
+
+    .warn-note { background: #FFF6DB; border: 1px solid #F2DD9B; border-radius: 14px; padding: 12px 14px; font-size: 14px; color: #7A5B00; line-height: 1.5; }
+    .info-note { background: var(--surface-2); border-radius: 14px; padding: 12px 14px; font-size: 14px; color: var(--text-dim); line-height: 1.5; }
+
+    /* ── LECTURA DE RESULTADOS ── */
+    .lectura-block { margin-bottom: 4px; }
+    .lectura-block-title { font-size: 13.5px; font-weight: 700; color: var(--text-dim); margin-bottom: 8px; }
+    .lectura-block-body { font-size: 17px; line-height: 1.55; }
+    #panel-lectura .panel-intro + .card { background: var(--accent-soft); border-color: var(--accent); border-left-width: 4px; }
+    #panel-lectura .panel-intro + .card .lectura-block-body { font-family: 'Inter Tight', sans-serif; font-size: 24px; font-weight: 800; line-height: 1.3; }
+    .acciones-list { margin: 0; padding-left: 22px; font-size: 16px; line-height: 1.7; }
+    .metricas-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .metrica-tile { background: var(--surface-2); border-radius: 14px; padding: 14px 16px; }
+    .metrica-tile-label { font-size: 13px; color: var(--text-dim); margin-bottom: 6px; font-weight: 500; }
+    .metrica-tile-value { font-family: 'Inter Tight', sans-serif; font-size: 21px; font-weight: 800; }
+
+    /* ── SIMULADOR ── */
+    .sim-wrap { overflow-x: auto; border-radius: 14px; border: 1px solid var(--line); }
+    .sim-table { width: 100%; border-collapse: collapse; font-size: 14.5px; min-width: 640px; }
+    .sim-table th { background: var(--surface-2); padding: 12px 10px; text-align: left; font-size: 13px; font-weight: 700; color: var(--text-dim); border-bottom: 1px solid var(--line); white-space: nowrap; }
+    .sim-table td { padding: 14px 10px; border-bottom: 1px solid var(--line); vertical-align: top; white-space: nowrap; }
+    .sim-table td:last-child { white-space: normal; min-width: 130px; }
+    .sim-table tr:last-child td { border-bottom: none; }
+    .sim-scenario { font-weight: 700; }
+
+    /* ── CHAT ARRIBA (mismo formato que Jefe 366 y Diseño con IA) ── */
+    .chat-hero { display: flex; flex-direction: column; align-items: stretch; margin: 0 auto 28px; max-width: 900px; text-align: left; }
+    .hero-search { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 auto; padding: 8px 14px 8px 18px; min-height: 64px; background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 34px; box-shadow: 0 8px 30px rgba(0,0,0,.10); transition: border-color .18s, box-shadow .18s; }
+    .hero-search:focus-within { border-color: var(--accent); box-shadow: 0 8px 30px rgba(0,0,0,.10), 0 0 0 4px rgba(192,248,0,.28); }
+    .chat-card.con-mensajes .hero-search { border-color: #D1D5DB; box-shadow: none; }
+    .chat-card.con-mensajes .hero-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(192,248,0,.28); }
+    .hero-lupa { flex: 0 0 auto; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-dim); }
+    .hero-lupa svg { width: 23px; height: 23px; }
+    .hero-search-sep { flex: 0 0 1px; align-self: stretch; margin: 12px 0; background: var(--line); }
+    .hero-search textarea { flex: 1 1 auto; min-width: 0; background: transparent; border: none; outline: none; resize: none; color: var(--text); font-family: 'Barlow', sans-serif; font-size: 17.5px; line-height: 1.45; padding: 11px 0; max-height: 200px; }
+    .hero-search textarea::placeholder { color: var(--text-dim); opacity: .85; }
+    .hero-search-send { flex: 0 0 auto; width: 52px; height: 52px; border: none; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: transform .15s; }
+    .hero-search-send img { width: 44px; height: auto; max-height: 44px; object-fit: contain; display: block; }
+    .hero-search-send:hover { transform: scale(1.08); }
+    .hero-search-send:disabled { opacity: .5; cursor: wait; }
+    .hero-meta { display: flex; justify-content: center; margin: 4px 0 0; }
+    .hero-meta:has(button[style*="none"]) { display: none; }
+    .link-btn { background: none; border: none; color: var(--text-dim); font-family: 'Barlow', sans-serif; font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: underline; padding: 2px 4px; }
+    .link-btn:hover { color: var(--accent-text); }
+
+    /* Sugerencias tipo buscador: aparecen debajo del cuadro al enfocarlo o escribir; nada fijo en pantalla */
+    .hero-search-wrap { position: relative; z-index: 40; }
+    .sug-drop { position: absolute; left: 0; right: 0; top: calc(100% + 6px); background: var(--surface); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 14px 34px rgba(0,0,0,.14); padding: 8px; }
+    .sug-drop[hidden] { display: none; }
+    .chat-card.con-mensajes .sug-drop { top: auto; bottom: calc(100% + 6px); }
+    .sug-op { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; background: none; border: none; border-radius: 12px; padding: 11px 14px; font-family: 'Barlow', sans-serif; font-size: 15.5px; font-weight: 500; color: var(--text); cursor: pointer; }
+    .sug-op svg { flex: 0 0 auto; width: 18px; height: 18px; color: var(--text-dim); }
+    .sug-op:hover, .sug-op.activa { background: var(--surface-2); }
+    .sug-op.principal { font-weight: 700; }
+    .sug-op b { font-weight: 800; }
+
+    /* Tarjeta de chat: mismo aspecto que "Chat con el Jefe 366" (tarjeta blanca, mensajes en fondo gris claro, burbuja del Jefe blanca con borde, la tuya en verde) */
+    .chat-card { position: relative; }
+    .chat-card.con-mensajes { background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 16px; box-shadow: 0 10px 36px rgba(0,0,0,.10); padding: 18px 20px 14px; }
+    .chat-card-title { display: none; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 15px; font-weight: 700; color: #111827; }
+    .chat-card.con-mensajes .chat-card-title { display: flex; }
+    .chat-card-title img { width: 20px; height: 20px; object-fit: contain; }
+    .chat-min-btn { display: none; position: absolute; top: 14px; right: 16px; background: #FFFFFF; border: 1px solid #D1D5DB; color: #374151; font-family: 'Barlow', sans-serif; font-size: 12px; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+    .chat-card.con-mensajes .chat-min-btn { display: block; }
+    .chat-min-btn:hover { border-color: #9CA3AF; color: #111827; }
+    .agent-chat { display: flex; flex-direction: column; gap: 12px; max-height: 62vh; overflow-y: auto; overflow-x: hidden; background: #F8FAFC; border: 1px solid #E5E7EB; border-radius: 12px 12px 0 0; padding: 12px 12px 4px; }
+    .agent-chat:empty { display: none; }
+    .chat-card.con-mensajes .chat-controls { background: #F8FAFC; border: 1px solid #E5E7EB; border-radius: 12px; padding: 10px 12px 8px; }
+    .chat-card.con-mensajes .agent-chat:not(:empty) + .chat-controls { border-top: none; border-radius: 0 0 12px 12px; }
+    /* Cerrada (al entrar): solo la caja tipo Google; la conversación se abre al hacer clic o escribir */
+    .chat-card:not(.con-mensajes) .agent-chat, .chat-card:not(.con-mensajes) .hero-meta { display: none; }
+    .bubble { max-width: 94%; padding: 14px 16px; border-radius: 12px; font-size: 15px; line-height: 1.7; white-space: pre-line; }
+    .bubble.user { align-self: flex-end; background: var(--accent); color: #0F0B16; font-weight: 500; border-bottom-right-radius: 3px; }
+    .bubble.assistant { align-self: flex-start; background: #FFFFFF; border: 1px solid #E5E7EB; color: #111827; border-bottom-left-radius: 3px; }
+    .bubble.pensando { color: var(--text-dim); }
+    .bubble.error { align-self: flex-start; background: #FDEBEB; border: 1px solid #F5C2C2; color: #A72323; }
+    /* Lo que el chat acaba de anotar en las calculadoras (clic = ir a ese campo) */
+    .campos-chips { align-self: flex-start; display: flex; gap: 8px; flex-wrap: wrap; max-width: 88%; }
+    .campo-chip { display: inline-flex; gap: 6px; align-items: baseline; border: 1px solid #BFE8CD; background: var(--conv-soft); color: #14632F; border-radius: 100px; padding: 5px 12px; font-family: 'Barlow', sans-serif; font-weight: 700; font-size: 13px; cursor: pointer; }
+    .campo-chip small { font-weight: 500; opacity: .8; }
+    .campo-chip:hover { border-color: #14632F; }
+    .copy-btn { background: #FFFFFF; border: 1px solid #D1D5DB; color: #374151; font-family: 'Barlow', sans-serif; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: .15s; }
+    .copy-btn:hover { border-color: var(--accent-text); color: var(--accent-text); }
+    .copy-btn.copied { background: var(--accent); border-color: var(--accent); color: #1A1A1A; }
+    .field-input.recien { background: var(--accent-soft); border-color: var(--accent); box-shadow: 0 0 0 4px rgba(192,248,0,.28); }
+    .topbar-izq { justify-self: start; display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; }
+    /* Si falta espacio, se recorta primero el nombre de la marca y no la pastilla de foco */
+    .topbar-izq .back-link { flex: 0 5 auto; min-width: 0; }
+    .topbar-izq #foco-slot { flex: 0 0 auto; }
+    @media (max-width: 900px) {
+      /* En pantallas angostas la pastilla de foco baja a una segunda fila de la barra fija */
+      body .topbar { height: auto; padding: 8px 10px; grid-template-columns: auto minmax(0,1fr); grid-template-areas: "back titulo" "foco foco"; row-gap: 8px; }
+      .topbar-izq { display: contents; }
+      .topbar-izq .back-link { grid-area: back; }
+      .topbar-izq #foco-slot { grid-area: foco; }
+      .topbar h1 { grid-area: titulo; }
+      body header { padding-top: 118px; }
+    }
+    @media (max-width: 720px) {
+      /* En celular el buscador pierde lupa y separador para que quepa el texto */
+      .hero-lupa, .hero-search-sep { display: none; }
+      .hero-search { padding-left: 20px; }
+      .hero-search textarea { font-size: 16px; line-height: 1.3; padding: 8px 0; }
+      .hero-search { min-height: 58px; padding: 6px 8px 6px 16px; }
+      .chat-card.con-mensajes { padding: 14px 12px 10px; }
+      .chat-card-title { font-size: 14px; padding-right: 92px; min-width: 0; }
+      .chat-card-title span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .chat-card-title img { flex: 0 0 auto; }
+      .chat-min-btn { top: 10px; right: 10px; }
+      .agent-chat { padding: 10px 8px 4px; }
+      .chat-card.con-mensajes .chat-controls { padding: 8px 8px 6px; }
+      .bubble { max-width: 100%; padding: 12px 13px; line-height: 1.6; }
+    }
+    /* Ecosistema completo = suma de los productos: en lugar de las pestañas de producto va la tabla comparativa */
+    .panel > .eco-resumen { grid-column: 1 / -1; }
+    .eco-resumen { display: none; }
+    body.modo-agregado .eco-resumen { display: block; }
+    body.modo-agregado .solo-producto { display: none !important; }
+    .eco-pie { font-size: 14px; color: var(--text-dim); margin: 12px 0 0; line-height: 1.5; }
+    .eco-tabla .sim-table { min-width: 0; font-size: 14px; }
+    .eco-tabla .sim-table th { white-space: normal; vertical-align: bottom; }
+    .eco-tabla .sim-table th, .eco-tabla .sim-table td { padding: 12px 9px; }
+    .eco-fila { cursor: pointer; }
+    .eco-fila:hover td { background: var(--surface-2); }
+    .eco-total td { font-weight: 800; background: var(--surface-2); }
+    .field-input.solo-lectura { background: var(--surface-2); color: var(--text-dim); cursor: not-allowed; }
+    .nota-foco { align-self: center; font-size: 13px; font-weight: 600; color: var(--text-dim); background: var(--surface-2); border-radius: 100px; padding: 4px 14px; }
+
+    footer { text-align: center; padding: 24px 20px; font-size: 13px; color: var(--text-dim); border-top: 1px solid var(--line); margin-top: 20px; }
+
+    @media (max-width: 900px) {
+      .panel.active { grid-template-columns: minmax(0,1fr); }
+    }
+    @media (max-width: 600px) {
+      .field-row, .field-row:has(.text-input), .field-row:has(select) { grid-template-columns: minmax(0,1fr); gap: 8px; }
+      .field-input:not(.text-input) { text-align: left; }
+      .card { padding: 16px; }
+      .metricas-grid { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 420px) {
+      .metricas-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+  <link rel="stylesheet" href="/css/plataforma-ancho.css">
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-izq">
+    <a id="fin-back-hub" href="/" class="back-link">&lt;&lt; Hub de Jefes <span style="opacity:.4;">//</span> <span id="brand-marca-label">—</span></a>
+    <div id="foco-slot"></div>
+  </div>
+  <h1>Jefe de Finanzas</h1>
+</div>
+
+<header>
+  <script src="/js/storage-client.js"></script>
+  <script src="/js/jefes-foco.js"></script>
+  <script src="/js/arroba-jefes.js"></script>
+  <script>
+    // Multi-tenant: detectado por pathname — Vercel no expone ?cliente= al browser (mismo
+    // patron que consultor-366.html / consultor-radar-mercado.html).
+    function detectClienteId(){ return window.__hub.slug; }
+    var CLIENTE_ID = detectClienteId();
+    var HUB_POR_CLIENTE = window.__hub.portadas();
+    document.getElementById('fin-back-hub').href = HUB_POR_CLIENTE[CLIENTE_ID];
+  </script>
+  <script>(async function(){
+    var BRANDS=window.__hub.marcas({'rancho-seco':{fallback:'Rancho Seco',color:'#F2C230'},'rim':{fallback:'RIM',color:'#F472B6'},'optica-one':{fallback:'Óptica One',color:'#38BDF8'},'jefeshub':{fallback:'JefesHub',color:'#B8F725'}});
+    var b=BRANDS[CLIENTE_ID];
+    var bar=document.getElementById('fin-back-hub');
+    bar.style.color='#1A1A1A';
+    bar.style.borderColor=b.color;
+    var el=document.getElementById('brand-marca-label');
+    el.textContent=b.fallback;
+    try{var r=await window.storage.get(CLIENTE_ID+':brand-book.identidad');if(r&&r.value){var d=JSON.parse(r.value);if(d.nombre)el.textContent=d.nombre;}}catch(e){}
+  })();</script>
+  <span class="hero-logo"><img src="/img/jefe-finanzas-logo-lima.webp" alt="Jefe de Finanzas" width="150" height="148"></span>
+
+  <!-- Chat del Jefe arriba (como en Jefe 366): te guía en orden y llena los campos por ti -->
+  <div class="chat-hero">
+    <div class="chat-card" id="agentCard">
+      <p class="chat-card-title"><img src="/img/jefe-finanzas-logo-negro.webp" alt="" aria-hidden="true"><span>Chat con el Jefe de Finanzas</span></p>
+      <button type="button" class="chat-min-btn" id="agentOcultarBtn" onclick="cerrarChatFinanzas()">Ocultar ▴</button>
+      <div class="agent-chat" id="agentChat"></div>
+      <div class="chat-controls" id="agentControles">
+        <div class="hero-search-wrap">
+          <div class="hero-search" onclick="if(!event.target.closest('button')){document.getElementById('agentInput').focus();mostrarSugerencias();}">
+            <span class="hero-lupa" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            </span>
+            <span class="hero-search-sep"></span>
+            <textarea rows="2" id="agentInput" autocomplete="off" placeholder="Soy el Jefe de Finanzas: vamos a tomar las mejores decisiones para eficientar tus recursos y crecer tu negocio…" onkeydown="teclaBuscador(event)" oninput="autoAlturaAgentInput(this);mostrarSugerencias()" onfocus="mostrarSugerencias()" onclick="mostrarSugerencias()" onblur="cerrarSugerencias()"></textarea>
+            <button class="hero-search-send" id="agentSendBtn" type="button" aria-label="Enviar" title="Enviar" onclick="cerrarSugerencias();enviarMensajeAgente()">
+              <img src="/img/jefe-finanzas-logo-lima.webp" alt="" aria-hidden="true">
+            </button>
+          </div>
+          <div class="sug-drop" id="agentSugerencias" role="listbox" hidden></div>
+        </div>
+        <div class="hero-meta"><button class="link-btn" id="agentResetBtn" type="button" style="display:none;" onclick="reiniciarAgente()">Nueva conversación</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="calc-tabs" id="calcTabs"></div>
+</header>
+
+<main>
+
+  <!-- ═══ PANEL 1 — SITUACIÓN ACTUAL ═══ -->
+  <section class="panel" id="panel-situacion">
+    <div class="panel-intro">
+      <h2>1. Situación Actual</h2>
+      <p>Antes de planear tu campaña, cuéntanos cómo está tu negocio HOY. Las ventas, la facturación y los ads son de cada producto; los costos fijos son de todo el negocio.</p>
+    </div>
+    <div class="card">
+      <div class="card-label">Datos que tú llenas</div>
+      <div class="field-row">
+        <div><div class="field-label">Ventas o clientes al mes ACTUALMENTE (unidades)</div><div class="field-hint" id="hint-ventas">Total de ventas en todos tus canales hoy. Si empiezas de cero → pon 0</div></div>
+        <input type="number" class="field-input" id="s-ventasActuales" oninput="onInput()">
+      </div>
+      <div class="field-row">
+        <div><div class="field-label">Facturación mensual actual (MXN)</div><div class="field-hint" id="hint-fact">Cuánto vendiste en pesos el mes pasado en total. Si empiezas de cero → pon 0</div></div>
+        <input type="number" class="field-input" id="s-facturacionActual" oninput="onInput()">
+      </div>
+      <div class="field-row">
+        <div><div class="field-label">Presupuesto actual en ads/mes (MXN)</div><div class="field-hint" id="hint-ads">Lo que ya gastas en publicidad pagada cada mes. Si no tienes → pon 0</div></div>
+        <input type="number" class="field-input" id="s-presupuestoAdsActual" oninput="onInput()">
+      </div>
+      <div class="field-row">
+        <div><div class="field-label">Costos fijos mensuales TOTALES del negocio (MXN)</div><div class="field-hint" id="hint-fijos">Renta, sueldos fijos, apps, herramientas, contador, servicios, internet. TODO lo que pagas aunque no vendas nada ese mes.</div></div>
+        <input type="number" class="field-input" id="s-costosFijos" oninput="onInput()">
+      </div>
+      <div class="warn-note" style="margin-top:12px">⚠️ NO incluyas aquí los costos variables por venta (insumos, materiales) ni el presupuesto de ads. Esos se capturan en «Costos y margen».</div>
+    </div>
+    <div class="card">
+      <div class="card-label results">Resultados automáticos</div>
+      <div class="result-row"><div><div class="result-label">Ticket promedio actual</div><div class="result-hint">Facturación ÷ ventas actuales. Lo que paga en promedio cada cliente hoy.</div></div><div class="result-value" id="r-ticketPromedioActual">—</div></div>
+      <div class="result-row"><div><div class="result-label">Ventas totales de tu negocio</div><div class="result-hint">Suma de las ventas de todos tus productos. Entre ellas se reparten tus costos fijos.</div></div><div class="result-value" id="r-ventasTotales">—</div></div>
+      <div class="result-row"><div><div class="result-label">Costo fijo actual por venta</div><div class="result-hint">Lo que absorbe cada venta actual de fijos. Baja cuando sumas ventas nuevas de tu campaña.</div></div><div class="result-value" id="r-costoFijoPorVenta">—</div></div>
+      <div id="r-situacionDiag" class="diag-banner diag-info" style="margin-top:8px">—</div>
+    </div>
+  </section>
+
+  <!-- ═══ PANEL 2 — COSTOS Y MARGEN ═══ -->
+  <section class="panel" id="panel-costos">
+    <div class="panel-intro">
+      <h2>2. Costos y margen</h2>
+      <p>Define tus costos reales para entender cuánto te queda por venta. Los costos fijos NO se ponen aquí — se reparten aparte.</p>
+    </div>
+    <div class="card">
+      <div class="card-label">Datos que tú llenas</div>
+      <div class="field-row">
+        <div><div class="field-label">Producto o servicio que vas a analizar</div><div class="field-hint">Ejemplo: perforación, curso, facial, paquete de uñas</div></div>
+        <input type="text" class="field-input text-input" id="c-producto" oninput="onInput()">
+      </div>
+      <div class="field-row">
+        <div><div class="field-label">Precio de venta o ticket promedio (MXN)</div><div class="field-hint">Lo que paga el cliente en promedio</div></div>
+        <input type="number" class="field-input" id="c-precio" oninput="onInput()">
+      </div>
+      <div class="field-row">
+        <div><div class="field-label">Costo de producción o entrega de UNA venta (MXN)</div><div class="field-hint">Solo lo que cuesta entregar ese producto/servicio. NO incluyas renta, sueldos fijos ni ads</div></div>
+        <input type="number" class="field-input" id="c-costoProduccion" oninput="onInput()">
+      </div>
+      <div class="field-row">
+        <div><div class="field-label">Empaque por venta (MXN)</div><div class="field-hint">Caja, bolsa, etiqueta, insertos. Si no aplica → pon 0</div></div>
+        <input type="number" class="field-input" id="c-empaque" oninput="onInput()">
+      </div>
+      <div class="field-row">
+        <div><div class="field-label">Envío que tú absorbes (MXN)</div><div class="field-hint">Si lo paga el cliente, pon 0</div></div>
+        <input type="number" class="field-input" id="c-envio" oninput="onInput()">
+      </div>
+      <div class="field-row">
+        <div><div class="field-label">Comisión de plataforma o pasarela (%)</div><div class="field-hint">Ejemplo: 3, 5, 10. Si no aplica → pon 0</div></div>
+        <input type="number" class="field-input" id="c-comisionPct" oninput="onInput()">
+      </div>
+      <div class="field-row">
+        <div><div class="field-label">Comisión fija por transacción (MXN)</div><div class="field-hint">Ejemplo: $5 por cobro. Si no aplica → pon 0</div></div>
+        <input type="number" class="field-input" id="c-comisionFija" oninput="onInput()">
+      </div>
+      <div class="field-row">
+        <div><div class="field-label">Otros costos variables por venta (MXN)</div><div class="field-hint">Regalo, impresión, material extra. Si no aplica → pon 0</div></div>
+        <input type="number" class="field-input" id="c-otrosCostos" oninput="onInput()">
+      </div>
+      <div class="field-row">
+        <div><div class="field-label">Meta de ventas NUEVAS de esta campaña (unidades)</div><div class="field-hint">¿Cuántos clientes NUEVOS quieres lograr con esta campaña? Solo los que traerá esta campaña, no los que ya tienes.</div></div>
+        <input type="number" class="field-input" id="c-metaVentasNuevas" oninput="onInput()">
+      </div>
+      <div class="field-row">
+        <div><div class="field-label">Utilidad mínima que quieres conservar por venta (MXN)</div><div class="field-hint">Cuánto quieres que te quede por venta DESPUÉS de pagar ads y costos fijos</div></div>
+        <input type="number" class="field-input" id="c-utilidadMinima" oninput="onInput()">
+      </div>
+      <div class="warn-note" style="margin-top:12px">⚠️ NO incluyas aquí renta, sueldos fijos, apps, contador, herramientas, oficina ni publicidad. Esos van en «Costos fijos mensuales» (pestaña Situación Actual).</div>
+    </div>
+    <div class="card">
+      <div class="card-label results">Resultados automáticos</div>
+      <div class="result-row"><div><div class="result-label">Comisión en pesos</div><div class="result-hint">Plataforma o pasarela: % sobre el precio + comisión fija</div></div><div class="result-value" id="r-comisionPesos">—</div></div>
+      <div class="result-row"><div><div class="result-label">Costo variable total por venta</div><div class="result-hint">Todo lo que te cuesta cuando vendes 1 unidad (sin costos fijos ni ads)</div></div><div class="result-value" id="r-costoVariableTotal">—</div></div>
+      <div class="result-row"><div><div class="result-label">Margen bruto por venta</div><div class="result-hint">Lo que te queda por venta antes de pagar costos fijos y ads</div></div><div class="result-value" id="r-margenBruto">—</div></div>
+      <div class="result-row"><div><div class="result-label">Margen bruto (%)</div><div class="result-hint">Qué porcentaje de cada venta es margen bruto</div></div><div class="result-value" id="r-margenBrutoPct">—</div></div>
+      <div class="result-row"><div><div class="result-label">Aportación a costos fijos por venta</div><div class="result-hint">Costos fijos del negocio ÷ (ventas de todos tus productos + ventas nuevas de este)</div></div><div class="result-value" id="r-aportacionCostosFijos">—</div></div>
+      <div class="result-row"><div><div class="result-label">Margen después de costos fijos</div><div class="result-hint">Lo que te queda por venta después de costos variables Y fijos, antes de ads</div></div><div class="result-value" id="r-margenDespuesCostosFijos">—</div></div>
+      <div class="result-row"><div><div class="result-label">CPA máximo bruto</div><div class="result-hint">Límite absoluto — si pagas esto, no te queda margen bruto de esa venta</div></div><div class="result-value" id="r-cpaMaximoBruto">—</div></div>
+      <div class="result-row"><div><div class="result-label">CPA máximo real</div><div class="result-hint">Considera tus costos fijos. Más conservador y realista.</div></div><div class="result-value" id="r-cpaMaximoReal">—</div></div>
+      <div class="result-row"><div><div class="result-label">CPA objetivo seguro</div><div class="result-hint">Lo máximo que puedes pagar por un cliente Y conservar tu utilidad mínima</div></div><div class="result-value" id="r-cpaObjetivoSeguro">—</div></div>
+      <div class="result-row"><div><div class="result-label">ROAS mínimo recomendado</div><div class="result-hint">Retorno mínimo sobre inversión en ads para no perder dinero</div></div><div class="result-value" id="r-roasMinimo">—</div></div>
+      <div id="r-estadoNumeros" class="diag-banner diag-info" style="margin-top:8px">—</div>
+    </div>
+  </section>
+
+  <!-- ═══ PANEL 3 — 366 DÍA 2 ═══ -->
+  <section class="panel" id="panel-366">
+    <div class="panel-intro">
+      <h2>3. 366 — Día 2</h2>
+      <p>Campañas 366 → corren todos los meses. Llena primero «Costos y margen», luego esta pestaña.</p>
+    </div>
+    <div class="card">
+      <div class="card-label">Datos que tú llenas</div>
+      <div class="field-row">
+        <div><div class="field-label">Meta de facturación mensual (MXN)</div><div class="field-hint">¿Cuánto quieres vender al mes con esta campaña?</div></div>
+        <input type="number" class="field-input" id="e-metaFacturacionMensual" oninput="onInput()">
+      </div>
+      <div class="field-row">
+        <div><div class="field-label">Presupuesto disponible para probar (MXN)</div><div class="field-hint">Cuánto SÍ estás dispuesto a invertir este mes en ads</div></div>
+        <input type="number" class="field-input" id="e-presupuestoDisponible" oninput="onInput()">
+      </div>
+      <div class="field-row">
+        <div><div class="field-label">Tipo de conversión</div><div class="field-hint">Compra directa / WhatsApp / Instagram DM / Cita / Llamada / Registro</div></div>
+        <select class="field-input" id="e-tipoConversion" onchange="onInput()">
+          <option value="">Selecciona...</option>
+          <option>Compra directa</option>
+          <option>WhatsApp</option>
+          <option>Instagram DM</option>
+          <option>Cita</option>
+          <option>Llamada</option>
+          <option>Registro</option>
+        </select>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-label results">Resultados automáticos</div>
+      <div class="result-row"><div><div class="result-label">Precio de venta</div><div class="result-hint">Jalado de «Costos y margen»</div></div><div class="result-value" id="r-evPrecio">—</div></div>
+      <div class="result-row"><div><div class="result-label">Margen bruto por venta</div><div class="result-hint">Jalado de «Costos y margen»</div></div><div class="result-value" id="r-evMargenBruto">—</div></div>
+      <div class="result-row"><div><div class="result-label">Aportación a costos fijos por venta</div><div class="result-hint">Jalado de «Costos y margen» según tu meta de unidades</div></div><div class="result-value" id="r-evAportacion">—</div></div>
+      <div class="result-row"><div><div class="result-label">CPA objetivo seguro</div><div class="result-hint">Lo máximo que puedes pagar por cliente y conservar tu utilidad mínima</div></div><div class="result-value" id="r-evCpaObjetivo">—</div></div>
+      <div class="result-row"><div><div class="result-label">CPA máximo real</div><div class="result-hint">Sin incluir la utilidad mínima deseada. Límite conservador.</div></div><div class="result-value" id="r-evCpaMaximo">—</div></div>
+      <div class="result-row"><div><div class="result-label">Ventas necesarias para alcanzar la meta</div><div class="result-hint">Meta mensual ÷ precio de venta</div></div><div class="result-value" id="r-evVentasNecesarias">—</div></div>
+      <div class="result-row"><div><div class="result-label">Presupuesto mensual necesario</div><div class="result-hint">Ventas necesarias × CPA objetivo seguro</div></div><div class="result-value" id="r-evPresupuestoMensual">—</div></div>
+      <div class="result-row"><div><div class="result-label">Presupuesto diario necesario</div><div class="result-hint">Presupuesto mensual necesario ÷ 30 días</div></div><div class="result-value" id="r-evPresupuestoDiario">—</div></div>
+      <div class="result-row"><div><div class="result-label">Diferencia disponible vs. necesario</div><div class="result-hint">Positivo = te sobra presupuesto. Negativo = te falta.</div></div><div class="result-value" id="r-evDiferencia">—</div></div>
+      <div class="result-row"><div><div class="result-label">Ventas posibles con tu presupuesto disponible</div><div class="result-hint">Presupuesto disponible ÷ CPA objetivo seguro</div></div><div class="result-value" id="r-evVentasPosibles">—</div></div>
+      <div class="result-row"><div><div class="result-label">Ingresos posibles con tu presupuesto disponible</div><div class="result-hint">Ventas posibles × precio de venta</div></div><div class="result-value" id="r-evIngresosPosibles">—</div></div>
+      <div class="result-row"><div><div class="result-label">Utilidad estimada con tu presupuesto disponible</div><div class="result-hint">Ventas posibles × margen bruto − presupuesto en ads</div></div><div class="result-value" id="r-evUtilidadEstimada">—</div></div>
+      <div id="r-evDiagnostico" class="diag-banner diag-info" style="margin-top:8px">—</div>
+      <div class="info-note" style="margin-top:10px">💡 Si tu campaña convierte por mensajes, WhatsApp, citas o leads: el CPA de arriba es por COMPRA (no por mensaje). Para calcular bien tu presupuesto necesitas estimar tu tasa de cierre.</div>
+    </div>
+  </section>
+
+  <!-- ═══ PANEL 4 — LECTURA DE RESULTADOS ═══ -->
+  <section class="panel" id="panel-lectura">
+    <div class="panel-intro">
+      <h2>4. Lectura de resultados</h2>
+      <p>Dashboard de diagnóstico. Se actualiza automáticamente cuando llenas las otras pestañas.</p>
+    </div>
+    <div class="card">
+      <div class="lectura-block"><div class="lectura-block-title">Veredicto</div><div id="r-veredicto" class="lectura-block-body">—</div></div>
+    </div>
+    <div class="card">
+      <div class="lectura-block"><div class="lectura-block-title">Por qué</div><div id="r-porQue" class="lectura-block-body">—</div></div>
+    </div>
+    <div class="card">
+      <div class="lectura-block"><div class="lectura-block-title">Riesgo principal</div><div id="r-riesgoPrincipal" class="lectura-block-body">—</div></div>
+    </div>
+    <div class="card">
+      <div class="lectura-block"><div class="lectura-block-title">Decisión recomendada</div><div id="r-decisionRecomendada" class="lectura-block-body">—</div></div>
+    </div>
+    <div class="card">
+      <div class="lectura-block-title" style="margin-bottom:10px">Siguientes 3 acciones</div>
+      <ol class="acciones-list" id="r-acciones"><li>—</li></ol>
+    </div>
+    <div class="card">
+      <div class="lectura-block-title" style="margin-bottom:10px">Métricas clave</div>
+      <div class="metricas-grid" id="r-metricasClave"></div>
+    </div>
+  </section>
+
+  <!-- ═══ PANEL 5 — SIMULADOR 366 ═══ -->
+  <section class="panel" id="panel-simulador">
+    <div class="panel-intro">
+      <h2>5. Simulador 366</h2>
+      <p>¿Qué pasaría si tu CPA real sale mejor, igual o peor que lo planeado? Aquí lo ves antes de invertir.</p>
+    </div>
+    <div class="info-note">📌 Este simulador usa el «Presupuesto disponible para probar» que escribiste en «366 — Día 2». No predice el futuro — te ayuda a entender rangos posibles.</div>
+    <div class="card">
+      <div class="sim-wrap">
+        <table class="sim-table">
+          <thead>
+            <tr><th>Escenario</th><th>CPA usado</th><th>Presupuesto</th><th>Ventas est.</th><th>Ingresos est.</th><th>Utilidad est.</th><th>ROAS</th><th>ROI</th><th>Lectura</th></tr>
+          </thead>
+          <tbody id="sim-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="info-note">💡 Nota: este simulador no predice el futuro. Te ayuda a entender qué pasaría si tu CPA real sale mejor, igual o peor que tu CPA objetivo. Úsalo para decidir con más información, no para garantizar resultados.</div>
+  </section>
+
+</main>
+
+<footer>Jefe de Finanzas</footer>
+
+<script>
+/* ─── TABS ─── */
+const TABS = [
+  { id: 'situacion', label: '1. Situación Actual' },
+  { id: 'costos', label: '2. Costos y margen' },
+  { id: '366', label: '3. 366 Día 2' },
+  { id: 'lectura', label: '4. Lectura de resultados' },
+  { id: 'simulador', label: '5. Simulador' },
+];
+
+function renderTabs() {
+  const wrap = document.getElementById('calcTabs');
+  wrap.innerHTML = TABS.map((t, i) => `<button class="calc-tab${i === 0 ? ' active' : ''}" data-tab="${t.id}">${t.label}</button>`).join('');
+  wrap.querySelectorAll('.calc-tab').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+}
+
+function switchTab(tabId) {
+  document.querySelectorAll('.calc-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabId));
+  document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'panel-' + tabId));
+}
+
+/* ─── ESTADO ─── */
+const STATE_KEY = CLIENTE_ID + ':financiero-calculadora';
+function datosVacios() {
+  return {
+    situacion: { ventasActuales: null, facturacionActual: null, presupuestoAdsActual: null, costosFijos: null },
+    costos: { producto: '', precio: null, costoProduccion: null, empaque: null, envio: null, comisionPct: null, comisionFija: null, otrosCostos: null, metaVentasNuevas: null, utilidadMinima: null },
+    '366': { metaFacturacionMensual: null, presupuestoDisponible: null, tipoConversion: '' },
+  };
+}
+let datos = datosVacios();
+
+/* ─── FOCO: tu ecosistema completo o UN producto/servicio ───
+   Situación Actual es del negocio completo (se comparte entre focos). Costos y margen y 366 Día 2
+   son por foco: "ecosistema completo" usa la llave general de siempre (ticket promedio del negocio)
+   y cada producto guarda lo suyo aparte. Así nunca se mezclan los números de dos productos. */
+let focoActual = { id: 'all', nombre: '', item: null };
+let legacyBlob = {};   // lo guardado en la llave general: situación + ecosistema completo
+let porProducto = {};  // id -> { situacion: {ventasActuales, facturacionActual, presupuestoAdsActual}, costos, '366' }
+const hayProductos = () => !!(window.__foco && window.__foco.lista().length);
+const esTodo = () => focoActual.id === 'all';
+// 'producto' = un producto elegido; 'agregado' = ecosistema completo con productos en el catálogo
+// (sale de sumar los productos: solo se escriben los costos fijos); 'manual' = ecosistema sin
+// productos en el catálogo (todo se captura a mano, como siempre).
+const esAgregado = () => esTodo() && hayProductos();
+const modo = () => (esAgregado() ? 'agregado' : (esTodo() ? 'manual' : 'producto'));
+const keyProducto = (id) => CLIENTE_ID + ':financiero-producto:' + id;
+
+function num(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const n = parseFloat(v);
+  return Number.isFinite(n) ? n : null;
+}
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+
+function leerFormulario() {
+  datos.situacion.ventasActuales = num(document.getElementById('s-ventasActuales').value);
+  datos.situacion.facturacionActual = num(document.getElementById('s-facturacionActual').value);
+  datos.situacion.presupuestoAdsActual = num(document.getElementById('s-presupuestoAdsActual').value);
+  datos.situacion.costosFijos = num(document.getElementById('s-costosFijos').value);
+
+  datos.costos.producto = document.getElementById('c-producto').value;
+  datos.costos.precio = num(document.getElementById('c-precio').value);
+  datos.costos.costoProduccion = num(document.getElementById('c-costoProduccion').value);
+  datos.costos.empaque = num(document.getElementById('c-empaque').value);
+  datos.costos.envio = num(document.getElementById('c-envio').value);
+  const comisionPctRaw = num(document.getElementById('c-comisionPct').value);
+  datos.costos.comisionPct = comisionPctRaw === null ? null : comisionPctRaw / 100;
+  datos.costos.comisionFija = num(document.getElementById('c-comisionFija').value);
+  datos.costos.otrosCostos = num(document.getElementById('c-otrosCostos').value);
+  datos.costos.metaVentasNuevas = num(document.getElementById('c-metaVentasNuevas').value);
+  datos.costos.utilidadMinima = num(document.getElementById('c-utilidadMinima').value);
+
+  datos['366'].metaFacturacionMensual = num(document.getElementById('e-metaFacturacionMensual').value);
+  datos['366'].presupuestoDisponible = num(document.getElementById('e-presupuestoDisponible').value);
+  datos['366'].tipoConversion = document.getElementById('e-tipoConversion').value;
+}
+
+function pintarFormulario() {
+  document.getElementById('s-ventasActuales').value = datos.situacion.ventasActuales ?? '';
+  document.getElementById('s-facturacionActual').value = datos.situacion.facturacionActual ?? '';
+  document.getElementById('s-presupuestoAdsActual').value = datos.situacion.presupuestoAdsActual ?? '';
+  document.getElementById('s-costosFijos').value = datos.situacion.costosFijos ?? '';
+
+  document.getElementById('c-producto').value = datos.costos.producto || '';
+  document.getElementById('c-precio').value = datos.costos.precio ?? '';
+  document.getElementById('c-costoProduccion').value = datos.costos.costoProduccion ?? '';
+  document.getElementById('c-empaque').value = datos.costos.empaque ?? '';
+  document.getElementById('c-envio').value = datos.costos.envio ?? '';
+  document.getElementById('c-comisionPct').value = datos.costos.comisionPct != null ? datos.costos.comisionPct * 100 : '';
+  document.getElementById('c-comisionFija').value = datos.costos.comisionFija ?? '';
+  document.getElementById('c-otrosCostos').value = datos.costos.otrosCostos ?? '';
+  document.getElementById('c-metaVentasNuevas').value = datos.costos.metaVentasNuevas ?? '';
+  document.getElementById('c-utilidadMinima').value = datos.costos.utilidadMinima ?? '';
+
+  document.getElementById('e-metaFacturacionMensual').value = datos['366'].metaFacturacionMensual ?? '';
+  document.getElementById('e-presupuestoDisponible').value = datos['366'].presupuestoDisponible ?? '';
+  document.getElementById('e-tipoConversion').value = datos['366'].tipoConversion || '';
+}
+
+/* ─── FÓRMULAS (mismas que Finanzas de Marketing.xlsx) ─── */
+function calcularSituacion(d, negocio) {
+  const s = d.situacion;
+  const ventas = s.ventasActuales;
+  const facturacion = s.facturacionActual;
+  const costosFijos = negocio.costosFijos;
+  const ventasTotales = negocio.ventasTotales;
+
+  const ticketPromedioActual = (!ventas || ventas === 0) ? '—' : (facturacion || 0) / ventas;
+  const costoFijoPorVenta = (!ventasTotales || !costosFijos) ? 'Completa los datos' : costosFijos / ventasTotales;
+
+  let situacionTexto, situacionTipo;
+  if (!costosFijos || costosFijos === 0) {
+    situacionTexto = 'Completa tus costos fijos para ver el diagnóstico';
+    situacionTipo = 'info';
+  } else if (!ventasTotales) {
+    situacionTexto = '🆕 Comenzando desde cero — los costos fijos los cubre solo la campaña nueva.';
+    situacionTipo = 'warn';
+  } else {
+    situacionTexto = '✅ Tu negocio actual ya tiene ventas que ayudan a cubrir los costos fijos.';
+    situacionTipo = 'ok';
+  }
+
+  return { costosFijos, ventasActuales: ventas, ventasTotales, ticketPromedioActual, costoFijoPorVenta, situacionTexto, situacionTipo };
+}
+
+function calcularCostos(situacion, d) {
+  const c = d.costos;
+  const precio = c.precio;
+
+  if (precio === null) {
+    return {
+      precio: null, comisionPesos: 'Completa los datos', costoVariableTotal: 'Completa los datos',
+      margenBruto: 'Completa los datos', margenBrutoPct: 'Completa los datos',
+      aportacionCostosFijos: 'Completa los datos', margenDespuesCostosFijos: 'Completa los datos',
+      cpaMaximoBruto: 'Completa los datos', cpaMaximoReal: 'Completa los datos', cpaObjetivoSeguro: 'Completa los datos',
+      roasMinimo: 'N/A', estadoTexto: 'Completa los datos para ver el diagnóstico', estadoTipo: 'info',
+    };
+  }
+
+  const comisionPesos = precio * (c.comisionPct || 0) + (c.comisionFija || 0);
+  const costoVariableTotal = (c.costoProduccion || 0) + (c.empaque || 0) + (c.envio || 0) + comisionPesos + (c.otrosCostos || 0);
+  const margenBruto = precio - costoVariableTotal;
+  const margenBrutoPct = precio === 0 ? 'Completa los datos' : margenBruto / precio;
+
+  let aportacionCostosFijos;
+  if (!situacion.costosFijos || situacion.costosFijos === 0) {
+    aportacionCostosFijos = 'Completa costos fijos en Situación Actual';
+  } else if (!c.metaVentasNuevas || c.metaVentasNuevas === 0) {
+    aportacionCostosFijos = 'Completa tu meta de ventas nuevas';
+  } else {
+    const ventasTotales = (situacion.ventasTotales || 0) + c.metaVentasNuevas;
+    aportacionCostosFijos = ventasTotales === 0 ? 'El total de ventas no puede ser 0' : situacion.costosFijos / ventasTotales;
+  }
+
+  const margenDespuesCostosFijos = (isNum(margenBruto) && isNum(aportacionCostosFijos)) ? margenBruto - aportacionCostosFijos : 'Completa los datos';
+  const cpaMaximoBruto = isNum(margenBruto) ? margenBruto : 'Completa los datos';
+  const cpaMaximoReal = isNum(margenDespuesCostosFijos) ? margenDespuesCostosFijos : 'Completa los datos';
+  const cpaObjetivoSeguro = isNum(margenDespuesCostosFijos) ? margenDespuesCostosFijos - (c.utilidadMinima || 0) : 'Completa los datos';
+  const roasMinimo = (isNum(cpaObjetivoSeguro) && cpaObjetivoSeguro > 0) ? precio / cpaObjetivoSeguro : 'N/A';
+
+  let estadoTexto, estadoTipo;
+  if (margenBruto <= 0) {
+    estadoTexto = '❌ Tu margen bruto es cero o negativo. Primero ajusta precio o costos.';
+    estadoTipo = 'danger';
+  } else if (isNum(margenDespuesCostosFijos) && margenDespuesCostosFijos <= 0) {
+    estadoTexto = '⚠️ Tus costos fijos absorben tu margen. Necesitas vender más, subir precio o bajar costos.';
+    estadoTipo = 'warn';
+  } else if (isNum(cpaObjetivoSeguro) && cpaObjetivoSeguro <= 0) {
+    estadoTexto = '⚠️ La utilidad que quieres conservar no cabe con tus números. Ajusta precio, costos o utilidad mínima deseada.';
+    estadoTipo = 'warn';
+  } else {
+    estadoTexto = '✅ Tus números permiten analizar una campaña con más seguridad.';
+    estadoTipo = 'ok';
+  }
+
+  return { precio, comisionPesos, costoVariableTotal, margenBruto, margenBrutoPct, aportacionCostosFijos, margenDespuesCostosFijos, cpaMaximoBruto, cpaMaximoReal, cpaObjetivoSeguro, roasMinimo, estadoTexto, estadoTipo };
+}
+
+function calcular366(costos, d) {
+  const e = d['366'];
+  const precio = costos.precio;
+  const cpaObjetivoSeguro = costos.cpaObjetivoSeguro;
+  const cpaMaximoReal = costos.cpaMaximoReal;
+  const presupuestoDisponible = e.presupuestoDisponible;
+
+  const ventasNecesarias = (precio === null || !e.metaFacturacionMensual || precio === 0) ? 'Completa los datos' : Math.ceil(e.metaFacturacionMensual / precio);
+
+  let presupuestoMensualNecesario;
+  if (!isNum(cpaObjetivoSeguro)) presupuestoMensualNecesario = 'Completa Costos y margen';
+  else if (cpaObjetivoSeguro <= 0) presupuestoMensualNecesario = 'Ajusta tus números primero';
+  else if (!isNum(ventasNecesarias)) presupuestoMensualNecesario = 'Completa los datos';
+  else presupuestoMensualNecesario = ventasNecesarias * cpaObjetivoSeguro;
+
+  const presupuestoDiarioNecesario = isNum(presupuestoMensualNecesario) ? presupuestoMensualNecesario / 30 : 'Completa los datos';
+  const diferencia = isNum(presupuestoMensualNecesario) ? (presupuestoDisponible || 0) - presupuestoMensualNecesario : 'Completa los datos';
+
+  const ventasPosibles = (isNum(cpaObjetivoSeguro) && cpaObjetivoSeguro > 0) ? Math.floor((presupuestoDisponible || 0) / cpaObjetivoSeguro) : (isNum(cpaObjetivoSeguro) ? 'Ajusta tus números' : 'Completa los datos');
+  const ingresosPosibles = isNum(ventasPosibles) ? ventasPosibles * precio : 'Completa los datos';
+  const utilidadEstimada = isNum(ventasPosibles) ? ventasPosibles * costos.margenBruto - (presupuestoDisponible || 0) : 'Completa los datos';
+
+  let diagnosticoTexto, diagnosticoTipo;
+  if (precio === null) { diagnosticoTexto = 'Completa primero «Costos y margen»'; diagnosticoTipo = 'info'; }
+  else if (!isNum(cpaObjetivoSeguro)) { diagnosticoTexto = 'Completa «Costos y margen» para ver el diagnóstico'; diagnosticoTipo = 'info'; }
+  else if (cpaObjetivoSeguro <= 0) { diagnosticoTexto = '❌ No conviene invertir todavía. Ajusta precio, costos, meta o utilidad mínima deseada.'; diagnosticoTipo = 'danger'; }
+  else if (presupuestoDisponible === null) { diagnosticoTexto = 'Ingresa tu presupuesto disponible'; diagnosticoTipo = 'info'; }
+  else if (isNum(presupuestoMensualNecesario) && presupuestoDisponible >= presupuestoMensualNecesario) { diagnosticoTexto = '✅ Tu presupuesto disponible podría alcanzar la meta si respetas tu CPA objetivo seguro.'; diagnosticoTipo = 'ok'; }
+  else { diagnosticoTexto = '⚠️ Tu presupuesto disponible sirve para probar, pero probablemente no alcanza para llegar a tu meta completa.'; diagnosticoTipo = 'warn'; }
+
+  return { precio, margenBruto: costos.margenBruto, aportacion: costos.aportacionCostosFijos, cpaObjetivoSeguro, cpaMaximoReal, ventasNecesarias, presupuestoMensualNecesario, presupuestoDiarioNecesario, diferencia, ventasPosibles, ingresosPosibles, utilidadEstimada, diagnosticoTexto, diagnosticoTipo };
+}
+
+function calcularSimulador(costos, resultado366, d) {
+  const precio = costos.precio;
+  const margenBruto = costos.margenBruto;
+  const presupuesto = d['366'].presupuestoDisponible || 0;
+  const cpaObjetivoSeguro = resultado366.cpaObjetivoSeguro;
+  const cpaMaximoReal = resultado366.cpaMaximoReal;
+
+  if (!isNum(cpaObjetivoSeguro) || !isNum(cpaMaximoReal)) return null;
+
+  function escenario(nombre, cpa) {
+    const ventas = cpa > 0 ? Math.floor(presupuesto / cpa) : 'N/A';
+    const ingresos = isNum(ventas) ? ventas * precio : 'N/A';
+    const utilidad = isNum(ventas) ? ventas * margenBruto - presupuesto : 'N/A';
+    const roas = (isNum(ingresos) && presupuesto > 0) ? ingresos / presupuesto : 'N/A';
+    const roi = (isNum(utilidad) && presupuesto > 0) ? utilidad / presupuesto : 'N/A';
+    const lectura = isNum(utilidad) ? (utilidad > 0 ? '✅ Deja utilidad' : '⚠️ No deja utilidad') : 'N/A';
+    return { nombre, cpa, presupuesto, ventas, ingresos, utilidad, roas, roi, lectura };
+  }
+
+  return [
+    escenario('🌟 Ideal', cpaObjetivoSeguro * 0.8),
+    escenario('✅ Realista', cpaObjetivoSeguro),
+    escenario('⚠️ Difícil', cpaMaximoReal),
+    escenario('🔴 Riesgoso', cpaMaximoReal * 1.2),
+  ];
+}
+
+function calcularLectura(costos, resultado366, d) {
+  const A1 = costos.precio !== null ? 1 : 0;
+  const A2 = isNum(costos.margenBruto) ? costos.margenBruto : 0;
+  const A3 = A1 === 1 && A2 <= 0;
+  const A4 = isNum(costos.margenDespuesCostosFijos) ? costos.margenDespuesCostosFijos : 9999;
+  const A5 = A1 === 1 && A2 > 0 && A4 <= 0;
+  const A6 = isNum(costos.cpaObjetivoSeguro) ? costos.cpaObjetivoSeguro : 9999;
+  const A7 = A1 === 1 && A2 > 0 && A4 > 0 && A6 <= 0;
+  const A8 = isNum(d['366'].presupuestoDisponible) ? d['366'].presupuestoDisponible : 0;
+  const A9 = isNum(resultado366.presupuestoMensualNecesario) ? resultado366.presupuestoMensualNecesario : 0;
+  const A10 = A1 === 1 && A8 > 0 && A9 > 0 && A8 < A9;
+
+  let veredicto;
+  if (!A1) veredicto = 'Completa Costos y margen para ver el veredicto';
+  else if (A3) veredicto = 'Sin margen — no conviene invertir todavía';
+  else if (A5) veredicto = 'Puede probar, pero con ajustes (costos fijos)';
+  else if (A7) veredicto = 'Puede probar, pero con ajustes (utilidad deseada)';
+  else veredicto = 'Lista para probar';
+
+  let porQue;
+  if (!A1) porQue = 'Completa la pestaña Costos y margen para ver el análisis.';
+  else if (A3) porQue = 'Tu margen bruto es cero o negativo. Esto significa que cada venta te cuesta dinero antes de pagar ads. El primer paso es corregir precio o costos.';
+  else if (A5) porQue = 'Tu margen bruto alcanza para cubrir costos variables, pero tus costos fijos absorben casi todo el margen. Necesitas vender más unidades, subir precio o bajar costos fijos.';
+  else if (A7) porQue = 'Tus números tienen margen, pero la utilidad mínima que quieres conservar no cabe después de costos. Ajusta precio, baja costos o revisa la utilidad mínima deseada.';
+  else porQue = 'Tus números se ven bien. Tu margen es positivo y el CPA objetivo seguro te da espacio para analizar una campaña con más seguridad. Revisa el Simulador para ver escenarios.';
+
+  let riesgoPrincipal;
+  if (!A1) riesgoPrincipal = 'Sin datos suficientes';
+  else if (A3) riesgoPrincipal = 'Margen negativo — cada venta genera pérdida';
+  else if (A5) riesgoPrincipal = 'Costos fijos muy altos para el volumen de ventas planeado';
+  else if (A7) riesgoPrincipal = 'Utilidad deseada no cabe con los números actuales';
+  else if (A10) riesgoPrincipal = 'Presupuesto insuficiente para alcanzar la meta completa';
+  else riesgoPrincipal = 'Sin riesgos críticos detectados en este momento';
+
+  let decisionRecomendada;
+  if (!A1) decisionRecomendada = 'Completa Costos y margen y 366 Día 2 para ver la recomendación.';
+  else if (A3) decisionRecomendada = 'Ajusta precio o baja costos antes de invertir en ads. Con margen negativo o cero, cualquier inversión en anuncios genera pérdida directa.';
+  else if (A5) decisionRecomendada = 'Opciones: 1) Subir precio, 2) Aumentar meta de ventas para diluir costos fijos, 3) Bajar algún costo fijo. No es recomendable invertir en ads hasta que el margen después de costos fijos sea positivo.';
+  else if (A7) decisionRecomendada = 'Tu margen existe, pero la utilidad que quieres conservar no cabe. Opciones: 1) Subir precio, 2) Bajar costos variables, 3) Reducir temporalmente la utilidad mínima deseada para fase de prueba.';
+  else if (A10) decisionRecomendada = 'Usa tu presupuesto como prueba, no como expectativa de llegar a la meta. Aprende el CPA real de tu campaña primero. Con esos datos reales, ajusta y escala.';
+  else decisionRecomendada = 'Puedes empezar con una prueba controlada. Respeta tu CPA objetivo seguro como límite. Si el CPA real queda dentro de ese rango, puedes escalar presupuesto gradualmente.';
+
+  let acciones;
+  if (!A1) acciones = ['Abre Costos y margen y llena tus datos', 'Llena 366 Día 2 con tu meta y presupuesto disponible', 'Revisa este dashboard, aparecerá tu diagnóstico completo'];
+  else if (A3) acciones = ['Revisa tu precio de venta — está por debajo o igual a tus costos variables', 'Calcula tus costos reales con facturas o registros, no de memoria', 'Antes de invertir en ads, trabaja en mejorar el margen bruto'];
+  else if (A5) acciones = ['Identifica cuáles costos fijos puedes reducir este mes', 'Evalúa si puedes aumentar tu meta de ventas para diluir costos fijos', 'Una vez que el margen después de costos fijos sea positivo, regresa a esta pestaña'];
+  else acciones = ['Confirma que tu CPA objetivo seguro sea realista para tu tipo de negocio y categoría', 'Abre Simulador 366 y revisa los 4 escenarios', 'Arranca una prueba con el presupuesto disponible y mide el CPA real durante las primeras 2 semanas'];
+
+  const metricas = [
+    ['Precio de venta', fmtMoney(costos.precio)],
+    ['Costo variable total', fmtMoney(costos.costoVariableTotal)],
+    ['Margen bruto por venta', fmtMoney(costos.margenBruto)],
+    ['Margen bruto %', fmtPct(costos.margenBrutoPct)],
+    ['CPA objetivo seguro', fmtMoney(costos.cpaObjetivoSeguro)],
+    ['CPA máximo real', fmtMoney(costos.cpaMaximoReal)],
+    ['ROAS mínimo recomendado', fmtRatio(costos.roasMinimo)],
+    ['Presupuesto necesario (meta EG)', fmtMoney(resultado366.presupuestoMensualNecesario)],
+    ['Utilidad estimada (presup. disponible)', fmtMoney(resultado366.utilidadEstimada)],
+  ];
+
+  return { veredicto, porQue, riesgoPrincipal, decisionRecomendada, acciones, metricas };
+}
+
+/* ─── FORMATEO ─── */
+function fmtMoney(v) { if (!isNum(v)) return v ?? '—'; const r = Math.round(v); return (r < 0 ? '-$' + Math.abs(r).toLocaleString('es-MX') : '$' + r.toLocaleString('es-MX')); }
+function fmtPct(v) { return isNum(v) ? (v * 100).toFixed(1) + '%' : v ?? '—'; }
+function fmtNum(v) { return isNum(v) ? Math.round(v).toLocaleString('es-MX') : v ?? '—'; }
+function fmtRatio(v) { return isNum(v) ? v.toFixed(2) + 'x' : v ?? '—'; }
+function claseValor(v) {
+  if (!isNum(v)) return '';
+  if (v < 0) return 'danger';
+  return '';
+}
+function diagClass(tipo) { return { ok: 'diag-ok', warn: 'diag-warn', danger: 'diag-danger', info: 'diag-info' }[tipo] || 'diag-info'; }
+
+/* ─── RENDER ─── */
+let ultimoCalculo = null;
+
+function recalcularYRender() {
+  const negocio = calcularNegocio();
+  if (esAgregado()) {
+    // Ecosistema completo: ventas, facturación y ads son la SUMA de los productos (solo lectura)
+    datos.situacion.ventasActuales = negocio.ventasTotales;
+    datos.situacion.facturacionActual = negocio.facturacionTotal;
+    datos.situacion.presupuestoAdsActual = negocio.adsTotal;
+    document.getElementById('s-ventasActuales').value = negocio.ventasTotales;
+    document.getElementById('s-facturacionActual').value = negocio.facturacionTotal;
+    document.getElementById('s-presupuestoAdsActual').value = negocio.adsTotal;
+  }
+  const { situacion, costos, resultado366, simulador, lectura } = calcularProducto(datos, negocio);
+  ultimoCalculo = { situacion, costos, resultado366, simulador, lectura };
+
+  // Panel Situación Actual
+  document.getElementById('r-ventasTotales').textContent = fmtNum(negocio.ventasTotales);
+  document.getElementById('r-ticketPromedioActual').textContent = fmtMoney(situacion.ticketPromedioActual);
+  document.getElementById('r-costoFijoPorVenta').textContent = fmtMoney(situacion.costoFijoPorVenta);
+  const sd = document.getElementById('r-situacionDiag');
+  sd.textContent = situacion.situacionTexto;
+  sd.className = 'diag-banner ' + diagClass(situacion.situacionTipo);
+
+  // Panel Costos y margen
+  document.getElementById('r-comisionPesos').textContent = fmtMoney(costos.comisionPesos);
+  document.getElementById('r-costoVariableTotal').textContent = fmtMoney(costos.costoVariableTotal);
+  document.getElementById('r-margenBruto').textContent = fmtMoney(costos.margenBruto);
+  document.getElementById('r-margenBrutoPct').textContent = fmtPct(costos.margenBrutoPct);
+  document.getElementById('r-aportacionCostosFijos').textContent = fmtMoney(costos.aportacionCostosFijos);
+  document.getElementById('r-margenDespuesCostosFijos').textContent = fmtMoney(costos.margenDespuesCostosFijos);
+  document.getElementById('r-cpaMaximoBruto').textContent = fmtMoney(costos.cpaMaximoBruto);
+  document.getElementById('r-cpaMaximoReal').textContent = fmtMoney(costos.cpaMaximoReal);
+  document.getElementById('r-cpaObjetivoSeguro').textContent = fmtMoney(costos.cpaObjetivoSeguro);
+  document.getElementById('r-roasMinimo').textContent = fmtRatio(costos.roasMinimo);
+  const ed = document.getElementById('r-estadoNumeros');
+  ed.textContent = costos.estadoTexto;
+  ed.className = 'diag-banner ' + diagClass(costos.estadoTipo);
+
+  // Panel 366 Día 2
+  document.getElementById('r-evPrecio').textContent = fmtMoney(resultado366.precio);
+  document.getElementById('r-evMargenBruto').textContent = fmtMoney(resultado366.margenBruto);
+  document.getElementById('r-evAportacion').textContent = fmtMoney(resultado366.aportacion);
+  document.getElementById('r-evCpaObjetivo').textContent = fmtMoney(resultado366.cpaObjetivoSeguro);
+  document.getElementById('r-evCpaMaximo').textContent = fmtMoney(resultado366.cpaMaximoReal);
+  document.getElementById('r-evVentasNecesarias').textContent = fmtNum(resultado366.ventasNecesarias);
+  document.getElementById('r-evPresupuestoMensual').textContent = fmtMoney(resultado366.presupuestoMensualNecesario);
+  document.getElementById('r-evPresupuestoDiario').textContent = fmtMoney(resultado366.presupuestoDiarioNecesario);
+  document.getElementById('r-evDiferencia').textContent = fmtMoney(resultado366.diferencia);
+  document.getElementById('r-evVentasPosibles').textContent = fmtNum(resultado366.ventasPosibles);
+  document.getElementById('r-evIngresosPosibles').textContent = fmtMoney(resultado366.ingresosPosibles);
+  document.getElementById('r-evUtilidadEstimada').textContent = fmtMoney(resultado366.utilidadEstimada);
+  const evd = document.getElementById('r-evDiagnostico');
+  evd.textContent = resultado366.diagnosticoTexto;
+  evd.className = 'diag-banner ' + diagClass(resultado366.diagnosticoTipo);
+
+  // Panel Lectura de resultados
+  document.getElementById('r-veredicto').textContent = lectura.veredicto;
+  document.getElementById('r-porQue').textContent = lectura.porQue;
+  document.getElementById('r-riesgoPrincipal').textContent = lectura.riesgoPrincipal;
+  document.getElementById('r-decisionRecomendada').textContent = lectura.decisionRecomendada;
+  document.getElementById('r-acciones').innerHTML = lectura.acciones.map((a) => `<li>${a}</li>`).join('');
+  document.getElementById('r-metricasClave').innerHTML = lectura.metricas.map(([label, value]) =>
+    `<div class="metrica-tile"><div class="metrica-tile-label">${label}</div><div class="metrica-tile-value">${value}</div></div>`
+  ).join('');
+
+  // Panel Simulador
+  const simBody = document.getElementById('sim-tbody');
+  if (!simulador) {
+    simBody.innerHTML = `<tr><td colspan="9">Completa «Costos y margen» y «366 — Día 2» primero.</td></tr>`;
+  } else {
+    simBody.innerHTML = simulador.map((s) => `
+      <tr>
+        <td class="sim-scenario">${s.nombre}</td>
+        <td>${fmtMoney(s.cpa)}</td>
+        <td>${fmtMoney(s.presupuesto)}</td>
+        <td>${fmtNum(s.ventas)}</td>
+        <td>${fmtMoney(s.ingresos)}</td>
+        <td>${fmtMoney(s.utilidad)}</td>
+        <td>${fmtRatio(s.roas)}</td>
+        <td>${isNum(s.roi) ? (s.roi * 100).toFixed(1) + '%' : s.roi}</td>
+        <td>${s.lectura}</td>
+      </tr>`).join('');
+  }
+
+  renderEco(negocio);
+
+  // Mientras falta un dato, el valor es un aviso corto ("Completa los datos"), no una cifra grande
+  document.querySelectorAll('.result-value').forEach((el) => {
+    el.classList.toggle('pend', !/^[-$\d]/.test(el.textContent.trim()));
+  });
+}
+
+function onInput() {
+  leerFormulario();
+  recalcularYRender();
+  persistir();
+}
+
+let guardarTimeout = null;
+let guardadoPendiente = false;
+function persistir() {
+  guardadoPendiente = true;
+  clearTimeout(guardarTimeout);
+  guardarTimeout = setTimeout(guardarAhora, 400);
+}
+
+// Guarda según el modo (por eso se llama antes de cambiar de foco si hay algo pendiente):
+//  - producto: sus ventas/facturación/ads, costos y 366 aparte; los costos fijos van a la llave del negocio.
+//  - ecosistema con productos: solo se puede escribir "costos fijos" (lo demás es la suma de los productos).
+//  - ecosistema sin productos en el catálogo: todo en la llave general, como siempre.
+function guardarAhora() {
+  clearTimeout(guardarTimeout);
+  guardadoPendiente = false;
+  const s = datos.situacion;
+  const situacionNegocio = Object.assign({}, legacyBlob.situacion, { costosFijos: s.costosFijos });
+  if (esAgregado()) {
+    legacyBlob = Object.assign({}, legacyBlob, { situacion: situacionNegocio });
+  } else if (esTodo()) {
+    legacyBlob = Object.assign({}, legacyBlob, { situacion: datos.situacion, costos: datos.costos, '366': datos['366'] });
+  } else {
+    const blob = {
+      situacion: { ventasActuales: s.ventasActuales, facturacionActual: s.facturacionActual, presupuestoAdsActual: s.presupuestoAdsActual },
+      costos: datos.costos,
+      '366': datos['366'],
+    };
+    porProducto[focoActual.id] = blob;
+    window.storage.set(keyProducto(focoActual.id), JSON.stringify(blob)).catch(() => {});
+    legacyBlob = Object.assign({}, legacyBlob, { situacion: situacionNegocio });
+  }
+  window.storage.set(STATE_KEY, JSON.stringify(legacyBlob)).catch(() => {});
+}
+
+const numCat = (v) => { const x = parseFloat(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return Number.isFinite(x) ? x : null; };
+
+// Al elegir un producto por primera vez, precio y costo se adelantan desde su ficha del catálogo del ADN.
+function prefillDesdeCatalogo(item) {
+  return { situacion: {}, costos: { producto: (item && item.nombre) || '', precio: numCat(item && item.precio), costoProduccion: numCat(item && item.costo) }, '366': {} };
+}
+
+async function cargarTodosLosProductos() {
+  const lista = window.__foco ? window.__foco.lista() : [];
+  await Promise.all(lista.map(async (p) => {
+    try {
+      const r = await window.storage.get(keyProducto(p.id));
+      if (r && r.value) porProducto[p.id] = JSON.parse(r.value);
+    } catch (e) {}
+  }));
+}
+
+async function cargarDatosDelFoco() {
+  const base = datosVacios();
+  const costosFijos = legacyBlob.situacion && legacyBlob.situacion.costosFijos != null ? legacyBlob.situacion.costosFijos : null;
+  if (esAgregado()) {
+    base.situacion.costosFijos = costosFijos;   // ventas, facturación y ads salen de la suma (ver recalcularYRender)
+    datos = base;
+    return;
+  }
+  if (esTodo()) {
+    datos.situacion = Object.assign(base.situacion, legacyBlob.situacion || {});
+    datos.costos = Object.assign(base.costos, legacyBlob.costos || {});
+    datos['366'] = Object.assign(base['366'], legacyBlob['366'] || {});
+    return;
+  }
+  let blob = porProducto[focoActual.id] || null;
+  if (!blob) {
+    try {
+      const r = await window.storage.get(keyProducto(focoActual.id));
+      if (r && r.value) { blob = JSON.parse(r.value); porProducto[focoActual.id] = blob; }
+    } catch (e) {}
+  }
+  if (!blob) blob = prefillDesdeCatalogo(focoActual.item);
+  datos.situacion = Object.assign(base.situacion, blob.situacion || {}, { costosFijos });
+  datos.costos = Object.assign(base.costos, blob.costos || {});
+  datos['366'] = Object.assign(base['366'], blob['366'] || {});
+}
+
+/* ─── NEGOCIO, PRODUCTOS Y MODO ─── */
+// Datos de un producto: lo vivo en pantalla si es el foco actual; si no, lo guardado.
+function datosDeProducto(id) {
+  if (id === focoActual.id) return datos;
+  const b = porProducto[id] || {};
+  const base = datosVacios();
+  return {
+    situacion: Object.assign(base.situacion, b.situacion || {}),
+    costos: Object.assign(base.costos, b.costos || {}),
+    '366': Object.assign(base['366'], b['366'] || {}),
+  };
+}
+
+// Totales del negocio: los costos fijos se reparten entre las ventas de TODOS los productos.
+function calcularNegocio() {
+  const costosFijos = datos.situacion.costosFijos;
+  if (!hayProductos()) {
+    return { costosFijos, ventasTotales: datos.situacion.ventasActuales || 0, facturacionTotal: datos.situacion.facturacionActual || 0, adsTotal: datos.situacion.presupuestoAdsActual || 0 };
+  }
+  let v = 0, f = 0, a = 0;
+  window.__foco.lista().forEach((p) => {
+    const d = datosDeProducto(p.id);
+    v += d.situacion.ventasActuales || 0;
+    f += d.situacion.facturacionActual || 0;
+    a += d.situacion.presupuestoAdsActual || 0;
+  });
+  return { costosFijos, ventasTotales: v, facturacionTotal: f, adsTotal: a };
+}
+
+function calcularProducto(d, negocio) {
+  const situacion = calcularSituacion(d, negocio);
+  const costos = calcularCostos(situacion, d);
+  const resultado366 = calcular366(costos, d);
+  const simulador = calcularSimulador(costos, resultado366, d);
+  const lectura = calcularLectura(costos, resultado366, d);
+  return { situacion, costos, resultado366, simulador, lectura };
+}
+
+function filasProductos(negocio) {
+  const lista = window.__foco ? window.__foco.lista() : [];
+  return lista.filter((p) => p && p.nombre).map((p) => {
+    const d = datosDeProducto(p.id);
+    return { id: p.id, nombre: String(p.nombre).trim(), llenado: d.costos.precio !== null, d, r: calcularProducto(d, negocio) };
+  });
+}
+
+const attrSeguro = (s) => String(s).replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+// Tabla "tu ecosistema, producto por producto" (solo se ve con el ecosistema completo).
+function renderEco(negocio) {
+  const cont = document.querySelectorAll('.eco-tabla');
+  if (!cont.length) return;
+  const cel = (v) => (isNum(v) ? fmtMoney(v) : '—');
+  const filas = filasProductos(negocio);
+  let tv = 0, tf = 0, tp = 0, tu = 0, np = 0, nu = 0;
+  const trs = filas.map((f) => {
+    const c = f.r.costos, e = f.r.resultado366, l = f.r.lectura, s = f.d.situacion;
+    tv += s.ventasActuales || 0;
+    tf += s.facturacionActual || 0;
+    const conPresupuesto = f.d['366'].presupuestoDisponible != null;
+    if (isNum(e.presupuestoMensualNecesario)) { tp += e.presupuestoMensualNecesario; np++; }
+    if (conPresupuesto && isNum(e.utilidadEstimada)) { tu += e.utilidadEstimada; nu++; }
+    return `<tr class="eco-fila" data-foco-id="${attrSeguro(f.id)}" title="Clic para llenar o ajustar este producto">
+      <td class="sim-scenario">${escaparHtmlFin(f.nombre)}</td>
+      <td>${s.ventasActuales == null ? '—' : fmtNum(s.ventasActuales)}</td>
+      <td>${s.facturacionActual == null ? '—' : fmtMoney(s.facturacionActual)}</td>
+      <td>${cel(c.precio)}</td>
+      <td>${cel(c.margenBruto)}</td>
+      <td>${cel(c.cpaObjetivoSeguro)}</td>
+      <td>${cel(e.presupuestoMensualNecesario)}</td>
+      <td>${conPresupuesto ? cel(e.utilidadEstimada) : '—'}</td>
+      <td>${f.llenado ? escaparHtmlFin(l.veredicto) : 'Sin llenar'}</td>
+    </tr>`;
+  }).join('');
+  const html = filas.length
+    ? `<div class="sim-wrap"><table class="sim-table">
+        <thead><tr><th>Producto</th><th>Ventas/mes</th><th>Facturación/mes</th><th>Precio</th><th>Margen bruto</th><th>CPA objetivo seguro</th><th>Presupuesto necesario</th><th>Utilidad estimada</th><th>Veredicto</th></tr></thead>
+        <tbody>${trs}<tr class="eco-total"><td>Total del negocio</td><td>${fmtNum(tv)}</td><td>${fmtMoney(tf)}</td><td></td><td></td><td></td><td>${np ? fmtMoney(tp) : '—'}</td><td>${nu ? fmtMoney(tu) : '—'}</td><td></td></tr></tbody>
+      </table></div>`
+    : '<p class="eco-pie">Todavía no hay productos en el Catálogo de tu ADN.</p>';
+  cont.forEach((el) => { el.innerHTML = html; });
+}
+
+// Resumen compacto de TODOS los productos para el chat (comparar y recomendar).
+function resumenProductosIA(negocio) {
+  const n = (v) => (isNum(v) ? Math.round(v * 100) / 100 : null);
+  return filasProductos(negocio).map((f) => {
+    const c = f.r.costos, e = f.r.resultado366, s = f.d.situacion, x = f.d['366'];
+    return {
+      id: f.id, nombre: f.nombre, llenado: f.llenado,
+      ventasMes: s.ventasActuales, facturacionMes: s.facturacionActual, adsMes: s.presupuestoAdsActual,
+      precio: n(c.precio), costoVariable: n(c.costoVariableTotal), margenBruto: n(c.margenBruto),
+      cpaMaximoReal: n(c.cpaMaximoReal), cpaObjetivoSeguro: n(c.cpaObjetivoSeguro), roasMinimo: n(c.roasMinimo),
+      metaFacturacion: x.metaFacturacionMensual, presupuestoDisponible: x.presupuestoDisponible,
+      presupuestoNecesario: n(e.presupuestoMensualNecesario), utilidadEstimada: n(e.utilidadEstimada),
+      veredicto: f.llenado ? f.r.lectura.veredicto : 'Sin llenar',
+      riesgoPrincipal: f.llenado ? f.r.lectura.riesgoPrincipal : null,
+    };
+  });
+}
+
+const HINTS = {
+  producto: {
+    ventas: 'Ventas de ESTE producto en un mes promedio. Si empiezas de cero → pon 0',
+    fact: 'Cuánto vendiste en pesos de este producto el mes pasado. Si empiezas de cero → pon 0',
+    ads: 'Lo que gastas hoy en publicidad pagada para este producto. Si no tienes → pon 0',
+    fijos: 'Del negocio completo (el mismo para todos tus productos). Renta, sueldos fijos, apps, herramientas, contador, servicios, internet. TODO lo que pagas aunque no vendas nada ese mes.',
+  },
+  agregado: {
+    ventas: 'Suma de todos tus productos (se llena sola). Para cambiarla, elige un producto arriba.',
+    fact: 'Suma de todos tus productos (se llena sola). Para cambiarla, elige un producto arriba.',
+    ads: 'Suma de todos tus productos (se llena sola). Para cambiarla, elige un producto arriba.',
+    fijos: 'Del negocio completo (el mismo para todos tus productos). Renta, sueldos fijos, apps, herramientas, contador, servicios, internet. TODO lo que pagas aunque no vendas nada ese mes.',
+  },
+  manual: {
+    ventas: 'Total de ventas en todos tus canales hoy. Si empiezas de cero → pon 0',
+    fact: 'Cuánto vendiste en pesos el mes pasado en total. Si empiezas de cero → pon 0',
+    ads: 'Lo que ya gastas en publicidad pagada cada mes. Si no tienes → pon 0',
+    fijos: 'Renta, sueldos fijos, apps, herramientas, contador, servicios, internet. TODO lo que pagas aunque no vendas nada ese mes.',
+  },
+};
+
+function aplicarModo() {
+  const m = modo();
+  document.body.classList.toggle('modo-agregado', m === 'agregado');
+  document.body.classList.toggle('modo-producto', m === 'producto');
+  const h = HINTS[m];
+  const set = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+  set('hint-ventas', h.ventas); set('hint-fact', h.fact); set('hint-ads', h.ads); set('hint-fijos', h.fijos);
+  ['s-ventasActuales', 's-facturacionActual', 's-presupuestoAdsActual'].forEach((id) => {
+    const el = document.getElementById(id);
+    el.readOnly = m === 'agregado';
+    el.classList.toggle('solo-lectura', m === 'agregado');
+  });
+}
+
+// Las pestañas de producto se esconden con el ecosistema completo y en su lugar va la tabla comparativa.
+function prepararPaneles() {
+  document.querySelectorAll('.panel').forEach((p) => {
+    const eco = document.createElement('div');
+    eco.className = 'card eco-resumen';
+    eco.innerHTML = '<div class="card-label">Tu ecosistema, producto por producto</div><div class="eco-tabla"></div>' +
+      '<p class="eco-pie">Haz clic en un producto para llenar o ajustar sus números. Tus costos fijos (del negocio) se reparten entre las ventas de todos tus productos.</p>';
+    const intro = p.querySelector('.panel-intro');
+    if (intro) intro.after(eco);
+    if (p.id !== 'panel-situacion') {
+      p.querySelectorAll(':scope > .card:not(.eco-resumen), :scope > .info-note').forEach((el) => el.classList.add('solo-producto'));
+    }
+  });
+  document.addEventListener('click', (e) => {
+    const fila = e.target.closest && e.target.closest('[data-foco-id]');
+    if (fila && window.__foco) window.__foco.set(fila.dataset.focoId);
+  });
+}
+
+function focoParaIA() {
+  if (esTodo()) return { tipo: 'ecosistema', descripcion: hayProductos() ? 'Ecosistema completo: es la SUMA de tus productos (solo se pueden escribir los costos fijos del negocio; ventas, facturación y ads son suma de solo lectura; Costos y margen y 366 Día 2 se llenan producto por producto)' : 'Ecosistema completo (sin productos en el catálogo): Costos y margen y 366 Día 2 usan el ticket promedio de todo el negocio' };
+  const it = focoActual.item || {};
+  return { tipo: 'producto', id: focoActual.id, nombre: focoActual.nombre, precioEnCatalogo: numCat(it.precio), costoEnCatalogo: numCat(it.costo), tipoDeOferta: it.tipo || '' };
+}
+
+// Lo que ve el chat en cada mensaje: foco actual, negocio, TODOS los productos, y el detalle del foco.
+function datosParaIA() {
+  const negocio = calcularNegocio();
+  return {
+    foco: focoParaIA(),
+    negocio,
+    productos: hayProductos() ? resumenProductosIA(negocio) : [],
+    entradas: datos,
+    resultados: esAgregado() ? { situacion: ultimoCalculo && ultimoCalculo.situacion } : ultimoCalculo,
+  };
+}
+
+async function cargarEstado() {
+  try {
+    const r = await window.storage.get(STATE_KEY);
+    if (r && r.value) {
+      const guardado = JSON.parse(r.value);
+      // Compatibilidad: este bloque vivía bajo la llave "evergreen" antes de renombrarse a "366"
+      // -- si el blob guardado todavía trae la forma vieja, la migramos aquí mismo sin perder nada.
+      if (guardado.evergreen && !guardado['366']) guardado['366'] = guardado.evergreen;
+      legacyBlob = guardado;
+    }
+  } catch (e) {}
+  if (window.__foco) {
+    try { await window.__foco.ready; focoActual = window.__foco.get(); } catch (e) {}
+  }
+  await cargarTodosLosProductos();
+  await cargarDatosDelFoco();
+  aplicarModo();
+  pintarFormulario();
+  recalcularYRender();
+}
+
+// Cambio de foco (pastilla de arriba): lo pendiente se guarda en el foco anterior y se carga el nuevo.
+// El chat NO se reinicia: es la misma conversación, solo se marca el cambio.
+async function alCambiarFoco(nuevo) {
+  leerFormulario();
+  if (guardadoPendiente) guardarAhora();
+  focoActual = nuevo;
+  await cargarDatosDelFoco();
+  aplicarModo();
+  pintarFormulario();
+  recalcularYRender();
+  if (agentMessages.some((m) => m.role === 'user')) {
+    agentMessages.push({ role: 'nota', content: nuevo.id === 'all' ? 'Ahora estás en: tu ecosistema completo' : 'Ahora estás en: ' + nuevo.nombre });
+    persistirAgente();
+  }
+  renderAgentChat();
+  if (hayConversacionReal()) dispararSeguimiento(TRIGGERS.foco);
+}
+
+/* ─── CONSULTA EN VIVO (via /api/consultor-financiero) ─── */
+function escaparHtmlFin(str) {
+  const d = document.createElement('div');
+  d.textContent = str == null ? '' : String(str);
+  return d.innerHTML;
+}
+
+// El modelo a veces marca **negritas**: se escapa todo el texto y solo eso se convierte a <b>, sin mostrar asteriscos.
+function negritasSeguras(str) {
+  return escaparHtmlFin(str).replace(/\*\*([^*\n]+?)\*\*/g, '<b>$1</b>').replace(/\*\*/g, '');
+}
+
+function copyText(btn, text) {
+  navigator.clipboard.writeText(text).then(() => {
+    const orig = btn.textContent;
+    btn.textContent = '✓ Copiado';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = orig; btn.classList.remove('copied'); }, 2000);
+  });
+}
+
+let agentMessages = [];
+let agentBusy = false;
+// Una sola conversación por Jefe (el chat recuerda todo, aunque cambies de producto).
+const keyConversacion = () => CLIENTE_ID + ':financiero-consulta-conversacion';
+
+/* Campos que el chat puede llenar por ti (mismos ids que las calculadoras de arriba). */
+const TAB_NOMBRE = { situacion: 'Situación Actual', costos: 'Costos y margen', '366': '366 — Día 2' };
+const CAMPOS_CHAT = {
+  's-ventasActuales':        { label: 'Ventas al mes',          tab: 'situacion', tipo: 'num' },
+  's-facturacionActual':     { label: 'Facturación mensual',    tab: 'situacion', tipo: 'num', money: true },
+  's-presupuestoAdsActual':  { label: 'Ads al mes (hoy)',       tab: 'situacion', tipo: 'num', money: true },
+  's-costosFijos':           { label: 'Costos fijos',           tab: 'situacion', tipo: 'num', money: true },
+  'c-producto':              { label: 'Producto o servicio',    tab: 'costos',    tipo: 'texto' },
+  'c-precio':                { label: 'Precio',                 tab: 'costos',    tipo: 'num', money: true },
+  'c-costoProduccion':       { label: 'Costo de entrega',       tab: 'costos',    tipo: 'num', money: true },
+  'c-empaque':               { label: 'Empaque',                tab: 'costos',    tipo: 'num', money: true },
+  'c-envio':                 { label: 'Envío que absorbes',     tab: 'costos',    tipo: 'num', money: true },
+  'c-comisionPct':           { label: 'Comisión',               tab: 'costos',    tipo: 'num', pct: true },
+  'c-comisionFija':          { label: 'Comisión fija',          tab: 'costos',    tipo: 'num', money: true },
+  'c-otrosCostos':           { label: 'Otros costos',           tab: 'costos',    tipo: 'num', money: true },
+  'c-metaVentasNuevas':      { label: 'Meta de ventas nuevas',  tab: 'costos',    tipo: 'num' },
+  'c-utilidadMinima':        { label: 'Utilidad mínima',        tab: 'costos',    tipo: 'num', money: true },
+  'e-metaFacturacionMensual':{ label: 'Meta de facturación',    tab: '366',       tipo: 'num', money: true },
+  'e-presupuestoDisponible': { label: 'Presupuesto para probar',tab: '366',       tipo: 'num', money: true },
+  'e-tipoConversion':        { label: 'Tipo de conversión',     tab: '366',       tipo: 'select' },
+};
+
+// El chat termina sus mensajes con una línea [[CAMPOS {...}]]: se separa del texto y se aplica.
+function extraerCampos(texto) {
+  const campos = {};
+  let limpio = String(texto || '').replace(/\[\[CAMPOS\s*(\{[\s\S]*?\})\s*\]\]/g, (_, json) => {
+    try { Object.assign(campos, JSON.parse(json)); } catch (e) {}
+    return '';
+  });
+  limpio = limpio.replace(/\[\[CAMPOS[\s\S]*$/, '').trim(); // etiqueta cortada: no se muestra
+  return { limpio, campos };
+}
+
+function aplicarCampos(campos) {
+  const aplicados = [];
+  Object.entries(campos || {}).forEach(([id, valor]) => {
+    const def = CAMPOS_CHAT[id];
+    const el = document.getElementById(id);
+    if (!def || !el) return;
+    // Con el ecosistema completo (suma de productos) solo se escriben los costos fijos del negocio.
+    if (esAgregado() && id !== 's-costosFijos') return;
+    let v;
+    if (def.tipo === 'num') {
+      const n = parseFloat(String(valor).replace(/[^0-9.\-]/g, ''));
+      if (!Number.isFinite(n)) return;
+      v = n;
+    } else if (def.tipo === 'select') {
+      const op = [...el.options].find((o) => o.value.toLowerCase() === String(valor).trim().toLowerCase());
+      if (!op || !op.value) return;
+      v = op.value;
+    } else {
+      v = String(valor).trim();
+      if (!v) return;
+    }
+    el.value = v;
+    el.classList.add('recien');
+    setTimeout(() => el.classList.remove('recien'), 2600);
+    const mostrado = def.tipo !== 'num' ? String(v) : def.money ? fmtMoney(v) : def.pct ? v + '%' : fmtNum(v);
+    aplicados.push({ id, label: def.label, tab: def.tab, valor: mostrado });
+  });
+  if (aplicados.length) {
+    onInput();
+    switchTab(aplicados[aplicados.length - 1].tab);
+  }
+  return aplicados;
+}
+
+function irACampo(id) {
+  const def = CAMPOS_CHAT[id];
+  if (!def) return;
+  switchTab(def.tab);
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.add('recien');
+  setTimeout(() => el.classList.remove('recien'), 1800);
+  el.focus({ preventScroll: true });
+}
+
+function renderAgentChat() {
+  const chat = document.getElementById('agentChat');
+  const partes = agentMessages.map((m, i) => {
+    if (m.oculto) return '';   // mensaje interno de seguimiento: el Jefe habla primero, sin burbuja del usuario
+    if (m.role === 'nota') return `<div class="nota-foco">${escaparHtmlFin(m.content)}</div>`;
+    if (m.role === 'user') {
+      return `<div class="bubble user">${escaparHtmlFin(m.content)}</div>`;
+    }
+    const chips = (m.aplicados || []).map((a) =>
+      `<button type="button" class="campo-chip" onclick="irACampo('${a.id}')" title="Ir a ${escaparHtmlFin(TAB_NOMBRE[a.tab] || '')}">✓ ${escaparHtmlFin(a.label)}: ${escaparHtmlFin(a.valor)} <small>· ${escaparHtmlFin(TAB_NOMBRE[a.tab] || '')}</small></button>`
+    ).join('');
+    return `<div class="bubble assistant">${negritasSeguras(m.content)}</div>` +
+      (chips ? `<div class="campos-chips">${chips}</div>` : '') +
+      `<button class="copy-btn" onclick="copyText(this, agentMessages[${i}].content)">Copiar</button>`;
+  });
+  if (agentBusy) partes.push('<div class="bubble assistant pensando">Pensando…</div>');
+  chat.innerHTML = partes.join('');
+  chat.scrollTop = chat.scrollHeight;
+  const hayMensajes = agentMessages.length > 0;
+  document.getElementById('agentResetBtn').style.display = hayMensajes ? '' : 'none';
+  document.getElementById('agentCard').classList.toggle('con-mensajes', chatAbierto && chat.innerHTML !== '');
+}
+
+// La conversación NO sale abierta al entrar: se abre al hacer clic en la caja, escribir o enviar; "Ocultar ▴" la cierra.
+let chatAbierto = false;
+function abrirChatFinanzas() {
+  if (chatAbierto) return;
+  chatAbierto = true;
+  renderAgentChat();
+}
+function cerrarChatFinanzas() {
+  chatAbierto = false;
+  cerrarSugerencias();
+  renderAgentChat();
+}
+
+function persistirAgente() {
+  const ahora = Date.now();
+  agentMessages.forEach((m) => { if (!m.ts) m.ts = ahora; });
+  window.storage.set(keyConversacion(), JSON.stringify(agentMessages)).catch(() => {});
+}
+
+// Al servidor solo viaja la conversación real; el cambio de producto se avisa como prefijo
+// "[Foco: X]" en el mensaje del usuario (las notas de cambio solo se muestran en pantalla).
+function mensajesParaAPI() {
+  let previo = null;
+  return agentMessages.filter((m) => m.role === 'user' || m.role === 'assistant').map((m) => {
+    if (m.role !== 'user') return { role: m.role, content: m.content };
+    const f = m.focoNombre || '';
+    const prefijo = f !== previo ? '[Foco: ' + (f || 'ecosistema completo') + '] ' : '';
+    previo = f;
+    return { role: 'user', content: prefijo + m.content };
+  });
+}
+
+function nuevoMensajeUsuario(texto) {
+  return { role: 'user', content: texto, focoNombre: esTodo() ? '' : focoActual.nombre };
+}
+
+// @ en el buscador: llamar a otro Jefe, o a un producto o campaña. El servidor trae su ficha o lo que tiene guardado.
+let arrobaFin = null;
+function mencionesFin() {
+  const ult = agentMessages.filter((m) => m.role === 'user').pop();
+  return arrobaFin && ult ? arrobaFin.menciones(ult.content) : [];
+}
+window.addEventListener('load', () => { if (window.JHArroba) arrobaFin = window.JHArroba.montar({ input: document.getElementById('agentInput'), excluir: 'jefe-financiero' }); });
+
+async function llamarAgente(revertirA) {
+  agentBusy = true;
+  const focoAlEnviar = focoActual.id;
+  const automatico = revertirA != null;   // seguimiento que dispara la página: si falla no se muestra error
+  document.getElementById('agentSendBtn').disabled = true;
+  renderAgentChat();
+  let fallo = false;
+  try {
+    leerFormulario();
+    recalcularYRender();
+    const response = await fetch('/api/consultor-financiero', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: mensajesParaAPI(), cliente: CLIENTE_ID, datosCalculadora: datosParaIA(), menciones: mencionesFin() }),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      fallo = true;
+      if (!automatico) agentMessages.push({ role: 'assistant', content: '⚠️ ' + (data.error || 'No se pudo generar respuesta. Intenta de nuevo.') });
+    } else {
+      const { limpio, campos } = extraerCampos(data.text);
+      if (focoActual.id !== focoAlEnviar) {
+        // Cambiaste de producto mientras contestaba: esos datos eran del otro, no se anotan en este.
+        agentMessages.push({ role: 'assistant', content: (limpio || data.text) + '\n\n(Cambiaste de producto mientras contestaba, así que no anoté esos datos aquí. Si quieres, repíteme el dato en este producto.)', aplicados: [] });
+      } else {
+        agentMessages.push({ role: 'assistant', content: limpio || data.text, aplicados: aplicarCampos(campos) });
+      }
+    }
+  } catch (err) {
+    fallo = true;
+    if (!automatico) agentMessages.push({ role: 'assistant', content: '⚠️ Hubo un error de conexión. Intenta de nuevo en un momento.' });
+  } finally {
+    agentBusy = false;
+    document.getElementById('agentSendBtn').disabled = false;
+    if (fallo && automatico) {
+      // Sin tocar lo guardado: se quita el aviso interno y la conversación queda como estaba.
+      agentMessages.length = revertirA;
+      renderAgentChat();
+    } else {
+      renderAgentChat();
+      persistirAgente();
+    }
+  }
+}
+
+function autoAlturaAgentInput(ta) {
+  ta.style.height = 'auto';
+  ta.style.height = (ta.scrollHeight + 2) + 'px';
+}
+
+function enviarMensajeAgente() {
+  if (agentBusy) return;
+  abrirChatFinanzas();
+  const input = document.getElementById('agentInput');
+  const texto = input.value.trim();
+  if (!texto) return;
+  agentMessages.push(nuevoMensajeUsuario(texto));
+  input.value = '';
+  input.style.height = 'auto';
+  renderAgentChat();
+  llamarAgente();
+}
+
+function enviarSugerenciaAgente(texto) {
+  if (agentBusy) return;
+  abrirChatFinanzas();
+  agentMessages.push(nuevoMensajeUsuario(texto));
+  renderAgentChat();
+  llamarAgente();
+}
+
+function reiniciarAgente() {
+  agentMessages = [];
+  renderAgentChat();
+  window.storage.set(keyConversacion(), JSON.stringify([])).catch(() => {});
+  if (hayAvance()) dispararSeguimiento(TRIGGERS.apertura);
+}
+
+/* ─── Sugerencias desplegables (estilo buscador) ─── */
+const SUGERENCIAS = [
+  { t: 'Empezar paso a paso', q: 'Haz un diagnóstico completo y guíame paso a paso para llenar lo que me falte.', principal: true },
+  { t: '¿Qué sigue?', q: '¿Qué sigue?', principal: true },
+  { t: '¿Cuánto puedo invertir en ads?', q: '¿Cuánto puedo invertir en ads con mis números actuales?' },
+  { t: '¿Qué descuento máximo puedo dar sin perder?', q: '¿Qué descuento máximo puedo dar sin perder?' },
+  { t: '¿Qué producto me conviene escalar primero?', q: 'Comparando todos mis productos, ¿cuál me conviene escalar primero y por qué?' },
+  { t: '¿Mi presupuesto alcanza para mi meta?', q: '¿Mi presupuesto alcanza para llegar a mi meta?' },
+  { t: '¿Puedo escalar mis ads?', q: '¿Puedo escalar mis ads con los números que tengo?' },
+  { t: 'Explícame qué es el CPA objetivo seguro', q: 'Explícame en simple qué es el CPA objetivo seguro y cómo lo uso.' },
+];
+const LUPA_SUG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>';
+let sugActuales = [];
+let indiceSug = -1;
+const sugAbierto = () => !document.getElementById('agentSugerencias').hidden;
+
+function resaltarCoincidencia(texto, buscado) {
+  const i = buscado ? texto.toLowerCase().indexOf(buscado) : -1;
+  if (i < 0) return escaparHtmlFin(texto);
+  return escaparHtmlFin(texto.slice(0, i)) + '<b>' + escaparHtmlFin(texto.slice(i, i + buscado.length)) + '</b>' + escaparHtmlFin(texto.slice(i + buscado.length));
+}
+
+function mostrarSugerencias() {
+  const cont = document.getElementById('agentSugerencias');
+  const buscado = document.getElementById('agentInput').value.trim().toLowerCase();
+  abrirChatFinanzas();
+  if (!buscado && agentMessages.some((m) => !m.oculto)) { cerrarSugerencias(); return; }   // con conversación, la lista sale solo al escribir
+  sugActuales = buscado ? SUGERENCIAS.filter((s) => s.t.toLowerCase().includes(buscado)) : SUGERENCIAS;
+  indiceSug = -1;
+  if (!sugActuales.length) { cerrarSugerencias(); return; }   // escribiste otra cosa: no estorba
+  cont.innerHTML = sugActuales.map((s, i) =>
+    `<button type="button" class="sug-op${s.principal ? ' principal' : ''}" role="option" data-i="${i}">${LUPA_SUG}<span>${resaltarCoincidencia(s.t, buscado)}</span></button>`
+  ).join('');
+  cont.hidden = false;
+}
+
+function cerrarSugerencias() {
+  const cont = document.getElementById('agentSugerencias');
+  if (cont) cont.hidden = true;
+  indiceSug = -1;
+}
+
+function marcarSugerencia(i) {
+  document.querySelectorAll('#agentSugerencias .sug-op').forEach((b, k) => b.classList.toggle('activa', k === i));
+}
+
+function elegirSugerencia(i) {
+  const s = sugActuales[i];
+  if (!s) return;
+  const input = document.getElementById('agentInput');
+  input.value = '';
+  input.style.height = 'auto';
+  cerrarSugerencias();
+  enviarSugerenciaAgente(s.q);
+}
+
+function teclaBuscador(e) {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (!sugAbierto()) mostrarSugerencias();
+    if (!sugActuales.length) return;
+    e.preventDefault();
+    const n = sugActuales.length;
+    indiceSug = e.key === 'ArrowDown' ? (indiceSug + 1) % n : (indiceSug - 1 + n) % n;
+    marcarSugerencia(indiceSug);
+  } else if (e.key === 'Escape') {
+    cerrarSugerencias();
+  } else if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    if (sugAbierto() && indiceSug >= 0) elegirSugerencia(indiceSug);
+    else { cerrarSugerencias(); enviarMensajeAgente(); }
+  }
+}
+
+// Con el mouse: mousedown no le quita el foco al cuadro y el clic elige la sugerencia.
+document.getElementById('agentSugerencias').addEventListener('mousedown', (e) => e.preventDefault());
+document.getElementById('agentSugerencias').addEventListener('click', (e) => {
+  const b = e.target.closest('.sug-op');
+  if (b) elegirSugerencia(parseInt(b.dataset.i, 10));
+});
+
+// ¿Ya hay algo capturado? Sin avance el chat NO abre solo: la bienvenida vive en el propio buscador.
+function hayAvance() {
+  if (datos.situacion.costosFijos != null) return true;
+  if (Object.keys(porProducto).length) return true;
+  if (!hayProductos()) {
+    const s = datos.situacion, c = datos.costos, e = datos['366'];
+    return [s.ventasActuales, s.facturacionActual, s.presupuestoAdsActual, c.precio, c.metaVentasNuevas, e.metaFacturacionMensual, e.presupuestoDisponible].some((v) => v != null);
+  }
+  return false;
+}
+
+/* ─── El Jefe habla primero: apertura, retomar y cambio de foco ───
+   La página le manda al Jefe un mensaje interno (no se muestra) y él decide según el avance:
+   con avance NO saluda ni empieza de cero: hace un corte de dónde van y sigue con lo que falta (ver el
+   prompt, "Aperturas, cortes y seguimiento"). Sin avance no abre solo: la bienvenida vive en el buscador
+   y se empieza desde las sugerencias ("Empezar paso a paso"). */
+const TRIGGERS = {
+  apertura: '[Apertura de la página] Acabo de abrir la página; la conversación está vacía.',
+  retomar: '[Retomar] Volví a la página después de un rato.',
+  foco: '[Cambio de foco] Acabo de cambiar a este foco.',
+};
+const REABRIR_DESPUES_DE_MS = 6 * 3600 * 1000;
+const hayConversacionReal = () => agentMessages.some((m) => m.role === 'user' && !m.oculto);
+
+function dispararSeguimiento(texto) {
+  if (agentBusy) return;
+  const base = agentMessages.length;
+  agentMessages.push({ role: 'user', content: texto, oculto: true, focoNombre: esTodo() ? '' : focoActual.nombre });
+  llamarAgente(base);
+}
+
+function iniciarSeguimientoAlAbrir() {
+  const ultimo = agentMessages.length ? agentMessages[agentMessages.length - 1] : null;
+  if (!ultimo) { if (hayAvance()) dispararSeguimiento(TRIGGERS.apertura); }
+  else if (ultimo.ts && Date.now() - ultimo.ts > REABRIR_DESPUES_DE_MS) dispararSeguimiento(TRIGGERS.retomar);
+}
+
+async function cargarAgenteEnProgreso() {
+  try {
+    const r = await window.storage.get(keyConversacion());
+    const guardado = r && r.value ? JSON.parse(r.value) : [];
+    if (Array.isArray(guardado) && guardado.length > 0) {
+      agentMessages = guardado;
+      renderAgentChat();
+    }
+  } catch (e) {}
+}
+
+/* ─── INIT ─── */
+renderTabs();
+switchTab('situacion');
+prepararPaneles();
+cargarEstado().then(cargarAgenteEnProgreso).then(iniciarSeguimientoAlAbrir);
+if (window.__foco) window.__foco.onChange(alCambiarFoco);
+if (window.matchMedia('(max-width: 720px)').matches) document.getElementById('agentInput').placeholder = 'Soy tu Jefe de Finanzas: ¿qué decidimos hoy?';
+</script>
+<script src="/js/jefes-nav.js" defer></script>
+<script src="/js/dictado.js" defer></script>
+</body>
+</html>
