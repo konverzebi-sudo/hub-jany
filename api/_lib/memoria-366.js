@@ -57,6 +57,50 @@ function resumenComunicaciones366(coms, grupoId) {
   return lineas.length ? 'ESTRATEGIA DE COMUNICACIÓN 366 POR PRODUCTO (resumen):\n' + lineas.join('\n') : null;
 }
 
+
+// ─── Mapa de campaña (el tablero visual de Estructura de Ads) ───
+// El mapa es un dibujo para el cliente, pero también le dice a los Jefes cómo se conecta su ecosistema:
+// qué landing lleva a qué página de pago, de dónde sale cada WhatsApp, qué anuncio abre qué camino.
+// Cada tarjeta guarda de quién cuelga (`de`) y, si recibe más líneas, las demás (`tambien`).
+const NOMBRE_TARJETA = {
+  producto: 'Producto', contenido: 'Campaña de contenido', historias: 'Campaña de historias', anuncios: 'Campaña de anuncios',
+  objetivo: 'Objetivo de Meta Ads', whatsapp: 'WhatsApp', landing: 'Landing page', pago: 'Página de pago', gracias: 'Página de gracias',
+  acceso: 'Acceso de compra', seg_correo: 'Correo de seguimiento', seg_wa: 'WhatsApp de seguimiento', camp_wa: 'Campaña de WhatsApp',
+  camp_correo: 'Campaña de correo', pixel: 'Pixel', metodo_pago: 'Método de pago', inversion: 'Inversión',
+};
+
+function resumenMapaCampana(mapa, limite) {
+  const nodos = mapa && Array.isArray(mapa.nodos) ? mapa.nodos.filter((n) => n && n.id) : [];
+  if (nodos.length < 2) return null;
+  const por = {};
+  nodos.forEach((n) => { por[n.id] = n; });
+  const nombre = (n) => {
+    const tipo = NOMBRE_TARJETA[n.tipo] || n.tipo || 'Tarjeta';
+    const t = String(n.titulo || '').trim();
+    return t && t.toLowerCase() !== tipo.toLowerCase() ? `${tipo} «${t}»` : tipo;
+  };
+  const sale = {}; const entra = {};
+  nodos.forEach((n) => {
+    [n.de].concat(Array.isArray(n.tambien) ? n.tambien : []).filter((id) => id && por[id] && id !== n.id).forEach((id) => {
+      (sale[id] = sale[id] || []).push(n); (entra[n.id] = entra[n.id] || []).push(por[id]);
+    });
+  });
+  const lineas = nodos.map((n) => {
+    const det = [];
+    if (/^https?:\/\//i.test(n.link || '')) det.push(`link: ${n.link}`);
+    if (String(n.nota || '').trim()) det.push(`nota: ${truncar(String(n.nota).trim(), 160)}`);
+    if (n.objetivo) det.push(`objetivo: ${n.objetivo}${n.sub ? ' · ' + n.sub : ''}`);
+    if (n.monto) det.push(`inversión: ${n.monto}${n.nivel ? ' por ' + n.nivel : ''}`);
+    if (n.prox) det.push('todavía no existe (próximamente)');
+    const vienen = (entra[n.id] || []).map(nombre);
+    const van = (sale[n.id] || []).map(nombre);
+    return `- ${nombre(n)}${det.length ? ' (' + det.join('; ') + ')' : ''}` +
+      (vienen.length ? `\n    llega desde: ${vienen.join(', ')}` : '') +
+      (van.length ? `\n    lleva a: ${van.join(', ')}` : '');
+  });
+  return truncar('MAPA DE CAMPAÑA DE ESTE NEGOCIO (así está conectado su ecosistema; cada flecha es el camino que recorre el cliente. Úsalo para aconsejar qué poner en cada WhatsApp, landing o página y cómo dirigir al cliente de una pieza a la siguiente):\n' + lineas.join('\n'), limite || 3500);
+}
+
 // Lectores que necesitan storage: se arman con el leerJSON de cada endpoint.
 function conLector(leerJSON) {
   // Una ficha por producto: {lista:[...]}; el formato viejo era una sola ficha suelta.
@@ -111,7 +155,18 @@ function conLector(leerJSON) {
     return { nombre, uid: (ficha && ficha.uid) || (oferta && oferta.uid) || '', ficha };
   }
 
-  return { leerLista366, leerOfertas366, construirDetalle366, resolverProducto };
+  // Mapa guardado por el Jefe de Anuncios: uno por producto (o grupo) y uno de "todo el ecosistema".
+  async function construirMapa(clienteId, productoId, limite) {
+    const llaves = [productoId, 'todo'].filter((x, i, a) => x && a.indexOf(x) === i);
+    for (const k of llaves) {
+      const m = await leerJSON(`${clienteId}:anuncios-mapa:${k}`).catch(() => null);
+      const txt = resumenMapaCampana(m, limite);
+      if (txt) return txt;
+    }
+    return null;
+  }
+
+  return { leerLista366, leerOfertas366, construirDetalle366, resolverProducto, construirMapa };
 }
 
-module.exports = { truncar, slugOferta, formatearFicha366, coincideProducto366, resumenComunicaciones366, conLector };
+module.exports = { truncar, slugOferta, formatearFicha366, coincideProducto366, resumenComunicaciones366, resumenMapaCampana, conLector };

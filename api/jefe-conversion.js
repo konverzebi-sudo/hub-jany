@@ -11,6 +11,7 @@ const { sumarAlMes } = require('./_lib/uso-mensual');
 const { revisar: revisarSaldo, cobrar: cobrarSaldo } = require('./_lib/saldo');
 const { formatearCampanaSeleccionada } = require('./_lib/campana-temporada');
 const { camposUso } = require('./_lib/cache-claude');
+const { conLector: lectorMemoria366 } = require('./_lib/memoria-366');
 const { leerEnfoque, resolverSeleccion, lineaFoco, JEFES_CONECTABLES, formatearJefe } = require('./_lib/enfoque');
 
 const DEFAULT_CLIENTE = 'jefeshub';
@@ -520,7 +521,9 @@ module.exports = async function handler(req, res) {
     ]);
     // Con caché: cada consulta en los siguientes 5 minutos lee el prompt y el contexto a 10% del costo.
     const instruccionCampana = 'CAMPAÑA SELECCIONADA POR EL USUARIO (desde el selector de campaña de arriba, viene de Jefe de Temporada). Este cliente está preguntando por ESTA campaña, no por la venta de todo el año: asesora y redacta la respuesta basándote en su oferta, incentivo, fechas, urgencia real, mensaje elegido, frases, objeciones y CTAs de abajo, que mandan sobre cualquier oferta genérica del 366 o del catálogo. Si la campaña no trae un dato (por ejemplo el precio), usa el del catálogo/Producto 366 del producto de la campaña; nunca inventes descuentos, cupos ni urgencia que no estén aquí. Apóyate sobre todo en el PERFIL DE CLIENTE DE CAMPAÑA (deseos, dolores, miedos, motivaciones y objeciones de esta temporada) para entender qué siente este cliente y cómo vencer su duda.\n\n';
-    const contextoTexto = [contexto, contexto366, campanaBloque ? instruccionCampana + campanaBloque : ''].filter(Boolean).join('\n\n');
+    // Mapa de campaña: cómo conectó el cliente sus landings, páginas de pago y secuencias de WhatsApp (el Jefe lo usa para aconsejar).
+    const bloqueMapa = await lectorMemoria366(leerJSON).construirMapa(clienteId, productoSel ? (productoSel.id || '') : '', 3000).catch(() => '');
+    const contextoTexto = [contexto, contexto366, bloqueMapa, campanaBloque ? instruccionCampana + campanaBloque : ''].filter(Boolean).join('\n\n');
     const system = [{ type: 'text', text: promptFijo, cache_control: { type: 'ephemeral' } }];
     if (contextoTexto) system.push({ type: 'text', text: contextoTexto, cache_control: { type: 'ephemeral' } });
 

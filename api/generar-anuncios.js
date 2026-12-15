@@ -27,7 +27,7 @@ const PROMPT_PATH_CAMPOS_META = path.join(__dirname, '..', 'prompts', 'system-pr
 const PROMPT_PATH_CHAT = path.join(__dirname, '..', 'prompts', 'system-prompt-chat-anuncios.md');
 const PROMPT_PATH_PIEZA = path.join(__dirname, '..', 'prompts', 'system-prompt-pieza-anuncio.md');
 const PROMPT_PATH_ESTILO = path.join(__dirname, '..', 'prompts', 'system-prompt-estilo-referencia.md');
-const CHAT_MAX_MESSAGES = 40;
+const CHAT_MAX_MESSAGES = 16;
 // 10000 se quedaba corto para negocios con ADN/audiencias/catálogo detallados (ej. Rancho Seco,
 // donde solo el bloque de Audiencias ya mide ~55000 caracteres y las 4 Notas 366 ~85000): el
 // corte caía a mitad de "CONTEXTO DEL NEGOCIO", tumbando por completo Redes/Contacto, Identidad
@@ -55,10 +55,17 @@ function validarCta(valor) {
   return encontrado || '';
 }
 
+// Reglas de calidad compartidas (texto que suena a persona, carruseles virales, imágenes de nivel):
+// se agregan a los prompts que escriben copy o describen piezas.
+const PROMPT_PATH_REGLAS = path.join(__dirname, '..', 'prompts', 'reglas-calidad-contenido.md');
+const PROMPTS_CON_REGLAS = [PROMPT_PATH_DETALLE, PROMPT_PATH_PIEZA, PROMPT_PATH_CHAT];
+
 const promptCache = {};
 function cargarPrompt(rutaAbsoluta) {
   if (promptCache[rutaAbsoluta]) return promptCache[rutaAbsoluta];
-  promptCache[rutaAbsoluta] = fs.readFileSync(rutaAbsoluta, 'utf-8');
+  let texto = fs.readFileSync(rutaAbsoluta, 'utf-8');
+  if (PROMPTS_CON_REGLAS.includes(rutaAbsoluta)) texto += `\n\n${fs.readFileSync(PROMPT_PATH_REGLAS, 'utf-8')}`;
+  promptCache[rutaAbsoluta] = texto;
   return promptCache[rutaAbsoluta];
 }
 
@@ -1162,8 +1169,8 @@ async function manejarModoChat(body, res) {
 // ---------- modo: pieza (una sola pieza bajo demanda: guion | whatsapp | imagen | video) ----------
 // El detalle base ya no trae estas piezas; el usuario las pide con su botón y solo entonces se gastan
 // los tokens. Recibe la tarjeta (lo ya desarrollado) y, para imagen/video, material real opcional.
-const PIEZAS_VALIDAS = ['guion', 'whatsapp', 'imagen', 'video'];
-const PIEZA_MAX_TOKENS = { guion: 1400, whatsapp: 350, imagen: 900, video: 1400 };
+const PIEZAS_VALIDAS = ['guion', 'whatsapp', 'imagen', 'video', 'copy_redes'];
+const PIEZA_MAX_TOKENS = { guion: 1400, whatsapp: 350, imagen: 900, video: 1400, copy_redes: 1200 };
 
 function formatearEstiloReferencia(estilo) {
   const g = estilo && typeof estilo.guia === 'string' ? estilo.guia.trim() : '';
@@ -1224,7 +1231,26 @@ async function manejarModoPieza(body, res) {
     ? body.imagenes.filter((img) => img && img.mediaType && img.data && MEDIA_TYPES_IMAGEN_VALIDOS.includes(img.mediaType) && img.data.length <= MAX_IMAGEN_BASE64_CHARS).slice(0, 4)
     : [];
   if (imagenes.length) lineas.push('', 'Las imágenes adjuntas son el MATERIAL REAL (si vienen de un video, son cuadros de ese video).');
-  lineas.push('', `Crea ahora la pieza "${tipo}".`);
+  // Dos cajas nuevas: formato de referencia (estilo a imitar) y material de marca (fotos a integrar).
+  const esVisual = tipo === 'imagen' || tipo === 'video';
+  const filtrarRefs = (arr, max) => (esVisual && Array.isArray(arr)
+    ? arr.filter((img) => img && MEDIA_TYPES_IMAGEN_VALIDOS.includes(img.mediaType) && typeof img.data === 'string' && img.data.length > 0 && img.data.length <= MAX_IMAGEN_BASE64_CHARS).slice(0, max)
+    : []);
+  const formatoRefs = filtrarRefs(body.formato_refs, 3);
+  const materialRefs = filtrarRefs(body.material_refs, 4);
+  if (formatoRefs.length) lineas.push('', 'FORMATO DE REFERENCIA: las primeras imágenes adjuntas muestran el estilo visual (composición, luz, color, tratamiento) que debe tener la pieza. Imítalo; no copies su contenido.');
+  if (materialRefs.length || imagenes.length) lineas.push('', 'MATERIAL DE MARCA: las imágenes marcadas como material son fotos y elementos reales de la marca; intégralos en el diseño tal cual.');
+  if (tipo === 'copy_redes') {
+    const NOMBRES_RED = { ig: 'Instagram', tt: 'TikTok', fb: 'Facebook' };
+    const redesCard = Array.isArray(c.redes) ? c.redes.filter((k) => NOMBRES_RED[k]) : [];
+    lineas.push('', 'REDES DONDE SE PUBLICA: ' + (redesCard.map((k) => NOMBRES_RED[k]).join(', ') || 'ninguna (solo WhatsApp)'));
+    lineas.push('', 'Devuelve SOLO un JSON con estas claves: {"ig": "", "tt": "", "fb": "", "whatsapp": ""}.');
+    lineas.push('Escribe el texto de cada red que aparece arriba; las que no aparecen, déjalas en "". Cada texto va listo para pegar, adaptado a su red:');
+    lineas.push('- Instagram: gancho corto, cuerpo breve y CTA; hasta 5 hashtags al final.');
+    lineas.push('- TikTok: frases cortas y directas, en tono hablado; máximo 3 hashtags.');
+    lineas.push('- Facebook: un poco más explicado, con CTA claro; sin hashtags.');
+    lineas.push('- WhatsApp: mensaje corto y directo, en tono de chat, sin hashtags, con el CTA en la última línea.');
+  } else lineas.push('', `Crea ahora la pieza "${tipo}".`);
 
   const promptFijo = cargarPrompt(PROMPT_PATH_PIEZA);
   const { contexto, catalogo } = await construirContexto(clienteId, grupoId);
@@ -1235,7 +1261,14 @@ async function manejarModoPieza(body, res) {
     ? formatearEstiloReferencia(await leerJSON(`${clienteId}:anuncios-estilo`).catch(() => null)) : null;
   const system = systemConCache(promptFijo, contexto, bloqueProducto, bloqueTexto, estiloRef);
 
-  const partes = imagenes.map((img) => ({ type: 'image', source: { type: 'base64', media_type: img.mediaType, data: img.data } }));
+  const aParte = (img) => ({ type: 'image', source: { type: 'base64', media_type: img.mediaType, data: img.data } });
+  const partes = [];
+  if (formatoRefs.length) {
+    partes.push({ type: 'text', text: 'FORMATO DE REFERENCIA (estilo a imitar):' }, ...formatoRefs.map(aParte));
+  }
+  if (materialRefs.length || imagenes.length) {
+    partes.push({ type: 'text', text: 'MATERIAL DE MARCA (fotos reales a integrar):' }, ...materialRefs.map(aParte), ...imagenes.map(aParte));
+  }
   partes.push({ type: 'text', text: lineas.join('\n') });
   const { ok, status, data } = await llamarClaudeConHistorial(system, [{ role: 'user', content: partes }], PIEZA_MAX_TOKENS[tipo]);
   if (!ok) {
@@ -1259,6 +1292,13 @@ async function manejarModoPieza(body, res) {
       version_15s: (j.version_15s || '').toString(),
       hooks_alternativos: Array.isArray(j.hooks_alternativos) ? j.hooks_alternativos.filter(Boolean).map((h) => h.toString()) : [],
     };
+  } else if (tipo === 'copy_redes') {
+    const j = extractJson(text);
+    if (!j || typeof j !== 'object') {
+      return res.status(502).json({ error: data.stop_reason === 'max_tokens' ? 'El copy quedó incompleto. Intenta de nuevo.' : 'No se pudo interpretar el copy.' });
+    }
+    const s = (v) => (v == null ? '' : String(v)).trim();
+    pieza = { copy_ig: s(j.ig), copy_tt: s(j.tt), copy_fb: s(j.fb), caption_whatsapp: s(j.whatsapp) };
   } else if (tipo === 'whatsapp') {
     pieza = { caption_whatsapp: text };
   } else if (tipo === 'imagen') {

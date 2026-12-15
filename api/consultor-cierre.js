@@ -49,7 +49,7 @@ const BLOCK_CHAR_LIMIT = 5000;
 // La campaña de Temporada completa (Documento Maestro + Perfil de Cliente + Comunicación) ronda
 // los 13,000 caracteres; es lo más específico y vigente, por eso tiene un tope propio más alto.
 const CAMPANA_BLOCK_CHAR_LIMIT = 20000;
-const MAX_MESSAGES = 40;
+const MAX_MESSAGES = 16; // antes 40: cada turno reenviaba todo el historial; 16 conserva el hilo y abarata
 
 const promptCache = new Map();
 function cargarPrompt(rutaAbsoluta) {

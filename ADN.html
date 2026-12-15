@@ -357,6 +357,15 @@
   /* DRAG HANDLE en catálogo */
   .drag-handle{cursor:grab;color:var(--text-dim);font-size:14px;padding:0 4px;user-select:none;}
   tr.drag-over td{background:var(--accent-soft);}
+  .avance-h{margin:22px 0 6px;font-family:'Inter Tight',sans-serif;font-weight:800;font-size:18px;}
+  .avance-fila{border:1px solid #E5E5E5;border-radius:12px;padding:14px 16px;margin-bottom:10px;background:#fff;}
+  .avance-top{display:flex;justify-content:space-between;gap:12px;font-family:'Barlow',sans-serif;}
+  .avance-top span{font-weight:700;}
+  .avance-barra{height:8px;background:#EEE;border-radius:4px;overflow:hidden;margin:8px 0;}
+  .avance-barra i{display:block;height:100%;background:#C0F800;}
+  .avance-meta{font-size:13px;color:#555;}
+  .avance-ok{color:#2F4F00;font-weight:700;}
+  .avance-no{color:#8A8A8A;}
 </style>
 <link rel="stylesheet" href="/css/plataforma-pagina.css">
 </head>
@@ -417,6 +426,7 @@
     <button class="tab-btn" data-tab="metricas">7. Métricas</button>
     <button class="tab-btn" data-tab="journey">8. Customer Journey</button>
     <button class="tab-btn" data-tab="optimizacion">9. Optimización</button>
+    <button class="tab-btn" data-tab="avance">10. Avance y códigos</button>
   </div>
 
   <!-- ══════════════════════════════════════════════
@@ -956,6 +966,16 @@ Al terminar, dame cada respuesta con su etiqueta en orden para copiar y pegar di
   <!-- ══════════════════════════════════════════════
        9. OPTIMIZACIÓN
   ══════════════════════════════════════════════ -->
+  <section class="tab-panel" id="panel-avance">
+    <p class="adn-sub">Aquí ves <strong>qué tan lleno</strong> está cada producto del Jefe 366 y cada campaña de temporada, y si ya tienen <strong>código de 3 letras</strong> (el que usa la plataforma para nombrar los archivos).</p>
+    <h3 class="avance-h">Productos del Jefe 366</h3>
+    <p class="adn-tip">El % sale de 4 partes: la ficha del producto, el perfil de cliente, el sistema y la comunicación.</p>
+    <div id="avance-366"></div>
+    <h3 class="avance-h">Campañas de temporada</h3>
+    <p class="adn-tip">El % sale de los campos clave de cada campaña (definición, cliente, documento maestro, metas, precampaña y esqueleto de ads).</p>
+    <div id="avance-temp"></div>
+  </section>
+
   <section class="tab-panel" id="panel-optimizacion">
     <div class="panel-head"><h2>Optimización inicial</h2><div class="panel-desc">Diagnóstico rápido — qué tan lista está la operación para escalar.</div></div>
     <div class="card" id="optimizacion-list"></div>
@@ -2463,6 +2483,48 @@ loadOptimizacion();
     } catch (e) { aviso('Error de conexión.'); }
   }
   document.getElementById('adn-linkbtn').onclick = linkCliente;
+})();
+</script>
+<script src="/js/avance-marca.js"></script>
+<script>
+(function () {
+  var key = window.__hub.slug;
+  function leer(k) {
+    return Promise.resolve().then(function () { return window.storage.get(key + ':' + k); })
+      .then(function (x) { return x && x.value ? JSON.parse(x.value) : null; }, function () { return null; })
+      .catch(function () { return null; });
+  }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function fila(nombre, pct, codigo, extra) {
+    var cod = codigo ? '<span class="avance-ok">✓ ' + esc(codigo) + '</span>' : '<span class="avance-no">Sin código</span>';
+    return '<div class="avance-fila"><div class="avance-top"><b>' + esc(nombre || '(sin nombre)') + '</b><span>' + pct + '%</span></div>' +
+      '<div class="avance-barra" role="img" aria-label="' + pct + '% lleno"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="avance-meta">Código: ' + cod + (extra ? ' · ' + esc(extra) : '') + '</div></div>';
+  }
+  Promise.all([
+    leer('brand-book.366-producto'), leer('brand-book.evergreen-producto'),
+    leer('brand-book.audiencias'), leer('brand-book.366-perfil-cliente'), leer('brand-book.evergreen-perfil-cliente'),
+    leer('brand-book.366-sistema'), leer('brand-book.evergreen-sistema'),
+    leer('brand-book.366-comunicacion'), leer('brand-book.evergreen-comunicacion'),
+    leer('temporada-campanas')
+  ]).then(function (x) {
+    var AM = window.AvanceMarca;
+    var prods = AM.aLista(x[0]).length ? AM.aLista(x[0]) : AM.aLista(x[1]);
+    var perf = AM.aLista(x[2]).length ? AM.aLista(x[2]) : AM.aLista(x[3]).concat(AM.aLista(x[4]));
+    var sis = AM.aLista(x[5]).length ? AM.aLista(x[5]) : AM.aLista(x[6]);
+    var com = AM.aLista(x[7]).length ? AM.aLista(x[7]) : AM.aLista(x[8]);
+    var el366 = document.getElementById('avance-366');
+    el366.innerHTML = prods.length ? prods.map(function (p) {
+      return fila(p.nombre, AM.porcentaje366(p, perf, sis, com), p.codigo, '');
+    }).join('') : '<p class="adn-tip">Todavía no tienes productos en el Jefe 366.</p>';
+
+    var camps = Array.isArray(x[9]) ? x[9] : [];
+    var elT = document.getElementById('avance-temp');
+    elT.innerHTML = camps.length ? camps.map(function (c) {
+      var prod = c.producto_origen === 'nuevo' ? c.producto_nuevo : c.producto_nombre;
+      return fila(c.nombre || c.temporada, AM.porcentajeCampana(c), c.codigo, prod ? 'Producto: ' + prod : '');
+    }).join('') : '<p class="adn-tip">Todavía no tienes campañas de temporada.</p>';
+  });
 })();
 </script>
 </body>
