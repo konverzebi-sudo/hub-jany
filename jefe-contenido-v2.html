@@ -4348,10 +4348,15 @@ function enlazarMaterial(ov){
       return `<div class="ed-mat-fila"><span class="ed-mat-et">${l}</span><a href="${mi?mi.abrir:'#'}" target="_blank" rel="noopener">${escHtml(corto)}</a><button type="button" data-mat-quitar="${c}" aria-label="Quitar" title="Quitar">✕</button></div>`;
     }).join('') : '';
     const loc=editorCtx && editorCtx.archivoLocal;
-    const filaLocal=(loc && !loc.link) ? `<div class="ed-mat-fila"><span class="ed-mat-et">${loc.esVideo?'🎞️ Video':'🖼️ Imagen'}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(loc.file.name||'archivo')} · falta guardarlo en Drive</span></div>` : '';
+    // Archivo local aún no guardado en Drive: se puede quitar (✕) o arrastrar a la caja «Guardar en mi Drive».
+    const filaLocal=(loc && !loc.link) ? `<div class="ed-mat-fila ed-mat-local" draggable="true" title="Arrástralo a «Guardar en mi Drive»"><span class="ed-mat-et">${loc.esVideo?'🎞️ Video':'🖼️ Imagen'}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(loc.file.name||'archivo')} · falta guardarlo en Drive</span><button type="button" data-mat-local-quitar aria-label="Quitar archivo" title="Quitar">✕</button></div>` : '';
     lista.innerHTML = filaLocal + lista.innerHTML;
     if(!lista.innerHTML) lista.innerHTML='<div class="ed-hint">Todavía no hay material.</div>';
     lista.querySelectorAll('[data-mat-quitar]').forEach(b=>b.addEventListener('click',()=>{ d[b.dataset.matQuitar]=''; editorCtx.fuente=null; pintar(); actualizarPreviewEditor(); }));
+    const qLocal=lista.querySelector('[data-mat-local-quitar]');
+    if(qLocal) qLocal.addEventListener('click',()=>{ editorCtx.archivoLocal=null; pintar(); actualizarPreviewEditor(); avisoSubidaEditor('Quitaste el archivo del post.'); });
+    const fLocal=lista.querySelector('.ed-mat-local');
+    if(fLocal) fLocal.addEventListener('dragstart',e=>{ e.dataTransfer.setData('text/x-mat-local','1'); e.dataTransfer.effectAllowed='copy'; });
   };
   const agregar=()=>{
     const url=inp.value.trim();
@@ -4380,6 +4385,19 @@ function enlazarMaterial(ov){
   }));
   pintar();
   editorCtx.pintarMaterial = pintar;
+  // La caja «Guardar en mi Drive»: si se suelta ahí un archivo arrastrado de la lista, se dispara su botón de guardar.
+  const cajaDrive = ov.querySelector('#ed-mat-subida');
+  if(cajaDrive){
+    const esLocal = e=> Array.from(e.dataTransfer?.types||[]).includes('text/x-mat-local');
+    cajaDrive.addEventListener('dragover',e=>{ if(!esLocal(e)) return; e.preventDefault(); e.dataTransfer.dropEffect='copy'; cajaDrive.classList.add('soltando-drive'); });
+    cajaDrive.addEventListener('dragleave',()=>cajaDrive.classList.remove('soltando-drive'));
+    cajaDrive.addEventListener('drop',e=>{
+      if(!esLocal(e)) return;
+      e.preventDefault(); cajaDrive.classList.remove('soltando-drive');
+      const b=cajaDrive.querySelector('[data-mat-drive]');
+      if(b) b.click(); else avisoSubidaEditor('Ya está guardado en tu Drive, o no hay archivo pendiente.');
+    });
+  }
   // Video o imagen desde la compu: arrastrado a cualquier parte del editor o con "Subir archivo".
   ov.querySelector('#ed-mat-file').addEventListener('change',e=>{ const f=(e.target.files||[])[0]; e.target.value=''; if(f) ponerArchivoEnPost(f, true); });
   const conArchivos = e=> Array.from(e.dataTransfer?.types||[]).includes('Files');
