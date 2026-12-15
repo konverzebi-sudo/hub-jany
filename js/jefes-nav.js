@@ -231,6 +231,10 @@
     // En celular, dejar presionado abre el menú (y no el menú del navegador).
     '.jn-red{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}',
     '.jn-fab,.jn-scrim{display:none}',
+    // Celular/tablet táctil: botones fáciles de tocar (44px) y campos a 16px para que el iPhone no haga zoom al escribir.
+    '@media (pointer:coarse){button.copy-btn,button.filtro-pill,button.lista-pill,button.foco-pill,button.link-btn,button.btn,button.btn-danger-icon,a.btn,a.back-link{min-height:44px;display:inline-flex;align-items:center;justify-content:center}',
+    'button.btn-danger-icon{min-width:44px}',
+    'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea{font-size:16px!important}}',
     '@media (pointer:coarse){.jn-red{width:40px;height:40px}.jn-red svg{width:18px;height:18px}.jn-redes{gap:8px}}',
     '@media (max-width:720px){',
     ':root{--jn-top:56px}',

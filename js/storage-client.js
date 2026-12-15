@@ -66,7 +66,7 @@
     var d = document.createElement('div');
     d.setAttribute('role', 'status');
     d.textContent = texto;
-    d.style.cssText = 'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:99999;max-width:min(520px,calc(100vw - 24px));' +
+    d.style.cssText = 'position:fixed;left:12px;right:12px;margin:0 auto;width:max-content;bottom:' + (window.innerWidth <= 720 ? 'calc(78px + env(safe-area-inset-bottom,0px))' : '20px') + ';z-index:99999;max-width:min(520px,calc(100vw - 24px));' +
       'background:#1A1A1A;color:#fff;padding:11px 16px;border-radius:12px;font:500 13.5px/1.4 Barlow,system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.3)';
     document.body.appendChild(d);
     setTimeout(function () { d.remove(); }, 6500);
@@ -95,10 +95,10 @@
     var d = document.createElement('div');
     d.id = 'sc-sin-nube';
     d.setAttribute('role', 'alert');
-    d.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99999;max-width:min(620px,calc(100vw - 24px));' +
-      'display:flex;gap:12px;align-items:center;background:#1A1A1A;color:#fff;padding:12px 14px 12px 18px;border-radius:14px;' +
+    d.style.cssText = 'position:fixed;left:12px;right:12px;margin:0 auto;width:max-content;bottom:' + (window.innerWidth <= 720 ? 'calc(78px + env(safe-area-inset-bottom,0px))' : '16px') + ';z-index:99999;max-width:min(620px,calc(100vw - 24px));' +
+      'display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;background:#1A1A1A;color:#fff;padding:12px 14px 12px 18px;border-radius:14px;' +
       "font:500 14px/1.4 'Barlow',system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.3)";
-    d.innerHTML = '<span style="flex:1">Tus cambios se están guardando <b>solo en esta computadora</b>: este navegador perdió el permiso para guardar en la nube. ' +
+    d.innerHTML = '<span style="flex:1 1 240px">Tus cambios se están guardando <b>solo en esta computadora</b>: este navegador perdió el permiso para guardar en la nube. ' +
       (duena ? 'Reconéctalo y se suben solos.' : 'Abre tu link de acceso y se suben solos.') + '</span>' +
       (duena ? '<button type="button" data-sc-reconectar style="flex:none;background:#C9F507;color:#1A1A1A;border:none;border-radius:999px;padding:9px 16px;font:700 14px Barlow,sans-serif;cursor:pointer">Reconectar</button>' : '') +
       '<button type="button" data-sc-cerrar aria-label="Cerrar aviso" style="flex:none;background:none;border:none;color:#fff;font-size:18px;cursor:pointer;opacity:.7">✕</button>';
