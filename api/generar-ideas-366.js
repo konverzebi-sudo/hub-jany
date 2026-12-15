@@ -254,7 +254,7 @@ async function leerComunicacion366(clienteId) {
 // (antes un solo recorte al final del texto cortaba justo lo que más importa). Con un producto elegido se manda
 // su Producto 366 y su Comunicación 366 completos; sin producto, un resumen de la comunicación de cada uno.
 async function construirContexto(clienteId, grupoId, producto) {
-  const [identidad, tono, audiencia, catalogo, grupos, comunicacion, conversacionReciente, bancoConversaciones, detalle366] = await Promise.all([
+  const [identidad, tono, audiencia, catalogo, grupos, comunicacion, conversacionReciente, bancoConversaciones, detalle366, mapaCampana] = await Promise.all([
     leerJSON(`${clienteId}:brand-book.identidad`).catch(() => null),
     leerJSON(`${clienteId}:brand-book.tono`).catch(() => null),
     leerAudiencias(clienteId).catch(() => []),
@@ -264,6 +264,7 @@ async function construirContexto(clienteId, grupoId, producto) {
     formatearConversacion366NoGuardada(clienteId).catch(() => null),
     formatearBancoConversacionesWhatsApp(clienteId).catch(() => null),
     producto ? memoria366.construirDetalle366(clienteId, producto.nombre, producto.uid, { producto: 2000, comunicacion: 4500, sistema: 0 }).catch(() => null) : null,
+    memoria366.construirMapa(clienteId, producto ? (producto.ficha && producto.ficha.id) || '' : '', 2500).catch(() => null),
   ]);
 
   const tope = (txt, n) => (txt ? truncar(txt, n) : null);
@@ -286,6 +287,7 @@ async function construirContexto(clienteId, grupoId, producto) {
   partes.push(bloque366
     ? 'CONTEXTO 366 (lo que ya se definió en el Jefe 366):\n\n' + bloque366
     : 'CONTEXTO 366: todavía no hay ángulos ni frases maestras guardadas en el Jefe 366 -- genera con lo que sí haya del ADN.');
+  if (mapaCampana) partes.push(mapaCampana);
   if (conversacionReciente) partes.push(truncar(conversacionReciente, 2500));
   if (bancoConversaciones) partes.push(truncar(bancoConversaciones, 1500));
 
