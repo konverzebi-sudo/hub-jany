@@ -463,7 +463,7 @@
     '.mc-grupo{display:flex;flex-wrap:wrap;gap:6px;align-items:center}' +
     '.mc-btn{font:700 13px Barlow,sans-serif;min-height:36px;padding:6px 14px;border-radius:10px;border:1.5px solid #0F0E0C;background:#fff;color:#0F0E0C;cursor:pointer}' +
     '.mc-btn.lima{background:#C9F507;border-color:#C9F507}' +
-    '.mc-lienzo{position:relative;height:min(72vh,680px);min-height:420px;overflow:hidden;background:#F6F7F1;border:1px solid #E4E6DB;border-radius:16px;cursor:grab;touch-action:none;' +
+    '.mc-lienzo{position:relative;height:min(80vh,820px);min-height:460px;overflow:hidden;background:#F6F7F1;border:1px solid #E4E6DB;border-radius:16px;cursor:grab;touch-action:none;' +
       'background-image:radial-gradient(#E4E6DB 1px,transparent 1px);background-size:22px 22px}' +
     '.mc-lienzo.arrastrando{cursor:grabbing}' +
     '.mc-mundo{position:absolute;left:0;top:0;transform-origin:0 0}' +
@@ -1074,14 +1074,14 @@
     function acomodarUI() {
       dibujar();
       acomodar(st.mapa, st.med);
-      dibujar(); verTodo(0.85); guardar();
+      dibujar(); verTodo(0.45); guardar();
     }
 
     // Acomodar: alinea y quita encimados, pero respeta cómo armó cada quien su mapa.
     function alinearUI() {
       dibujar();
       alinear(st.mapa, st.med);
-      dibujar(); verTodo(0.85); guardar();
+      dibujar(); verTodo(0.45); guardar();
     }
     // + Nuevo Ecosistema: se elige un producto del Jefe 366 o del Jefe de Temporada y se abre su mapa.
     function abrirNuevoEco() {
@@ -1533,7 +1533,7 @@
           if (!opts.productoActual && hayRevueltas(previo) && traerPiezasPorProducto(previo, PZ, opts.productos)) cambio = true;
           var raiz = nodo('raiz');
           if (raiz && opts.titulo) raiz.titulo = opts.titulo;
-          if (cambio) acomodarUI(); else { dibujar(); verTodo(0.85); }
+          if (cambio) acomodarUI(); else { dibujar(); verTodo(0.45); }
         } else if (opts.productoActual && traerPiezas(st.mapa, PZ)) { acomodarUI(); }
         // Ecosistema del Jefe 366: se juntan los links del sitio y las secuencias, y lo que falta sale como "Próximamente".
         if (opts.eco && armarEcosistema(st.mapa, opts.eco)) acomodarUI();
