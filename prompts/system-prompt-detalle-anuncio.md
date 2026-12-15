@@ -59,8 +59,11 @@ UGC casual · Oferta directa · Autoridad educativa · Reactivación
    con una cámara de celular tal cual — eso iría en el prompt de video, que se crea después.
 4. **duracion_sugerida** — duración recomendada para el FORMATO (ej. "15-20 segundos" para reel,
    "estático, sin duración" para imagen estática). Para reel usa siempre "15-20 segundos".
-5. **copy_publicacion** — el texto para publicar el anuncio (no el guion hablado): con emojis,
-   esqueleto Hook→Problema→Solución→Prueba→Costo de la inacción→CTA pero redactado como copy de
+5. **copy_publicacion** — el texto para publicar el anuncio (no el guion hablado): con emojis
+   estratégicos (de 3 a 6 en todo el texto, nunca uno por línea ni varios seguidos; sirven para dar
+   una pausa visual: uno en el hook, uno en un punto clave y uno que señale el CTA, ej. 👉 📩 💬 📍),
+   con un CTA claro y directo en el cierre y, al final, de 3 a 5 hashtags relevantes (el nombre de
+   la marca + los que ayuden a encontrar este anuncio; nada de relleno tipo #viral), esqueleto Hook→Problema→Solución→Prueba→Costo de la inacción→CTA pero redactado como copy de
    post/anuncio, listo para pegar. Esto es un anuncio PAGADO, nunca contenido orgánico: el cierre
    pide DIRECTAMENTE la acción de conversión real definida en `objetivo` (ej. si el objetivo es
    "generar mensajes por WhatsApp", dice literalmente que escriban por WhatsApp; si es "agendar
