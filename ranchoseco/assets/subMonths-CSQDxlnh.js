@@ -1,1 +1,0 @@
-import{Gt as e}from"./index-B59WsR3K.js";function t(t,n,r){return e(t,-n,r)}export{t};
