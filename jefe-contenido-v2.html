@@ -4652,11 +4652,14 @@ async function hacerVideoPost(box){
   const ctx=editorCtx, d=ctx.draft;
   const out=box.querySelector('.ed-vid-out'), btn=box.querySelector('.ed-video-hacer');
   const segundos=parseInt(box.querySelector('.ed-vid-seg').value,10)||5;
-  const texto=[d.gancho,d.caption,d.guion,d.notas,d.promptVideo].map(x=>(x||'').toString().trim()).filter(Boolean).join('\n\n');
+  // Para Higgsfield va solo el texto útil: sin links, hashtags ni la línea «Video en Drive» de otro intento.
+  const limpio=t=>(t||'').toString().split('\n').filter(l=>!/^\s*Video en Drive:/i.test(l)).join('\n').replace(/https?:\/\/\S+/g,'').replace(/(^|\s)#\S+/g,'$1').replace(/\n{3,}/g,'\n\n').trim();
+  const texto=[d.gancho,d.caption,d.guion,d.notas,d.promptVideo].map(limpio).filter(Boolean).join('\n\n').slice(0,1500);
   out.hidden=false;
   if(!texto){ out.textContent='⚠️ Escribe primero el título o el caption del post.'; return; }
-  if(!window.confirm(`Este video dura ${segundos} segundos y se cobra de tu saldo de Higgsfield. ¿Lo generamos?`)){ out.textContent=''; return; }
+  if(!(await confirmarCobroVideo(segundos))){ out.textContent=''; return; }
   btn.disabled=true; out.textContent='⏳ Enviando el video a Higgsfield…';
+  const robot=window.__jnPensando; if(robot) robot.mostrar('Tu video se está haciendo…');
   try{
     const r=await fetch(API_IMAGEN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agente:'diseno-higgsfield',accion:'enviar',confirmar:true,modo:'texto',cliente:CLIENTE_ID,prompt:texto,segundos,formato:'9:16',resolucion:'720p',audio:true})});
     const data=await r.json().catch(()=>({}));
@@ -4671,7 +4674,47 @@ async function hacerVideoPost(box){
       if(s.error===undefined && (s.estado==='failed'||s.estado==='nsfw'||s.estado==='canceled')){ out.textContent='⚠️ No se pudo hacer el video. No se cobró.'; break; }
     }
   }catch(err){ out.textContent='⚠️ '+err.message; }
+  if(robot) robot.ocultar();
   btn.disabled=false;
+}
+// Aviso de cobro en el centro, con el estilo verde de la marca y un monito diseñando.
+function confirmarCobroVideo(segundos){
+  if(!document.getElementById('ed-cobro-css')){
+    const s=document.createElement('style'); s.id='ed-cobro-css';
+    s.textContent=`
+    .ed-cobro-ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:10000;padding:20px;}
+    .ed-cobro{background:#fff;border-radius:20px;max-width:380px;width:100%;padding:0 0 22px;text-align:center;font-family:'Barlow',sans-serif;color:#1A1A1A;box-shadow:0 20px 50px rgba(0,0,0,.3);overflow:hidden;}
+    .ed-cobro-top{background:var(--accent,#C0F800);padding:22px 20px 10px;}
+    .ed-cobro-mono{font-size:64px;line-height:1;display:inline-block;animation:edCobroBota 1.2s ease-in-out infinite;}
+    .ed-cobro-lapiz{display:inline-block;font-size:26px;margin-left:-6px;transform-origin:bottom left;animation:edCobroGarabato .6s ease-in-out infinite;}
+    .ed-cobro h3{font-family:'Inter Tight',sans-serif;font-weight:800;font-size:22px;margin:12px 20px 6px;}
+    .ed-cobro p{margin:0 20px 16px;font-size:16px;line-height:1.4;}
+    .ed-cobro-btns{display:flex;gap:10px;justify-content:center;padding:0 20px;}
+    .ed-cobro-btns button{font:700 15px 'Barlow',sans-serif;border-radius:100px;padding:10px 22px;cursor:pointer;}
+    .ed-cobro-si{background:var(--accent,#C0F800);color:#1A1A1A;border:2px solid #1A1A1A;}
+    .ed-cobro-no{background:#fff;color:#1A1A1A;border:1px solid #1A1A1A;}
+    @keyframes edCobroBota{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+    @keyframes edCobroGarabato{0%,100%{transform:rotate(-25deg)}50%{transform:rotate(20deg)}}
+    @media (prefers-reduced-motion:reduce){.ed-cobro-mono,.ed-cobro-lapiz{animation:none}}`;
+    document.head.appendChild(s);
+  }
+  return new Promise(resolve=>{
+    const ov=document.createElement('div'); ov.className='ed-cobro-ov';
+    ov.innerHTML=`<div class="ed-cobro" role="dialog" aria-modal="true" aria-labelledby="ed-cobro-t">
+      <div class="ed-cobro-top"><span class="ed-cobro-mono" aria-hidden="true">🐵</span><span class="ed-cobro-lapiz" aria-hidden="true">✏️</span></div>
+      <h3 id="ed-cobro-t">¿Hacemos el video?</h3>
+      <p>Este video dura <b>${segundos} segundos</b> y se cobra de tu saldo de Higgsfield.</p>
+      <div class="ed-cobro-btns"><button type="button" class="ed-cobro-no">Cancelar</button><button type="button" class="ed-cobro-si">Aceptar</button></div>
+    </div>`;
+    const cerrar=v=>{ document.removeEventListener('keydown',tecla); ov.remove(); resolve(v); };
+    const tecla=e=>{ if(e.key==='Escape') cerrar(false); };
+    ov.querySelector('.ed-cobro-no').addEventListener('click',()=>cerrar(false));
+    ov.querySelector('.ed-cobro-si').addEventListener('click',()=>cerrar(true));
+    ov.addEventListener('click',e=>{ if(e.target===ov) cerrar(false); });
+    document.addEventListener('keydown',tecla);
+    document.body.appendChild(ov);
+    ov.querySelector('.ed-cobro-si').focus();
+  });
 }
 // Copia el video de Higgsfield a la carpeta de Contenido de tu Drive (mismo nombre Cc_… que el post) y lo deja en las notas.
 // Higgsfield borra sus archivos a los pocos días: por eso se guarda una copia propia.

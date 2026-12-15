@@ -57,27 +57,25 @@
   function html(p, logos, id) {
     var on = p.on ? ' checked' : '';
     var conLogo = p.modo === 'logo';
-    var lista = '';
-    if (conLogo) {
-      if (!logos.length) {
-        lista = '<p class="mlogo-nota">Todavía no tienes logotipo guardado en tu ADN. Súbelo en «ADN» y aquí lo eliges.</p>';
-      } else {
-        var elegido = logos.some(function (l) { return l.id === p.logoId; }) ? p.logoId : logos[0].id;
-        lista = '<div class="mlogo-fila mlogo-logos" role="radiogroup" aria-label="Qué logotipo">' +
-          logos.map(function (l) {
-            return '<label class="mlogo-logo"><input type="radio" name="mlogo-logo-' + id + '" data-k="logoId" value="' + esc(l.id) + '"' +
-              (l.id === elegido ? ' checked' : '') + '><img src="' + esc(l.dataUrl) + '" alt="" class="mlogo-mini"> ' + esc(l.nombre || 'Logo') + '</label>';
-          }).join('') + '</div>';
-      }
+    var grupo = 'mlogo-sel-' + id;
+    var opciones = '';
+    if (logos.length) {
+      var elegido = logos.some(function (l) { return l.id === p.logoId; }) ? p.logoId : logos[0].id;
+      opciones = logos.map(function (l) {
+        var marcado = conLogo && l.id === elegido ? ' checked' : '';
+        return '<label class="mlogo-logo"><input type="radio" name="' + grupo + '" data-k="logoId" value="' + esc(l.id) + '"' + marcado + '>' +
+          '<img src="' + esc(l.dataUrl) + '" alt="" class="mlogo-mini"> ' + esc(l.nombre || 'Logo') + '</label>';
+      }).join('');
+    } else {
+      opciones = '<p class="mlogo-nota">Todavía no tienes logotipo guardado en tu ADN. Súbelo en «ADN» y aquí lo eliges.</p>';
     }
     return '' +
-      '<label class="mlogo-chk"><input type="checkbox" data-k="on"' + on + '> Agregar logotipo o @ a la imagen</label>' +
+      '<label class="mlogo-chk"><input type="checkbox" data-k="on"' + on + '> Agregar logotipo</label>' +
       '<div class="mlogo-op"' + (p.on ? '' : ' hidden') + '>' +
-        '<div class="mlogo-fila" role="radiogroup" aria-label="Qué poner">' +
-          '<label><input type="radio" name="mlogo-modo-' + id + '" data-k="modo" value="logo"' + (conLogo ? ' checked' : '') + '> Logotipo</label>' +
-          '<label><input type="radio" name="mlogo-modo-' + id + '" data-k="modo" value="arroba"' + (!conLogo ? ' checked' : '') + '> @ de mi marca (en texto)</label>' +
+        '<div class="mlogo-fila mlogo-opciones" role="radiogroup" aria-label="Qué poner">' +
+          opciones +
+          '<label class="mlogo-logo"><input type="radio" name="' + grupo + '" data-k="modo" value="arroba"' + (!conLogo ? ' checked' : '') + '> @ de mi marca (en texto)</label>' +
         '</div>' +
-        lista +
         '<input type="text" class="mlogo-txt" data-k="arroba" maxlength="40" placeholder="@tumarca" value="' + esc(p.arroba) + '"' + (conLogo ? ' hidden' : '') + '>' +
         '<div class="mlogo-fila" role="radiogroup" aria-label="Dónde va">' +
           '<label><input type="radio" name="mlogo-pos-' + id + '" data-k="pos" value="abajo"' + (p.pos !== 'arriba' ? ' checked' : '') + '> Centrado abajo</label>' +
@@ -123,9 +121,9 @@
       if (el.dataset.k === 'on') p.on = el.checked;
       if (el.dataset.k === 'modo') p.modo = el.value;
       if (el.dataset.k === 'pos') p.pos = el.value;
-      if (el.dataset.k === 'logoId') p.logoId = el.value;
+      if (el.dataset.k === 'logoId') { p.logoId = el.value; p.modo = 'logo'; }
       guardarPref(c, p);
-      if (el.dataset.k === 'modo' || el.dataset.k === 'on') pintar(contenedor.__logos || []);
+      if (el.dataset.k === 'modo' || el.dataset.k === 'on' || el.dataset.k === 'logoId') pintar(contenedor.__logos || []);
     });
     contenedor.addEventListener('input', function (e) {
       var el = e.target;
