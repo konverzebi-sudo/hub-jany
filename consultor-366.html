@@ -134,6 +134,9 @@
     .t3-q .q-pct { flex: none; min-width: 42px; text-align: right; font-family: Barlow, sans-serif; font-size: 13px; font-weight: 700; color: var(--text-dim); }
     .t3-q .q-eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim); font-weight: 600; font-family: Barlow, sans-serif; }
     .t3-q .q-title { font-family: Inter Tight, sans-serif; font-size: clamp(19px, 4.2vw, 24px); margin: 6px 0 8px; line-height: 1.2; font-weight: 700; }
+    .t3-q .q-title-nombre { font-weight: 800; }
+    .t3-q:not(.completa) .q-unit.nombre-listo textarea { display: none; }
+    .epc-tab-edit { outline: none; min-width: 160px; background: #fff; color: #111; font-size: 14px; padding: 8px 14px; cursor: text; }
     .t3-q .q-help { color: var(--text-dim); margin: 0 0 14px; font-size: 14.5px; line-height: 1.5; }
     .t3-q .q-body { margin-top: 6px; }
     .t3-q .q-scope > :not(.q-keep) { display: none !important; }
@@ -1538,7 +1541,7 @@ function inicializarMapa366() {
     if (p.tipo !== 'notas') return;
     const det = s0.det;
     if (!det) return;
-    det.querySelectorAll('.q-keep, .q-scope, .q-unit').forEach((n) => n.classList.remove('q-keep', 'q-scope', 'q-unit'));
+    det.querySelectorAll('.q-keep, .q-scope, .q-unit, .nombre-listo').forEach((n) => n.classList.remove('q-keep', 'q-scope', 'q-unit', 'nombre-listo'));
     det.classList.remove('q-keep', 'q-scope', 'q-unit');
     if (s0.completa) {
       s0.q.querySelector('.q-eyebrow').textContent = p.nombre + ' · sección completa';
@@ -1575,7 +1578,16 @@ function inicializarMapa366() {
     const grupoCard = u.parentElement && u.parentElement.querySelector(':scope > .card-label');
     actualizarProgresoSeccion(id);
     q.querySelector('.q-eyebrow').textContent = p.nombre + ' · ' + (idx + 1) + ' de ' + us.length;
-    q.querySelector('.q-title').textContent = titulo || p.nombre;
+    // Ya con nombre de producto: el título lo recuerda en negritas y el cuadro del nombre sobra (se edita con doble clic en el círculo de arriba).
+    const taNombre = u.querySelector('textarea[id^="ep-nombre-"]');
+    const nombreListo = taNombre ? (taNombre.value || '').trim() : '';
+    const elTitulo = q.querySelector('.q-title');
+    if (nombreListo) {
+      u.classList.add('nombre-listo');
+      elTitulo.innerHTML = '<strong class="q-title-nombre">' + escaparHtmlBuilder(nombreListo) + '</strong> el producto que venderemos los 366 días del año';
+    } else {
+      elTitulo.textContent = titulo || p.nombre;
+    }
     const h = q.querySelector('.q-help');
     const ayuda = grupoCard ? txt(grupoCard) : '';
     h.textContent = ayuda; h.hidden = !ayuda;
@@ -3794,7 +3806,7 @@ function actualizarTituloActivo(spanId, base, nombre) {
 
 /* Las fichas de un producto (cliente ideal, sistema, comunicación, producto) se eligen desde una lista, sin flechitas de orden:
    con una sola ficha sale su nombre; con varias, un selector con todas. */
-function pintarPestanas366(nav, indices, lista, activo, base, alElegir) {
+function pintarPestanas366(nav, indices, lista, activo, base, alElegir, alRenombrar) {
   if (!indices.length) return;
   const nombreDe = (i) => (lista[i] && lista[i].nombre) || (base + ' ' + (i + 1));
   if (indices.length === 1) {
@@ -3802,7 +3814,8 @@ function pintarPestanas366(nav, indices, lista, activo, base, alElegir) {
     btn.type = 'button';
     btn.className = 'epc-tab-btn active';
     btn.textContent = nombreDe(indices[0]);
-    btn.onclick = () => alElegir(indices[0]);
+    btn.onclick = () => { if (indices[0] !== activo()) alElegir(indices[0]); };
+    if (alRenombrar) activarRenombrarPastilla366(btn, indices[0], (lista[indices[0]] || {}).nombre, alRenombrar);
     nav.appendChild(btn);
     return;
   }
@@ -3829,6 +3842,7 @@ function pintarPestanas366(nav, indices, lista, activo, base, alElegir) {
     menu.hidden = !abrir;
     btn.setAttribute('aria-expanded', String(abrir));
   };
+  if (alRenombrar) activarRenombrarPastilla366(btn, actual, (lista[actual] || {}).nombre, alRenombrar, cerrarPicks366);
   menu.onclick = (e) => {
     const op = e.target.closest ? e.target.closest('.epc-pick-op') : null;
     if (!op) return;
@@ -3838,6 +3852,35 @@ function pintarPestanas366(nav, indices, lista, activo, base, alElegir) {
   wrap.appendChild(btn);
   wrap.appendChild(menu);
   nav.appendChild(wrap);
+}
+
+/* Doble clic en el círculo del producto: el nombre se edita ahí mismo (Enter o salir del cuadro guarda, Esc cancela). */
+function activarRenombrarPastilla366(btn, i, nombreActual, alRenombrar, antes) {
+  btn.title = 'Doble clic para cambiar el nombre';
+  btn.ondblclick = (e) => {
+    e.preventDefault();
+    if (antes) antes();
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.className = 'epc-tab-btn active epc-tab-edit';
+    inp.maxLength = 80;
+    inp.value = nombreActual || '';
+    inp.setAttribute('aria-label', 'Nombre del producto');
+    let listo = false;
+    const cerrar = (guardar) => {
+      if (listo) return;
+      listo = true;
+      alRenombrar(i, guardar ? inp.value.trim() : null);
+    };
+    inp.onkeydown = (ev) => {
+      if (ev.key === 'Enter') { ev.preventDefault(); cerrar(true); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cerrar(false); }
+    };
+    inp.onblur = () => cerrar(true);
+    btn.replaceWith(inp);
+    inp.focus();
+    inp.select();
+  };
 }
 
 function cerrarPicks366() {
@@ -4259,6 +4302,16 @@ function cambiarCodigoProducto366(i, valor) {
   if (productosState[i]) { productosState[i].codigo = limpio; guardarProductos(); }
 }
 
+/* Cambia el nombre desde el círculo de arriba: escribe en el campo del nombre (que sigue siendo donde vive el dato) y avisa para que se guarde y se actualice el título. */
+function renombrarProducto366(i, valor) {
+  const ta = document.getElementById('ep-nombre-' + i);
+  if (valor === null || !ta) { renderEpTabs(); return; }
+  ta.value = valor;
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+  ta.dispatchEvent(new Event('change', { bubbles: true }));
+  renderEpTabs();
+}
+
 function sincronizarNombreProducto(i, valor) {
   if (productosState[i]) productosState[i].nombre = valor;
   renderEpTabs();
@@ -4290,7 +4343,7 @@ function renderEpTabs() {
   actualizarTituloActivo('ep-titulo-activo', 'Producto 366', (productosState[productoActivo] || {}).nombre);
   nav.innerHTML = '';
   const indices = indicesDelGrupoActivo(productosState);
-  pintarPestanas366(nav, indices, productosState, () => productoActivo, 'Producto', (i) => cambiarProductoDesdeTab366(i));
+  pintarPestanas366(nav, indices, productosState, () => productoActivo, 'Producto', (i) => cambiarProductoDesdeTab366(i), renombrarProducto366);
   nav.appendChild(selectorAgregarHtml('producto', productosState, '+ Agregar producto', indices));
 }
 
