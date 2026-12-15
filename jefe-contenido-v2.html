@@ -4664,9 +4664,16 @@ async function hacerVideoPost(box){
   const segundos=parseInt(box.querySelector('.ed-vid-seg').value,10)||5;
   // Para Higgsfield va solo el texto útil: sin links, hashtags ni la línea «Video en Drive» de otro intento.
   const limpio=t=>(t||'').toString().split('\n').filter(l=>!/^\s*Video en Drive:/i.test(l)).join('\n').replace(/https?:\/\/\S+/g,'').replace(/(^|\s)#\S+/g,'$1').replace(/\n{3,}/g,'\n\n').trim();
-  const texto=[d.gancho,d.caption,d.guion,d.notas,d.promptVideo].map(limpio).filter(Boolean).join('\n\n').slice(0,1500);
+  // La idea y la composición que escribiste en «material real» van primero y completas (p. ej. pantalla dividida arriba/abajo).
+  const idea=limpio((box.querySelector('.ed-medio-texto')||{}).value);
+  const cuerpo=[d.gancho,d.caption,d.guion,d.notas,d.promptVideo].map(limpio).filter(Boolean).join('\n\n');
   out.hidden=false;
-  if(!texto){ out.textContent='⚠️ Escribe primero el título o el caption del post.'; return; }
+  if(!cuerpo && !idea){ out.textContent='⚠️ Escribe primero el título o el caption del post.'; return; }
+  const texto=[
+    `Video de ${segundos} segundos. Debe verse completo de inicio a fin dentro de esos ${segundos} segundos: la idea empieza, se desarrolla y cierra antes de que termine el video, sin cortes a la mitad.`,
+    idea ? 'Idea y composición obligatorias (respétalas tal cual, incluida la forma de la pantalla dividida):\n'+idea : '',
+    cuerpo ? 'Contexto del post:\n'+cuerpo : ''
+  ].filter(Boolean).join('\n\n').slice(0,2000);
   if(!(await confirmarCobroVideo(segundos))){ out.textContent=''; return; }
   btn.disabled=true; out.textContent='⏳ Enviando el video a Higgsfield…';
   const robot=window.__jnPensando; if(robot) robot.mostrar('Tu video se está haciendo…');
