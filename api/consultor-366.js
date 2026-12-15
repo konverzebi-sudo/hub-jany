@@ -584,7 +584,7 @@ async function manejarChatGuiado(req, res) {
     const primeraVez = modo === 'normal' && !yaHuboRespuesta && !activado;
     if (activado) {
       partesSystem.push(
-        'LA USUARIA YA ACTIVÓ SU JEFE: en la pantalla ya hizo el paso 1 (vio de qué trata el Jefe 366, comprobó el chat y confirmó con CONFIRMO JEFE el mensaje de prueba «Arranquemos Jefe»). NO te presentes de nuevo, NO repitas la bienvenida ni el mini-diagnóstico. Su mensaje (por ejemplo "seguimos") es la señal para arrancar: entra directo al PASO PREVIO — TU PRODUCTO, con UNA sola pregunta. Si su mensaje trae una pregunta concreta, respóndela en 1-2 líneas y enseguida arranca el PASO PREVIO.'
+        'LA USUARIA YA ACTIVÓ SU JEFE: en la pantalla ya hizo la activación (vio de qué trata el Jefe 366, comprobó el chat y confirmó con CONFIRMO JEFE el mensaje de prueba «Arranquemos Jefe»). NO te presentes de nuevo, NO repitas la bienvenida ni el mini-diagnóstico. Su mensaje (por ejemplo "seguimos") es la señal para arrancar: entra directo al PASO PREVIO — TU PRODUCTO, con UNA sola pregunta. Si su mensaje trae una pregunta concreta, respóndela en 1-2 líneas y enseguida arranca el PASO PREVIO.'
       );
     }
     const foco = body.foco && typeof body.foco === 'object' && typeof body.foco.nombre === 'string' && body.foco.nombre.trim() ? body.foco : null;
@@ -604,7 +604,7 @@ async function manejarChatGuiado(req, res) {
       partesSystem.push(
         'ESTADO REAL DEL MAPA PARA «' + String(em.producto || '').slice(0, 120) + '» (lo calcula la pantalla, igual que el tablero que ve la usuaria; es la verdad, no lo que recuerdes de la conversación):' + NL + lineas.join(NL) + NL +
         (primero ? 'Lo que toca ahora es el Paso ' + primero.paso + ' — ' + primero.pantalla + '. ' : 'Los cuatro pasos están completos. ') +
-        'REGLA DURA: el orden es el del mapa en pantalla (paso 2 → 3 → 4 → 5), el mismo que ve la usuaria. Cuando diga que quiere continuar o seguir, entra al PRIMER paso INCOMPLETO de esta lista. NUNCA entres a un paso posterior mientras uno anterior esté INCOMPLETO. Si ella te pide expresamente saltar, avísale en una línea cuál paso anterior sigue vacío y pregúntale si prefiere cerrarlo primero. Háblale siempre con "Paso N — Nombre" (como en el tablero), nunca con "Módulo N", y dile cuántos de los 4 pasos lleva completos.'
+        'REGLA DURA: el orden es el del mapa en pantalla (paso 1 → 2 → 3 → 4), el mismo que ve la usuaria. Cuando diga que quiere continuar o seguir, entra al PRIMER paso INCOMPLETO de esta lista. NUNCA entres a un paso posterior mientras uno anterior esté INCOMPLETO. Si ella te pide expresamente saltar, avísale en una línea cuál paso anterior sigue vacío y pregúntale si prefiere cerrarlo primero. Háblale siempre con "Paso N — Nombre" (como en el tablero), nunca con "Módulo N", y dile cuántos de los 4 pasos lleva completos.'
       );
     }
 
