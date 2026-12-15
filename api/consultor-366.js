@@ -209,6 +209,28 @@ function builderNombreGrupo(grupos, grupoId) {
   return g ? g.nombre : '';
 }
 
+// Análisis profundo del perfil en 7 partes (system-prompt-constructor-oferta-366.md). La parte
+// siguiente se calcula aquí desde lo GUARDADO, para que la IA no dependa de contar mensajes del chat.
+const PARTES_PERFIL_366 = [
+  { parte: 1, campos: ['descripcion_breve', 'situacion_compra', 'problema_resuelve', 'emocion_impulsa', 'que_convenceria'] },
+  { parte: 2, tabla: 'caracteristicas' },
+  { parte: 3, tabla: 'dolores' },
+  { parte: 4, tabla: 'miedos' },
+  { parte: 5, tabla: 'deseos' },
+  { parte: 6, tabla: 'objeciones' },
+  { parte: 7, tabla: 'frases_reales' },
+];
+
+function builderEstadoPartesPerfil366(a) {
+  const lleno = (v) => (Array.isArray(v) ? v.some((f) => f && Object.values(f).some((x) => (x || '').toString().trim())) : (v || '').toString().trim() !== '');
+  const hechas = PARTES_PERFIL_366.map((p) => ({
+    parte: p.parte,
+    hecha: p.campos ? p.campos.some((c) => lleno(a[c])) : lleno(a[p.tabla]),
+  }));
+  const siguiente = hechas.find((p) => !p.hecha);
+  return { hechas, siguiente: siguiente ? siguiente.parte : null };
+}
+
 function builderFormatearAudiencias(items, grupos) {
   if (!Array.isArray(items) || items.length === 0) return null;
   const bloques = items
@@ -235,6 +257,10 @@ function builderFormatearAudiencias(items, grupos) {
       if (a.emocion_impulsa) l.push(`  Emoción que lo impulsa: ${a.emocion_impulsa}`);
       if (a.que_convenceria) l.push(`  Qué lo convencería: ${a.que_convenceria}`);
       if (a.insight_estrategico) l.push(`  Insight estratégico: ${a.insight_estrategico}`);
+      const estado = builderEstadoPartesPerfil366(a);
+      const resumenPartes = estado.hechas.map((p) => `Parte ${p.parte} ${p.hecha ? 'GUARDADA' : 'pendiente'}`).join(', ');
+      l.push(`  ESTADO DEL ANÁLISIS EN 7 PARTES (lo calcula la app desde lo guardado; es la verdad): ${resumenPartes}. ` +
+        (estado.siguiente ? `La SIGUIENTE parte que toca para este perfil es la Parte ${estado.siguiente} de 7. Usa ese número exacto, no cuentes mensajes del chat.` : 'Las 7 partes ya están guardadas para este perfil.'));
       Object.entries(TABLAS_AUDIENCIAS_366).forEach(([campo, { nombreGuardar, columnas }]) => {
         const f = builderFormatearFilasConLabel(a[campo], columnas);
         if (f) l.push(`  ${nombreGuardar} (nombre exacto para 🤖✅ GUARDAR -- si agregas o ajustas filas, reentrega la tabla COMPLETA con estas filas ya incluidas más las nuevas, usando el nombre EXACTO de columna que ves aquí):\n${f}`);
