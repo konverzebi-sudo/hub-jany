@@ -177,6 +177,7 @@
       mapa.nodos.forEach(function (n) { if (n.de === x && !fuera[n.id]) marcar(n.id); });
     })(id);
     mapa.nodos = mapa.nodos.filter(function (n) { return !fuera[n.id]; });
+    mapa.nodos.forEach(function (n) { if (n.tambien) { n.tambien = n.tambien.filter(function (x) { return !fuera[x]; }); if (!n.tambien.length) delete n.tambien; } });
     return mapa;
   }
 
@@ -343,12 +344,20 @@
     var tam = function (n) { return (med && med[n.id]) || { w: anchoDe(n), h: altoDe(n) }; };
     // Los nodos redondos se conectan por el centro del círculo (no del conjunto círculo + etiqueta).
     var cy = function (n, t) { return t.cy != null ? t.cy : (DISCOS[n.tipo] ? TAM_DISCO(n.tipo) / 2 : t.h / 2); };
-    return mapa.nodos.filter(function (n) { return n.de && pos[n.de]; }).map(function (n) {
-      var p = pos[n.de], tp = tam(p), tn = tam(n);
+    var linea = function (n, pid, extra) {
+      var p = pos[pid], tp = tam(p), tn = tam(n), l;
       // Los círculos chicos (Pixel / Inversión) se conectan por arriba de su tarjeta.
-      if (MINI[n.tipo]) return { x1: n.x + tn.w / 2, y1: n.y + tn.h, x2: p.x + tp.w / 2, y2: p.y };
-      return { x1: p.x + tp.w, y1: p.y + cy(p, tp), x2: n.x, y2: n.y + cy(n, tn) };
+      if (MINI[n.tipo]) l = { x1: n.x + tn.w / 2, y1: n.y + tn.h, x2: p.x + tp.w / 2, y2: p.y };
+      else l = { x1: p.x + tp.w, y1: p.y + cy(p, tp), x2: n.x, y2: n.y + cy(n, tn) };
+      l.hijo = n.id; l.padre = pid; l.extra = !!extra;
+      return l;
+    };
+    var out = mapa.nodos.filter(function (n) { return n.de && pos[n.de]; }).map(function (n) { return linea(n, n.de, false); });
+    // Conexiones extra ("tambien"): una tarjeta puede recibir líneas de varias tarjetas.
+    mapa.nodos.forEach(function (n) {
+      (n.tambien || []).forEach(function (pid) { if (pos[pid] && pid !== n.id && pid !== n.de) out.push(linea(n, pid, true)); });
     });
+    return out;
   }
 
   // Acomoda todo el mapa en columnas sin encimar tarjetas: cada hijo a la derecha de su padre.
@@ -435,6 +444,14 @@
     '.mc-svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}' +
     '.mc-card{position:absolute;width:' + ANCHO + 'px;min-height:' + ALTO + 'px;box-sizing:border-box;background:#fff;border:1.5px solid #0F0E0C;border-radius:14px;padding:10px 12px;cursor:move;box-shadow:0 2px 8px rgba(0,0,0,.06);user-select:none}' +
     '.mc-card.sel{box-shadow:0 0 0 3px #C9F507}' +
+    '.mc-lleva{display:grid;gap:4px;max-height:170px;overflow:auto;border:1.5px solid #E4E6DB;border-radius:10px;padding:8px 10px}' +
+    '.mc-lleva-t{font:700 11.5px Barlow,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#5D6055}' +
+    '.mc-panel label.mc-lleva-op{display:flex;align-items:center;gap:8px;font:500 14px Barlow,sans-serif;letter-spacing:0;text-transform:none;color:#0F0E0C}' +
+    '.mc-lleva-op input{width:auto;padding:0}' +
+    '.mc-card.multi{box-shadow:0 0 0 3px #C9F507,0 0 0 6px rgba(15,14,12,.35)}' +
+    '.mc-conectar{position:absolute;right:-10px;width:20px;height:20px;margin-top:-10px;border-radius:50%;background:#C9F507;border:2px solid #0F0E0C;box-sizing:border-box;cursor:crosshair;opacity:0;transition:opacity .12s;z-index:3}' +
+    '.mc-card:hover .mc-conectar,.mc-card.sel .mc-conectar,.mc-card.multi .mc-conectar,.mc-mundo.uniendo .mc-conectar{opacity:1}' +
+    '.mc-mundo.uniendo .mc-card.destino{box-shadow:0 0 0 3px #C9F507}' +
     '.mc-card.raiz{background:#C9F507;border-color:#C9F507}' +
     '.mc-card.pagina{background:#F6F7F1}' +
     '.mc-cab{display:flex;align-items:center;gap:8px}.mc-ico{flex:0 0 auto;color:#0F0E0C;display:flex}' +
@@ -602,19 +619,22 @@
   function montar(host, opts) {
     ponerCss();
     opts = opts || {};
-    var st = { mapa: mapaVacio(opts.titulo), sel: 'raiz', z: 1, px: 30, py: 30, med: {} };
+    var st = { mapa: mapaVacio(opts.titulo), sel: 'raiz', multi: {}, z: 1, px: 30, py: 30, med: {} };
+    var pila = [], rehacerPila = [], ultimo = JSON.stringify(st.mapa), tUlt = 0; // historial para deshacer / rehacer
     var timer = null;
     host.innerHTML = '<div class="mc"><div class="mc-bar"><div class="mc-grupo">' +
       '<button type="button" class="mc-btn lima" data-mc="nuevo-eco">+ Nuevo Ecosistema</button>' +
       '<button type="button" class="mc-btn" data-mc="traer">Traer lo que ya hicimos</button>' +
-      '<button type="button" class="mc-btn" data-mc="acomodar">Acomodar</button></div>' +
+      '<button type="button" class="mc-btn" data-mc="acomodar">Acomodar</button>' +
+      '<button type="button" class="mc-btn" data-mc="deshacer" title="Deshacer (Ctrl + Z)">↶ Deshacer</button>' +
+      '<button type="button" class="mc-btn" data-mc="rehacer" title="Rehacer (Ctrl + Y)">↷ Rehacer</button></div>' +
       '<div class="mc-grupo"><button type="button" class="mc-btn" data-mc="menos" aria-label="Alejar">−</button>' +
       '<span class="mc-ayuda" data-mc="porc">100%</span><button type="button" class="mc-btn" data-mc="mas" aria-label="Acercar">+</button>' +
       '<button type="button" class="mc-btn" data-mc="ajustar">Ver todo</button></div></div>' +
       '<div class="mc-pop" data-mc="pop" hidden></div>' +
       '<div class="mc-lienzo" data-mc="lienzo"><div class="mc-mundo" data-mc="mundo"><svg class="mc-svg" width="4000" height="3000" data-mc="svg"></svg><div data-mc="tarjetas"></div></div></div>' +
       '<div data-mc="panel"></div>' +
-      '<p class="mc-ayuda">Arrastra el fondo para moverte y las tarjetas para acomodarlas. Ctrl + rueda del ratón para acercar o alejar. El + de cada tarjeta abre lo que puedes agregar.</p></div>';
+      '<p class="mc-ayuda">Arrastra el fondo para moverte y las tarjetas para acomodarlas. Shift + clic elige varias tarjetas para moverlas juntas. Arrastra el punto verde del borde de una tarjeta hasta otra para conectarlas (doble clic en una línea la quita). Ctrl + Z deshace. Ctrl + rueda del ratón para acercar o alejar. El + de cada tarjeta abre lo que puedes agregar.</p></div>';
     var $ = function (s) { return host.querySelector('[data-mc="' + s + '"]'); };
     var lienzo = $('lienzo'), mundo = $('mundo'), svg = $('svg'), tarj = $('tarjetas'), panel = $('panel');
     var popEl = $('pop');
@@ -705,6 +725,12 @@
     function cerrarPop() { popEl.hidden = true; popEl.innerHTML = ''; popObj = ''; popInv = ''; popPiezas = null; }
 
     function guardar() {
+      var snap = JSON.stringify(st.mapa);
+      if (snap !== ultimo) {
+        var ahora = Date.now();
+        if (ahora - tUlt > 500 || !pila.length) { pila.push(ultimo); if (pila.length > 60) pila.shift(); }
+        ultimo = snap; tUlt = ahora; rehacerPila = [];
+      }
       clearTimeout(timer);
       timer = setTimeout(function () {
         if (opts.storage && opts.key) Promise.resolve(opts.storage.set(opts.key, JSON.stringify(st.mapa))).catch(function () {});
@@ -717,7 +743,10 @@
     function dibujarLineas() {
       svg.innerHTML = conexiones(st.mapa, st.med).map(function (c) {
         var mx = (c.x1 + c.x2) / 2;
-        return '<path d="M' + c.x1 + ',' + c.y1 + ' C' + mx + ',' + c.y1 + ' ' + mx + ',' + c.y2 + ' ' + c.x2 + ',' + c.y2 + '" fill="none" stroke="#0F0E0C" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>';
+        var d = 'M' + c.x1 + ',' + c.y1 + ' C' + mx + ',' + c.y1 + ' ' + mx + ',' + c.y2 + ' ' + c.x2 + ',' + c.y2;
+        // La línea ancha y transparente sirve para pescarla con el ratón (doble clic = quitar la conexión).
+        return '<path d="' + d + '" fill="none" stroke="#0F0E0C" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>' +
+          '<path d="' + d + '" fill="none" stroke="transparent" stroke-width="16" style="pointer-events:stroke;cursor:pointer" data-hijo="' + c.hijo + '" data-padre="' + c.padre + '"><title>Doble clic para quitar esta conexión</title></path>';
       }).join('');
     }
     function subtitulo(n) {
@@ -790,7 +819,7 @@
         var tipo = TIPOS[n.tipo] || { t: n.tipo, hijos: [] };
         // Cada tarjeta tiene su "+": abre el menú con todas las opciones.
         var boton = '<button type="button" class="mc-plus" data-plus="' + n.id + '" aria-label="Agregar a esta tarjeta" title="Agregar">+</button>';
-        var cls = 'mc-card' + (RICOS[n.tipo] ? ' rico' + (n.h ? ' fijo' : '') + (n.todo ? ' todo' : '') : '') + (n.tipo === 'producto' ? ' raiz' : '') + (PAGINAS[n.tipo] ? ' pagina' : '') + (MINI[n.tipo] ? ' mini' : '') + (st.sel === n.id ? ' sel' : '') + (RICOS[n.tipo] && n.prox && !piezasDe(n).length ? ' prox' : '');
+        var cls = 'mc-card' + (RICOS[n.tipo] ? ' rico' + (n.h ? ' fijo' : '') + (n.todo ? ' todo' : '') : '') + (n.tipo === 'producto' ? ' raiz' : '') + (PAGINAS[n.tipo] ? ' pagina' : '') + (MINI[n.tipo] ? ' mini' : '') + (st.sel === n.id ? ' sel' : '') + (st.multi[n.id] ? ' multi' : '') + (RICOS[n.tipo] && n.prox && !piezasDe(n).length ? ' prox' : '');
         var pos = 'left:' + n.x + 'px;top:' + n.y + 'px' + (RICOS[n.tipo] ? (n.w ? ';width:' + n.w + 'px' : '') + (n.h ? ';height:' + n.h + 'px' : '') : '');
         if (RICOS[n.tipo]) return '<div class="' + cls + '" data-id="' + n.id + '" style="' + pos + '">' + htmlRico(n) + boton + '</div>';
         if (DISCOS[n.tipo]) return htmlDisco(n, cls, pos);
@@ -809,6 +838,13 @@
         if (!el.offsetWidth) return;
         var dsc = el.querySelector('.mc-disc');
         st.med[el.dataset.id] = { w: el.offsetWidth, h: el.offsetHeight, cy: dsc ? dsc.offsetTop + dsc.offsetHeight / 2 : null };
+      });
+      // Punto verde para conectar esta tarjeta con otra (se arrastra de uno a la otra tarjeta).
+      tarj.querySelectorAll('.mc-card').forEach(function (el) {
+        var m = st.med[el.dataset.id], h = document.createElement('span');
+        h.className = 'mc-conectar'; h.title = 'Arrastra hasta otra tarjeta para conectarlas'; h.dataset.conectar = el.dataset.id;
+        h.style.top = ((m && m.cy != null ? m.cy : (m ? m.h / 2 : 30))) + 'px';
+        el.appendChild(h);
       });
       dibujarLineas();
       aplicarVista();
@@ -865,6 +901,14 @@
         campos += '<label>Se conecta a<select data-campo="de">' + posibles.map(function (x) {
           return '<option value="' + esc(x.id) + '"' + (x.id === n.de ? ' selected' : '') + '>' + esc((TIPOS[x.tipo] || { t: x.tipo }).t + ' · ' + x.titulo) + '</option>';
         }).join('') + '</select></label>';
+        // Una tarjeta puede llevar a varias (ej. una landing lleva a la página de pago Y a una secuencia de WhatsApp).
+        var otras = st.mapa.nodos.filter(function (x) { return x.id !== n.id && x.id !== 'raiz'; });
+        if (otras.length) {
+          campos += '<div class="mc-lleva"><div class="mc-lleva-t">Lleva a (puedes elegir varias)</div>' + otras.map(function (x) {
+            var on = x.de === n.id || (x.tambien || []).indexOf(n.id) >= 0;
+            return '<label class="mc-lleva-op"><input type="checkbox" data-lleva="' + esc(x.id) + '"' + (on ? ' checked' : '') + '><span>' + esc((TIPOS[x.tipo] || { t: x.tipo }).t + ' · ' + (x.titulo || '')) + '</span></label>';
+          }).join('') + '</div>';
+        }
       }
       campos += '<label>Nota<textarea rows="3" data-campo="nota">' + esc(n.nota) + '</textarea></label>';
       return '<div class="mc-panel">' + campos + '</div>';
@@ -1045,11 +1089,37 @@
     // Arrastrar: el fondo mueve la vista; una tarjeta se mueve sola. Si casi no se movió, es un clic (elige la tarjeta).
     var arr = null;
     lienzo.addEventListener('pointerdown', function (e) {
+      var lin = e.target.closest && e.target.closest('[data-hijo]');
+      if (lin) {
+        // Agarrar una línea y soltarla sobre otra tarjeta: la línea pasa a llegar a esa tarjeta.
+        e.preventDefault();
+        arr = { tipo: 'linea', hijo: lin.dataset.hijo, padre: lin.dataset.padre, movido: false, x: e.clientX, y: e.clientY };
+        mundo.classList.add('uniendo');
+        return;
+      }
+      var punto = e.target.closest && e.target.closest('[data-conectar]');
+      if (punto) {
+        e.preventDefault();
+        arr = { tipo: 'union', id: punto.dataset.conectar, movido: false, x: e.clientX, y: e.clientY };
+        mundo.classList.add('uniendo');
+        return;
+      }
       if (e.target.closest('button') || e.target.closest('[data-abrir]')) return;
       var card = e.target.closest('.mc-card');
+      if (card && e.shiftKey) {
+        // Shift + clic: se suma o se quita de la selección (la tarjeta elegida antes también cuenta).
+        e.preventDefault();
+        if (!Object.keys(st.multi).length && st.sel) st.multi[st.sel] = true;
+        if (st.multi[card.dataset.id]) delete st.multi[card.dataset.id]; else st.multi[card.dataset.id] = true;
+        dibujar();
+        return;
+      }
       if (card) {
         var n = nodo(card.dataset.id);
         arr = { tipo: 'nodo', id: n.id, el: card, x: e.clientX, y: e.clientY, nx: n.x, ny: n.y, movido: false };
+        if (st.multi[n.id] && Object.keys(st.multi).length > 1) {
+          arr.grupo = Object.keys(st.multi).map(function (id) { var o = nodo(id); return o ? { id: id, nx: o.x, ny: o.y } : null; }).filter(Boolean);
+        }
       } else {
         arr = { tipo: 'vista', x: e.clientX, y: e.clientY, px: st.px, py: st.py, movido: false };
         lienzo.classList.add('arrastrando');
@@ -1068,6 +1138,41 @@
       n.todo = !n.todo; if (n.todo) delete n.h;
       dibujar(); guardar();
     });
+    // Conecta la tarjeta `desde` con la tarjeta `hacia` (sale de `desde`, llega a `hacia`).
+    // Si `hacia` aún no colgaba de nadie, esa es su conexión; si ya colgaba de otra, se agrega como conexión extra.
+    function conectarLibre(desde, hacia) {
+      var d = nodo(desde), h = nodo(hacia);
+      if (!d || !h || desde === hacia) return;
+      if (!h.de && puedeUnir(st.mapa, hacia, desde) && hacia !== 'raiz') h.de = desde;
+      else if (h.de === desde || (h.tambien || []).indexOf(desde) >= 0) return;
+      else if (!h.de && hacia !== 'raiz') return;
+      else h.tambien = (h.tambien || []).concat([desde]);
+      dibujar(); guardar();
+    }
+    svg.addEventListener('dblclick', function (e) {
+      var l = e.target.closest && e.target.closest('[data-hijo]'); if (!l) return;
+      var h = nodo(l.dataset.hijo); if (!h) return;
+      if (h.tambien && h.tambien.indexOf(l.dataset.padre) >= 0) { h.tambien = h.tambien.filter(function (x) { return x !== l.dataset.padre; }); if (!h.tambien.length) delete h.tambien; }
+      else if (h.de === l.dataset.padre) h.de = '';
+      dibujar(); guardar();
+    });
+    function aplicarHistorial(snap) {
+      st.mapa = JSON.parse(snap); ultimo = snap; tUlt = 0;
+      if (!nodo(st.sel)) st.sel = 'raiz';
+      st.multi = {}; cerrarPop(); dibujar(); guardar();
+    }
+    function deshacer() { if (!pila.length) return; rehacerPila.push(ultimo); var s0 = pila.pop(), r0 = rehacerPila; aplicarHistorial(s0); rehacerPila = r0; }
+    function rehacer() { if (!rehacerPila.length) return; var r0 = rehacerPila, s1 = r0.pop(); pila.push(ultimo); aplicarHistorial(s1); rehacerPila = r0; }
+    document.addEventListener('keydown', function (e) {
+      if (!host.isConnected || !host.offsetParent) return;
+      var t = e.target, tag = t && t.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+      if (e.key === 'Escape' && Object.keys(st.multi).length) { st.multi = {}; dibujar(); return; }
+      if (!(e.ctrlKey || e.metaKey)) return;
+      var k = (e.key || '').toLowerCase();
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); deshacer(); }
+      else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); rehacer(); }
+    });
     function mover(e) {
       if (!arr) return;
       var dx = e.clientX - arr.x, dy = e.clientY - arr.y;
@@ -1081,20 +1186,69 @@
         return;
       }
       if (arr.tipo === 'vista') { st.px = arr.px + dx; st.py = arr.py + dy; aplicarVista(); return; }
+      if (arr.tipo === 'union' || arr.tipo === 'linea') {
+        if (!arr.movido) return;
+        if (arr.tipo === 'linea') arr.id = arr.padre;
+        var o = nodo(arr.id), to = st.med[arr.id] || { w: anchoDe(o), h: altoDe(o) };
+        var r = lienzo.getBoundingClientRect(), wx = (e.clientX - r.left - st.px) / st.z, wy = (e.clientY - r.top - st.py) / st.z;
+        var x1 = o.x + to.w, y1 = o.y + (to.cy != null ? to.cy : to.h / 2);
+        dibujarLineas();
+        svg.insertAdjacentHTML('beforeend', '<path d="M' + x1 + ',' + y1 + ' L' + wx + ',' + wy + '" fill="none" stroke="#7BA800" stroke-width="3" stroke-dasharray="6 6" stroke-linecap="round"/>');
+        var bajo = document.elementFromPoint(e.clientX, e.clientY), tc = bajo && bajo.closest && bajo.closest('.mc-card');
+        tarj.querySelectorAll('.mc-card.destino').forEach(function (c) { c.classList.remove('destino'); });
+        if (tc && tc.dataset.id !== arr.id) tc.classList.add('destino');
+        return;
+      }
       if (!arr.movido) return;
+      if (arr.grupo) {
+        arr.grupo.forEach(function (g) {
+          var o = nodo(g.id); if (!o) return;
+          o.x = Math.round(g.nx + dx / st.z); o.y = Math.round(g.ny + dy / st.z);
+          var el = tarj.querySelector('[data-id="' + g.id + '"]'); if (el) { el.style.left = o.x + 'px'; el.style.top = o.y + 'px'; }
+        });
+        dibujarLineas();
+        return;
+      }
       var n = nodo(arr.id);
       n.x = Math.round(arr.nx + dx / st.z); n.y = Math.round(arr.ny + dy / st.z);
       arr.el.style.left = n.x + 'px'; arr.el.style.top = n.y + 'px';
       dibujarLineas();
     }
-    function soltar() {
+    function soltar(e) {
       if (!arr) return;
       var a = arr; arr = null;
       lienzo.classList.remove('arrastrando');
       if (a.tipo === 'tam') { if (a.movido) guardar(); return; }
+      if (a.tipo === 'linea') {
+        mundo.classList.remove('uniendo');
+        tarj.querySelectorAll('.mc-card.destino').forEach(function (c) { c.classList.remove('destino'); });
+        var bajoL = a.movido ? document.elementFromPoint(e && e.clientX != null ? e.clientX : a.x, e && e.clientY != null ? e.clientY : a.y) : null;
+        var tcL = bajoL && bajoL.closest && bajoL.closest('.mc-card');
+        if (tcL && tcL.dataset.id !== a.padre && tcL.dataset.id !== a.hijo) {
+          var hj = nodo(a.hijo);
+          if (hj) {
+            if (hj.de === a.padre) hj.de = '';
+            hj.tambien = (hj.tambien || []).filter(function (x) { return x !== a.padre; }); if (!hj.tambien.length) delete hj.tambien;
+            conectarLibre(a.padre, tcL.dataset.id);
+            return;
+          }
+        }
+        dibujar();
+        return;
+      }
+      if (a.tipo === 'union') {
+        mundo.classList.remove('uniendo');
+        tarj.querySelectorAll('.mc-card.destino').forEach(function (c) { c.classList.remove('destino'); });
+        var bajoU = a.movido ? document.elementFromPoint(e && e.clientX != null ? e.clientX : a.x, e && e.clientY != null ? e.clientY : a.y) : null;
+        var tcU = bajoU && bajoU.closest && bajoU.closest('.mc-card');
+        if (tcU && tcU.dataset.id !== a.id) conectarLibre(a.id, tcU.dataset.id);
+        dibujar();
+        return;
+      }
+      if (a.tipo === 'vista' && !a.movido && Object.keys(st.multi).length) { st.multi = {}; dibujar(); return; }
       if (a.tipo === 'nodo') {
         if (a.movido) guardar();
-        else { st.sel = a.id; dibujar(); var nn = nodo(a.id); if (nn && nn.tipo === 'objetivo') abrirObjetivo(nn.id); if (nn && nn.tipo === 'inversion') abrirInversion(nn.id); else if (nn && nn.tipo !== 'objetivo') abrirEdicion(nn.id); }
+        else { st.multi = {}; st.sel = a.id; dibujar(); var nn = nodo(a.id); if (nn && nn.tipo === 'objetivo') abrirObjetivo(nn.id); if (nn && nn.tipo === 'inversion') abrirInversion(nn.id); else if (nn && nn.tipo !== 'objetivo') abrirEdicion(nn.id); }
       }
     }
     window.addEventListener('pointermove', mover);
@@ -1151,6 +1305,8 @@
       if (a === 'traer') { abrirTraer(); return; }
       if (a === 'traer-ok') { traerElegido(); return; }
       if (a === 'acomodar') { alinearUI(); return; }
+      if (a === 'deshacer') { deshacer(); return; }
+      if (a === 'rehacer') { rehacer(); return; }
       if (a === 'mas') zoom(1.2);
       if (a === 'menos') zoom(1 / 1.2);
       if (a === 'ajustar') verTodo();
@@ -1172,6 +1328,17 @@
         if (fuente) fuente.titulo = valorP;
         if (opts.onEditarPieza) Promise.resolve(opts.onEditarPieza(tipoP, idP, valorP)).catch(function () {});
         dibujar();
+        return;
+      }
+      if (e.target.dataset && e.target.dataset.lleva) {
+        var origen = nodo(st.sel), dest = nodo(e.target.dataset.lleva);
+        if (!origen || !dest) return;
+        if (e.target.checked) { conectarLibre(origen.id, dest.id); }
+        else {
+          if (dest.de === origen.id) dest.de = '';
+          dest.tambien = (dest.tambien || []).filter(function (x) { return x !== origen.id; }); if (!dest.tambien.length) delete dest.tambien;
+          dibujar(); guardar();
+        }
         return;
       }
       if (e.target.dataset && e.target.dataset.pieza) {
@@ -1243,6 +1410,8 @@
         } else if (opts.productoActual && traerPiezas(st.mapa, PZ)) { acomodarUI(); }
         // Ecosistema del Jefe 366: se juntan los links del sitio y las secuencias, y lo que falta sale como "Próximamente".
         if (opts.eco && armarEcosistema(st.mapa, opts.eco)) acomodarUI();
+        // El historial empieza con el mapa ya cargado y acomodado (Ctrl + Z no regresa a un mapa vacío).
+        pila = []; rehacerPila = []; ultimo = JSON.stringify(st.mapa); tUlt = 0;
       }).catch(function () {});
     }
   }

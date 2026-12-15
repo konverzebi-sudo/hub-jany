@@ -188,3 +188,17 @@ test('Ecosistema 366: junta links y secuencias, deja lo que falta como próximam
   assert.strictEqual(M.armarEcosistema(m, eco), true);
   assert.strictEqual(m.nodos.filter((n) => n.tipo === 'seg_wa').length, 2, 'la secuencia quitada sale del mapa');
 });
+
+test('conexiones: una tarjeta puede llevar a varias (tambien) y quitarNodo limpia esos enlaces', () => {
+  const M = require('../js/mapa-campana.js');
+  const mapa = M.mapaVacio('X');
+  const land = M.crearNodo(mapa, 'raiz', 'landing', {});
+  const wa = M.crearNodo(mapa, 'raiz', 'whatsapp', {});
+  const pago = mapa.nodos.find((n) => n.tipo === 'pago');
+  wa.tambien = [land.id];
+  const lineas = M.conexiones(mapa);
+  assert.ok(lineas.some((l) => l.hijo === wa.id && l.padre === land.id && l.extra));
+  M.quitarNodo(mapa, land.id);
+  assert.equal(wa.tambien, undefined);
+  assert.ok(pago);
+});
