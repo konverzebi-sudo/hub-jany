@@ -137,6 +137,7 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
 - **Sin franja de links arriba** (#1136): `pintarIconos()` ya no pinta `#cx-icons` (se asomaba vacío al abrir); carpeta, Business Manager
   e Inspiración viven solo en "Links de trabajo" de la barra de la izquierda (`js/jefes-nav.js`).
 - **Material de referencia (dic 2026):** lo que se sube como material del post (imagen, o 3 cuadros del video) se guarda con el post (`refImgs`, JPEG reducido) y «Crear prompt» lo usa como material real cuando la caja del medio está vacía (`refGuardado` → `api/generar-guion-organico.js`). Hacer video (texto) aún no lo usa.
+- **Hacer video (dic 2026):** el aviso de cobro es un cuadro verde centrado con monito (no el aviso del navegador); mientras se genera sale el robotito «Tu Jefe está trabajando» (`window.__jnPensando`). Al Higgsfield va solo el texto útil (sin links, hashtags ni «Video en Drive»). Bloqueo por moderación = no se cobra.
 - **Pendientes (solo si Jany los pide):** guardar las láminas del carrusel en Drive (hoy solo viven en la sesión) para verlas en el tablero;
   arrastrar tarjetas entre etapas en celular (hoy solo con mouse).
 - **Cómo probar en local:** `.claude/launch.json` → "video-chat-wt" apunta a la carpeta del worktree en turno (cámbiala antes de
