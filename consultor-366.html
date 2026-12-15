@@ -1525,14 +1525,24 @@ function inicializarMapa366() {
       return (c.value || '').toString().trim() !== '';
     });
   }
+  // ¿Esta pregunta cuenta para el %? Sí si tiene dónde escribir y no es opcional.
+  function unidadContable(u) {
+    if (u.classList.contains('grupo-mini')) return false;
+    if (!u.querySelector('textarea, input:not([type="file"]):not([type="checkbox"]):not([type="radio"]):not([type="button"]), select, .tabla-notas-container')) return false;
+    const lab = u.querySelector(':scope > label');
+    return !(lab && /opcional|si no, se usa/i.test(lab.textContent || ''));
+  }
   // Barra de avance de la sección: el verde es el % de preguntas llenas, y el % va a la derecha.
   function actualizarProgresoSeccion(id) {
     const s0 = st[id];
     if (!s0 || !s0.q || s0.cfg.tipo !== 'notas') return;
     const panel = panelActivo(s0.cfg);
     const us = panel ? unidades(panel) : [];
-    const llenos = us.filter(unidadLlena).length;
-    const pct = us.length ? Math.round(llenos / us.length * 100) : 0;
+    // Solo cuentan las preguntas que de verdad se llenan: no el selector de grupo, ni las cajas que
+    // se calculan solas (ej. "Link largo generado"), ni las marcadas como opcionales.
+    const contables = us.filter(unidadContable);
+    const llenos = contables.filter(unidadLlena).length;
+    const pct = contables.length ? Math.round(llenos / contables.length * 100) : 0;
     s0.q.querySelector('.q-progress > i').style.width = pct + '%';
     s0.q.querySelector('.q-pct').textContent = pct + '%';
   }
