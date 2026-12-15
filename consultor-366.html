@@ -1609,18 +1609,19 @@ function inicializarMapa366() {
     const grupoCard = u.parentElement && u.parentElement.querySelector(':scope > .card-label');
     actualizarProgresoSeccion(id);
     q.querySelector('.q-eyebrow').textContent = p.nombre + ' · ' + (idx + 1) + ' de ' + us.length;
-    // Ya con nombre de producto: el título lo recuerda en negritas y el cuadro del nombre sobra (se edita con doble clic en el círculo de arriba).
-    const taNombre = u.querySelector('textarea[id^="ep-nombre-"]');
+    // Ya con nombre (producto, cliente ideal, sistema o comunicación): el título lo recuerda en negritas y el cuadro del nombre sobra (se edita con doble clic en el círculo de arriba).
+    const taNombre = u.querySelector('textarea[id^="ep-nombre-"], textarea[id^="epc-nombre-"], textarea[id^="es-nombre-"], textarea[id^="ec-nombre-"]');
     const nombreListo = taNombre ? (taNombre.value || '').trim() : '';
     const elTitulo = q.querySelector('.q-title');
     if (nombreListo) {
       u.classList.add('nombre-listo');
-      elTitulo.innerHTML = '<strong class="q-title-nombre">' + escaparHtmlBuilder(nombreListo) + '</strong> el producto que venderemos los 366 días del año';
+      const resto = FRASE_NOMBRE_366[taNombre.id.split('-')[0]];
+      elTitulo.innerHTML = '<strong class="q-title-nombre">' + escaparHtmlBuilder(nombreListo) + '</strong> ' + resto;
     } else {
       elTitulo.textContent = titulo || p.nombre;
     }
     const h = q.querySelector('.q-help');
-    const ayuda = grupoCard ? txt(grupoCard) : '';
+    const ayuda = (grupoCard && !nombreListo) ? txt(grupoCard) : '';
     h.textContent = ayuda; h.hidden = !ayuda;
     q.querySelector('.q-back').disabled = idx === 0;
     q.querySelector('.q-next').textContent = idx === us.length - 1 ? 'Terminar ✓' : 'Siguiente →';
@@ -3930,7 +3931,7 @@ function renderEpcTabs() {
   actualizarTituloActivo('epc-titulo-activo', 'Tu cliente ideal', (perfilesState[perfilActivo] || {}).nombre);
   nav.innerHTML = '';
   const indices = indicesDelFoco366(perfilesState, 'perfil');
-  pintarPestanas366(nav, indices, perfilesState, () => perfilActivo, 'Perfil', (i) => { capturarPerfilesDesdeDOM(); perfilActivo = i; renderEpcTabs(); renderEpcPanels(); });
+  pintarPestanas366(nav, indices, perfilesState, () => perfilActivo, 'Perfil', (i) => { capturarPerfilesDesdeDOM(); perfilActivo = i; renderEpcTabs(); renderEpcPanels(); }, renombrarPerfil366);
   nav.appendChild(selectorAgregarHtml('perfil', perfilesState, '+ Agregar perfil', indices));
   const compartir = selectorUsarPerfilExistente366(indices);
   if (compartir) nav.appendChild(compartir);
@@ -4333,15 +4334,25 @@ function cambiarCodigoProducto366(i, valor) {
   if (productosState[i]) { productosState[i].codigo = limpio; guardarProductos(); }
 }
 
+const FRASE_NOMBRE_366 = {
+  ep: 'el producto que venderemos los 366 días del año',
+  epc: 'el cliente ideal al que le venderemos los 366 días del año',
+  es: 'el sistema con el que venderemos los 366 días del año',
+  ec: 'la comunicación con la que venderemos los 366 días del año',
+};
 /* Cambia el nombre desde el círculo de arriba: escribe en el campo del nombre (que sigue siendo donde vive el dato) y avisa para que se guarde y se actualice el título. */
-function renombrarProducto366(i, valor) {
-  const ta = document.getElementById('ep-nombre-' + i);
-  if (valor === null || !ta) { renderEpTabs(); return; }
+function renombrarNombre366(prefijo, i, valor, repintar) {
+  const ta = document.getElementById(prefijo + '-nombre-' + i);
+  if (valor === null || !ta) { repintar(); return; }
   ta.value = valor;
   ta.dispatchEvent(new Event('input', { bubbles: true }));
   ta.dispatchEvent(new Event('change', { bubbles: true }));
-  renderEpTabs();
+  repintar();
 }
+function renombrarProducto366(i, valor) { renombrarNombre366('ep', i, valor, renderEpTabs); }
+function renombrarPerfil366(i, valor) { renombrarNombre366('epc', i, valor, renderEpcTabs); }
+function renombrarSistema366(i, valor) { renombrarNombre366('es', i, valor, renderEsTabs); }
+function renombrarComunicacion366(i, valor) { renombrarNombre366('ec', i, valor, renderEcTabs); }
 
 function sincronizarNombreProducto(i, valor) {
   if (productosState[i]) productosState[i].nombre = valor;
@@ -4678,7 +4689,7 @@ function renderEsTabs() {
   actualizarTituloActivo('es-titulo-activo', 'Sistema para vender 366', (sistemasState[sistemaActivo] || {}).nombre);
   nav.innerHTML = '';
   const indices = indicesDelFoco366(sistemasState, 'sistema');
-  pintarPestanas366(nav, indices, sistemasState, () => sistemaActivo, 'Sistema', (i) => { capturarSistemasDesdeDOM(); sistemaActivo = i; renderEsTabs(); renderEsPanels(); });
+  pintarPestanas366(nav, indices, sistemasState, () => sistemaActivo, 'Sistema', (i) => { capturarSistemasDesdeDOM(); sistemaActivo = i; renderEsTabs(); renderEsPanels(); }, renombrarSistema366);
   nav.appendChild(selectorAgregarHtml('sistema', sistemasState, '+ Agregar sistema', indices));
 }
 
@@ -4916,7 +4927,7 @@ function renderEcTabs() {
   actualizarTituloActivo('ec-titulo-activo', 'Comunicación 366', (comunicacionesState[comunicacionActivo] || {}).nombre);
   nav.innerHTML = '';
   const indices = indicesDelFoco366(comunicacionesState, 'comunicacion');
-  pintarPestanas366(nav, indices, comunicacionesState, () => comunicacionActivo, 'Comunicación', (i) => { capturarComunicacionesDesdeDOM(); comunicacionActivo = i; renderEcTabs(); renderEcPanels(); });
+  pintarPestanas366(nav, indices, comunicacionesState, () => comunicacionActivo, 'Comunicación', (i) => { capturarComunicacionesDesdeDOM(); comunicacionActivo = i; renderEcTabs(); renderEcPanels(); }, renombrarComunicacion366);
   nav.appendChild(selectorAgregarHtml('comunicacion', comunicacionesState, '+ Agregar comunicación', indices));
 }
 
