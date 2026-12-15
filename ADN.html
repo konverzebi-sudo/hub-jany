@@ -228,6 +228,18 @@
   .upload-box{border:1.5px dashed var(--line);border-radius:14px;padding:30px 24px;text-align:center;cursor:pointer;background:var(--surface-2);transition:.2s;}
   .upload-box:hover,.upload-box:focus-visible{border-color:var(--accent-text);border-style:solid;background:var(--accent-soft);outline:none;}
   .upload-box:hover .upload-hint,.upload-box:focus-visible .upload-hint{color:var(--accent-text);font-weight:600;}
+  .logo-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-top:12px;}
+  .logo-list:empty{display:none;}
+  .logo-tile{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--surface);display:flex;flex-direction:column;gap:8px;}
+  .logo-tile.principal{border-color:var(--accent);background:var(--accent-soft);}
+  .logo-tile .lt-img{height:72px;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:8px;}
+  .logo-tile .lt-img img{max-width:90%;max-height:66px;object-fit:contain;}
+  .logo-tile input{width:100%;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:6px 8px;font-family:'Barlow',sans-serif;font-size:12.5px;outline:none;}
+  .logo-tile input:focus{border-color:var(--accent);}
+  .logo-tile .lt-actions{display:flex;gap:6px;flex-wrap:wrap;}
+  .logo-tile .lt-actions button{font-family:'Barlow',sans-serif;font-size:12px;font-weight:600;padding:6px 9px;border-radius:8px;border:1px solid var(--line);background:var(--surface-2);color:var(--text-dim);cursor:pointer;}
+  .logo-tile .lt-actions .lt-principal{background:var(--accent);border-color:var(--accent);color:#0F0B16;}
+  .logo-tile .lt-actions button:hover{border-color:var(--accent);}
   .upload-icon{font-size:34px;line-height:1;margin-bottom:10px;transition:transform .2s;}
   .upload-box:hover .upload-icon{transform:scale(1.12);}
   .upload-box img{max-width:140px;max-height:140px;border-radius:8px;display:block;margin:0 auto 10px;object-fit:contain;}
@@ -540,9 +552,10 @@ Al terminar, dame un resumen con etiqueta y respuesta de cada campo, en el mismo
         <div class="upload-box" id="logo-drop" onclick="document.getElementById('logo-input').click()">
           <img id="logo-preview" style="display:none;">
           <div class="upload-icon" id="logo-icon" aria-hidden="true">📷</div>
-          <div class="upload-hint" id="logo-hint">Haz clic para subir tu logo (se ajusta solo)</div>
+          <div class="upload-hint" id="logo-hint">Haz clic para agregar un logo (puedes subir varios)</div>
         </div>
         <input type="file" id="logo-input" accept="image/*" hidden>
+        <div class="logo-list" id="logo-list"></div>
       </div>
       <div class="field">
         <label>Paleta de colores de marca</label>
@@ -1297,11 +1310,8 @@ function renderFontCombos(){
 async function loadVisual(){
   const data = await loadObj('visual');
   visualState = { logo:'', paleta:[], tipografia_combo:'bold-impact', ...data };
-  if(visualState.logo){
-    const img = document.getElementById('logo-preview');
-    img.src = visualState.logo; img.style.display = 'block'; document.getElementById('logo-icon').style.display = 'none';
-    document.getElementById('logo-hint').textContent = 'Haz clic para cambiar el logo';
-  }
+  ensureLogos();
+  renderLogos();
   renderSwatches();
   renderPresets();
   renderFontCombos();
@@ -1402,15 +1412,76 @@ function resizeImageToDataUrl(file, maxDim){
 }
 function rgbToHex(rgb){ return '#'+rgb.map(v=>v.toString(16).padStart(2,'0')).join(''); }
 
+// Varios logos: visualState.logo sigue siendo el PRINCIPAL (lo leen los Jefes sin cambios).
+function ensureLogos(){
+  if(!Array.isArray(visualState.logos)) visualState.logos = [];
+  if(!visualState.logos.length && visualState.logo){
+    visualState.logos = [{ id:'l1', nombre:'Principal', dataUrl: visualState.logo }];
+    visualState.logo_principal = 'l1';
+  }
+}
+function showPrincipalPreview(){
+  const img = document.getElementById('logo-preview');
+  const hay = !!visualState.logo;
+  img.src = hay ? visualState.logo : ''; img.style.display = hay ? 'block' : 'none';
+  document.getElementById('logo-icon').style.display = hay ? 'none' : '';
+  document.getElementById('logo-hint').textContent = hay ? 'Haz clic para agregar otro logo' : 'Haz clic para agregar un logo (puedes subir varios)';
+}
+function renderLogos(){
+  const el = document.getElementById('logo-list');
+  el.innerHTML = visualState.logos.map(l => {
+    const esP = l.id === visualState.logo_principal;
+    return `<div class="logo-tile${esP?' principal':''}" data-id="${escapeHtml(l.id)}">
+      <div class="lt-img"><img src="${escapeHtml(l.dataUrl)}" alt=""></div>
+      <input type="text" value="${escapeHtml(l.nombre||'')}" maxlength="30" aria-label="Nombre del logo" data-act="nombre">
+      <div class="lt-actions">
+        ${esP ? '<button type="button" class="lt-principal" disabled>★ Principal</button>' : '<button type="button" data-act="principal">Hacer principal</button>'}
+        <button type="button" data-act="quitar" aria-label="Quitar logo">✕ Quitar</button>
+      </div>
+    </div>`;
+  }).join('');
+  el.querySelectorAll('.logo-tile').forEach(tile => {
+    const id = tile.dataset.id;
+    tile.querySelector('[data-act="nombre"]').addEventListener('change', ev => {
+      const l = visualState.logos.find(x => x.id === id); if(l) l.nombre = ev.target.value.trim() || 'Logo';
+    });
+    const bP = tile.querySelector('[data-act="principal"]');
+    if(bP) bP.addEventListener('click', () => setPrincipal(id));
+    tile.querySelector('[data-act="quitar"]').addEventListener('click', () => removeLogo(id));
+  });
+  showPrincipalPreview();
+}
+function setPrincipal(id){
+  const l = visualState.logos.find(x => x.id === id); if(!l) return;
+  visualState.logo_principal = id;
+  visualState.logo = l.dataUrl;
+  renderLogos();
+}
+function addLogo(dataUrl){
+  const n = visualState.logos.length + 1;
+  const id = 'l' + Date.now().toString(36);
+  visualState.logos.push({ id, nombre: n === 1 ? 'Principal' : 'Logo ' + n, dataUrl });
+  if(!visualState.logo_principal || !visualState.logo) setPrincipal(id); else renderLogos();
+}
+function removeLogo(id){
+  visualState.logos = visualState.logos.filter(x => x.id !== id);
+  if(visualState.logo_principal === id){
+    const otro = visualState.logos[0];
+    visualState.logo_principal = otro ? otro.id : '';
+    visualState.logo = otro ? otro.dataUrl : '';
+  }
+  renderLogos();
+}
+
 document.getElementById('logo-input').addEventListener('change', async e => {
   const file = e.target.files[0];
   if(!file) return;
   try{
     const { dataUrl } = await resizeImageToDataUrl(file, 400);
-    visualState.logo = dataUrl;
+    const primero = !visualState.logos.length;
+    addLogo(dataUrl);
+    if(!primero){ e.target.value=''; return; }
     const img = document.getElementById('logo-preview');
-    img.src = dataUrl; img.style.display = 'block'; document.getElementById('logo-icon').style.display = 'none';
-    document.getElementById('logo-hint').textContent = 'Haz clic para cambiar el logo';
     img.onload = () => {
       try{
         const palette = new ColorThief().getPalette(img,5).map(rgbToHex);
