@@ -93,6 +93,30 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
   subirlo al Drive del cliente (`js/nube-drive.js`, carpeta Hub de Jefes / Contenido). PR `feat/contenido-video-al-post`: con
   "Usar en Contenido" se sube solo y queda en `linkFinal` (listo para publicar); Publicar lo comparte en el celular o lo baja en la compu
   (archivo en memoria o `JHNube.bajarBlob` desde Drive).
+- **Video en el post y Publicar** (#1103–#1121, en línea 10 dic): la imagen/video del chat se busca en toda la plática; en el editor se
+  arrastra un video o "📎 Subir video" (en celular el botón pide solo video o solo foto según el formato, porque Android con ambos enseña
+  solo fotos) → vista previa, miniatura y Drive (si el permiso venció pide clic "Guardar en mi Drive"). Drive recuerda permiso ~1 h y la
+  cuenta (`login_hint`) en localStorage. Publicar va en el pie con Cancelar/Guardar. Celular: al abrir el post el video se precarga de
+  Drive (`precargarVideoParaPublicar`) y Publicar abre Compartir del teléfono con el video (puntitos mientras carga). Instagram/TikTok
+  no toman el texto: queda en el portapapeles. La miniatura con ▶ no es el video: si Material dice "Todavía no hay material", no hay video.
+- **Copy y panel de diseño** (#1123, en línea 10 dic): bajo "Copy para Publicar" hay botones "Generar copy para redes / para WhatsApp"
+  (`api/sugerir-contenido.js` modo `copy`; la marca se lee del ADN: identidad, tono, redes). Panel "Te conecto con el Jefe de Diseño con
+  IA": Imágenes, Video, Carrusel (productor en carrusel), Guion de video. Notas vive dentro de Más opciones.
+- **Folio del post** (#1125, en línea 10 dic): al elegir producto el post recibe `folio` = `Cc_<CÓDIGO marca>_<p|h>_<NN>`
+  (`asignarFolioPost`, contador `siguienteNumeroCc`); no cambia si cambia el producto. Lo que se sube a Drive desde el post usa ese nombre.
+- **Carrusel en 3 tamaños** (#1127, en línea 10 dic): en Producir → Carrusel se elige Cuadrado 1:1, Oficial 4:5 (default) o Historias 9:16
+  (`FORMAS_CARRUSEL`; se manda `forma` a `api/consultor-financiero.js`). Pendiente si Jany lo pide: lo mismo en el Jefe de Diseño con IA.
+- **Vista previa limpia** (#1128, en línea 10 dic): post completo (`ajustarTelefonoPreview`), logo del ADN en el círculo, carrusel
+  deslizable (láminas solo en la sesión, `editorCtx.laminas`), folio como etiqueta arriba del título (las imágenes se descargan con él),
+  botones de copy en blanco tras el primero (`copyIA`), prompt oculto hasta pedirlo, Cancelar/Guardar junto a Publicar.
+- **Copy editable en la vista previa** (#1131): tocar el copy de la tarjeta lo edita (contenteditable, se refleja en el cuadro);
+  el copy toma hasta la mitad del alto y la imagen el resto. Post sin título toma la 1a línea del copy (#1130).
+- **Tablero** (#1132): En proceso/Programado/Publicados con `wcardTira` (vista completa); Ideas con `wcardIdea` (chiquita);
+  idea con miniatura/material pasa a En proceso al guardar; arrastrar tarjetas entre etapas (solo mouse). Pendiente: láminas del carrusel en Drive para verlas en la tarjeta.
+- **Sin tira de Próximos posts/historias** (#1133): `#widget-host` oculto; el tablero abre solo en 'ambos' al cargar (sin scroll).
+- **Herramientas en IDEAS** (#1134): `#agent-tabs` y `#tools-host` se meten en la sección IDEAS del tablero en cada `render()`
+  (refs `AGENT_TABS_EL`/`TOOLS_HOST_EL`). Botones: Ideas con IA (5 ganchos a pedido, Desarrollar/Retroalimentar; ya no se arman solas),
+  IA para <producto> (366), Usa este gancho… (banco), IA por ángulos. La sección suelta "Ideas para hoy" quedó oculta.
 
 ## Jefe Productor IA — `/jefe-produccion-video`
 
@@ -165,6 +189,8 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
   "Guardar (CONFIRMO JEFE)"; Documento Maestro; "Revisar qué falta"; "Recuperar lo ya confirmado"; vista dividida (esquina derecha);
   "Lo que viene" con días que faltan; aviso de guardado sin permiso con enlace a Hubs → 🔑 Acceso (29 nov). Otros Jefes leen las
   campañas vía `api/_lib/campana-temporada.js`.
+- **Etiqueta @ de producto:** en el chat, escribir `@` lista los productos; al enviar, la página calcula qué partes del 366 le faltan
+  (`js/jefes-foco.js` → `faltan366De`) y el Jefe lo responde (`api/consultor-366.js` → `temporadaFormatearEtiquetas366`). Sin cambios en el documento.
 - **Archivos:** `jefe-temporada.html`; sin API propia (usa `api/storage` y el `_lib`).
 - **Rama/PR:** en `main` (29 nov, directo desde conversación `9c210ce8`).
 - **Pendiente:** botones "Copiar" por campo en el Documento Maestro y unificar las fechas de la campaña (dicho el 24 nov, sin confirmar

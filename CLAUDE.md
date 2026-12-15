@@ -35,6 +35,13 @@ Si Jany dice "agrégalo al CLAUDE.md", se agrega aquí en pocas líneas.
 - Cada Jefe: encabezado con `<<` en círculo + nombre del Jefe al centro; un solo nombre por Jefe (el de la tabla).
 - Vistas previas con aire en las orillas: nada pegado al borde.
 
+## Regla de copys (contenido y campañas)
+
+Todo copy/caption para publicar lleva: emojis estratégicos y justos (3 a 6, nunca uno por línea, solo para dar pausa
+visual), hashtags al final (3 a 5 relevantes) y, si es de anuncio o venta, un CTA claro y directo. Ya está en los prompts
+`prompts/system-prompt-guion-organico.md`, `-detalle-anuncio.md`, `-post-ia-preguntas.md` y `api/sugerir-contenido.js`;
+cualquier Jefe nuevo que genere copy debe seguirla.
+
 ## Multi-cliente (muy importante)
 
 - **Nunca** escribir datos de marca de un cliente en el código. Todo se lee en vivo del storage por hub
