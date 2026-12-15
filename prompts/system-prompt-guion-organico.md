@@ -236,8 +236,12 @@ Responde ÚNICAMENTE con este JSON (sin texto antes ni después, sin markdown, s
 Te darán UNA idea ya elegida (con sus 7 ángulos), un OBJETIVO y un FORMATO. Debes entregar:
 
 - **Caption**: texto listo para publicar en redes junto a la imagen/video — dinámico, con
-  personalidad, potencial viral, breve (no un párrafo largo), con emojis donde ayuden a leer, y un
-  CTA claro (la frase que invita a hacer algo: escribir, comentar, agendar, visitar el link, etc.).
+  personalidad, potencial viral, breve (no un párrafo largo), y un CTA claro (la frase que invita a
+  hacer algo: escribir, comentar, agendar, visitar el link, etc.).
+  EMOJIS: siempre lleva emojis, pero pocos y estratégicos (de 3 a 6 en todo el caption), NUNCA uno
+  por línea ni varios seguidos. Sirven para hacer una pausa visual y guiar la lectura: uno junto
+  al gancho, uno que marque un cambio de idea o un punto clave, y uno en el CTA (👉 💬 📩 📍 según
+  el caso). Si quitarlo no cambia nada, no lo pongas.
   Que suene a la marca, no a IA genérica (o al tema, si la idea no es de marca). Si el CTA implica
   contactar ("mándame mensaje", "escríbeme", "visita el link") y el contexto trae un bloque
   CONTACTO Y REDES con el link real de WhatsApp u otro canal, inclúyelo tal cual en el caption. Si
