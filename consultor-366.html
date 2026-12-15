@@ -655,6 +655,21 @@
     .notas-status.aviso select { margin: 0 4px; background: var(--surface-2); border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 3px 6px; font-size: 12px; }
     .epc-mover-aqui-btn { background: transparent; border: 1px solid #FACC15; color: #FACC15; border-radius: 6px; padding: 3px 9px; cursor: pointer; font-size: 12px; }
     .epc-mover-aqui-btn:hover { background: #FACC15; color: #3B2E00; }
+    /* Sitio web y links de trabajo (Sistema para vender 366) */
+    .eco-web-card { margin-top: 18px; background: var(--surface-2); border: 1.5px solid var(--line); border-radius: 14px; padding: 16px 16px 14px; }
+    .eco-web-t { margin: 0 0 4px; font-family: "Inter Tight", sans-serif; font-weight: 800; font-size: 16px; color: var(--text); }
+    .eco-web-help { margin: 0 0 12px; font-size: 12.5px; color: var(--text-dim); line-height: 1.5; }
+    .eco-web-campo { display: block; font-size: 12.5px; font-weight: 600; color: var(--text-dim); margin-bottom: 10px; }
+    .eco-web-campo input, .eco-web-campo textarea { display: block; width: 100%; margin-top: 4px; background: #fff; border: 1.5px solid var(--line); border-radius: 9px; color: var(--text); padding: 9px 12px; font: 400 13.5px Barlow, sans-serif; box-sizing: border-box; }
+    .eco-web-campo input:focus, .eco-web-campo textarea:focus { outline: none; border-color: var(--accent); }
+    .eco-web-acc { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 6px; }
+    .eco-btn-ver { position: relative; overflow: hidden; display: inline-flex; align-items: center; padding: 10px 18px; border-radius: 999px; background: var(--accent); color: #0F0E0C; font: 800 13.5px Barlow, sans-serif; text-decoration: none; letter-spacing: .02em; }
+    .eco-btn-ver::after { content: ''; position: absolute; top: 0; bottom: 0; left: -60%; width: 45%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent); animation: ecoBrillo366 2.4s ease-in-out infinite; }
+    .eco-btn-ver.primera-vez { animation: ecoPulso366 1.6s ease-in-out infinite; }
+    @keyframes ecoBrillo366 { 0% { left: -60%; } 60%, 100% { left: 120%; } }
+    @keyframes ecoPulso366 { 0%, 100% { box-shadow: 0 0 0 0 rgba(192,248,0,.55); } 50% { box-shadow: 0 0 0 9px rgba(192,248,0,0); } }
+    .eco-web-status { margin: 8px 0 0; font-size: 12.5px; color: var(--text-dim); min-height: 1em; }
+    @media (prefers-reduced-motion: reduce) { .eco-btn-ver::after, .eco-btn-ver.primera-vez { animation: none; } }
 
     /* ── Banner "Confirmar y guardar" (aparece cuando el chat ya entregó un bloque con 🤖✅ GUARDAR) ── */
     .confirmo-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border: 1.5px solid #C0F800; background: rgba(192,248,0,.22); border-radius: 10px; padding: 10px 14px; margin: 10px 0; font-size: 13px; }
@@ -844,6 +859,21 @@
         </div>
         <div id="es-panels-container"></div>
         <div id="es-status" class="notas-status"></div>
+        <!-- Sitio web y links de trabajo: alimentan el mapa de Jefe de Anuncios (Ecosistema) -->
+        <div class="eco-web-card" id="eco-web-card">
+          <h4 class="eco-web-t">¿Dónde vendes en internet?</h4>
+          <p class="eco-web-help">Pega el link de cada página. Si no tienes alguna, déjala vacía.</p>
+          <label class="eco-web-campo">Página de venta (landing)<input type="url" id="eco-landing" placeholder="https://"></label>
+          <label class="eco-web-campo">Página de pago<input type="url" id="eco-pago" placeholder="https://"></label>
+          <label class="eco-web-campo">Página de gracias<input type="url" id="eco-gracias" placeholder="https://"></label>
+          <label class="eco-web-campo">Página del servicio o producto<input type="url" id="eco-producto" placeholder="https://"></label>
+          <label class="eco-web-campo">Links de trabajo (demo, agenda, otros)<textarea id="eco-otros" rows="2" placeholder="Un link por línea"></textarea></label>
+          <div class="eco-web-acc">
+            <button type="button" class="notas-save-btn" onclick="guardarEcosistemaWeb()">Guardar links</button>
+            <a id="eco-ver" class="eco-btn-ver" href="/jefe-anuncios?ecosistema=1">Crear ecosistema</a>
+          </div>
+          <p class="eco-web-status" id="eco-status" aria-live="polite"></p>
+        </div>
       </div>
     </details>
 
@@ -4491,6 +4521,49 @@ function eliminarSistema(i) {
   renderEsPanels();
   guardarSistemas();
 }
+
+/* ─── SITIO WEB Y LINKS DE TRABAJO (Sistema para vender 366) ───
+   Se guardan por cliente en brand-book.ecosistema-web. Jefe de Anuncios los lee para armar el Ecosistema. */
+const ECO_WEB_CAMPOS = ['eco-landing', 'eco-pago', 'eco-gracias', 'eco-producto', 'eco-otros'];
+const ECO_WEB_KEY = () => key366('ecosistema-web');
+function pintarBotonEcosistema366(tieneDatos) {
+  const a = document.getElementById('eco-ver');
+  if (!a) return;
+  a.textContent = tieneDatos ? 'Ver ecosistema' : 'Crear ecosistema';
+  a.classList.toggle('primera-vez', !tieneDatos);
+}
+async function cargarEcosistemaWeb() {
+  if (!document.getElementById('eco-web-card') || !window.storage) return;
+  try {
+    const r = await window.storage.get(ECO_WEB_KEY());
+    const d = r && r.value ? JSON.parse(r.value) : null;
+    if (!d) { pintarBotonEcosistema366(false); return; }
+    document.getElementById('eco-landing').value = d.landing || '';
+    document.getElementById('eco-pago').value = d.pago || '';
+    document.getElementById('eco-gracias').value = d.gracias || '';
+    document.getElementById('eco-producto').value = d.producto || '';
+    document.getElementById('eco-otros').value = d.otros || '';
+    pintarBotonEcosistema366(!!(d.landing || d.pago || d.gracias || d.producto || d.otros));
+  } catch (e) { pintarBotonEcosistema366(false); }
+}
+async function guardarEcosistemaWeb() {
+  const d = {
+    landing: document.getElementById('eco-landing').value.trim(),
+    pago: document.getElementById('eco-pago').value.trim(),
+    gracias: document.getElementById('eco-gracias').value.trim(),
+    producto: document.getElementById('eco-producto').value.trim(),
+    otros: document.getElementById('eco-otros').value.trim(),
+  };
+  const st = document.getElementById('eco-status');
+  try {
+    await window.storage.set(ECO_WEB_KEY(), JSON.stringify(d));
+    if (st) st.textContent = 'Links guardados.';
+    pintarBotonEcosistema366(!!(d.landing || d.pago || d.gracias || d.producto || d.otros));
+  } catch (e) {
+    if (st) st.textContent = 'No se pudo guardar. Intenta de nuevo.';
+  }
+}
+window.addEventListener('load', cargarEcosistemaWeb);
 
 function guardarSistemas() {
   capturarSistemasDesdeDOM();
