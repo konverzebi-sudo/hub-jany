@@ -217,15 +217,19 @@ const PARTES_PERFIL_366 = [
   { parte: 3, tabla: 'dolores' },
   { parte: 4, tabla: 'miedos' },
   { parte: 5, tabla: 'deseos' },
-  { parte: 6, tabla: 'objeciones' },
+  { parte: 6, tabla: 'objeciones', minFilas: 15 }, // se da en 3 tandas (5 internas, 5 externas, 5 hacia el producto)
   { parte: 7, tabla: 'frases_reales' },
 ];
+
+function filasLlenas(v) {
+  return Array.isArray(v) ? v.filter((f) => f && Object.values(f).some((x) => (x || '').toString().trim())).length : 0;
+}
 
 function builderEstadoPartesPerfil366(a) {
   const lleno = (v) => (Array.isArray(v) ? v.some((f) => f && Object.values(f).some((x) => (x || '').toString().trim())) : (v || '').toString().trim() !== '');
   const hechas = PARTES_PERFIL_366.map((p) => ({
     parte: p.parte,
-    hecha: p.campos ? p.campos.some((c) => lleno(a[c])) : lleno(a[p.tabla]),
+    hecha: p.campos ? p.campos.some((c) => lleno(a[c])) : (p.minFilas ? filasLlenas(a[p.tabla]) >= p.minFilas : lleno(a[p.tabla])),
   }));
   const siguiente = hechas.find((p) => !p.hecha);
   return { hechas, siguiente: siguiente ? siguiente.parte : null };

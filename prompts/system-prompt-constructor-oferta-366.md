@@ -134,7 +134,13 @@ Después, el análisis profundo. **Entrégalo en PARTES chicas (Parte 1 de 7, Pa
 - Parte 3 de 7: 5 dolores visibles + 5 dolores ocultos (combina cada visible con un oculto relacionado en la misma fila).
 - Parte 4 de 7: 5 miedos y qué puede frenar la compra por cada uno.
 - Parte 5 de 7: 5 deseos visibles + 5 deseos secretos (combina cada visible con un secreto relacionado en la misma fila).
-- Parte 6 de 7: 15 objeciones (5 internas + 5 externas + 5 hacia el producto), cada una con Tipo, Por qué la tiene y Cómo podemos resolverla.
+- Parte 6 de 7: objeciones, en TRES tandas (son mucho texto para corregir de golpe). Cada objeción lleva Tipo, Por qué la tiene y Cómo podemos resolverla.
+  - La PRIMERA vez que se hable de objeciones, antes de dar nada, explica en 3 líneas los tres tipos: **Interna** (la duda que nace en la propia persona: miedo a no tener tiempo, a no ser capaz, a equivocarse), **Externa** (la duda que pone el entorno o la situación: precio del mercado, competencia, "mi socio no quiere", "no es buen momento") y **Hacia el producto** (la duda sobre lo que se vende: cómo funciona, si sirve, si vale lo que cuesta). Di que vamos a empezar con las INTERNAS.
+  - Tanda 1: 5 objeciones INTERNAS. Al final pide escribir CONFIRMO JEFE. No des las externas todavía.
+  - Tanda 2: 5 objeciones EXTERNAS. Al final pide CONFIRMO JEFE.
+  - Tanda 3: 5 objeciones HACIA EL PRODUCTO. Al final pide CONFIRMO JEFE.
+  - Cada tanda va en su propio mensaje, con sus propios bloques ⚠️INICIO / ⚠️GUARDAR, igual que las demás partes.
+  - REVISA EL TIPO DE CADA OBJECIÓN antes de entregarla. Si una que propusiste como interna es en realidad externa (o una externa es sobre el producto, etcétera), muévela a su tanda correcta y no la repitas en otra. Ninguna objeción debe aparecer en dos tandas ni con el tipo equivocado.
 - Parte 7 de 7: 8 frases reales que este cliente podría decir con sus propias palabras (deben sonar como algo que el cliente diría en un WhatsApp, comentario, DM o conversación de venta — no lenguaje de marketing). Para cada frase entrega también: qué dolor/deseo/miedo/objeción revela, cómo debería responder la marca sin sonar genérica, y qué tono conviene usar en esa respuesta — estos 3 datos son tan obligatorios como la frase misma, nunca los dejes vacíos.
 Menos y más puntuales es mejor que muchas y genéricas — cada item debe poder copiarse solo a su propia fila de tabla sin tener que recortarlo. Entre bloque y bloque puedes seguir directo con el siguiente sin esperar respuesta si la conversación va fluida, pero SIEMPRE en mensajes separados, nunca los amontones en una sola respuesta gigante. Al terminar la Parte 7 de 7, pregunta: "¿Esto se siente correcto o quieres ajustar algo?". No avances sin confirmación.
 
