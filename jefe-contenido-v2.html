@@ -582,6 +582,7 @@
   .ed-head-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;}
   .ed-folio{display:inline-block;margin-bottom:6px;background:#F1FBCB;border:1px solid #DDF59A;color:#1A1A1A;border-radius:999px;padding:3px 12px;font:700 13px 'Barlow',sans-serif;letter-spacing:.02em;}
   .ed-folio[hidden]{display:none;}
+  .wfolio{display:inline-block;background:#F1FBCB;border:1px solid #DDF59A;color:#1A1A1A;border-radius:999px;padding:1px 9px;font:700 11.5px 'Barlow',sans-serif;letter-spacing:.02em;white-space:nowrap;}
   .ed-title{width:100%;border:none;outline:none;background:transparent;font:800 clamp(20px,2.4vw,26px)/1.25 'Inter Tight',sans-serif;color:var(--text);padding:0;}
   .ed-title::placeholder{color:var(--text-dim);opacity:.6;}
   .ed-sub{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
@@ -2808,7 +2809,7 @@ async function subirVideosADrive(postId, files){
       avisar('⏳ Subiendo '+nombreAdjuntos([f])+' a Drive'+(files.length>1?` (${i+1} de ${files.length})`:'')+'… no cierres la página.');
       const itF = state.contenido.find(x=>x.id===postId);
       if(itF && !itF.folio && i===0) itF.folio = nombreFolio(await siguienteNumeroCc(), 'contenido');
-      links.push(await subirArchivoADrive(f, i===0 && itF ? itF.folio : null));
+      links.push(await subirArchivoADrive(f, i===0 && itF ? nombreArchivoPost(itF.folio, itF.gancho) : null));
     }
     const it = state.contenido.find(x=>x.id===postId);
     if(it && links.length){
@@ -3960,6 +3961,11 @@ function nombreFolio(numero, tab){
   const marcaTxt=(document.getElementById('brand-marca-label')||{}).textContent||'';
   return window.NombresDrive ? NombresDrive.nombreContenido({marca:marcaTxt, formato:tab==='historias'?'h':'p', numero}) : 'Cc_'+String(numero).padStart(2,'0');
 }
+// Nombre real del archivo en Drive: código + "_ " + título (ej. "Cc_VIS_p_12_ Detrás de cámaras: …").
+function nombreArchivoPost(folio, gancho){
+  const t=(gancho||'').replace(/[\\\/]+/g,'-').trim();
+  return folio ? (t ? folio+'_ '+t : folio) : '';
+}
 async function asignarFolioPost(){
   const ctx=editorCtx;
   if(!ctx || ctx.draft.folio || ctx.asignandoFolio) return;
@@ -4445,7 +4451,7 @@ async function ponerArchivoEnPost(file, desdeClic){
     avisoSubidaEditor('⏳ Guardando '+nombre+' en tu Google Drive… no cierres la página.');
     try{
       if(!ctx.draft.folio) ctx.draft.folio = nombreFolio(await siguienteNumeroCc(), ctx.tab);
-      const link = await subirArchivoADrive(file, ctx.draft.folio);
+      const link = await subirArchivoADrive(file, nombreArchivoPost(ctx.draft.folio, ctx.draft.gancho));
       actualizarPreviewEditor();
       if(editorCtx!==ctx) return;
       ctx.draft.linkFinal = link;
@@ -4666,7 +4672,7 @@ async function guardarVideoEnDrive(urlVideo, out){
     if(!nube.conectadoAhora()) await nube.conectar();
     const blob=await (await fetch(urlVideo)).blob();
     if(!d.folio) d.folio=nombreFolio(await siguienteNumeroCc(), ctx.tab);
-    const nom=d.folio+'-video.mp4';
+    const nom=nombreArchivoPost(d.folio, d.gancho)+'-video.mp4';
     const r=await nube.subir(new File([blob],nom,{type:blob.type||'video/mp4'}), nom, nube.CARPETAS.contenido);
     const link='https://drive.google.com/file/d/'+r.id+'/view';
     d.notas=((d.notas||'')+'\n\nVideo en Drive: '+link).trim();
@@ -4918,7 +4924,7 @@ function enlazarProducir(ov,refMini){
         for(let i=0;i<ok.length;i++){
           const blob=await (await fetch(ok[i])).blob();
           const ext=(blob.type.split('/')[1]||'png').replace('jpeg','jpg');
-          const nom=ctx.draft.folio+(ok.length>1?'-'+(i+1):'')+'.'+ext;
+          const nom=nombreArchivoPost(ctx.draft.folio, ctx.draft.gancho)+(ok.length>1?'-'+(i+1):'')+'.'+ext;
           const r=await nube.subir(new File([blob],nom,{type:blob.type||'image/png'}), nom, nube.CARPETAS.contenido);
           links.push('https://drive.google.com/file/d/'+r.id+'/view');
         }
@@ -5259,9 +5265,8 @@ function actualizarPreviewEditor(){
   if(pi){
     // Al elegir el producto, el post recibe su nombre (folio) Cc_<CÓDIGO>_<p|h>_<NN>, el mismo que llevan sus archivos en Drive.
     if(draft.productoId && !draft.folio) asignarFolioPost();
-    pi.innerHTML = draft.productoId
-      ? (draft.folio ? '🏷️ Nombre del post: <b>'+escHtml(draft.folio)+'</b> <span class="ed-hint">· así se llamarán sus archivos en tu Drive</span>' : '⏳ Poniéndole nombre al post…')
-      : infoProductoHTML('', editorCtx.id);
+    // El código ya se ve arriba (folio verde), así que aquí no se repite.
+    pi.innerHTML = draft.productoId ? '' : infoProductoHTML('', editorCtx.id);
     const linea=document.getElementById('ed-prodline'); if(linea) linea.hidden = !pi.innerHTML;
     const fo=document.getElementById('ed-folio'); if(fo){ fo.hidden=!draft.folio; fo.textContent='🏷️ '+(draft.folio||''); }
   }
@@ -5769,7 +5774,7 @@ function wcardPost(r, i, conFecha){
     <div class="wbody">
       <div class="wtitle">${escHtml(r.gancho||'(sin título)')}</div>
       ${r.productoNombre?`<div class="wnets"><span class="wnet wprod">◆ ${escHtml(r.productoNombre)}</span></div>`:(sinProductoEnFoco(r)?'<div class="wnets"><span class="wnet">sin producto</span></div>':'')}
-      <div class="wfoot"><span class="wpill ${est}">${ESTADO_LABEL[est]}</span><span class="whora">${conFecha?escHtml(fechaCorta(r)+(r.hora?' · '+r.hora:'')):escHtml(r.hora||'')}</span></div>
+      <div class="wfoot"><span class="wpill ${est}">${ESTADO_LABEL[est]}</span>${r.folio?`<span class="wfolio">${escHtml(r.folio)}</span>`:''}<span class="whora">${conFecha?escHtml(fechaCorta(r)+(r.hora?' · '+r.hora:'')):escHtml(r.hora||'')}</span></div>
     </div>
   </article>`;
 }
@@ -5783,7 +5788,7 @@ function wcardIdea(r, i, tab){
     <div class="wmini-ring">${ring}</div>
     <div class="wbody">
       <div class="wtitle">${escHtml(r.gancho||'(sin título)')}</div>
-      <div class="wfoot"><span class="wpill idea">${esH?'Historia':fm.label}</span><span class="whora">${escHtml(fechaCorta(r))}</span></div>
+      <div class="wfoot"><span class="wpill idea">${esH?'Historia':fm.label}</span>${r.folio?`<span class="wfolio">${escHtml(r.folio)}</span>`:''}<span class="whora">${escHtml(fechaCorta(r))}</span></div>
     </div>
   </article>`;
 }
@@ -5797,7 +5802,7 @@ function wcardHistoria(r, i, conFecha){
     <div class="wbody">
       <div class="wtitle">${escHtml(r.gancho||'(sin título)')}</div>
       ${sinProductoEnFoco(r)?'<div class="wnets"><span class="wnet">sin producto</span></div>':''}
-      <div class="wfoot"><span class="wpill ${est}">${ESTADO_LABEL[est]}</span><span class="whora">${conFecha?escHtml(fechaCorta(r)+(r.hora?' · '+r.hora:'')):escHtml(r.hora||'')}</span></div>
+      <div class="wfoot"><span class="wpill ${est}">${ESTADO_LABEL[est]}</span>${r.folio?`<span class="wfolio">${escHtml(r.folio)}</span>`:''}<span class="whora">${conFecha?escHtml(fechaCorta(r)+(r.hora?' · '+r.hora:'')):escHtml(r.hora||'')}</span></div>
     </div>
   </article>`;
 }

@@ -90,6 +90,7 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
   material final/para editar; links de trabajo (carpeta de Drive); barra con `<<` y filtro de producto. **✨ Producir** (#879): en el
   editor del post se elige Cuadrada / Portada reel / Historia / Carrusel (2–6 láminas) y la imagen se crea ahí con la idea del post
   (ajuste y foto de referencia opcionales); "Usar como miniatura". Mismo generador que el Productor (`api/consultor-financiero.js`).
+- **Nombre del post (dic 2026):** el código (`Cc_VIS_p_12`) va en la franja verde de arriba del editor y junto a "Reel" en las tarjetas; ya no hay caja "Nombre del post". Al guardar un archivo en Drive el nombre es código + "_ " + título (`nombreArchivoPost`).
 - **Arrastrar con el dedo (dic 2026):** `js/arrastre-tactil.js` hace que las tarjetas `draggable="true"` (tablero, calendario, basura)
   se puedan mover en el celular: dedo quieto ~0.35 s y se arrastra. También cargado en Anuncios y Productor para cuando tengan tarjetas arrastrables.
   #880 y #881 (en línea, 30 nov): la medida exacta va con `IMGGEN_MODEL_MEDIDA` (gpt-image-2; chatgpt-image-latest solo da
