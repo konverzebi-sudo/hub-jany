@@ -443,11 +443,10 @@ function builderFormatearFilasConLabel(filas, columnas) {
 function builderFormatearSistemas366(items, grupos) {
   if (!Array.isArray(items) || items.length === 0) return null;
   const bloques = items
-    .filter((p) => p && (p.nombre || p.contexto_general || (p.customer_journey && Object.keys(p.customer_journey).length)))
+    .filter((p) => p && (p.nombre || (p.customer_journey && Object.keys(p.customer_journey).length)))
     .map((p, i) => {
       const nombreG = builderNombreGrupo(grupos, p.grupo_id);
       const l = [`Sistema ${i + 1}${p.nombre ? ': ' + p.nombre : ''}${nombreG ? ` [Grupo: ${nombreG}]` : ''}`];
-      if (p.contexto_general) l.push(`  Contexto general: ${p.contexto_general}`);
       const cj = builderFormatearValorNota(p.customer_journey);
       if (cj) l.push(`  Tu Sistema 366 (qué hacemos por etapa):\n${cj}`);
       Object.entries(TABLAS_SISTEMA_366).forEach(([campo, { nombreGuardar, columnas }]) => {
