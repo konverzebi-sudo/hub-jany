@@ -31,6 +31,7 @@ Detalle de cada Jefe: `docs/INVENTARIO-JEFES.md`. Backend de imágenes y video: 
 - Interruptor `MODELO_SIMPLE` (#1119) en `api/sugerir-contenido.js`: sin la variable de Vercel sigue en Sonnet 4.6. Ese endpoint **no registra uso de tokens**.
 - Nombre único «Jefe de Diseño con IA» en el tablero (#1122). «Optimización» es un módulo dentro de Resultados.
 - Inventario y mapa real de conexiones (#1104, #1105, #1108).
+- Prompt de video del Jefe de Diseño (#1328, `prompts/system-prompt-prompt-medios.md`): colores de marca con nombre y hex obligatorios (Visionaria: negro #0F0E0C, lima #C9F507, blanco hueso #F6F7F1, oliva #5D6055); video de 8 a 10 s porque Gemini corta clips de más de 10 s; voz de 18 a 24 palabras. Pendiente: tratar el logo principal del ADN como obligatorio (hoy el prompt solo lo recomienda) y que la pantalla de Visionaria ofrezca descargarlo. Sin probar todavía con un video real.
 
 ## Qué Jefes ya leen el 366 y Temporada
 - **Sí:** 366, Temporada, Contenido (guion orgánico), Anuncios, Resultados, WhatsApp y (desde esta sesión) Diseño, Finanzas y Optimización.
