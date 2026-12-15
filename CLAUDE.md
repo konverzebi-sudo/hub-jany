@@ -57,6 +57,7 @@ Vercel Hobby: **máximo 12 funciones**. Lógica nueva va dentro de un archivo de
 
 ## Entrada de cada hub (formato nuevo, decidido por Jany)
 
+- `/<hub>` (sin nada más) abre el buscador; el mapa oscuro de Jefes queda en **`/<hub>/tablero`** (botón «Ver todos los Jefes»).
 - La entrada de todo hub de cliente es **`/<hub>/buscar`**: buscador "¿En qué te ayudo hoy?" + widgets, con el título "HUB DE JEFES DE: <nombre>". Es el formato de Jany (`/buscar`).
 - Hubs base: `rancho-seco`, `rim`, `optica-one`, y los nuevos del Hub de Hubs. `jefeshub` usa `/`.
 - Hub de Hubs (`/hubs`, y la pestaña de jefeshub.com/x): clic en logo o nombre muestra los botones; doble clic abre `/<hub>/buscar`.
