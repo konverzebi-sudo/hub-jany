@@ -448,6 +448,7 @@
     .builder-clip:hover { border-color: var(--accent); color: var(--text); }
     .builder-clip.on { outline: 2px solid var(--accent); outline-offset: 2px; }
     .builder-clip[hidden] { display: none !important; }
+    #jefe366ChatBox.arrastrando-366 { outline: 2px dashed #C0F800; outline-offset: 4px; background: rgba(192, 248, 0, .08); }
     .file-btn { font-size: 12.5px; color: var(--text-dim); background: var(--surface-2); border: 1px solid var(--line); padding: 8px 12px; border-radius: 8px; cursor: pointer; }
     .file-btn:hover { border-color: var(--accent); color: var(--text); }
     .file-name { font-size: 11.5px; color: var(--accent-text); }
@@ -1778,6 +1779,50 @@ function elegirAdjunto366(id) {
   const inp = document.getElementById(id);
   if (inp) inp.click();
 }
+/* Arrastrar y soltar: imágenes o chats de WhatsApp (.txt) sobre el cuadro del chat. Usa los mismos
+   campos que el clip, así que se procesan igual. El video todavía no lo recibe el Jefe 366. */
+(function arrastrarArchivos366() {
+  const caja = document.getElementById('jefe366ChatBox');
+  if (!caja) return;
+  const hayArchivos = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+  const aviso = (texto) => {
+    const st = document.getElementById('builderConvEstado');
+    if (!st) return;
+    st.hidden = false;
+    st.textContent = texto;
+    setTimeout(() => { if (st.textContent === texto) { st.hidden = true; st.textContent = ''; } }, 4000);
+  };
+  const cargar = (inputId, archivos) => {
+    const input = document.getElementById(inputId);
+    if (!input || !archivos.length) return;
+    const dt = new DataTransfer();
+    archivos.forEach((f) => dt.items.add(f));
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change'));
+  };
+  caja.addEventListener('dragover', (e) => {
+    if (!hayArchivos(e)) return;
+    e.preventDefault();
+    caja.classList.add('arrastrando-366');
+  });
+  caja.addEventListener('dragleave', (e) => {
+    if (!caja.contains(e.relatedTarget)) caja.classList.remove('arrastrando-366');
+  });
+  caja.addEventListener('drop', (e) => {
+    if (!hayArchivos(e)) return;
+    e.preventDefault();
+    caja.classList.remove('arrastrando-366');
+    const todos = Array.from(e.dataTransfer.files || []);
+    const imagenes = todos.filter((f) => /^image\//.test(f.type));
+    const txts = todos.filter((f) => /\.txt$/i.test(f.name) || f.type === 'text/plain');
+    const otros = todos.length - imagenes.length - txts.length;
+    cargar('builderCapturas', imagenes);
+    cargar('builderTxt', txts);
+    if (otros > 0) aviso('Solo puedo recibir imágenes y chats de WhatsApp (.txt). Los otros archivos no se subieron.');
+    else if (!imagenes.length && !txts.length) aviso('Ese archivo no lo puedo recibir. Usa imágenes o un chat de WhatsApp (.txt).');
+  });
+})();
+
 document.addEventListener('click', (e) => {
   const m = document.getElementById('adjMenu366');
   if (m && !m.hidden && !e.target.closest('#adjMenu366, .hero-search-clip')) m.hidden = true;
