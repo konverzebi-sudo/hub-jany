@@ -128,6 +128,10 @@
     @keyframes t3Abre { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
     .t3-q .q-progress { height: 4px; background: var(--line); border-radius: 99px; overflow: hidden; margin: 0 0 16px; }
     .t3-q .q-progress > i { display: block; height: 100%; background: #A6E000; transition: width .25s; }
+    /* Barra de avance: lo llenado en verde y el % al final, a la derecha */
+    .t3-q .q-progress-row { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; }
+    .t3-q .q-progress-row .q-progress { flex: 1; margin: 0; }
+    .t3-q .q-pct { flex: none; min-width: 42px; text-align: right; font-family: Barlow, sans-serif; font-size: 13px; font-weight: 700; color: var(--text-dim); }
     .t3-q .q-eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim); font-weight: 600; font-family: Barlow, sans-serif; }
     .t3-q .q-title { font-family: Inter Tight, sans-serif; font-size: clamp(19px, 4.2vw, 24px); margin: 6px 0 8px; line-height: 1.2; font-weight: 700; }
     .t3-q .q-help { color: var(--text-dim); margin: 0 0 14px; font-size: 14.5px; line-height: 1.5; }
@@ -143,11 +147,11 @@
     .t3-q .q-skip { background: transparent; border: 0; color: var(--text-dim); font-weight: 600; text-decoration: underline; padding: 10px; cursor: pointer; font-family: Barlow, sans-serif; font-size: 13.5px; }
     .t3-q .q-back { background: transparent; border: 1px solid var(--line); color: var(--text-dim); font-weight: 600; border-radius: 9px; padding: 10px 16px; cursor: pointer; font-family: Barlow, sans-serif; font-size: 13.5px; }
     .t3-q .q-back:disabled { opacity: .35; cursor: default; }
-    .t3-q.simple .q-progress, .t3-q.simple .q-top, .t3-q.simple .q-title, .t3-q.simple .q-back, .t3-q.simple .q-skip { display: none; }
+    .t3-q.simple .q-progress-row, .t3-q.simple .q-top, .t3-q.simple .q-title, .t3-q.simple .q-back, .t3-q.simple .q-skip { display: none; }
     .t3-q .q-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
     .t3-q .q-ver-todo { background: transparent; border: 1px solid var(--line); color: var(--text-dim); font-family: Barlow, sans-serif; font-size: 12.5px; font-weight: 600; padding: 6px 12px; border-radius: 99px; cursor: pointer; white-space: nowrap; }
     .t3-q .q-ver-todo:hover { border-color: var(--accent-text); color: var(--text); }
-    .t3-q.completa .q-progress, .t3-q.completa .q-title, .t3-q.completa .q-help, .t3-q.completa .q-back, .t3-q.completa .q-skip { display: none; }
+    .t3-q.completa .q-progress-row, .t3-q.completa .q-title, .t3-q.completa .q-help, .t3-q.completa .q-back, .t3-q.completa .q-skip { display: none; }
     .t3-q.completa .q-body .field { margin-bottom: 18px; }
     .t3-q .q-save { font-size: 12px; color: var(--text-dim); margin-top: 12px; min-height: 16px; }
     .t3-q .q-save.ok { color: #1F9D55; }
@@ -1375,8 +1379,11 @@ function inicializarMapa366() {
     const slot = document.getElementById('t3-slot-' + p.id);
     const q = document.createElement('div');
     q.className = 't3-q' + (p.tipo === 'notas' ? '' : ' simple');
-    q.innerHTML = '<div class="q-progress"><i></i></div><div class="q-top"><div class="q-eyebrow"></div><button type="button" class="q-ver-todo">Ver sección completa</button></div><h3 class="q-title"></h3><p class="q-help" hidden></p><div class="q-body"></div>' +
+    q.innerHTML = '<div class="q-progress-row"><div class="q-progress"><i></i></div><span class="q-pct">0%</span></div><div class="q-top"><div class="q-eyebrow"></div><button type="button" class="q-ver-todo">Ver sección completa</button></div><h3 class="q-title"></h3><p class="q-help" hidden></p><div class="q-body"></div>' +
       '<div class="q-actions"><button type="button" class="q-back">← Atrás</button><span class="q-sp"></span><button type="button" class="q-skip">Saltar</button><button type="button" class="ask-btn q-next">Siguiente →</button></div><div class="q-save"></div>';
+    // Al escribir o elegir algo, la barra se actualiza en vivo (sin cambiar de pregunta).
+    q.addEventListener('input', () => actualizarProgresoSeccion(p.id));
+    q.addEventListener('change', () => actualizarProgresoSeccion(p.id));
     const body = q.querySelector('.q-body');
     if (p.tipo === 'texto') {
       body.innerHTML = '<p class="q-help" style="margin:0 0 12px;font-size:17px;line-height:1.65;color:var(--text);">¡Mucho gusto! <strong>Soy el Jefe 366</strong> y me enfoco en que tu negocio venda los 366 días del año, no solo en campaña o en temporada.</p>' +
@@ -1452,6 +1459,24 @@ function inicializarMapa366() {
     });
     return out;
   }
+  // Una pregunta está llena si tiene algo escrito (texto, número, opción elegida o una fila con contenido).
+  function unidadLlena(u) {
+    return Array.from(u.querySelectorAll('textarea, input, select')).some((c) => {
+      if (c.type === 'file' || c.type === 'checkbox' || c.type === 'radio' || c.type === 'button') return false;
+      return (c.value || '').toString().trim() !== '';
+    });
+  }
+  // Barra de avance de la sección: el verde es el % de preguntas llenas, y el % va a la derecha.
+  function actualizarProgresoSeccion(id) {
+    const s0 = st[id];
+    if (!s0 || !s0.q || s0.cfg.tipo !== 'notas') return;
+    const panel = panelActivo(s0.cfg);
+    const us = panel ? unidades(panel) : [];
+    const llenos = us.filter(unidadLlena).length;
+    const pct = us.length ? Math.round(llenos / us.length * 100) : 0;
+    s0.q.querySelector('.q-progress > i').style.width = pct + '%';
+    s0.q.querySelector('.q-pct').textContent = pct + '%';
+  }
   function mostrar(id) {
     const s0 = st[id], p = s0.cfg;
     if (p.tipo !== 'notas') return;
@@ -1472,6 +1497,7 @@ function inicializarMapa366() {
       q.querySelector('.q-eyebrow').textContent = p.nombre;
       q.querySelector('.q-title').textContent = panel ? 'Sin preguntas por ahora' : 'Cargando...';
       q.querySelector('.q-progress > i').style.width = '0%';
+      q.querySelector('.q-pct').textContent = '0%';
       const h0 = q.querySelector('.q-help'); h0.hidden = true;
       return;
     }
@@ -1491,7 +1517,7 @@ function inicializarMapa366() {
     const lab = u.querySelector(':scope > label');
     if (lab) titulo = txt(lab);
     const grupoCard = u.parentElement && u.parentElement.querySelector(':scope > .card-label');
-    q.querySelector('.q-progress > i').style.width = Math.round(idx / us.length * 100) + '%';
+    actualizarProgresoSeccion(id);
     q.querySelector('.q-eyebrow').textContent = p.nombre + ' · ' + (idx + 1) + ' de ' + us.length;
     q.querySelector('.q-title').textContent = titulo || p.nombre;
     const h = q.querySelector('.q-help');
