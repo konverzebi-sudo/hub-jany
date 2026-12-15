@@ -229,6 +229,8 @@ taller, de landings o viejos (#22, #76, #77, #85), no de los Jefes. Excepción: 
   "Guardar (CONFIRMO JEFE)"; Documento Maestro; "Revisar qué falta"; "Recuperar lo ya confirmado"; vista dividida (esquina derecha);
   "Lo que viene" con días que faltan; aviso de guardado sin permiso con enlace a Hubs → 🔑 Acceso (29 nov). Otros Jefes leen las
   campañas vía `api/_lib/campana-temporada.js`.
+- **Etiqueta @ de producto:** en el chat, escribir `@` lista los productos; al enviar, la página calcula qué partes del 366 le faltan
+  (`js/jefes-foco.js` → `faltan366De`) y el Jefe lo responde (`api/consultor-366.js` → `temporadaFormatearEtiquetas366`). Sin cambios en el documento.
 - **Archivos:** `jefe-temporada.html`; sin API propia (usa `api/storage` y el `_lib`).
 - **Rama/PR:** en `main` (29 nov, directo desde conversación `9c210ce8`).
 - **Pendiente:** botones "Copiar" por campo en el Documento Maestro y unificar las fechas de la campaña (dicho el 24 nov, sin confirmar

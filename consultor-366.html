@@ -2266,6 +2266,14 @@ function perteneceAProducto366(item, tipo, uid, nombreNorm) {
   return false;
 }
 
+/* Nombre del producto al que pertenece una ficha (por su producto_uid); si no tiene, el del foco actual. */
+function nombreProductoDeFicha366(ficha) {
+  if (typeof productosState === 'undefined') return '';
+  const uid = (ficha && ficha.producto_uid) || focoProducto366;
+  const prod = uid ? productosState.find((x) => x && x.uid === uid) : null;
+  return prod && prod.nombre ? String(prod.nombre).trim() : '';
+}
+
 function productoFoco366() {
   if (!focoProducto366 || typeof productosState === 'undefined') return null;
   return productosState.find((p) => p && p.uid === focoProducto366) || null;
@@ -4739,6 +4747,9 @@ function capturarSistemasDesdeDOM() {
   });
 }
 
+/* El nombre del sistema solo se ve en cajita cuando está vacío o cuando se pica su nombre para editarlo. */
+let editandoNombreSistema366 = false;
+
 function sincronizarNombreSistema(i, valor) {
   if (sistemasState[i]) sistemasState[i].nombre = valor;
   renderEsTabs();
@@ -4755,12 +4766,13 @@ function renderEsTabs() {
 }
 
 function panelHtmlEs(p, i) {
-  const ta = (campo, label, placeholder, minH) => `<div class="field"><label>${escaparHtmlBuilder(label)}</label><textarea id="es-${campo}-${i}"${minH ? ` style="min-height:${minH}px;"` : ''} placeholder="${escaparAttrBuilder(placeholder || '')}" oninput="${campo === 'nombre' ? `sincronizarNombreSistema(${i},this.value)` : ''}">${escaparHtmlBuilder(p[campo] || '')}</textarea></div>`;
+  const ocultarNombre = !editandoNombreSistema366 && (p.nombre || '').toString().trim();
+  const ta = (campo, label, placeholder, minH) => `<div class="field"${campo === 'nombre' && ocultarNombre ? ' style="display:none"' : ''}><label>${escaparHtmlBuilder(label)}</label><textarea id="es-${campo}-${i}" onchange="${campo === 'nombre' ? 'editandoNombreSistema366=false' : ''}"${minH ? ` style="min-height:${minH}px;"` : ''} placeholder="${escaparAttrBuilder(placeholder || '')}" oninput="${campo === 'nombre' ? `sincronizarNombreSistema(${i},this.value)` : ''}">${escaparHtmlBuilder(p[campo] || '')}</textarea></div>`;
   const tabla = (campo, label) => `<div class="field"><label>${escaparHtmlBuilder(label)}</label><div id="es-${campo}-${i}" class="tabla-notas-container"></div></div>`;
   return `
     <div class="card">
       <p class="card-label">Este sistema</p>
-      ${ta('nombre', 'Nombre de este sistema (opcional, ej. Torneo)', 'Ej. Publicidad, Torneo...')}
+      ${ta('nombre', 'Sistema para vender tu ' + (nombreProductoDeFicha366(p) || '___'), 'Ej. Publicidad, Torneo...')}
       ${grupoMiniHtml('sistema', i, p.grupo_id)}
     </div>
     <div class="card">
