@@ -2488,6 +2488,8 @@ const CONVERSACION_KEY_VIEJA = CLIENTE_ID + ':evergreen-builder-conversacion';
 
 let builderImagenes = [];
 let builderTxtConversacion = '';
+// Varias conversaciones: cada .txt que se suma se acumula aquí (no reemplaza a los anteriores).
+let builderTxtArchivos = [];
 let builderTxtCount = 0;
 
 function actualizarBuilderFilesName() {
@@ -2532,8 +2534,10 @@ document.getElementById('builderTxt').addEventListener('change', async (e) => {
   const files = Array.from(e.target.files || []);
   if (!files.length) return;
   const LIMITE_POR_ARCHIVO = 8000;
-  const textos = [];
   for (const file of files) {
+    const clave = file.name + '|' + file.size + '|' + file.lastModified;
+    // Mismo archivo otra vez: no se repite.
+    if (builderTxtArchivos.some((a) => a.clave === clave)) continue;
     let texto = await new Promise((resolve) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
@@ -2542,16 +2546,20 @@ document.getElementById('builderTxt').addEventListener('change', async (e) => {
     if (texto.length > LIMITE_POR_ARCHIVO) {
       texto = texto.slice(0, LIMITE_POR_ARCHIVO) + '\n[...conversación recortada por longitud...]';
     }
-    textos.push(`--- ${file.name} ---\n${texto}`);
+    builderTxtArchivos.push({ clave, nombre: file.name, texto });
   }
-  builderTxtConversacion = textos.join('\n\n');
-  builderTxtCount = files.length;
+  // Se arma el texto con TODAS las conversaciones que ya se subieron, no solo con las últimas.
+  builderTxtConversacion = builderTxtArchivos.map((a) => `--- ${a.nombre} ---\n${a.texto}`).join('\n\n');
+  builderTxtCount = builderTxtArchivos.length;
+  // Se limpia el selector para poder volver a elegir el mismo archivo si hace falta.
+  e.target.value = '';
   actualizarBuilderFilesName();
 });
 
 function limpiarBuilderAdjuntos() {
   builderImagenes = [];
   builderTxtConversacion = '';
+  builderTxtArchivos = [];
   builderTxtCount = 0;
   document.getElementById('builderCapturas').value = '';
   document.getElementById('builderTxt').value = '';
