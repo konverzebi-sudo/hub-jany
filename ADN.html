@@ -226,8 +226,8 @@
 
   /* UPLOAD / LOGO */
   .upload-box{border:1.5px dashed var(--line);border-radius:14px;padding:30px 24px;text-align:center;cursor:pointer;background:var(--surface-2);transition:.2s;}
-  .upload-box:hover,.upload-box:focus-visible{border-color:var(--accent-text);border-style:solid;background:var(--accent-soft);outline:none;}
-  .upload-box:hover .upload-hint,.upload-box:focus-visible .upload-hint{color:var(--accent-text);font-weight:600;}
+  .upload-box:hover,.upload-box:focus-visible,.upload-box.arrastrando{border-color:var(--accent-text);border-style:solid;background:var(--accent-soft);outline:none;}
+  .upload-box:hover .upload-hint,.upload-box:focus-visible .upload-hint,.upload-box.arrastrando .upload-hint{color:var(--accent-text);font-weight:600;}
   .logo-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-top:12px;}
   .logo-list:empty{display:none;}
   .logo-tile{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--surface);display:flex;flex-direction:column;gap:8px;}
@@ -552,7 +552,7 @@ Al terminar, dame un resumen con etiqueta y respuesta de cada campo, en el mismo
         <div class="upload-box" id="logo-drop" onclick="document.getElementById('logo-input').click()">
           <img id="logo-preview" style="display:none;">
           <div class="upload-icon" id="logo-icon" aria-hidden="true">📷</div>
-          <div class="upload-hint" id="logo-hint">Haz clic para agregar un logo (puedes subir varios)</div>
+          <div class="upload-hint" id="logo-hint">Haz clic o arrastra aquí tu logo (puedes subir varios)</div>
         </div>
         <input type="file" id="logo-input" accept="image/*" hidden>
         <div class="logo-list" id="logo-list"></div>
@@ -1425,7 +1425,7 @@ function showPrincipalPreview(){
   const hay = !!visualState.logo;
   img.src = hay ? visualState.logo : ''; img.style.display = hay ? 'block' : 'none';
   document.getElementById('logo-icon').style.display = hay ? 'none' : '';
-  document.getElementById('logo-hint').textContent = hay ? 'Haz clic para agregar otro logo' : 'Haz clic para agregar un logo (puedes subir varios)';
+  document.getElementById('logo-hint').textContent = hay ? 'Haz clic o arrastra aquí otro logo' : 'Haz clic o arrastra aquí tu logo (puedes subir varios)';
 }
 function renderLogos(){
   const el = document.getElementById('logo-list');
@@ -1473,14 +1473,13 @@ function removeLogo(id){
   renderLogos();
 }
 
-document.getElementById('logo-input').addEventListener('change', async e => {
-  const file = e.target.files[0];
-  if(!file) return;
+async function procesarLogo(file){
+  if(!file || !/^image\//.test(file.type||'')) return;
   try{
     const { dataUrl } = await resizeImageToDataUrl(file, 400);
     const primero = !visualState.logos.length;
     addLogo(dataUrl);
-    if(!primero){ e.target.value=''; return; }
+    if(!primero) return;
     const img = document.getElementById('logo-preview');
     img.onload = () => {
       try{
@@ -1492,7 +1491,27 @@ document.getElementById('logo-input').addEventListener('change', async e => {
   }catch(err){
     document.getElementById('logo-hint').textContent = 'No se pudo procesar, intenta con otra imagen.';
   }
+}
+document.getElementById('logo-input').addEventListener('change', async e => {
+  await procesarLogo(e.target.files[0]);
+  e.target.value = '';
 });
+// Arrastrar y soltar el logo sobre la zona (también acepta varios a la vez)
+(function(){
+  const zona = document.getElementById('logo-drop');
+  let cuenta = 0;
+  zona.addEventListener('dragenter', e => { e.preventDefault(); cuenta++; zona.classList.add('arrastrando'); });
+  zona.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  zona.addEventListener('dragleave', () => { if(--cuenta <= 0){ cuenta = 0; zona.classList.remove('arrastrando'); } });
+  zona.addEventListener('drop', async e => {
+    e.preventDefault(); cuenta = 0; zona.classList.remove('arrastrando');
+    const files = [...(e.dataTransfer.files || [])].filter(f => /^image\//.test(f.type||''));
+    if(!files.length){ document.getElementById('logo-hint').textContent = 'Eso no es una imagen. Suelta un PNG, JPG, WEBP o SVG.'; return; }
+    for(const f of files) await procesarLogo(f);
+  });
+  // Si sueltan la imagen fuera de la zona, que el navegador no la abra y se pierda el ADN
+  ['dragover','drop'].forEach(t => window.addEventListener(t, e => { if(!zona.contains(e.target) && [...(e.dataTransfer?.types||[])].includes('Files')) e.preventDefault(); }));
+})();
 
 function saveVisual(){ saveObj('visual', visualState, 'visual-status'); }
 
