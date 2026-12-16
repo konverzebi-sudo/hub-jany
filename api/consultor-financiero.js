@@ -1226,7 +1226,7 @@ async function higgsEstimar(auth, body, cantidad, cantidadVideos) {
 
 async function handleHiggsfield(req, res, body) {
   const auth = higgsAuth();
-  if (!auth) return res.status(503).json({ error: 'Higgsfield todavía no está activado. Falta la llave en el servidor.' });
+  if (!auth) return res.status(503).json({ error: 'El video todavía no está activado. Falta la llave en el servidor.' });
   const clienteId = (body.cliente || DEFAULT_CLIENTE_DISENO).toString();
   const capKey = `${clienteId}:jefe-diseno-higgsfield-${fechaKeyHoyUtc()}`;
   const accion = (body.accion || '').toString();
@@ -1234,7 +1234,7 @@ async function handleHiggsfield(req, res, body) {
   // Prueba gratis de la conexión: no genera nada ni cobra.
   if (accion === 'probar') {
     const r = await higgsFetch(auth, '/models/usage', { method: 'GET' });
-    if (r.status === 401 || r.status === 403) return res.status(200).json({ conectado: false, motivo: 'Higgsfield no aceptó la llave. Revisa que sea la pareja completa «ID:SECRETO».' });
+    if (r.status === 401 || r.status === 403) return res.status(200).json({ conectado: false, motivo: 'El generador de video no aceptó la llave. Revisa que sea la pareja completa «ID:SECRETO».' });
     return res.status(200).json({ conectado: true, estado: r.status });
   }
 
@@ -1251,8 +1251,8 @@ async function handleHiggsfield(req, res, body) {
       if (!url) return res.status(502).json({ error: 'El video terminó pero no trajo archivo. Intenta de nuevo.' });
       salida.video = url;
     }
-    if (d.status === 'failed') salida.error = 'Higgsfield no pudo hacer el video. No se cobró. Prueba con otro prompt u otras imágenes.';
-    if (d.status === 'nsfw') salida.error = 'Higgsfield bloqueó el contenido por moderación. No se cobró.';
+    if (d.status === 'failed') salida.error = 'No se pudo hacer el video. No se cobraron créditos. Prueba con otro prompt u otras imágenes.';
+    if (d.status === 'nsfw') salida.error = 'El video no pasó la revisión de contenido. No se cobraron créditos.';
     return res.status(200).json(salida);
   }
 
@@ -1261,7 +1261,7 @@ async function handleHiggsfield(req, res, body) {
   if (accion === 'subir-video') {
     const g = await higgsFetch(auth, '/files/generate-upload-url', { method: 'POST', body: JSON.stringify({ content_type: 'video/mp4' }) });
     const u = await g.json().catch(() => ({}));
-    if (!g.ok || !u.upload_url || !u.public_url) return res.status(g.status === 401 || g.status === 403 ? 401 : 502).json({ error: g.status === 401 || g.status === 403 ? 'Higgsfield no aceptó la llave.' : 'No se pudo preparar la subida del video.' });
+    if (!g.ok || !u.upload_url || !u.public_url) return res.status(g.status === 401 || g.status === 403 ? 401 : 502).json({ error: g.status === 401 || g.status === 403 ? 'El generador de video no aceptó la llave.' : 'No se pudo preparar la subida del video.' });
     return res.status(200).json({ upload_url: u.upload_url, public_url: u.public_url, upload_headers: u.upload_headers || { 'Content-Type': 'video/mp4' } });
   }
 
@@ -1289,7 +1289,7 @@ async function handleHiggsfield(req, res, body) {
   for (const im of imagenes) {
     const g = await higgsFetch(auth, '/files/generate-upload-url', { method: 'POST', body: JSON.stringify({ content_type: im.tipo }) });
     const u = await g.json().catch(() => ({}));
-    if (!g.ok || !u.upload_url || !u.public_url) return res.status(g.status === 401 || g.status === 403 ? 401 : 502).json({ error: g.status === 401 || g.status === 403 ? 'Higgsfield no aceptó la llave.' : 'No se pudieron subir las imágenes a Higgsfield.' });
+    if (!g.ok || !u.upload_url || !u.public_url) return res.status(g.status === 401 || g.status === 403 ? 401 : 502).json({ error: g.status === 401 || g.status === 403 ? 'El generador de video no aceptó la llave.' : 'No se pudieron subir las imágenes. Intenta de nuevo.' });
     const put = await fetch(u.upload_url, { method: 'PUT', headers: u.upload_headers || { 'Content-Type': im.tipo }, body: im.buffer }); // sin credenciales
     if (!put.ok) return res.status(502).json({ error: 'No se pudo subir una de las imágenes. Intenta de nuevo.' });
     urls.push(u.public_url);
@@ -1303,8 +1303,8 @@ async function handleHiggsfield(req, res, body) {
   const r = await higgsFetch(auth, ruta, { method: 'POST', headers: { 'Idempotency-Key': require('crypto').randomUUID() }, body: JSON.stringify(parametros) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok || !d.request_id) {
-    if (r.status === 401 || r.status === 403) return res.status(401).json({ error: 'Higgsfield no aceptó la llave.' });
-    return res.status(502).json({ error: `Higgsfield no aceptó el pedido (código ${r.status}). Revisa el saldo de la cuenta de Higgsfield.` });
+    if (r.status === 401 || r.status === 403) return res.status(401).json({ error: 'El generador de video no aceptó la llave.' });
+    return res.status(502).json({ error: `El generador de video no aceptó el pedido (código ${r.status}). Revisa los créditos del Hub.` });
   }
 
   // 3) Contar el uso y dejar el costo estimado en un registro, para medir cuánto cuesta de verdad.
