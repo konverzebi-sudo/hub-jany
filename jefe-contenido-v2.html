@@ -4521,6 +4521,7 @@ function medioEditorHTML(tipo, draft){
       <textarea class="ed-medio-texto" rows="2" placeholder="Ej. la foto de mi local, mi logo en blanco, que salga mi producto…"></textarea>
       <div class="ed-medio-adj">
         <label class="btn-guion" style="cursor:pointer;">📎 Agregar imágenes o videos<input type="file" class="ed-medio-file" accept="image/*,video/*" multiple style="display:none;"></label>
+        <button type="button" class="btn-guion ed-medio-dictar" title="Dicta tu idea con la voz (Chrome o Edge)">🎙️ Dictar</button>
         <span class="ed-medio-prev"></span>
       </div>
       <div class="ed-medio-go"><button type="button" class="btn btn-solid ed-medio-gen">Crear prompt</button>${tipo==='video'?videoExtrasHTML():''}<span class="ed-medio-status mode-status"></span></div>
@@ -4626,6 +4627,7 @@ function enlazarMedios(ov){
     });
     box.querySelector('.ed-medio-gen').addEventListener('click',()=>generarPromptMedio(tipo,box));
     const hv=box.querySelector('.ed-video-hacer'); if(hv) hv.addEventListener('click',()=>hacerVideoPost(box));
+    const dv=box.querySelector('.ed-medio-dictar'); if(dv) dv.addEventListener('click',()=>dictarEnTexto(dv, box.querySelector('.ed-medio-texto')));
     box.querySelector('.ed-medio-copiar').addEventListener('click',e=>{
       const txt=ctx.draft[m.campo]; if(!txt) return;
       const b=e.currentTarget, antes=b.innerHTML;
@@ -4667,6 +4669,23 @@ async function generarPromptMedio(tipo, box){
 }
 // «Hacer video»: genera el video con el texto del post (gancho, caption, guion, notas y prompt si ya existe).
 // Cobra de la cuenta de Higgsfield, así que pide confirmación y el backend tiene tope diario por marca.
+// Dictado por voz para la caja de material real (Web Speech API: Chrome y Edge; pide permiso de micrófono).
+function dictarEnTexto(btn, area){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){ btn.textContent='🎙️ Dictar no disponible aquí'; btn.disabled=true; return; }
+  if(btn.__rec){ btn.__rec.stop(); return; }
+  const rec=new SR(); rec.lang='es-MX'; rec.continuous=true; rec.interimResults=false;
+  let base=(area.value||'').trim();
+  rec.onresult=e=>{
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      if(e.results[i].isFinal){ const t=e.results[i][0].transcript.trim(); if(t) base=(base?base+' ':'')+t; }
+    }
+    area.value=base;
+  };
+  rec.onend=()=>{ btn.__rec=null; btn.textContent='🎙️ Dictar'; };
+  rec.onerror=()=>{ btn.__rec=null; btn.textContent='🎙️ Dictar'; };
+  btn.__rec=rec; btn.textContent='⏹️ Parar'; rec.start();
+}
 // Hacer video en 3 pasos: 1) se arma el prompt mejorado y se muestra para revisar, 2) se cobra y se genera,
 // 3) el video se guarda en tu Drive con su prompt, y puedes pedir otra versión con tus cambios.
 function limpioTextoVideo(t){
