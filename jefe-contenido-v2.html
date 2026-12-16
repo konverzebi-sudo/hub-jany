@@ -3991,7 +3991,7 @@ function draftDeItem(tab, r){
   return {
     gancho:r.gancho||'', estado:r.estado||'idea', fecha:r.fecha||'', hora:r.hora||'',
     formato:formatoDeItem(r,tab), redes:(Array.isArray(r.redes)?r.redes:REDES_DEFAULT).slice(),
-    miniatura:r.miniatura||'', refImgs:Array.isArray(r.refImgs)?r.refImgs.slice(0,3):[], caption:r.caption||'', descripcion:r.descripcion||'', ganchoIdea:r.ganchoIdea||'',
+    miniatura:r.miniatura||'', refImgs:Array.isArray(r.refImgs)?r.refImgs.slice(0,3):[], videos:Array.isArray(r.videos)?r.videos:[], caption:r.caption||'', descripcion:r.descripcion||'', ganchoIdea:r.ganchoIdea||'',
     guion:r.guion||'', promptImagen:r.promptImagen||'', promptVideo:r.promptVideo||'', captionWa:r.captionWa||'',
     linkVirgen:r.linkVirgen||'', linkArchivo:r.linkArchivo||'', linkFinal:r.linkFinal||'', linkPub:r.linkPub||'', linkRef:r.linkRef||'',
     productoId:r.productoId||'', folio:r.folio||'', copyIA:!!r.copyIA,
@@ -4658,18 +4658,13 @@ async function generarPromptMedio(tipo, box){
 }
 // «Hacer video»: genera el video con el texto del post (gancho, caption, guion, notas y prompt si ya existe).
 // Cobra de la cuenta de Higgsfield, así que pide confirmación y el backend tiene tope diario por marca.
-async function hacerVideoPost(box){
-  const ctx=editorCtx, d=ctx.draft;
-  const out=box.querySelector('.ed-vid-out'), btn=box.querySelector('.ed-video-hacer');
-  const segundos=parseInt(box.querySelector('.ed-vid-seg').value,10)||5;
-  // Para Higgsfield va solo el texto útil: sin links, hashtags ni la línea «Video en Drive» de otro intento.
-  const limpio=t=>(t||'').toString().split('\n').filter(l=>!/^\s*Video en Drive:/i.test(l)).join('\n').replace(/https?:\/\/\S+/g,'').replace(/(^|\s)#\S+/g,'$1').replace(/\n{3,}/g,'\n\n').trim();
-  // La idea y la composición que escribiste en «material real» van primero y completas (p. ej. pantalla dividida arriba/abajo).
-  const idea=limpio((box.querySelector('.ed-medio-texto')||{}).value);
-  const cuerpo=[d.gancho,d.caption,d.guion,d.notas,d.promptVideo].map(limpio).filter(Boolean).join('\n\n');
-  out.hidden=false;
-  if(!cuerpo && !idea){ out.textContent='⚠️ Escribe primero el título o el caption del post.'; return; }
-  // Imágenes de referencia que la persona puso en la caja (máx. 3, reducidas para que el pedido no pese de más).
+// Hacer video en 3 pasos: 1) se arma el prompt mejorado y se muestra para revisar, 2) se cobra y se genera,
+// 3) el video se guarda en tu Drive con su prompt, y puedes pedir otra versión con tus cambios.
+function limpioTextoVideo(t){
+  return (t||'').toString().split('\n').filter(l=>!/^\s*Video en Drive:/i.test(l)).join('\n')
+    .replace(/https?:\/\/\S+/g,'').replace(/(^|\s)#\S+/g,'$1').replace(/\n{3,}/g,'\n\n').trim();
+}
+async function imagenesDeCaja(){
   const imagenes=[];
   for(const a of ((editorCtx.medioAdj||{}).video||[])){
     for(const im of (a.imgs||[])){
@@ -4678,31 +4673,89 @@ async function hacerVideoPost(box){
       if(red) imagenes.push({mediaType:'image/jpeg', data:red.split(',')[1]});
     }
   }
-  const texto=[
-    `Video de ${segundos} segundos. Debe verse completo de inicio a fin dentro de esos ${segundos} segundos: la idea empieza, se desarrolla y cierra antes de que termine el video, sin cortes a la mitad.`,
-    'Sin letras, palabras, números ni subtítulos escritos dentro del video: el texto se pone después en la edición.',
-    imagenes.length ? 'Usa las imágenes adjuntas como referencia de personas, lugar y producto; no copies su fondo si la composición lo pide.' : '',
-    idea ? 'Idea y composición que pidió la persona (respétalas tal cual, sin cambiar la forma de la composición):\n'+idea : '',
-    cuerpo ? 'Contexto del post:\n'+cuerpo : ''
-  ].filter(Boolean).join('\n\n').slice(0,2000);
-  if(!(await confirmarCobroVideo(segundos))){ out.textContent=''; return; }
-  btn.disabled=true; out.textContent='⏳ Enviando el video a Higgsfield…';
+  return imagenes;
+}
+// Pide a la IA el prompt de video mejorado (sin texto ni logo, con movimiento). Si hay prompt anterior, lo mejora con tus cambios.
+async function pedirPromptVideo(box, segundos, anterior){
+  const ctx=editorCtx, d=ctx.draft;
+  const idea=limpioTextoVideo((box.querySelector('.ed-medio-texto')||{}).value);
+  const cuerpo=[d.gancho,d.caption,d.guion,limpioTextoVideo(d.notas),d.promptVideo].map(limpioTextoVideo).filter(Boolean).join('\n\n');
+  if(!anterior && !cuerpo && !idea) throw new Error('Escribe primero el título o el caption del post.');
+  const imagenes=await imagenesDeCaja();
+  const texto = anterior
+    ? (anterior.cambios || '')
+    : `Duración del video: ${segundos} segundos. Debe verse completo de inicio a fin dentro de esos segundos, sin cortes a la mitad.\n\n${idea}`.trim();
+  const resp=await fetch('/api/generar-guion-organico',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    cliente:CLIENTE_ID, modo:'prompt-medio', tipo:'video', mejorar:true,
+    post:{gancho:d.gancho, formato:(FORMATOS_META[d.formato]||{}).label||d.formato, caption:d.caption, guion:d.guion, notas:limpioTextoVideo(d.notas)},
+    texto, prompt_actual: anterior ? anterior.prompt : undefined, imagenes
+  })});
+  const data=await resp.json().catch(()=>({}));
+  if(!resp.ok||!data.text) throw new Error(data.error||'No se pudo armar el prompt del video.');
+  return data.text;
+}
+function mostrarPromptVideo(box, segundos, prompt){
+  const out=box.querySelector('.ed-vid-out');
+  out.hidden=false;
+  out.innerHTML=`<div class="ed-vid-paso"><b>Revisa el prompt antes de cobrar</b>
+    <textarea class="ed-vid-prompt" rows="9" style="width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border-radius:12px;border:1px solid var(--line);margin:6px 0 10px;">${escHtml(prompt)}</textarea>
+    <div class="ed-vid-acc"><button type="button" class="btn btn-solid ed-vid-ir">Hacer video con este prompt</button> <button type="button" class="btn ed-vid-cancelar">Cancelar</button></div></div>`;
+  out.querySelector('.ed-vid-ir').addEventListener('click',()=>generarVideoConPrompt(box, segundos, out.querySelector('.ed-vid-prompt').value));
+  out.querySelector('.ed-vid-cancelar').addEventListener('click',()=>{ out.innerHTML=''; out.hidden=true; });
+}
+// Manda el prompt a Higgsfield y espera el video. Devuelve la URL del video.
+async function enviarVideoAHiggsfield(prompt, segundos, imagenes, out){
   const robot=window.__jnPensando; if(robot) robot.mostrar('Tu video se está haciendo…');
   try{
-    const r=await fetch(API_IMAGEN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agente:'diseno-higgsfield',accion:'enviar',confirmar:true,modo:'texto',imagenes,cliente:CLIENTE_ID,prompt:texto,segundos,formato:'9:16',resolucion:'720p',audio:true})});
+    const r=await fetch(API_IMAGEN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agente:'diseno-higgsfield',accion:'enviar',confirmar:true,modo:'texto',imagenes,cliente:CLIENTE_ID,prompt,segundos,formato:'9:16',resolucion:'720p',audio:true})});
     const data=await r.json().catch(()=>({}));
     if(!r.ok||!data.id) throw new Error(data.error||'No se pudo enviar el video.');
-    out.textContent='⏳ Haciendo el video… puede tardar varios minutos.';
+    out.innerHTML='<div class="ed-vid-estado">⏳ Haciendo el video… puede tardar varios minutos.</div>';
     for(let i=0;i<90;i++){
       await new Promise(res=>setTimeout(res,10000));
       const e=await fetch(API_IMAGEN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agente:'diseno-higgsfield',accion:'estado',id:data.id,cliente:CLIENTE_ID})});
       const s=await e.json().catch(()=>({}));
       if(s.error) throw new Error(s.error);
-      if(s.estado==='completed' && s.video){ out.innerHTML=`<video controls playsinline src="${escHtml(s.video)}" style="max-width:100%;border-radius:12px"></video><div><a href="${escHtml(s.video)}" target="_blank" rel="noopener">Abrir o descargar video ↗</a></div><div class="ed-vid-drive">⏳ Guardando copia en tu Drive…</div>`; await guardarVideoEnDrive(s.video, out); break; }
-      if(s.error===undefined && (s.estado==='failed'||s.estado==='nsfw'||s.estado==='canceled')){ out.textContent='⚠️ No se pudo hacer el video. No se cobró.'; break; }
+      if(s.estado==='completed' && s.video) return s.video;
+      if(s.estado==='nsfw') throw new Error('Higgsfield bloqueó el contenido por moderación. No se cobró.');
+      if(s.estado==='failed'||s.estado==='canceled') throw new Error('No se pudo hacer el video. No se cobró.');
     }
+    throw new Error('Tardó demasiado. Revisa el video en tu cuenta de Higgsfield.');
+  } finally { if(robot) robot.ocultar(); }
+}
+async function generarVideoConPrompt(box, segundos, prompt){
+  const ctx=editorCtx, d=ctx.draft, out=box.querySelector('.ed-vid-out'), btn=box.querySelector('.ed-video-hacer');
+  if(!prompt.trim()) return;
+  if(!(await confirmarCobroVideo(segundos))) return;
+  btn.disabled=true;
+  try{
+    const imagenes=await imagenesDeCaja();
+    const video=await enviarVideoAHiggsfield(prompt, segundos, imagenes, out);
+    out.innerHTML=`<video controls playsinline src="${escHtml(video)}" style="max-width:100%;border-radius:12px"></video><div><a href="${escHtml(video)}" target="_blank" rel="noopener">Abrir o descargar video ↗</a></div><div class="ed-vid-drive">⏳ Guardando copia en tu Drive…</div>
+      <div class="ed-vid-retro"><label>¿Qué le cambiarías?</label><textarea class="ed-vid-cambios" rows="3" style="width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border-radius:12px;border:1px solid var(--line);margin:6px 0 10px;" placeholder="Ej. más rápido al inicio, cámara más cerca del celular…"></textarea>
+      <button type="button" class="btn ed-vid-mejorar">Mejorar y hacer otra versión</button></div>`;
+    const link=(await guardarVideoEnDrive(video, out)) || '';
+    d.videos=Array.isArray(d.videos)?d.videos:[];
+    d.videos.push({fecha:new Date().toISOString(), segundos, prompt, link});
+    try{ guardarEditor(); await doSave(); }catch(e){}
+    out.querySelector('.ed-vid-mejorar').addEventListener('click',async()=>{
+      const cambios=out.querySelector('.ed-vid-cambios').value.trim();
+      if(!cambios) return;
+      btn.disabled=true;
+      try{ mostrarPromptVideo(box, segundos, await pedirPromptVideo(box, segundos, {prompt, cambios})); }
+      catch(err){ out.textContent='⚠️ '+err.message; }
+      btn.disabled=false;
+    });
   }catch(err){ out.textContent='⚠️ '+err.message; }
-  if(robot) robot.ocultar();
+  btn.disabled=false;
+}
+async function hacerVideoPost(box){
+  const out=box.querySelector('.ed-vid-out'), btn=box.querySelector('.ed-video-hacer');
+  const segundos=parseInt(box.querySelector('.ed-vid-seg').value,10)||5;
+  out.hidden=false; btn.disabled=true;
+  out.innerHTML='<div class="ed-vid-estado">⏳ Armando el prompt del video…</div>';
+  try{ mostrarPromptVideo(box, segundos, await pedirPromptVideo(box, segundos, null)); }
+  catch(err){ out.textContent='⚠️ '+err.message; }
   btn.disabled=false;
 }
 // Aviso de cobro en el centro, con el estilo verde de la marca y un monito diseñando.
@@ -4760,6 +4813,7 @@ async function guardarVideoEnDrive(urlVideo, out){
     d.notas=((d.notas||'')+'\n\nVideo en Drive: '+link).trim();
     aviso.innerHTML=`✅ Guardado en tu Drive · <a href="${escHtml(link)}" target="_blank" rel="noopener">abrir en Drive ↗</a>`;
     try{ guardarEditor(); await doSave(); }catch(e){}
+    return link;
   }catch(err){
     aviso.textContent='⚠️ No pude copiar el video a tu Drive ('+err.message+'). Descárgalo desde el enlace de arriba y súbelo con «Subir material».';
   }
@@ -5591,6 +5645,7 @@ function guardarEditor(){
   if(draft.etapa!==(row.etapa||getDefaults(row).etapa)) row.etapa=draft.etapa;
   if(draft.miniatura) row.miniatura=draft.miniatura; else delete row.miniatura;
   if(draft.refImgs && draft.refImgs.length) row.refImgs=draft.refImgs.slice(0,3); else delete row.refImgs;
+  if(draft.videos && draft.videos.length) row.videos=draft.videos; else delete row.videos;
   if(+draft.semana!==semanaDeFase(row.fase)){
     const suffix=tab==='historias' ? FASE_SUFFIJOS[+draft.semana]||'' : '';
     row.fase=suffix ? `Semana ${draft.semana} · ${suffix}` : `Semana ${draft.semana}`;
