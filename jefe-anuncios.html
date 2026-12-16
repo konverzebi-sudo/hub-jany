@@ -328,7 +328,17 @@
   .eco-paso em{font-style:normal;font-weight:700;font-size:12px;}
   .eco-flecha{align-self:center;color:#5D6055;}
   .eco-camp{margin:10px 0;font-family:'Barlow',sans-serif;}
-  .pm-titulo{font-size:26px !important;}
+  .pm-titulo{font:800 clamp(20px,2.4vw,26px)/1.25 "Inter Tight",sans-serif !important;}
+  /* Mismo estilo que el editor del Jefe de Contenido: formato y redes en la barra; piezas como botones grandes punteados */
+  .pm-bar .pm-bar-fmt{display:flex;gap:8px;flex-wrap:wrap;}
+  .pm-bar .pm-redes-ic{display:flex;gap:8px;}
+  .pm-pieza-btns{display:grid !important;grid-template-columns:repeat(3,minmax(0,1fr)) !important;gap:12px !important;}
+  .pm-pbtn{min-height:92px;border:1.5px dashed #CFCFCF;border-radius:20px;}
+  .pm-pbtn-nom{font:800 15px "Inter Tight",sans-serif !important;}
+  .pm-pbtn-est{font:700 13.5px Barlow,sans-serif !important;color:#1A1A1A !important;opacity:.85;}
+  .pm-pbtn.activo{border:2px solid var(--accent);}
+  .pm-pbtn.sel .pm-pbtn-est{color:var(--accent) !important;opacity:1;}
+  @media (max-width:600px){.pm-pieza-btns{grid-template-columns:repeat(2,minmax(0,1fr)) !important;}.pm-titulo{font-size:20px !important;}}
   .pm-chips{display:flex;gap:8px;flex-wrap:wrap;}
   .pm-icon-btn{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:16px;color:var(--text-dim);flex-shrink:0;}
   .pm-icon-btn:hover{border-color:var(--accent-text);color:var(--text);}
@@ -4057,13 +4067,14 @@ function pintarLinks(item, modal){
 const PIEZAS = {
   guion:{ ico:'📝', boton:'Guion para video', carga:'Escribiendo el guion…' },
   whatsapp:{ ico:'💬', boton:'Caption de WhatsApp', carga:'Escribiendo el caption…' },
-  imagen:{ ico:'🖼️', boton:'Prompt para imagen con IA', carga:'Creando el prompt de imagen…' },
-  video:{ ico:'🎬', boton:'Prompt para video con IA', carga:'Creando el prompt de video…' },
+  imagen:{ ico:'🖼️', boton:'Imágenes con IA', carga:'Armando la idea de tu imagen…' },
+  video:{ ico:'🎬', boton:'Video con IA', carga:'Armando la idea de tu video…' },
+  carrusel:{ ico:'🗂️', boton:'Carrusel con IA', carga:'Armando la idea de tu carrusel…' },
 };
 function piezaTieneContenido(item, tipo){
   if(tipo==='guion') return !!(item.version_15s || (item.hooks_alternativos||[]).length || Object.values(item.guion||{}).some(Boolean));
   if(tipo==='whatsapp') return !!item.caption_whatsapp;
-  if(tipo==='imagen') return !!item.prompt_imagen;
+  if(tipo==='imagen' || tipo==='carrusel') return !!item.prompt_imagen;
   return !!item.prompt_video;
 }
 const piezasAbiertas = new Set(); // "idTarjeta:tipo" de los bloques que el usuario tiene desplegados
@@ -4100,7 +4111,7 @@ function panelPieza(item, tipo){
   } else if(tipo==='whatsapp'){
     cuerpo = promptFieldHtml(item,'caption_whatsapp','Caption');
   } else {
-    const campo = tipo==='imagen' ? 'prompt_imagen' : 'prompt_video';
+    const campo = tipo==='video' ? 'prompt_video' : 'prompt_imagen';
     cuerpo = promptFieldHtml(item, campo, 'Prompt') + `<div class="pm-medios-ia" data-medios="${tipo}"></div>` + botonGemini(tipo) + `
       <div class="pm-actualizar">
         <button type="button" class="pm-actualizar-btn" data-ask-toggle="${tipo}">✏️ Actualizar o rehacer este prompt</button>
@@ -4123,23 +4134,23 @@ function panelPieza(item, tipo){
 //  1) elegir qué crear (prompt de video, prompt de imagen, guion o caption), 2) si es visual, subir imágenes de referencia
 //  (opcional; se guardan como el estilo de la marca) o saltar y seguir con la identidad que ya tiene, 3) generar.
 const piezaSel = {}; // por campaña: la pieza elegida
-const PIEZA_NOMBRE = { video:'Prompt video', imagen:'Prompt imagen', guion:'Guion video', whatsapp:'Caption WhatsApp' };
+const PIEZA_NOMBRE = { imagen:'Imágenes', video:'Video', carrusel:'Carrusel', guion:'Guion de video', whatsapp:'Caption WhatsApp' };
 function pintarPiezas(item, modal){
   const box = (modal||postModalEl).querySelector('#pm-piezas');
   if(!box) return;
   const tiene = t=>piezaTieneContenido(item,t);
-  const ORDEN = ['video','imagen','guion','whatsapp'];
+  const ORDEN = ['imagen','video','carrusel','guion','whatsapp'];
   const sel = piezaSel[item.id] || '';
   const btn = t=>`<button type="button" class="pm-pbtn${tiene(t)?' activo':''}${sel===t?' sel':''}" data-pieza="${t}" aria-pressed="${sel===t?'true':'false'}">
       <span class="pm-pbtn-ico">${PIEZAS[t].ico}</span><span class="pm-pbtn-nom">${PIEZA_NOMBRE[t]}</span>
-      <span class="pm-pbtn-est">${tiene(t) ? '✓ Hecho con IA' : '＋ Crear'}</span></button>`;
+      <span class="pm-pbtn-est">${(t==='guion'||t==='whatsapp') ? (tiene(t) ? '✓ Listo' : '＋ Crear') : 'con IA'+(tiene(t) ? ' ✓' : '')}</span></button>`;
   let paso2 = '';
   if(sel){
     if(tiene(sel)){
       piezasAbiertas.add(item.id+':'+sel);
       paso2 = panelPieza(item, sel); // ya está lista: se ve, se copia y se puede actualizar
     }else{
-      const visual = sel==='video' || sel==='imagen', conEstilo = !!estiloRef.guia;
+      const visual = sel==='video' || sel==='imagen' || sel==='carrusel', conEstilo = !!estiloRef.guia;
       paso2 = `<div class="pm-paso">
         <div class="pm-paso-t">${PIEZAS[sel].ico} ${PIEZA_NOMBRE[sel]}</div>
         ${visual
@@ -4149,7 +4160,7 @@ function pintarPiezas(item, modal){
         ${visual ? `<div class="ref-zonas">${zonaRefHtml('formato')}${zonaRefHtml('material')}</div>` : ''}
         <div class="pm-paso-btns">
           ${visual ? `<button type="button" class="btn btn-outline" data-estilo-gestionar>📎 ${conEstilo ? 'Cambiar mis referencias' : 'Subir imágenes de referencia'}</button>` : ''}
-          <button type="button" class="btn btn-solid" data-pieza-generar="${sel}">✨ Generar ${PIEZA_NOMBRE[sel].toLowerCase()}</button>
+          <button type="button" class="btn btn-solid" data-pieza-generar="${sel}">${visual ? '✨ Paso 1 de 2: armar la idea' : '✨ Crear '+PIEZA_NOMBRE[sel].toLowerCase()}</button>
         </div>
         <p class="pm-gasto">💡 La IA solo trabaja cuando pulsas «Generar» y crea <b>una pieza a la vez</b>: no se gasta nada hasta entonces.${visual ? (conEstilo && usarEstiloActivo() ? ' Se hará con tu estilo guardado.' : ' Se hará con la identidad de tu marca.') : ''}</p>
       </div>`;
@@ -4158,8 +4169,8 @@ function pintarPiezas(item, modal){
   box.innerHTML = `
     <div class="pm-prod-head">
       <span class="pm-prod-ic"><img src="/img/jefe-produccion-video-logo-lima.webp" alt="" aria-hidden="true"></span>
-      <div><div class="pm-bloque-t">Conectado directo con el Jefe de Diseño con <em class="ia">IA</em></div>
-      <p class="pm-hint-inline pm-piezas-sub">Pídele que te ayude con:</p></div>
+      <div><div class="pm-bloque-t">Te conecto con el Jefe de Diseño con <em class="ia">IA</em></div>
+      <p class="pm-hint-inline pm-piezas-sub">para generar:</p></div>
     </div>
     <div class="pm-pieza-btns">${ORDEN.map(btn).join('')}</div>
     <div class="mode-status" id="pm-pieza-status"></div>
@@ -4320,7 +4331,7 @@ async function crearPieza(item, tipo, texto, material, box, promptActual){
     const res = await fetch('/api/generar-anuncios', {
       method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({
-        modo:'pieza', cliente: CLIENTE_ID, tipo,
+        modo:'pieza', cliente: CLIENTE_ID, tipo: tipo==='carrusel' ? 'imagen' : tipo,
         grupo_id: item.grupo_id || grupoId || '', producto_id: item.producto_id || productoId || '',
         card: {
           titulo:item.titulo, hook:item.hook, etapa:item.etapa, formato:item.formato, objetivo:item.objetivo, angulo:item.angulo,
@@ -4478,16 +4489,11 @@ function abrirPostModal(id){
         </select>
         <button type="button" class="pm-fecha-btn${item.fecha?' con':''}" id="pm-fecha-btn" aria-haspopup="dialog" title="Fecha y hora de publicación">${ICONO_CALENDARIO}<span class="pm-fecha-t">${escHtml(etiquetaFechaItem(item))}</span></button>
         <select class="pm-alcance pm-bar-alcance" aria-label="Producto, servicio o grupo del anuncio" title="Producto, servicio o grupo">${opcionesAlcanceDe(item.producto_id, item.grupo_id)}</select>
+        <div class="pm-pills pm-bar-fmt" id="pm-formatos"></div>
+        <div class="pm-redes-ic" id="pm-redes">${REDES.map(([k,n])=>`<button type="button" class="pm-red${redesDe(item).includes(k)?' on':''}" data-red="${k}" title="${n}" aria-label="${n}" aria-pressed="${redesDe(item).includes(k)?'true':'false'}">${ICONOS_RED[k]||n}</button>`).join('')}</div>
       </div>
       <div class="pm-body">
         <div class="pm-form">
-          <div class="pm-fila-pills">
-            <div class="pm-sec"><div class="pm-label">Formato</div>
-              <div class="pm-pills" id="pm-formatos"></div></div>
-            <div class="pm-sec"><div class="pm-label">Redes donde se publica</div>
-              <div class="pm-redes-ic" id="pm-redes">${REDES.map(([k,n])=>`<button type="button" class="pm-red${redesDe(item).includes(k)?' on':''}" data-red="${k}" title="${n}" aria-label="${n}" aria-pressed="${redesDe(item).includes(k)?'true':'false'}">${ICONOS_RED[k]||n}</button>`).join('')}</div></div>
-          </div>
-
           <section class="pm-bloque" id="pm-b-links"><div class="pm-links" id="pm-links"></div></section>
           <section class="pm-bloque" id="pm-b-nube"><div class="pm-bloque-t">📁 Archivos del anuncio</div><div id="pm-nube"></div></section>
 

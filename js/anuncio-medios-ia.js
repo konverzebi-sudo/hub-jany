@@ -8,7 +8,7 @@
   var API = '/api/consultor-financiero';
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var FI = function () { return g.FormatosImagen; };
-  var REFS_MAX = { imagen: 6, video: 3 };
+  var REFS_MAX = { imagen: 6, carrusel: 6, video: 3 };
   // [recorte en FormatosImagen, tamaño que entiende el servidor, nombre]
   var TAMANOS = [['cuadrada', 'cuadrado', 'Cuadrada 1:1'], ['carrusel', 'post', 'Vertical 4:5'], ['historia', 'historia', 'Historia / Reel 9:16']];
   var estado = {}; // por anuncio+tipo: { refs:[], tamano, segundos }
@@ -17,7 +17,7 @@
 
   function st(item, tipo) {
     var k = item.id + ':' + tipo;
-    if (!estado[k]) estado[k] = { refs: [], tamano: 'cuadrada', segundos: 10 };
+    if (!estado[k]) estado[k] = { refs: [], tamano: 'cuadrada', segundos: 10, laminas: 3 };
     return estado[k];
   }
   function robot(t) { var r = g.__jnPensando; if (!r) return; if (t) r.mostrar(t); else r.ocultar(); }
@@ -122,6 +122,46 @@
         .then(function (b) { return guardarEnDrive(out, o, b, nom, 'Imagen IA'); })
         .then(function () { e.target.disabled = false; });
     });
+  }
+
+  // ─── Carrusel: láminas en orden; desde la 2 se manda la 1 como guía de estilo para que todas combinen ───
+  function crearCarrusel(host, o) {
+    var item = o.item, s = st(item, 'carrusel'), out = host.querySelector('.amia-out'), btn = host.querySelector('[data-amia-go]');
+    var prompt = (item.prompt_imagen || '').trim(), total = s.laminas, imgs = [];
+    out.hidden = false;
+    if (!prompt) { out.textContent = '⚠️ Primero arma la idea del carrusel.'; return; }
+    var pintar = function () {
+      out.innerHTML = '<div class="amia-res" style="flex-wrap:wrap;gap:10px">' + Array.from({ length: total }, function (_, i) {
+        return imgs[i] ? '<img src="' + imgs[i] + '" alt="Lámina ' + (i + 1) + '" style="width:min(200px,44%)">' : '<div style="width:min(200px,44%);aspect-ratio:4/5;border-radius:10px;background:#333;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px">' + (i < imgs.length ? '⚠️' : 'Diseñando ' + (i + 1) + '/' + total + '…') + '</div>';
+      }).join('') + '</div>';
+    };
+    var pedir = function (n) {
+      var body = {
+        agente: 'diseno-imagen', cliente: o.cliente, marca: g.MarcaLogo ? g.MarcaLogo.payload(o.cliente) : undefined, tamano: 'carrusel',
+        prompt: 'Idea visual: ' + prompt, lamina: { n: n, total: total },
+        post: { titulo: item.titulo || item.hook || '', productoId: item.producto_id || '', formato: 'carrusel', contexto: [item.hook, item.copy_publicacion].filter(Boolean).join('\n\n').slice(0, 2500) }
+      };
+      if (s.refs.length) body.imagen = { mediaType: s.refs[(n - 1) % s.refs.length].mediaType, data: s.refs[(n - 1) % s.refs.length].data };
+      if (n > 1 && imgs[0]) body.estilo = { mediaType: 'image/png', data: imgs[0].split(',')[1] };
+      return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        .then(function (r) { return r.json().catch(function () { return null; }).then(function (d) { if (!r.ok || !d || !d.image) throw new Error((d && d.error) || 'No se pudo crear la lámina ' + n + '.'); return FI() && FI().ajustar ? FI().ajustar(d.image, 'carrusel') : d.image; }); });
+    };
+    btn.disabled = true; pintar(); robot('Diseñando tu carrusel…');
+    var cadena = Promise.resolve();
+    for (var n = 1; n <= total; n++) (function (n) { cadena = cadena.then(function () { return pedir(n).then(function (u) { imgs[n - 1] = u; pintar(); }); }); })(n);
+    cadena.then(function () {
+      var base = o.nombreBase() || 'anuncio';
+      out.insertAdjacentHTML('beforeend', '<div class="amia-fila"><button type="button" class="amia-sec" data-amia-todas>Descargar todas ↓</button><button type="button" class="amia-go" data-amia-drive>Guardar en mi Drive y usarlas en el anuncio</button><button type="button" class="amia-sec" data-amia-otra>↻ Otra versión</button></div><div class="amia-est" data-amia-aviso></div>');
+      out.querySelector('[data-amia-todas]').addEventListener('click', function () { imgs.forEach(function (u, i) { var a = document.createElement('a'); a.href = u; a.download = base + '-lamina-' + (i + 1) + '.png'; a.click(); }); });
+      out.querySelector('[data-amia-otra]').addEventListener('click', function () { crearCarrusel(host, o); });
+      out.querySelector('[data-amia-drive]').addEventListener('click', function (e) {
+        e.target.disabled = true;
+        imgs.reduce(function (p, u, i) { return p.then(function () { return fetch(u).then(function (r) { return r.blob(); }).then(function (b) { return guardarEnDrive(out, o, b, base + '-lamina-' + (i + 1) + '.png', 'Carrusel ' + (i + 1)); }); }); }, Promise.resolve())
+          .then(function () { e.target.disabled = false; });
+      });
+    }).catch(function (e) {
+      out.insertAdjacentHTML('beforeend', '<div class="amia-est">⚠️ ' + esc(/OPENAI_API_KEY/i.test(e.message) ? 'La creación de imágenes todavía no está activada en este hub.' : e.message) + '</div>');
+    }).then(function () { btn.disabled = false; robot(''); });
   }
 
   // ─── Drive: el archivo se guarda en «Anuncios (Campañas)» y queda como link del anuncio (se ve en la vista previa) ───
@@ -323,17 +363,18 @@
   function montar(host, o) {
     if (!host) return;
     css();
-    var item = o.item, tipo = o.tipo, s = st(item, tipo), video = tipo === 'video';
+    var item = o.item, tipo = o.tipo, s = st(item, tipo), video = tipo === 'video', carr = tipo === 'carrusel';
     var segs = []; for (var n = 4; n <= 30; n++) segs.push(n);
     host.innerHTML = '<div class="amia">' +
-      '<p class="amia-t">' + (video ? '🎬 Hacer el video aquí' : '🎨 Crear la imagen aquí') + '</p>' +
+      '<p class="amia-t">' + (video ? '🎬 Paso 2 de 2: hacer el video' : carr ? '🗂️ Paso 2 de 2: diseñar el carrusel' : '🎨 Paso 2 de 2: crear la imagen') + '</p>' +
       '<p class="amia-sub">' + (video ? 'Con el prompt de arriba. Se cobra de tus créditos del Hub de Jefes solo cuando pulses «Hacer video». Tu logo se pone al final, encima del video.' : 'Con el prompt de arriba y la identidad de tu marca. Tu logo se pone según «Agregar logotipo».') + '</p>' +
       (video
         ? '<div class="amia-fila"><label for="amia-seg-' + esc(item.id) + '"><b>Duración</b></label><select id="amia-seg-' + esc(item.id) + '" data-amia-seg>' + segs.map(function (n) { return '<option value="' + n + '"' + (n === s.segundos ? ' selected' : '') + '>' + n + ' segundos</option>'; }).join('') + '</select><span class="amia-hint">Más de 15 s necesita fotos de referencia.</span></div>'
+        : carr ? '<div class="amia-fila"><b>Láminas</b> <select data-amia-lam>' + [2, 3, 4, 5, 6].map(function (n) { return '<option value="' + n + '"' + (n === s.laminas ? ' selected' : '') + '>' + n + ' láminas</option>'; }).join('') + '</select><span class="amia-hint">Vertical 4:5. Todas con el mismo estilo.</span></div>'
         : '<div class="amia-fila">' + TAMANOS.map(function (t) { return '<button type="button" class="amia-pill' + (s.tamano === t[0] ? ' on' : '') + '" data-amia-tam="' + t[0] + '">' + t[2] + '</button>'; }).join('') + '</div>') +
       '<div class="amia-fila"><b>Fotos de referencia</b> <span class="amia-hint">(opcional, hasta ' + REFS_MAX[tipo] + ': tu producto, tu lugar, tu persona)</span></div>' +
       '<div class="amia-refs" tabindex="0"></div>' +
-      '<div class="amia-fila" style="margin-top:12px"><button type="button" class="amia-go" data-amia-go>' + (video ? '🎬 Hacer video con este prompt' : '🎨 Crear imagen') + '</button></div>' +
+      '<div class="amia-fila" style="margin-top:12px"><button type="button" class="amia-go" data-amia-go>' + (video ? '🎬 Hacer video con este prompt' : carr ? '🗂️ Crear carrusel' : '🎨 Crear imagen') + '</button></div>' +
       '<div class="amia-out" hidden></div></div>';
     pintarRefs(host, item, tipo);
     var refs = host.querySelector('.amia-refs');
@@ -349,9 +390,11 @@
       if (x) { s.refs.splice(+x.dataset.amiaX, 1); pintarRefs(host, item, tipo); return; }
       var t = e.target.closest('[data-amia-tam]');
       if (t) { s.tamano = t.dataset.amiaTam; host.querySelectorAll('[data-amia-tam]').forEach(function (b) { b.classList.toggle('on', b === t); }); return; }
-      if (e.target.closest('[data-amia-go]')) { if (video) hacerVideo(host, o); else crearImagen(host, o); }
+      if (e.target.closest('[data-amia-go]')) { if (video) hacerVideo(host, o); else if (carr) crearCarrusel(host, o); else crearImagen(host, o); }
     });
     var sel = host.querySelector('[data-amia-seg]');
+    var lam = host.querySelector('[data-amia-lam]');
+    if (lam) lam.addEventListener('change', function () { s.laminas = parseInt(lam.value, 10) || 3; });
     if (sel) sel.addEventListener('change', function () { s.segundos = parseInt(sel.value, 10) || 10; });
     if (video) reanudar(host, o);
   }
