@@ -355,14 +355,53 @@
       host.querySelectorAll('.nube-ex-tab').forEach(function (b) { b.classList.toggle('activo', b.dataset.k === actual.k); b.setAttribute('aria-selected', String(b.dataset.k === actual.k)); });
       $('.nube-ex-dest').textContent = 'Se guardan en: Hub de Jefes / ' + actual.ruta.join(' / ');
     }
+    // Vista previa: las imágenes se cargan al verse en pantalla; los videos, al tocar «Ver».
+    // Los archivos se guardan en memoria por id para no volver a bajarlos al cambiar de carpeta.
+    var vistas = {};
+    var observador = null;
+    function cargarVista(slot) {
+      var id = slot.dataset.id, tipo = slot.dataset.tipo;
+      function pintar(u) {
+        slot.classList.toggle('nube-ex-vista-video', tipo === 'video');
+        slot.innerHTML = tipo === 'video' ? '<video src="' + u + '" controls playsinline preload="metadata"></video>' : '<img src="' + u + '" alt="">';
+      }
+      if (vistas[id]) return pintar(vistas[id]);
+      if (slot.dataset.cargando) return;
+      slot.dataset.cargando = '1';
+      slot.innerHTML = '<span class="nube-ex-cargando">Cargando…</span>';
+      bajarBlob(id).then(function (b) {
+        var u = URL.createObjectURL(b); vistas[id] = u; delete slot.dataset.cargando; pintar(u);
+      }).catch(function () {
+        delete slot.dataset.cargando;
+        slot.innerHTML = tipo === 'video' ? '<button type="button" class="nube-ex-ver">▶ Ver</button>' : '<span class="nube-ex-cargando">Sin vista</span>';
+      });
+    }
+    function pintarVistas() {
+      if (observador) observador.disconnect();
+      observador = ('IntersectionObserver' in window) ? new IntersectionObserver(function (entradas) {
+        entradas.forEach(function (en) { if (en.isIntersecting) { observador.unobserve(en.target); cargarVista(en.target); } });
+      }, { rootMargin: '150px' }) : null;
+      lista.querySelectorAll('.nube-ex-vista[data-tipo="imagen"]').forEach(function (s) {
+        if (vistas[s.dataset.id]) return; // ya pintada arriba
+        if (observador) observador.observe(s); else cargarVista(s);
+      });
+    }
+    function filaHTML(f) {
+      var tipo = /^image\//.test(f.mimeType || '') ? 'imagen' : (/^video\//.test(f.mimeType || '') ? 'video' : '');
+      var vista = tipo === 'video' ? '<span class="nube-ex-vista" data-id="' + esc(f.id) + '" data-tipo="video"><button type="button" class="nube-ex-ver">▶ Ver</button></span>'
+        : tipo === 'imagen' ? '<span class="nube-ex-vista" data-id="' + esc(f.id) + '" data-tipo="imagen"></span>'
+        : '<span class="nube-ex-vista nube-ex-vista-no"></span>';
+      return '<div class="nube-ex-fila">' + vista + '<span class="nube-ex-nom">' + esc(f.name) + '</span><span class="nube-ex-tam">' + tamano(f.size) + '</span>' +
+        '<button type="button" class="pb-btn-borde nube-ex-bajar" data-id="' + esc(f.id) + '" data-nom="' + esc(f.name) + '">Descargar</button></div>';
+    }
     function refrescar() {
       aviso('Cargando…'); lista.innerHTML = ''; estado.classList.remove('nube-ex-falta');
       return listar(actual.ruta).then(function (fs) {
         aviso(fs.length ? '' : 'Esta carpeta está vacía.');
-        lista.innerHTML = fs.map(function (f) {
-          return '<div class="nube-ex-fila"><span class="nube-ex-nom">' + esc(f.name) + '</span><span class="nube-ex-tam">' + tamano(f.size) + '</span>' +
-            '<button type="button" class="pb-btn-borde nube-ex-bajar" data-id="' + esc(f.id) + '" data-nom="' + esc(f.name) + '">Descargar</button></div>';
-        }).join('');
+        lista.innerHTML = fs.map(filaHTML).join('');
+        // Las vistas ya bajadas se pintan de una vez; el resto espera a verse.
+        lista.querySelectorAll('.nube-ex-vista[data-tipo]').forEach(function (s) { if (vistas[s.dataset.id]) cargarVista(s); });
+        pintarVistas();
       }).catch(function (e) {
         // Sin permiso: el aviso se resalta y, si se toca, abre el permiso de Google.
         var sesion = e.message === 'sesion';
@@ -380,6 +419,8 @@
         .catch(function (e) { aviso(e.message === 'sesion' ? 'Conecta tu Drive primero.' : 'No se pudo subir todo. Revisa e intenta de nuevo.'); });
     }
     host.addEventListener('click', function (e) {
+      var ver = e.target.closest('.nube-ex-ver');
+      if (ver) { cargarVista(ver.parentNode); return; }
       var t = e.target.closest('[data-k]');
       if (t && t.classList.contains('nube-ex-tab')) {
         actual = AREAS.filter(function (a) { return a.k === t.dataset.k; })[0];
