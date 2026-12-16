@@ -536,7 +536,7 @@
   .ed-cuadro-box{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:90px;border:2px dashed var(--line);border-radius:16px;background:var(--surface-2);overflow:hidden;cursor:pointer;text-align:center;}
   .ed-cuadro-box:hover,.ed-cuadro-box.soltando{border-color:var(--accent-text);background:var(--accent-soft);}
   @media (max-width:600px){.ed-dos{grid-template-columns:1fr;}}
-  .ed-cuadro-box img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+  .ed-cuadro-box img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;cursor:grab;}
   .ed-cuadro-box img[hidden],.ed-cuadro-vacio[hidden]{display:none;}
   .ed-cuadro-vacio{font-family:'Barlow',sans-serif;font-size:14px;color:var(--text-dim);padding:12px;}
   .ed-cobro-aviso{font-size:15px;}
@@ -4438,6 +4438,7 @@ function enlazarMaterial(ov){
   ov.addEventListener('dragover',e=>{ if(!conArchivos(e)) return; e.preventDefault(); e.dataTransfer.dropEffect='copy'; });
   ov.addEventListener('dragleave',e=>{ if(!conArchivos(e)) return; capas=Math.max(0,capas-1); if(!capas) ov.classList.remove('soltando'); });
   ov.addEventListener('drop',e=>{
+    if(e.__jhCuadro){ capas=0; ov.classList.remove('soltando'); return; } // ya lo tomó el cuadro de Miniatura o Material
     if(!conArchivos(e)) return;
     e.preventDefault(); capas=0; ov.classList.remove('soltando');
     const f = Array.from(e.dataTransfer.files||[]).find(x=>/^(video|image)\//.test(x.type));
@@ -4470,11 +4471,9 @@ async function ponerArchivoEnPost(file, desdeClic){
   if(ctx.id) videosPorPost.set(ctx.id, file);
   actualizarPreviewEditor();
   if(ctx.pintarMaterial) ctx.pintarMaterial();
-  { // La miniatura pasa a ser una foto del video (o la imagen) que se acaba de poner.
+  if(!ctx.archivoLocal.esVideo && !ctx.draft.miniatura){ // la miniatura es la foto de portada: solo se llena con una imagen y si no había
     try{
-      const mini = ctx.archivoLocal.esVideo
-        ? await reducirDataURL('data:image/jpeg;base64,'+(await fotogramasDeVideo(file,1))[0].data)
-        : await comprimirMiniatura(file);
+      const mini = await comprimirMiniatura(file);
       if(mini && editorCtx===ctx){ ctx.draft.miniatura = mini; const img=document.getElementById('ed-mini-img'); if(img){ img.src=mini; img.hidden=false; } actualizarPreviewEditor(); }
     }catch(e){}
   }
@@ -5720,15 +5719,32 @@ function enlazarEditor(ov){
       c.addEventListener('dragover',e=>{ e.preventDefault(); c.classList.add('soltando'); });
       c.addEventListener('dragleave',()=>c.classList.remove('soltando'));
     });
+    const tipos=e=>Array.from(e.dataTransfer?.types||[]);
+    // Miniatura: una imagen de tu compu, o el material del post arrastrado (si es video, se toma una foto de él).
     cajaMini.addEventListener('drop',async e=>{
-      e.preventDefault(); cajaMini.classList.remove('soltando');
-      const f=[...(e.dataTransfer.files||[])].find(x=>/^image\//.test(x.type)); if(!f) return;
-      draft.miniatura=(await comprimirMiniatura(f))||draft.miniatura; refMini();
+      e.preventDefault(); e.__jhCuadro=true; cajaMini.classList.remove('soltando');
+      if(tipos(e).includes('text/x-mat-local') && editorCtx && editorCtx.archivoLocal){
+        const loc=editorCtx.archivoLocal;
+        const mini=loc.esVideo ? await reducirDataURL('data:image/jpeg;base64,'+(await fotogramasDeVideo(loc.file,1))[0].data).catch(()=>null) : await comprimirMiniatura(loc.file);
+        if(mini){ draft.miniatura=mini; refMini(); actualizarPreviewEditor(); }
+        return;
+      }
+      const f=[...(e.dataTransfer.files||[])].find(x=>/^image\//.test(x.type));
+      if(!f){ const t=ov.querySelector('#ed-mini-txt'); if(t) t.textContent='📷 La miniatura es una imagen (foto de portada)'; return; }
+      draft.miniatura=(await comprimirMiniatura(f))||draft.miniatura; refMini(); actualizarPreviewEditor();
     });
-    cajaMat.addEventListener('drop',e=>{
-      e.preventDefault(); cajaMat.classList.remove('soltando');
+    // Material: un archivo de tu compu, o la miniatura arrastrada.
+    cajaMat.addEventListener('drop',async e=>{
+      e.preventDefault(); e.__jhCuadro=true; cajaMat.classList.remove('soltando');
+      if(tipos(e).includes('text/x-jh-mini') && draft.miniatura){
+        const blob=await (await fetch(draft.miniatura)).blob();
+        ponerArchivoEnPost(new File([blob],'miniatura.jpg',{type:blob.type||'image/jpeg'}), true);
+        return;
+      }
       const f=(e.dataTransfer.files||[])[0]; if(f) ponerArchivoEnPost(f, true);
     });
+    const imgMini=ov.querySelector('#ed-mini-img');
+    if(imgMini){ imgMini.draggable=true; imgMini.addEventListener('dragstart',e=>{ e.dataTransfer.setData('text/x-jh-mini','1'); e.dataTransfer.effectAllowed='copy'; }); }
   }
   // Selector de emojis: se insertan donde está el cursor del copy (pausas visuales, listas numeradas, flechas…).
   const btnEmoji=ov.querySelector('#ed-emoji');
