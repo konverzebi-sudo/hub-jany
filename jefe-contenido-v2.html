@@ -4762,7 +4762,7 @@ function pintarProgresoVideo(out, transcurrido, estado, pctFijo){
   out.querySelector('.ed-vid-txt').textContent=frase;
   out.querySelector('.ed-vid-relleno').style.width=pct+'%';
   out.querySelector('.ed-vid-barra').setAttribute('aria-valuenow', String(pct));
-  out.querySelector('.ed-vid-pct').textContent=pct+'%';
+  out.querySelector('.ed-vid-pct').textContent=pct+'%'+(pctFijo==null?' · lleva '+Math.max(1,Math.round(transcurrido/60000))+' min':'');
   const robot=window.__jnPensando; if(robot) robot.mostrar(frase);
 }
 function errorSinReintentar(msg){ const e=new Error(msg); e.reintentar=false; return e; }
@@ -4770,14 +4770,23 @@ function errorReintentar(msg){ const e=new Error(msg); e.reintentar=true; return
 // Espera el video de un pedido ya enviado. Devuelve la URL.
 // Error con reintentar=true: el pedido sigue pendiente y se retoma al abrir el post.
 async function esperarVideo(id, inicio){
+  let fallas=0; // respuestas seguidas que no se entienden: si se juntan, se avisa en vez de esperar en silencio
   for(let i=0;i<VIDEO_ESPERA_VUELTAS;i++){
     await esperarUnPoco(10000);
     const v=videosEnCurso.get(id); if(!v) throw errorSinReintentar('Se canceló la espera del video.');
-    let s;
+    let s=null;
     try{
       const e=await fetch(API_IMAGEN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agente:'diseno-higgsfield',accion:'estado',id,cliente:CLIENTE_ID})});
-      s=await e.json().catch(()=>({}));
-    }catch(netErr){ continue; } // se cortó la conexión: vuelve a intentar en 10 s
+      const txt=await e.text();
+      try{ s=JSON.parse(txt); }catch(_){ s=null; }
+      if(s && typeof s!=='object') s=null;
+    }catch(netErr){ s=null; } // se cortó la conexión
+    if(!s || (!s.error && !s.estado)){
+      fallas++;
+      if(fallas>=6) throw errorReintentar('No pude consultar cómo va el video: el servidor no está respondiendo bien. El pedido sigue guardado; vuelve a abrir este post en unos minutos.');
+      continue;
+    }
+    fallas=0;
     if(s.error) throw errorReintentar(s.error);
     if(s.estado==='completed' && s.video){ pintarProgresoVideo(v.out, 0, 'completed', 100); return s.video; }
     if(s.estado==='nsfw') throw errorSinReintentar('El video no pasó la revisión de contenido. No se cobraron créditos.');
