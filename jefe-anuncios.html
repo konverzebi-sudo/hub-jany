@@ -318,6 +318,16 @@
   .pm-dialog{background:#fff;border-radius:26px;width:min(1100px,100%);max-height:94vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.35);}
   .pm-head{display:flex;align-items:flex-start;gap:10px;padding:22px 26px 14px;}
   .pm-head-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px;}
+  .pm-folio{align-self:flex-start;background:#F1FBCB;border:1px solid #DDF59A;color:#1A1A1A;border-radius:999px;padding:3px 12px;font:700 13px 'Barlow',sans-serif;letter-spacing:.02em;}
+  .eco-lugar{border:1px solid #E5E5E5;border-radius:16px;padding:14px 16px;margin:10px 0;background:#fff;}
+  .eco-lugar-t{font:800 15px 'Inter Tight',sans-serif;margin-bottom:10px;}
+  .eco-pasos{display:flex;align-items:stretch;gap:6px;flex-wrap:wrap;}
+  .eco-paso{flex:1;min-width:120px;border:1.5px solid #E5E5E5;border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;font-family:'Barlow',sans-serif;}
+  .eco-paso small{color:#5D6055;}
+  .eco-paso.on{border-color:#1A1A1A;background:var(--accent,#C0F800);}
+  .eco-paso em{font-style:normal;font-weight:700;font-size:12px;}
+  .eco-flecha{align-self:center;color:#5D6055;}
+  .eco-camp{margin:10px 0;font-family:'Barlow',sans-serif;}
   .pm-titulo{font-size:26px !important;}
   .pm-chips{display:flex;gap:8px;flex-wrap:wrap;}
   .pm-icon-btn{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:16px;color:var(--text-dim);flex-shrink:0;}
@@ -2753,6 +2763,20 @@ function proponerCampanaParaLote(ids){
   });
 }
 
+// Dónde está este anuncio dentro del ecosistema (el mapa de la parte 3): en qué etapa del cliente (frío, tibio, caliente),
+// en qué campaña y en qué mercado; con un botón para verlo en el mapa.
+function lugarEnEcosistemaHtml(item, camps){
+  const fases = [['adquisicion','Apenas nos conocen','frío'],['consideracion','Ya nos conocen','tibio'],['conversion','Tomar acción','caliente']];
+  const pasos = fases.map(([k,t,temp])=>`<div class="eco-paso${item.etapa===k?' on':''}"><b>${t}</b><small>${temp}</small>${item.etapa===k?'<em>📍 Este anuncio</em>':''}</div>`).join('<span class="eco-flecha" aria-hidden="true">→</span>');
+  const enCamp = camps.map(c=>{
+    const cj = (c.conjuntos||[]).findIndex(x=>(x.anuncios_ids||[]).includes(item.id));
+    return `Campaña ${numeroCampana(c)}${objetivoTextoCampana(c) ? ' · '+escHtml(objetivoTextoCampana(c)) : ''}${cj>=0 ? ' · Mercado #'+(cj+1) : ''}`;
+  }).join('<br>');
+  return `<div class="eco-lugar"><div class="eco-lugar-t">📍 Dónde está este anuncio en tu ecosistema</div>
+    <div class="eco-pasos">${pasos}</div>
+    ${enCamp ? `<p class="eco-camp">${enCamp}</p>` : ''}
+    <button type="button" class="res-btn res-btn-white" data-ir-estructura>Verlo en el Ecosistema (parte 3) →</button></div>`;
+}
 // "Ver la campaña" dentro del anuncio: el mapa de su campaña y cuál es este anuncio; si todavía no está en ninguna, permite ponerlo.
 let campanaVistaAbierta = new Set();
 function pintarCampanaDelAnuncio(item, modal){
@@ -2761,13 +2785,14 @@ function pintarCampanaDelAnuncio(item, modal){
   const camps = campanasDeAnuncio(item.id);
   let cuerpo = '';
   if(abierta){
+    cuerpo = lugarEnEcosistemaHtml(item, camps);
     if(camps.length){
       // previsualización de la campaña en el formato de tres columnas: objetivo con su ícono, público de cada conjunto y anuncios
-      cuerpo = camps.map(c=>`<div class="campana-resumen mapa-lectura">
+      cuerpo += camps.map(c=>`<div class="campana-resumen mapa-lectura">
         <div class="res-top"><span class="res-pill-white">Campaña ${numeroCampana(c)}</span>${c.fecha_inicio ? `<span class="res-fecha-lect">Inicio: ${escHtml(c.fecha_inicio)}</span>` : ''}<button type="button" class="res-btn res-btn-white" data-ir-estructura data-camp="${c.id}">Abrir en Estructura de Ads →</button></div>
         <div class="res-mapa">${htmlMapaColumnas(c, { anuncioId:item.id })}</div></div>`).join('');
     } else {
-      cuerpo = `<div class="pm-camp-vacio"><p>Este anuncio todavía no está en ninguna campaña.</p>
+      cuerpo += `<div class="pm-camp-vacio"><p>Este anuncio todavía no está en ninguna campaña.</p>
         <div class="pm-camp-add"><select data-camp-destino>
           <option value="">🆕 Crear una campaña nueva con este anuncio</option>
           ${estructuras.map((c,i)=>{ const ok = campanaAcepta(c, [item.id]); return `<option value="${c.id}"${ok?'':' disabled'}>➕ Agregar a: ${escHtml(etiquetaCampana(c,i))}${ok?'':' — no se puede: '+motivoNoAcepta(c)}</option>`; }).join('')}
@@ -2775,7 +2800,7 @@ function pintarCampanaDelAnuncio(item, modal){
     }
   }
   const mapa = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="8.5" y="14" width="7" height="7" rx="1.5"/><path d="M6.5 10v2.5h11V10M12 12.5V14"/></svg>';
-  box.innerHTML = `<button type="button" class="pm-pill pm-meta-btn${abierta?' on':''}" data-ver-campana aria-expanded="${abierta?'true':'false'}">${mapa}<span>Estructura de campaña</span><em class="pm-camp-est">${camps.length ? camps.length+(camps.length>1?' campañas':' campaña') : 'sin campaña todavía'}</em><span class="pm-meta-car">▾</span></button>${abierta ? `<div class="meta-fields-box">${cuerpo}</div>` : ''}`;
+  box.innerHTML = `<button type="button" class="pm-pill pm-meta-btn${abierta?' on':''}" data-ver-campana aria-expanded="${abierta?'true':'false'}">${mapa}<span>Ecosistema de la campaña</span><em class="pm-camp-est">${camps.length ? camps.length+(camps.length>1?' campañas':' campaña') : 'sin campaña todavía'}</em><span class="pm-meta-car">▾</span></button>${abierta ? `<div class="meta-fields-box">${cuerpo}</div>` : ''}`;
   box.querySelector('[data-ver-campana]').addEventListener('click',()=>{ if(abierta) campanaVistaAbierta.delete(item.id); else campanaVistaAbierta.add(item.id); pintarCampanaDelAnuncio(item); });
   box.querySelectorAll('[data-ir-estructura]').forEach(b=>b.addEventListener('click',()=>{ if(b.dataset.camp) estSelId = b.dataset.camp; cerrarPostModal(); irATab('estructura'); }));
   const ag = box.querySelector('[data-camp-agregar]');
@@ -3553,7 +3578,8 @@ function metaFieldsHtml(item){
   const copiar = (campo, nombre)=>`<button type="button" class="copy-field-btn copy-ic" data-copy-target="${campo}" data-id="${item.id}" title="Copiar ${nombre}" aria-label="Copiar ${nombre}">${ICONO_COPIAR}</button>`;
   return `
     <div class="meta-wrap">
-      <button type="button" class="pm-pill pm-meta-btn" id="pm-meta-toggle" data-caja="pm-meta-box" aria-expanded="false" aria-controls="pm-meta-box">${ICONOS_SVG.meta}<span>Meta Ads</span>${metaIncompleta(item) ? '<i class="pm-meta-falta" title="Faltan campos">●</i>' : ''}<span class="pm-meta-car">▾</span></button>
+      <button type="button" class="pm-pill pm-meta-btn pm-ir-bm" data-ir-bm title="Abrir tu Business Manager (link de trabajo de la barra izquierda)">${ICONOS_SVG.meta}<span>Meta Ads</span><span class="pm-meta-car">↗</span></button>
+      <button type="button" class="pm-pill pm-meta-btn" id="pm-meta-toggle" data-caja="pm-meta-box" aria-expanded="false" aria-controls="pm-meta-box">✏️<span>Campos para Meta Ads</span>${metaIncompleta(item) ? '<i class="pm-meta-falta" title="Faltan campos">●</i>' : ''}<span class="pm-meta-car">▾</span></button>
       <div class="meta-fields-box" id="pm-meta-box" hidden>
         <p class="meta-fields-title">Campos de Meta Ads Manager (Contenido → Texto)</p>
         <div class="detail-field">
@@ -4425,6 +4451,7 @@ function abrirPostModal(id){
     <div class="pm-dialog" role="dialog" aria-modal="true">
       <div class="pm-head">
         <div class="pm-head-main">
+          <div class="pm-folio" title="Código del anuncio (así se llaman sus archivos en Drive)">🏷️ ${escHtml(nombreArchivoAnuncio(item))}</div>
           <textarea class="gancho-input pm-titulo" data-id="${item.id}" data-field="titulo" rows="1">${escHtml(item.titulo)}</textarea>
         </div>
         <button type="button" class="pm-icon-btn" id="pm-del" title="Eliminar campaña">🗑</button>
@@ -4458,7 +4485,6 @@ function abrirPostModal(id){
               <div class="pm-copy-izq">
                 ${promptFieldHtml(item,'copy_publicacion','Copy para publicar (puedes editarlo aquí)')}
                 <div id="pm-copy-redes"></div>
-                ${visualFieldsHtml(item)}
                 ${metaFieldsHtml(item)}
                 <div class="meta-wrap" id="pm-campana"></div>
               </div>
@@ -4509,13 +4535,13 @@ function abrirPostModal(id){
   bindFormatos(item, el);
   const fechaBtn = el.querySelector('#pm-fecha-btn');
   if(fechaBtn) fechaBtn.addEventListener('click',()=>abrirFechaPicker(fechaBtn, item));
-  // botones "Visual sugerido" y "Meta Ads": cada uno abre y cierra su caja de campos
-  el.querySelectorAll('.pm-meta-btn[data-caja]').forEach(btn=>btn.addEventListener('click',()=>{
-    const caja = el.querySelector('#'+btn.dataset.caja); if(!caja) return;
-    const abrir = caja.hidden;
-    caja.hidden = !abrir; btn.classList.toggle('on', abrir); btn.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+  // «Meta Ads» abre tu Business Manager (link de trabajo de la barra izquierda, el mismo de aquí arriba).
+  el.querySelectorAll('[data-ir-bm]').forEach(b=>b.addEventListener('click',()=>{
+    const url = linkHref(linkBM);
+    if(url){ window.open(url, '_blank', 'noopener'); return; }
+    mostrarToast('Primero pega el link de tu <b>Business Manager</b> en los links de trabajo (barra de la izquierda o el círculo de Meta de arriba).');
   }));
-  // botones "Visual sugerido" y "Meta Ads": cada uno abre y cierra su caja de campos
+  // botones de campos: cada uno abre y cierra su caja
   el.querySelectorAll('.pm-meta-btn[data-caja]').forEach(btn=>btn.addEventListener('click',()=>{
     const caja = el.querySelector('#'+btn.dataset.caja); if(!caja) return;
     const abrir = caja.hidden;
