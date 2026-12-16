@@ -4669,16 +4669,31 @@ async function hacerVideoPost(box){
   const cuerpo=[d.gancho,d.caption,d.guion,d.notas,d.promptVideo].map(limpio).filter(Boolean).join('\n\n');
   out.hidden=false;
   if(!cuerpo && !idea){ out.textContent='⚠️ Escribe primero el título o el caption del post.'; return; }
+  // Imágenes de referencia que la persona puso en la caja (máx. 3, reducidas para que el pedido no pese de más).
+  const imagenes=[];
+  for(const a of ((editorCtx.medioAdj||{}).video||[])){
+    for(const im of (a.imgs||[])){
+      if(imagenes.length>=3) break;
+      const red=await reducirDataURL('data:'+im.mediaType+';base64,'+im.data,1024,0.85).catch(()=>null);
+      if(red) imagenes.push({mediaType:'image/jpeg', data:red.split(',')[1]});
+    }
+  }
+  // Composición: la forma de la división se escribe explícita, según lo que pidió la persona.
+  const dividida=/arriba\s*y\s*abajo|mitad\s+(de\s+)?arriba|parte\s+de\s+arriba/i.test(idea) ? 'Pantalla dividida HORIZONTAL: mitad superior y mitad inferior. NUNCA izquierda y derecha.'
+    : /izquierda|derecha/i.test(idea) ? 'Pantalla dividida VERTICAL: mitad izquierda y mitad derecha.' : '';
   const texto=[
     `Video de ${segundos} segundos. Debe verse completo de inicio a fin dentro de esos ${segundos} segundos: la idea empieza, se desarrolla y cierra antes de que termine el video, sin cortes a la mitad.`,
-    idea ? 'Idea y composición obligatorias (respétalas tal cual, incluida la forma de la pantalla dividida):\n'+idea : '',
+    dividida,
+    'Sin letras, palabras, números ni subtítulos escritos dentro del video: el texto se pone después en la edición.',
+    imagenes.length ? 'Usa las imágenes adjuntas como referencia de personas, lugar y producto; no copies su fondo si la composición lo pide.' : '',
+    idea ? 'Idea y composición obligatorias (respétalas tal cual):\n'+idea : '',
     cuerpo ? 'Contexto del post:\n'+cuerpo : ''
   ].filter(Boolean).join('\n\n').slice(0,2000);
   if(!(await confirmarCobroVideo(segundos))){ out.textContent=''; return; }
   btn.disabled=true; out.textContent='⏳ Enviando el video a Higgsfield…';
   const robot=window.__jnPensando; if(robot) robot.mostrar('Tu video se está haciendo…');
   try{
-    const r=await fetch(API_IMAGEN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agente:'diseno-higgsfield',accion:'enviar',confirmar:true,modo:'texto',cliente:CLIENTE_ID,prompt:texto,segundos,formato:'9:16',resolucion:'720p',audio:true})});
+    const r=await fetch(API_IMAGEN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agente:'diseno-higgsfield',accion:'enviar',confirmar:true,modo:'texto',imagenes,cliente:CLIENTE_ID,prompt:texto,segundos,formato:'9:16',resolucion:'720p',audio:true})});
     const data=await r.json().catch(()=>({}));
     if(!r.ok||!data.id) throw new Error(data.error||'No se pudo enviar el video.');
     out.textContent='⏳ Haciendo el video… puede tardar varios minutos.';
