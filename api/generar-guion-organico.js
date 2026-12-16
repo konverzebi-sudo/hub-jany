@@ -721,6 +721,7 @@ module.exports = async function handler(req, res) {
         if (visual && Array.isArray(visual.paleta) && visual.paleta.length) lineas.push('', 'COLORES DE LA MARCA (usa EXACTAMENTE estos colores en la escena, no inventes otros): ' + visual.paleta.slice(0, 8).join(', ') + '.');
       }
       }
+      lineas.push('', 'DISPOSITIVOS REALES (obligatorio): si salen celulares, computadoras, tabletas u otros aparatos, que sean reales y con su tamaño y forma correctos; las manos los agarran de forma natural, con los dedos bien puestos (cinco por mano, sin dedos de más ni fundidos con el aparato); la pantalla se mantiene firme y plana, sin deformarse al moverse; no inventes aparatos ni botones raros.');
       lineas.push('', 'Escribe ahora el prompt de ' + tipo + '.');
       const partes = imagenes.map((img) => ({ type: 'image', source: { type: 'base64', media_type: img.mediaType, data: img.data } }));
       partes.push({ type: 'text', text: lineas.join('\n') });
