@@ -710,7 +710,12 @@ module.exports = async function handler(req, res) {
           '3) NADA ESTÁTICO: dentro de cada toma la cámara o la persona se mueve desde el primer segundo (paneo, zoom, dolly, cámara en mano, persona que gesticula). Prohibido cualquier plano quieto o fijo.',
           '4) DINÁMICA Y HUMOR: al menos un gesto divertido o reacción de personaje, un cambio de ritmo y una transición con energía (corte rápido, match cut, zoom de impacto).',
           '5) SIN TEXTO: sin letras, números, subtítulos ni logotipo dentro del video. Los colores de la marca van en la escena (fondos, bloques, objetos), sin palabras.',
-          '6) Conserva la composición que pidió la persona y cierra dentro de la duración indicada.');
+          '6) Conserva la composición que pidió la persona y cierra dentro de la duración indicada.',
+          'ORDEN DEL PROMPT: las primeras 30 palabras son lo más importante: sujeto + acción + cámara. Después: entorno, estilo y restricciones.',
+          'VOCABULARIO DE CÁMARA (Seedance lo lee directo): usa términos concretos con velocidad, trayectoria y punto final. Ejemplos: "dolly in lento hasta el primer plano del celular", "push in rápido", "handheld follow" (cámara en mano siguiendo a la persona), "crane up" (grúa hacia arriba), "arc shot" (la cámara gira alrededor del sujeto), "pull back wide" (se abre al plano general), "whip pan" (paneo rápido entre dos personajes). Prohibido usar solo palabras de ánimo como "dinámico" o "épico": la cámara necesita un movimiento concreto.',
+          'UNA IDEA POR TOMA: cada toma tiene un solo sujeto, una acción y un movimiento de cámara. No metas dos movimientos a la vez.',
+          'CON IMÁGENES DE REFERENCIA: describe solo el movimiento y la cámara, no lo que ya se ve en la imagen.',
+          'Si el modelo tiene varias tomas en una sola escena, define el ángulo, el movimiento y el tiempo de cada una.');
       {
         const visual = await leerJSON(`${clienteId}:brand-book.visual`).catch(() => null);
         if (visual && Array.isArray(visual.paleta) && visual.paleta.length) lineas.push('', 'COLORES DE LA MARCA (usa EXACTAMENTE estos colores en la escena, no inventes otros): ' + visual.paleta.slice(0, 8).join(', ') + '.');
