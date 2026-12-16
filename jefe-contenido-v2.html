@@ -4471,10 +4471,14 @@ function enlazarMaterial(ov){
   });
 }
 
+// Los avisos de «✅ Listo» se quitan solos a los 5 segundos para que la caja quede limpia; los demás se quedan.
+let avisoSubidaTimer = null;
 function avisoSubidaEditor(html, conBoton){
   const el = document.getElementById('ed-mat-subida');
   if(!el) return null;
+  clearTimeout(avisoSubidaTimer);
   el.hidden = false; el.innerHTML = html;
+  if(/^\u2705/.test(String(html))) avisoSubidaTimer = setTimeout(()=>{ el.hidden = true; el.innerHTML = ''; }, 5000);
   return el;
 }
 // El archivo se ve de inmediato en "Así se verá tu post", se vuelve la miniatura (si no hay) y queda listo para
@@ -4674,6 +4678,20 @@ function enlazarMedios(ov){
     box.querySelector('.ed-medio-dictar-retro').addEventListener('click',e=>dictarEnTexto(e.currentTarget, box.querySelector('.ed-medio-cambios')));
   });
 }
+// La Miniatura del post como imagen para que la IA la lea al armar el prompt (cuando no se agregó otra imagen en la caja).
+async function imagenDeMiniatura(d){
+  const u=(d && d.miniatura) || '';
+  if(!u) return [];
+  try{
+    let url=u;
+    if(!/^data:image\//.test(u)){
+      const b=await (await fetch(u)).blob();
+      url=await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=rej; fr.readAsDataURL(b); });
+    }
+    const red=await reducirDataURL(url,1024,0.85);
+    return red ? [{mediaType:'image/jpeg', data:red.split(',')[1]}] : [];
+  }catch(e){ return []; } // si la miniatura es un link que no se deja leer, se sigue sin ella
+}
 // retro = {cambios, prompt}: mejora el prompt que ya existe con lo que pide la persona (no empieza de cero).
 async function generarPromptMedio(tipo, box, retro){
   const ctx=editorCtx, d=ctx.draft, m=MEDIO_META[tipo];
@@ -4683,6 +4701,9 @@ async function generarPromptMedio(tipo, box, retro){
   // Si no subiste material en esta caja, la IA usa el material de referencia guardado del post.
   const usaRefGuardado=!imagenes.length && Array.isArray(d.refImgs) && d.refImgs.length>0;
   if(usaRefGuardado) imagenes=d.refImgs.map(u=>({mediaType:'image/jpeg', data:u.split(',')[1]}));
+  // Sin material ni referencia guardada: se lee la Miniatura del post.
+  const usaMini=!imagenes.length && !!d.miniatura;
+  if(usaMini) imagenes=await imagenDeMiniatura(d);
   btn.disabled=true; st.textContent=retro?'⏳ Mejorando tu prompt…':'⏳ Creando tu prompt…';
   try{
     const resp=await fetch('/api/generar-guion-organico',{
@@ -4690,7 +4711,7 @@ async function generarPromptMedio(tipo, box, retro){
       body:JSON.stringify({
         cliente:CLIENTE_ID, modo:'prompt-medio', tipo,
         post:{gancho:d.gancho, formato:(FORMATOS_META[d.formato]||{}).label||d.formato, caption:d.caption, guion:d.guion, notas:d.notas},
-        texto:retro?retro.cambios:box.querySelector('.ed-medio-texto').value, imagenes, refGuardado:usaRefGuardado,
+        texto:retro?retro.cambios:box.querySelector('.ed-medio-texto').value, imagenes, refGuardado:usaRefGuardado || (usaMini && imagenes.length>0),
         ...(retro?{prompt_actual:retro.prompt}:{}),
       }),
     });
@@ -4749,14 +4770,17 @@ async function pedirPromptVideo(box, segundos, anterior){
   const idea=limpioTextoVideo((box.querySelector('.ed-medio-texto')||{}).value);
   const cuerpo=[d.gancho,d.caption,d.guion,limpioTextoVideo(d.notas),d.promptVideo].map(limpioTextoVideo).filter(Boolean).join('\n\n');
   if(!anterior && !cuerpo && !idea) throw new Error('Escribe primero el título o el caption del post.');
-  const imagenes=await imagenesDeCaja();
+  let imagenes=await imagenesDeCaja();
+  // Sin imágenes en la caja del video: se lee la Miniatura del post.
+  const usaMini=!imagenes.length && !!d.miniatura;
+  if(usaMini) imagenes=await imagenDeMiniatura(d);
   const texto = anterior
     ? (anterior.cambios || '')
     : `Duración del video: ${segundos} segundos. Debe verse completo de inicio a fin dentro de esos segundos, sin cortes a la mitad.\n\n${idea}`.trim();
   const resp=await fetch('/api/generar-guion-organico',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
     cliente:CLIENTE_ID, modo:'prompt-medio', tipo:'video', mejorar:true, segundos,
     post:{gancho:d.gancho, formato:(FORMATOS_META[d.formato]||{}).label||d.formato, caption:d.caption, guion:d.guion, notas:limpioTextoVideo(d.notas)},
-    texto, prompt_actual: anterior ? anterior.prompt : undefined, imagenes
+    texto, prompt_actual: anterior ? anterior.prompt : undefined, imagenes, refGuardado: usaMini && imagenes.length>0
   })});
   const data=await resp.json().catch(()=>({}));
   if(!resp.ok||!data.text) throw new Error(data.error||'No se pudo armar el prompt del video.');
