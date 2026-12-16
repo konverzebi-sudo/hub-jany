@@ -703,7 +703,17 @@ module.exports = async function handler(req, res) {
       else if (imagenes.length) lineas.push('', 'Las imágenes adjuntas son el MATERIAL REAL (si vienen de un video, son cuadros de ese video).');
       if (body.mejorar === true && tipo === 'video') {
         lineas.push('', 'DURACIÓN OBLIGATORIA: ' + (parseInt(body.segundos, 10) || 5) + ' segundos. Ignora cualquier límite de duración de tu guía (la guía habla de 10 s; aquí el video dura lo que se indica): las escenas suman exactamente esos segundos y el video cierra dentro de ese tiempo. En la lista de Evita no pongas límites de duración distintos.');
-        lineas.push('', 'REGLAS DEL VIDEO (obligatorias): sin texto, letras, números, subtítulos ni logotipo dentro del video. Movimiento vivo: cambios de toma, cámara en movimiento, transiciones y ritmo dinámico; el video debe verse completo y cerrar dentro de la duración indicada. Usa los colores de la marca en la escena (fondos, bloques, objetos) sin escribir palabras. Conserva la composición que pidió la persona.');
+        lineas.push('', 'REGLAS DEL VIDEO (obligatorias):',
+          '1) VOZ EN OFF EN ESPAÑOL: el video tiene voz en off que habla todo el tiempo. Escribe el guion hablado exacto entre comillas, con quién habla (persona en cámara o voz de narrador) y el tono. Las frases deben ser de la idea que pidió la persona.',
+          '2) GUION POR TOMAS RÁPIDAS: corta de escena cada 1 a 1,5 segundos (mínimo 7 cambios de toma en 10 segundos). Cada toma dice el plano, el movimiento de cámara (paneo rápido, dolly, zoom, cámara en mano, cambio de ángulo, toma cenital) y qué pasa.',
+          '3) NADA ESTÁTICO: dentro de cada toma la cámara o la persona se mueve desde el primer segundo (paneo, zoom, dolly, cámara en mano, persona que gesticula). Prohibido cualquier plano quieto o fijo.',
+          '4) DINÁMICA Y HUMOR: al menos un gesto divertido o reacción de personaje, un cambio de ritmo y una transición con energía (corte rápido, match cut, zoom de impacto).',
+          '5) SIN TEXTO: sin letras, números, subtítulos ni logotipo dentro del video. Los colores de la marca van en la escena (fondos, bloques, objetos), sin palabras.',
+          '6) Conserva la composición que pidió la persona y cierra dentro de la duración indicada.');
+      {
+        const visual = await leerJSON(`${clienteId}:brand-book.visual`).catch(() => null);
+        if (visual && Array.isArray(visual.paleta) && visual.paleta.length) lineas.push('', 'COLORES DE LA MARCA (usa EXACTAMENTE estos colores en la escena, no inventes otros): ' + visual.paleta.slice(0, 8).join(', ') + '.');
+      }
       }
       lineas.push('', 'Escribe ahora el prompt de ' + tipo + '.');
       const partes = imagenes.map((img) => ({ type: 'image', source: { type: 'base64', media_type: img.mediaType, data: img.data } }));
