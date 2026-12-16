@@ -540,6 +540,8 @@
   .ed-cuadro-box img[hidden],.ed-cuadro-vacio[hidden]{display:none;}
   .ed-cuadro-vacio{font-family:'Barlow',sans-serif;font-size:14px;color:var(--text-dim);padding:12px;}
   .ed-cobro-aviso{font-size:15px;}
+  .ed-pill-fecha input::-webkit-calendar-picker-indicator{display:none;}
+  .ed-abre-picker{background:none;border:0;padding:0 2px;font-size:inherit;line-height:1;cursor:pointer;}
   .ed-vid-barra{height:12px;border-radius:99px;background:#EEF1E3;overflow:hidden;margin:8px 0 4px;}
   .ed-vid-relleno{height:100%;width:0;background-color:var(--accent,#C0F800);background-image:linear-gradient(45deg,rgba(255,255,255,.35) 25%,transparent 25%,transparent 50%,rgba(255,255,255,.35) 50%,rgba(255,255,255,.35) 75%,transparent 75%);background-size:24px 24px;transition:width 1.2s linear;animation:edBarraRayas 1s linear infinite;}
   @keyframes edBarraRayas{to{background-position:24px 0}}
@@ -4859,6 +4861,58 @@ async function generarVideoConPrompt(box, segundos, prompt){
     btn.disabled=false;
   }
 }
+// Pone el logo (o el @) real de la marca encima del video ya hecho, según «Agregar logotipo».
+// La IA deforma los logos, por eso no se pide en el prompt: se dibuja aquí, cuadro por cuadro, y se graba de nuevo
+// (tarda lo mismo que dura el video). Devuelve {blob, ext} o null si está apagado o el navegador no puede.
+async function videoConLogo(urlVideo, aviso){
+  if(!window.MarcaLogo || !window.MediaRecorder) return null;
+  const p=MarcaLogo.payload(CLIENTE_ID);
+  if(!p || p.modo==='ninguno') return null;
+  let logoImg=null;
+  if(p.modo==='logo'){
+    const logos=await MarcaLogo.logos(CLIENTE_ID);
+    const l=(logos||[]).find(x=>x.id===p.logoId) || (logos||[])[0];
+    if(!l) return null;
+    logoImg=await new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=()=>res(null); im.src=l.dataUrl; });
+    if(!logoImg) return null;
+  }
+  const tipos=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'];
+  const tipo=tipos.find(t=>MediaRecorder.isTypeSupported(t)); if(!tipo) return null;
+  if(aviso) aviso.textContent='⏳ Poniendo tu logo en el video…';
+  const fuente=await (await fetch(urlVideo)).blob();
+  const vid=document.createElement('video'); vid.src=URL.createObjectURL(fuente); vid.playsInline=true; vid.crossOrigin='anonymous';
+  await new Promise((res,rej)=>{ vid.onloadedmetadata=res; vid.onerror=()=>rej(new Error('No pude leer el video.')); });
+  const W=vid.videoWidth, H=vid.videoHeight;
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H; const g=cv.getContext('2d');
+  const margen=Math.round(H*0.06), arriba=p.posicion==='arriba';
+  const dibujar=()=>{
+    g.drawImage(vid,0,0,W,H);
+    if(logoImg){
+      const lw=Math.round(W*0.24), lh=Math.round(lw*logoImg.naturalHeight/logoImg.naturalWidth);
+      g.drawImage(logoImg,(W-lw)/2, arriba?margen:H-margen-lh, lw, lh);
+    } else {
+      const fs=Math.round(W*0.055); g.font=`700 ${fs}px Barlow, sans-serif`; g.textAlign='center'; g.textBaseline=arriba?'top':'bottom';
+      g.shadowColor='rgba(0,0,0,.6)'; g.shadowBlur=fs*0.4; g.fillStyle='#fff';
+      g.fillText(p.texto, W/2, arriba?margen:H-margen); g.shadowBlur=0;
+    }
+  };
+  const flujo=cv.captureStream(30);
+  try{
+    const ac=new (window.AudioContext||window.webkitAudioContext)(); await ac.resume();
+    const dest=ac.createMediaStreamDestination(); ac.createMediaElementSource(vid).connect(dest);
+    dest.stream.getAudioTracks().forEach(t=>flujo.addTrack(t));
+  }catch(e){} // sin audio si el navegador no deja
+  const partes=[]; const rec=new MediaRecorder(flujo,{mimeType:tipo, videoBitsPerSecond:8000000});
+  rec.ondataavailable=e=>{ if(e.data && e.data.size) partes.push(e.data); };
+  const listo=new Promise(res=>{ rec.onstop=res; });
+  const cuadro=()=>{ if(vid.ended) return; dibujar(); vid.requestVideoFrameCallback ? vid.requestVideoFrameCallback(cuadro) : requestAnimationFrame(cuadro); };
+  dibujar(); rec.start(500); await vid.play(); cuadro();
+  await new Promise(res=>{ vid.onended=res; });
+  dibujar(); rec.stop(); await listo;
+  URL.revokeObjectURL(vid.src);
+  const blob=new Blob(partes,{type:tipo.split(';')[0]});
+  return blob.size ? {blob, ext: tipo.startsWith('video/mp4')?'mp4':'webm'} : null;
+}
 // Muestra el video listo en el post, lo registra y ofrece guardar la copia en Drive (con un clic, para que Google no lo bloquee).
 async function mostrarVideoListo(box, ctx, segundos, prompt, video, out, id){
   const d=ctx.draft;
@@ -4871,9 +4925,19 @@ async function mostrarVideoListo(box, ctx, segundos, prompt, video, out, id){
   d.videosPendientes=(Array.isArray(d.videosPendientes)?d.videosPendientes:[]).filter(p=>p.id!==id);
   await guardarBorrador(ctx);
   const aviso=out.querySelector('.ed-vid-drive');
+  let final=video, ext='mp4';
+  try{
+    const conLogo=await videoConLogo(video, aviso);
+    if(conLogo){
+      final=URL.createObjectURL(conLogo.blob); ext=conLogo.ext;
+      const v=out.querySelector('video'); if(v) v.src=final;
+      const a=out.querySelector('a'); if(a){ a.href=final; a.setAttribute('download','video-con-logo.'+ext); a.textContent='Descargar video con logo ↓'; }
+    }
+    aviso.textContent='';
+  }catch(e){ aviso.textContent='⚠️ No pude poner el logo ('+e.message+'). Te dejo el video sin logo.'; }
   const copiar=async()=>{
     if(editorCtx!==ctx){ aviso.textContent='Abre este post para guardar la copia en tu Drive.'; return; }
-    const link=await guardarVideoEnDrive(video,out);
+    const link=await guardarVideoEnDrive(final,out,ext);
     if(link){ rec.link=link; await guardarBorrador(ctx); }
   };
   if(window.JHNube && JHNube.conectadoAhora()) await copiar();
@@ -4940,7 +5004,7 @@ function confirmarCobroVideo(segundos, cantImagenes){
 }
 // Copia el video de Higgsfield a la carpeta de Contenido de tu Drive (mismo nombre Cc_… que el post) y lo deja en las notas.
 // Higgsfield borra sus archivos a los pocos días: por eso se guarda una copia propia.
-async function guardarVideoEnDrive(urlVideo, out){
+async function guardarVideoEnDrive(urlVideo, out, ext){
   const aviso=out.querySelector('.ed-vid-drive'); if(!aviso) return;
   const ctx=editorCtx, d=ctx.draft, nube=window.JHNube;
   try{
@@ -4948,7 +5012,7 @@ async function guardarVideoEnDrive(urlVideo, out){
     if(!nube.conectadoAhora()) await nube.conectar();
     const blob=await (await fetch(urlVideo)).blob();
     if(!d.folio) d.folio=nombreFolio(await siguienteNumeroCc(), ctx.tab);
-    const nom=nombreArchivoPost(d.folio, d.gancho)+'-video.mp4';
+    const nom=nombreArchivoPost(d.folio, d.gancho)+'-video.'+(ext||'mp4');
     const r=await nube.subir(new File([blob],nom,{type:blob.type||'video/mp4'}), nom, nube.CARPETAS.contenido);
     const link='https://drive.google.com/file/d/'+r.id+'/view';
     d.notas=((d.notas||'')+'\n\nVideo en Drive: '+link).trim();
@@ -5345,7 +5409,7 @@ function pintarEditor(){
           <select data-ed="etapa" aria-label="Etapa">${Object.keys(ETAPA_META).map(k=>`<option value="${k}" ${draft.etapa===k?'selected':''}>${ETAPA_META[k].label.replace(/^\S+\s/,'')}</option>`).join('')}</select></label>
         <label class="ed-pill ed-pill-estado ${draft.estado}" id="ed-pill-estado" title="Estado">
           <select data-ed="estado" aria-label="Estado">${Object.keys(ESTADO_LABEL).map(k=>`<option value="${k}" ${draft.estado===k?'selected':''}>${ESTADO_LABEL[k]}</option>`).join('')}</select></label>
-        <label class="ed-pill ed-pill-fecha" title="Fecha y hora"><span aria-hidden="true">📅</span><input type="date" data-ed="fecha" value="${escHtml(draft.fecha)}" aria-label="Fecha"><span aria-hidden="true">🕒</span><input type="time" data-ed="hora" value="${escHtml(draft.hora)}" aria-label="Hora"></label>
+        <div class="ed-pill ed-pill-fecha" title="Fecha y hora"><button type="button" class="ed-abre-picker" data-abre="fecha" aria-label="Elegir fecha">📅</button><input type="date" data-ed="fecha" value="${escHtml(draft.fecha)}" aria-label="Fecha"><button type="button" class="ed-abre-picker" data-abre="hora" aria-label="Elegir hora">🕒</button><input type="time" data-ed="hora" value="${escHtml(draft.hora)}" aria-label="Hora"></div>
         <div class="ed-fmt" id="ed-fmt"><button type="button" class="ed-fmt-btn" id="ed-fmt-pill" aria-haspopup="listbox" aria-expanded="false"><span id="ed-fmt-txt">${(FORMATOS_META[draft.formato]||FORMATOS_META.reel).ico} ${(FORMATOS_META[draft.formato]||FORMATOS_META.reel).label}</span><span aria-hidden="true">▾</span></button><div class="ed-fmt-menu" id="ed-fmt-menu" role="listbox" hidden>${Object.keys(FORMATOS_META).map(k=>`<button type="button" class="ed-fmt-opt${draft.formato===k?' on':''}" data-fmt="${k}" role="option">${FORMATOS_META[k].ico} ${FORMATOS_META[k].label}</button>`).join('')}</div></div>
             <div class="ed-redes ed-redes-bar" id="ed-redes">${[['ig','Instagram',`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".9" fill="currentColor"/></svg>`],['tt','TikTok',`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3v3.2a4.6 4.6 0 0 0 4 4.2v3a7.7 7.7 0 0 1-4-1.2V15a6 6 0 1 1-6-6v3.1a2.9 2.9 0 1 0 2.9 2.9V3z"/></svg>`],['fb','Facebook',`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 8h3V4h-3a4 4 0 0 0-4 4v3H7v4h3v6h4v-6h3l1-4h-4V8.5c0-.3.2-.5.5-.5z"/></svg>`]].map(([k,n,ic])=>`<button type="button" class="ed-red${draft.redes.includes(k)?' on':''}" data-red="${k}" title="${n}" aria-label="${n}" aria-pressed="${draft.redes.includes(k)}">${ic}</button>`).join('')}</div>
         <div class="ed-ctl ed-ctl-prod"><span>Producto <em class="ed-auto" id="ed-prod-auto" hidden>sugerido</em></span>
@@ -5422,6 +5486,7 @@ function pintarEditor(){
             ${producirHTML(draft)}
             ${medioEditorHTML('imagen',draft)}
             ${medioEditorHTML('video',draft)}
+            <div class="ed-block ed-mlogo-box" id="ed-mlogo"></div>
           </div>
           <details class="ed-mas">
             <summary>Más opciones <span class="ed-hint">(notas, idea, gancho idea, link de referencia)</span></summary>
@@ -5430,7 +5495,6 @@ function pintarEditor(){
             <div class="ed-block"><div class="ed-label">Gancho idea</div><textarea data-ed="ganchoIdea" rows="2">${escHtml(draft.ganchoIdea)}</textarea></div>
             <div class="ed-block"><div class="ed-label">Link de referencia</div><input type="text" data-ed="linkRef" value="${escHtml(draft.linkRef)}" placeholder="https://..."></div>
           </details>
-          <div class="ed-mlogo-box" id="ed-mlogo" style="margin-top:14px;"></div>
         </div>
         <aside class="ed-prev" aria-label="Vista previa">
           <div class="ed-card">
@@ -5459,8 +5523,11 @@ function pintarEditor(){
   document.body.appendChild(ov);
   document.body.classList.add('ed-abierto');
   document.addEventListener('keydown',editorTecla);
-  // Logotipo o @ de la imagen, abajo de «Más opciones» (bloque compartido: js/marca-logo.js).
+  // Logotipo o @ de la imagen y del video, antes de «Más opciones» (bloque compartido: js/marca-logo.js).
   if(window.MarcaLogo) MarcaLogo.montar(ov.querySelector('#ed-mlogo'), CLIENTE_ID);
+  // Fecha y hora: el ícono o el campo abren el selector del navegador.
+  ov.querySelectorAll('.ed-pill-fecha input').forEach(inp=>inp.addEventListener('click',()=>{ try{ inp.showPicker(); }catch(e){} }));
+  ov.querySelectorAll('.ed-abre-picker').forEach(b=>b.addEventListener('click',()=>{ const inp=ov.querySelector('.ed-pill-fecha [data-ed="'+b.dataset.abre+'"]'); if(!inp) return; try{ inp.showPicker(); }catch(e){ inp.focus(); } }));
   ov.addEventListener('mousedown',e=>{ if(e.target===ov) ov._cerrarClick=true; else ov._cerrarClick=false; });
   ov.addEventListener('click',e=>{ if(e.target===ov && ov._cerrarClick) cerrarEditor(); });
   enlazarEditor(ov);
