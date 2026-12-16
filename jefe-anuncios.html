@@ -1052,6 +1052,8 @@
   <script>(function(){var p=location.pathname;var b=window.__hub.slug!=='jefeshub'?'/'+window.__hub.slug:null;if(b)document.getElementById('back-hub').href=b;})();</script>
   <script src="/js/storage-client.js"></script>
   <script src="/js/marca-logo.js"></script>
+  <script src="/js/formatos-imagen.js"></script>
+  <script src="/js/anuncio-medios-ia.js"></script>
   <script>window.__focoConfig = { grupos: true, productos366: true, soloCompletos366: true, campanaLocal: true, pagina: 'anuncios' }; // la pastilla de foco también deja elegir un grupo completo</script>
   <script src="/js/jefes-foco.js"></script>
   <script src="/js/nombres-drive.js"></script>
@@ -4099,7 +4101,7 @@ function panelPieza(item, tipo){
     cuerpo = promptFieldHtml(item,'caption_whatsapp','Caption');
   } else {
     const campo = tipo==='imagen' ? 'prompt_imagen' : 'prompt_video';
-    cuerpo = promptFieldHtml(item, campo, 'Prompt') + botonGemini(tipo) + `
+    cuerpo = promptFieldHtml(item, campo, 'Prompt') + `<div class="pm-medios-ia" data-medios="${tipo}"></div>` + botonGemini(tipo) + `
       <div class="pm-actualizar">
         <button type="button" class="pm-actualizar-btn" data-ask-toggle="${tipo}">✏️ Actualizar o rehacer este prompt</button>
         <div class="pm-pieza-ask" data-ask="${tipo}" hidden>
@@ -4164,6 +4166,16 @@ function pintarPiezas(item, modal){
     ${paso2 ? `<div class="pm-paneles">${paso2}</div>` : ''}
     <div class="ed-mlogo-box" id="pm-mlogo" style="margin-top:14px;"></div>`;
   if (window.MarcaLogo) MarcaLogo.montar(box.querySelector('#pm-mlogo'), CLIENTE_ID);
+  // Diseño con IA aquí mismo: crear la imagen o hacer el video con el prompt del anuncio (como en el Jefe de Contenido).
+  if (window.AnuncioMediosIA) box.querySelectorAll('[data-medios]').forEach(h=>AnuncioMediosIA.montar(h, {
+    tipo: h.dataset.medios, item, cliente: CLIENTE_ID,
+    guardar: ()=>scheduleCardsSave(),
+    nombreBase: ()=>nombreArchivoAnuncio(item),
+    agregarLink: (url, nombre)=>{
+      linksDe(item).unshift({ id:mkLinkId(), nombre, url }); sincronizarLinkPrincipal(item); scheduleCardsSave();
+      if(postModalEl && postModalId===item.id){ linkVistaId=''; pintarLinks(item, postModalEl); pintarPreviewPost(item); }
+    },
+  }));
   bindCardEvents(box);
   bindRefZonas(box, item, modal);
 
@@ -4443,7 +4455,7 @@ function abrirPostModal(id){
   postModalId = id;
   postModalSnapshot = JSON.parse(JSON.stringify(item));
   piezasAbiertas.clear();
-  piezaSel[id] = '';
+  piezaSel[id] = (item.videosPendientes||[]).length ? 'video' : '';
   const est = ESTADO_LABEL[item.estado] ? item.estado : 'idea';
   const el = document.createElement('div');
   el.className = 'pm-overlay';
