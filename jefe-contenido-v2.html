@@ -4538,6 +4538,7 @@ function medioEditorHTML(tipo, draft){
       <div class="ed-label">${m.titulo}</div>
       <textarea data-ed="${m.campo}" rows="5">${escHtml(draft[m.campo])}</textarea>
       <div class="ed-actions ed-actions-prompt"><button type="button" class="ed-copiar-prompt ed-medio-copiar">📋 <b>Copiar prompt</b> <small>listo para pegar en ${tipo==='imagen'?'ChatGPT':'Gemini'}</small></button><a class="ed-gemini" href="${tipo==='imagen'?'https://chatgpt.com':'https://gemini.google.com/app'}" target="_blank" rel="noopener">Abrir ${tipo==='imagen'?'ChatGPT':'Gemini'} ↗</a><button type="button" class="btn-guion ed-medio-nuevo">✨ Crear de nuevo</button><button type="button" class="btn-guion ed-medio-ir">Ir a Jefe de Diseño con IA →</button></div>
+      <div class="ed-medio-retro" style="margin:12px 0;"><div class="ed-label">¿Qué le cambiarías al prompt?</div><textarea class="ed-medio-cambios" rows="2" placeholder="Ej. sin texto en pantalla, más humor, que dure 10 segundos…"></textarea><div class="ed-actions" style="align-items:center;"><button type="button" class="btn btn-solid ed-medio-mejorar">✨ Mejorar prompt</button><button type="button" class="btn-guion ed-medio-dictar-retro">🎙️ Dictar</button><span class="ed-medio-retro-st mode-status"></span></div></div>
       ${tipo==='video'?'<div class="ed-tip">💡 <b>Sube tu logotipo a Gemini junto con este prompt</b> para que aparezca al final. El video dura de 15 a 20 segundos, lleva voz y está pensado como un comercial dinámico.</div>':(tipo==='imagen'?'<div class="ed-tip">💡 <b>Sube tu logotipo a ChatGPT junto con este prompt</b> (clip 📎): el prompt ya le indica en qué esquina colocarlo.</div>':'')}
     </div>
   </div>`;
@@ -4641,24 +4642,33 @@ function enlazarMedios(ov){
       navigator.clipboard.writeText(txt).then(()=>{ b.textContent='✅ Copiado'; setTimeout(()=>{ b.innerHTML=antes; },1500); });
     });
     box.querySelector('.ed-medio-ir').addEventListener('click',()=>irAProductor(tipo));
+    box.querySelector('.ed-medio-mejorar').addEventListener('click',()=>{
+      const cambios=box.querySelector('.ed-medio-cambios').value.trim();
+      const actual=(box.querySelector('[data-ed="'+m.campo+'"]')||{}).value||ctx.draft[m.campo]||'';
+      if(!cambios){ box.querySelector('.ed-medio-retro-st').textContent='Escribe qué le cambiarías.'; return; }
+      generarPromptMedio(tipo, box, {cambios, prompt:actual});
+    });
+    box.querySelector('.ed-medio-dictar-retro').addEventListener('click',e=>dictarEnTexto(e.currentTarget, box.querySelector('.ed-medio-cambios')));
   });
 }
-async function generarPromptMedio(tipo, box){
+// retro = {cambios, prompt}: mejora el prompt que ya existe con lo que pide la persona (no empieza de cero).
+async function generarPromptMedio(tipo, box, retro){
   const ctx=editorCtx, d=ctx.draft, m=MEDIO_META[tipo];
-  const st=box.querySelector('.ed-medio-status'), btn=box.querySelector('.ed-medio-gen');
+  const st=box.querySelector(retro?'.ed-medio-retro-st':'.ed-medio-status'), btn=box.querySelector(retro?'.ed-medio-mejorar':'.ed-medio-gen');
   if(!d.gancho.trim() && !d.caption.trim()){ st.textContent='⚠️ Escribe primero el título o el caption del post.'; return; }
   let imagenes=ctx.medioAdj[tipo].flatMap(a=>a.imgs);
   // Si no subiste material en esta caja, la IA usa el material de referencia guardado del post.
   const usaRefGuardado=!imagenes.length && Array.isArray(d.refImgs) && d.refImgs.length>0;
   if(usaRefGuardado) imagenes=d.refImgs.map(u=>({mediaType:'image/jpeg', data:u.split(',')[1]}));
-  btn.disabled=true; st.textContent='⏳ Creando tu prompt…';
+  btn.disabled=true; st.textContent=retro?'⏳ Mejorando tu prompt…':'⏳ Creando tu prompt…';
   try{
     const resp=await fetch('/api/generar-guion-organico',{
       method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({
         cliente:CLIENTE_ID, modo:'prompt-medio', tipo,
         post:{gancho:d.gancho, formato:(FORMATOS_META[d.formato]||{}).label||d.formato, caption:d.caption, guion:d.guion, notas:d.notas},
-        texto:box.querySelector('.ed-medio-texto').value, imagenes, refGuardado:usaRefGuardado,
+        texto:retro?retro.cambios:box.querySelector('.ed-medio-texto').value, imagenes, refGuardado:usaRefGuardado,
+        ...(retro?{prompt_actual:retro.prompt}:{}),
       }),
     });
     const crudo=await resp.text();
@@ -4669,8 +4679,8 @@ async function generarPromptMedio(tipo, box){
     d[m.campo]=data.text||'';
     box.querySelector('[data-ed="'+m.campo+'"]').value=d[m.campo];
     actualizarPreviewEditor();
-    ctx.askAbierto[tipo]=false; pintarPanel();
-    st.textContent='';
+    if(retro){ const c=box.querySelector('.ed-medio-cambios'); if(c) c.value=''; st.textContent='✅ Prompt mejorado.'; }
+    else { ctx.askAbierto[tipo]=false; pintarPanel(); st.textContent=''; }
   }catch(err){ st.textContent='⚠️ '+err.message; }
   btn.disabled=false;
 }

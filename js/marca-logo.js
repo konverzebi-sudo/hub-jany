@@ -81,7 +81,6 @@
           '<label><input type="radio" name="mlogo-pos-' + id + '" data-k="pos" value="abajo"' + (p.pos !== 'arriba' ? ' checked' : '') + '> Centrado abajo</label>' +
           '<label><input type="radio" name="mlogo-pos-' + id + '" data-k="pos" value="arriba"' + (p.pos === 'arriba' ? ' checked' : '') + '> Centrado arriba</label>' +
         '</div>' +
-        '<p class="mlogo-nota">Siempre con margen para que no se corte al publicar.</p>' +
       '</div>';
   }
 
