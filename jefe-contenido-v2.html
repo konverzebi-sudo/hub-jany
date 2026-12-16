@@ -3996,7 +3996,7 @@ function nombreArchivoPost(folio, gancho){
 }
 async function asignarFolioPost(){
   const ctx=editorCtx;
-  if(!ctx || ctx.draft.folio || ctx.asignandoFolio) return;
+  if(!ctx || !ctx.id || ctx.draft.folio || ctx.asignandoFolio) return; // post nuevo: el código se da al guardarlo
   ctx.asignandoFolio=true;
   const num=await siguienteNumeroCc();
   ctx.asignandoFolio=false;
@@ -5327,7 +5327,7 @@ function enlazarProducir(ov,refMini){
     const previas=st.imgs.slice(), tprev=st.tipos.slice();
     st.fijas=new Set([...st.fijas].filter(i=>i<total && previas[i]));
     st.imgs=[]; st.tipos=[]; st.fijas.forEach(i=>{ st.imgs[i]=previas[i]; st.tipos[i]=tprev[i]; }); pintarRes(total,estado);
-    if(!draft.folio) st.num=await siguienteNumeroCc(); // con nombre del post, las imágenes llevan ese nombre
+    if(!draft.folio){ st.num=await siguienteNumeroCc(); draft.folio=nombreFolio(st.num, editorCtx.tab); actualizarPreviewEditor(); } // ese número es también el código del post
     $b('[data-pr-pie]').hidden=false; $b('[data-pr-todas]').hidden=true;
     st.letras=await FI.muestraLetras(CLIENTE_ID); // las letras del ADN, para que el texto salga con ellas
     st.drive=await driveP;
@@ -5940,6 +5940,8 @@ function guardarEditor(){
   if(editorCtx.archivoLocal) videosPorPost.set(idGuardado, editorCtx.archivoLocal.file);
   const lamsPost=editorCtx.produccion&&editorCtx.produccion.imgs&&editorCtx.produccion.imgs.length>1?editorCtx.produccion:(editorCtx.laminas&&editorCtx.laminas.imgs&&editorCtx.laminas.imgs.length>1?editorCtx.laminas:null);
   if(lamsPost){ row.tieneLaminas=true; guardarLaminasPost(idGuardado,lamsPost,row); }
+  // Post guardado sin código (nuevo): recibe su Cc_… ahora; antes se gastaba un número cada vez que se abría un post nuevo.
+  if(!row.folio && row.productoId){ const tabG=tab; siguienteNumeroCc().then(n=>{ if(!row.folio){ row.folio=nombreFolio(n, tabG); scheduleSave(); refrescarVistas(); } }); }
   actualizarContadores(); scheduleSave(); cerrarEditor(); refrescarVistas();
   return idGuardado;
 }
