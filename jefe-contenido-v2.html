@@ -540,6 +540,11 @@
   .ed-cuadro-box img[hidden],.ed-cuadro-vacio[hidden]{display:none;}
   .ed-cuadro-vacio{font-family:'Barlow',sans-serif;font-size:14px;color:var(--text-dim);padding:12px;}
   .ed-cobro-aviso{font-size:15px;}
+  .ed-vid-barra{height:12px;border-radius:99px;background:#EEF1E3;overflow:hidden;margin:8px 0 4px;}
+  .ed-vid-relleno{height:100%;width:0;background-color:var(--accent,#C0F800);background-image:linear-gradient(45deg,rgba(255,255,255,.35) 25%,transparent 25%,transparent 50%,rgba(255,255,255,.35) 50%,rgba(255,255,255,.35) 75%,transparent 75%);background-size:24px 24px;transition:width 1.2s linear;animation:edBarraRayas 1s linear infinite;}
+  @keyframes edBarraRayas{to{background-position:24px 0}}
+  .ed-vid-pct{color:#555;font-weight:700;}
+  @media (prefers-reduced-motion:reduce){.ed-vid-relleno{animation:none}}
 
   @media (max-width:1240px){
     .wstrip{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:10px;}
@@ -4000,7 +4005,7 @@ function draftDeItem(tab, r){
   return {
     gancho:r.gancho||'', estado:r.estado||'idea', fecha:r.fecha||'', hora:r.hora||'',
     formato:formatoDeItem(r,tab), redes:(Array.isArray(r.redes)?r.redes:REDES_DEFAULT).slice(),
-    miniatura:r.miniatura||'', refImgs:Array.isArray(r.refImgs)?r.refImgs.slice(0,3):[], videos:Array.isArray(r.videos)?r.videos:[], caption:r.caption||'', descripcion:r.descripcion||'', ganchoIdea:r.ganchoIdea||'',
+    miniatura:r.miniatura||'', refImgs:Array.isArray(r.refImgs)?r.refImgs.slice(0,3):[], videos:Array.isArray(r.videos)?r.videos:[], videosPendientes:Array.isArray(r.videosPendientes)?r.videosPendientes:[], caption:r.caption||'', descripcion:r.descripcion||'', ganchoIdea:r.ganchoIdea||'',
     guion:r.guion||'', promptImagen:r.promptImagen||'', promptVideo:r.promptVideo||'', captionWa:r.captionWa||'',
     linkVirgen:r.linkVirgen||'', linkArchivo:r.linkArchivo||'', linkFinal:r.linkFinal||'', linkPub:r.linkPub||'', linkRef:r.linkRef||'',
     productoId:r.productoId||'', folio:r.folio||'', copyIA:!!r.copyIA,
@@ -4626,7 +4631,7 @@ function enlazarMedios(ov){
       pintarPrev();
     });
     box.querySelector('.ed-medio-gen').addEventListener('click',()=>generarPromptMedio(tipo,box));
-    const hv=box.querySelector('.ed-video-hacer'); if(hv) hv.addEventListener('click',()=>hacerVideoPost(box));
+    const hv=box.querySelector('.ed-video-hacer'); if(hv){ hv.addEventListener('click',()=>hacerVideoPost(box)); reanudarVideosPendientes(box, ctx); }
     const dv=box.querySelector('.ed-medio-dictar'); if(dv) dv.addEventListener('click',()=>dictarEnTexto(dv, box.querySelector('.ed-medio-texto')));
     box.querySelector('.ed-medio-copiar').addEventListener('click',e=>{
       const txt=ctx.draft[m.campo]; if(!txt) return;
@@ -4732,24 +4737,97 @@ function mostrarPromptVideo(box, segundos, prompt){
   out.querySelector('.ed-vid-cancelar').addEventListener('click',()=>{ out.innerHTML=''; out.hidden=true; });
 }
 // Manda el prompt a Higgsfield y espera el video. Devuelve la URL del video.
-async function enviarVideoAHiggsfield(prompt, segundos, imagenes, out){
-  const robot=window.__jnPensando; if(robot) robot.mostrar('Tu video se está haciendo…');
+// Espera del video. Cada pedido en curso vive en videosEnCurso (id → dónde mostrarlo). Su id queda guardado en el post
+// (videosPendientes): si cierras la página o el post, al volver a abrirlo se retoma solo.
+const VIDEO_ESPERA_VUELTAS=240; // 240 × 10 s ≈ 40 min
+const videosEnCurso=new Map();
+const esperarUnPoco=ms=>new Promise(r=>setTimeout(r,ms));
+function fraseProgresoVideo(pct, estado){
+  if(estado==='queued') return 'Tu video está en fila, esperando su turno.';
+  if(pct<20) return 'Estamos revisando todos los detalles de tu video.';
+  if(pct<40) return 'Estamos organizando todo el material para comenzar a editar.';
+  if(pct<70) return 'Estamos editando tu obra de arte.';
+  return 'Estamos en los últimos detalles de tu video.';
+}
+// Barra que avanza según el tiempo transcurrido (Higgsfield no da porcentaje real): llega a 92% y sube a 100% al terminar.
+function pintarProgresoVideo(out, transcurrido, estado, pctFijo){
+  const pct = pctFijo!=null ? pctFijo : Math.min(92, Math.round(92*(1-Math.exp(-transcurrido/(7*60*1000)))));
+  if(!out.querySelector('.ed-vid-barra')){
+    out.innerHTML='<div class="ed-vid-estado"><span class="ed-vid-txt"></span><div class="ed-vid-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="ed-vid-relleno"></div></div><small class="ed-vid-pct"></small></div>';
+  }
+  const frase=fraseProgresoVideo(pct, estado);
+  out.querySelector('.ed-vid-txt').textContent=frase;
+  out.querySelector('.ed-vid-relleno').style.width=pct+'%';
+  out.querySelector('.ed-vid-barra').setAttribute('aria-valuenow', String(pct));
+  out.querySelector('.ed-vid-pct').textContent=pct+'%';
+  const robot=window.__jnPensando; if(robot) robot.mostrar(frase);
+}
+function errorSinReintentar(msg){ const e=new Error(msg); e.reintentar=false; return e; }
+function errorReintentar(msg){ const e=new Error(msg); e.reintentar=true; return e; }
+// Espera el video de un pedido ya enviado. Devuelve la URL.
+// Error con reintentar=true: el pedido sigue pendiente y se retoma al abrir el post.
+async function esperarVideo(id, inicio){
+  for(let i=0;i<VIDEO_ESPERA_VUELTAS;i++){
+    await esperarUnPoco(10000);
+    const v=videosEnCurso.get(id); if(!v) throw errorSinReintentar('Se canceló la espera del video.');
+    let s;
+    try{
+      const e=await fetch(API_IMAGEN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agente:'diseno-higgsfield',accion:'estado',id,cliente:CLIENTE_ID})});
+      s=await e.json().catch(()=>({}));
+    }catch(netErr){ continue; } // se cortó la conexión: vuelve a intentar en 10 s
+    if(s.error) throw errorReintentar(s.error);
+    if(s.estado==='completed' && s.video){ pintarProgresoVideo(v.out, 0, 'completed', 100); return s.video; }
+    if(s.estado==='nsfw') throw errorSinReintentar('El video no pasó la revisión de contenido. No se cobraron créditos.');
+    if(s.estado==='failed'||s.estado==='canceled') throw errorSinReintentar('No se pudo hacer el video. No se cobraron créditos.');
+    pintarProgresoVideo(v.out, Date.now()-inicio, s.estado);
+  }
+  throw errorReintentar('El video sigue haciéndose y tarda más de lo normal. Se retoma solo cuando vuelvas a abrir este post.');
+}
+// Guarda el post solo si sigue abierto en el editor (si no, el pendiente queda guardado y se retoma al abrirlo).
+async function guardarBorrador(ctx){
+  if(editorCtx!==ctx) return;
+  try{ guardarEditor(); await doSave(); }catch(e){}
+}
+async function quitarPendiente(ctx, id){
+  const d=ctx.draft; if(!Array.isArray(d.videosPendientes)) return;
+  d.videosPendientes=d.videosPendientes.filter(p=>p.id!==id);
+  await guardarBorrador(ctx);
+}
+// Sigue un video hasta que esté listo (o falle) y lo muestra en el post donde se pidió.
+async function seguirVideo(id, inicio){
+  const v0=videosEnCurso.get(id); if(!v0) return;
   try{
-    const r=await fetch(API_IMAGEN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agente:'diseno-higgsfield',accion:'enviar',confirmar:true,modo:'texto',imagenes,cliente:CLIENTE_ID,prompt,segundos,formato:'9:16',resolucion:'720p',audio:true})});
-    const data=await r.json().catch(()=>({}));
-    if(!r.ok||!data.id) throw new Error(data.error||'No se pudo enviar el video.');
-    out.innerHTML='<div class="ed-vid-estado">⏳ Haciendo el video… puede tardar varios minutos.</div>';
-    for(let i=0;i<90;i++){
-      await new Promise(res=>setTimeout(res,10000));
-      const e=await fetch(API_IMAGEN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agente:'diseno-higgsfield',accion:'estado',id:data.id,cliente:CLIENTE_ID})});
-      const s=await e.json().catch(()=>({}));
-      if(s.error) throw new Error(s.error);
-      if(s.estado==='completed' && s.video) return s.video;
-      if(s.estado==='nsfw') throw new Error('Higgsfield bloqueó el contenido por moderación. No se cobró.');
-      if(s.estado==='failed'||s.estado==='canceled') throw new Error('No se pudo hacer el video. No se cobró.');
-    }
-    throw new Error('Tardó demasiado. Revisa el video en tu cuenta de Higgsfield.');
-  } finally { if(robot) robot.ocultar(); }
+    const video=await esperarVideo(id, inicio);
+    const v=videosEnCurso.get(id) || v0;
+    await mostrarVideoListo(v.box, v.ctx, v.segundos, v.prompt, video, v.out, id);
+  }catch(err){
+    const v=videosEnCurso.get(id) || v0;
+    if(err.reintentar!==true) await quitarPendiente(v.ctx, id);
+    v.out.innerHTML='<div class="ed-vid-estado">⚠️ '+escHtml(err.message)+'</div>';
+  }finally{
+    videosEnCurso.delete(id);
+    if(window.__jnPensando) window.__jnPensando.ocultar();
+  }
+}
+// Al abrir un post con videos pendientes, retoma la espera (no se vuelve a cobrar: es el mismo pedido).
+function reanudarVideosPendientes(box, ctx){
+  const lista=Array.isArray(ctx.draft.videosPendientes)?ctx.draft.videosPendientes:[];
+  if(!lista.length) return;
+  const out=box.querySelector('.ed-vid-out'); out.hidden=false;
+  lista.forEach(p=>{
+    const enCurso=videosEnCurso.get(p.id);
+    if(enCurso){ Object.assign(enCurso,{box,out,ctx}); return; }
+    videosEnCurso.set(p.id,{box,out,ctx,segundos:p.segundos,prompt:p.prompt});
+    seguirVideo(p.id, new Date(p.fecha).getTime()||Date.now());
+  });
+}
+// Manda el prompt a Higgsfield (se cobra en créditos del Hub). Devuelve el id del pedido.
+async function enviarVideoAHiggsfield(prompt, segundos, imagenes){
+  const robot=window.__jnPensando; if(robot) robot.mostrar('Tu video se está haciendo…');
+  const r=await fetch(API_IMAGEN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agente:'diseno-higgsfield',accion:'enviar',confirmar:true,modo:'texto',imagenes,cliente:CLIENTE_ID,prompt,segundos,formato:'9:16',resolucion:'720p',audio:true})});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok||!data.id) throw new Error(data.error||'No se pudo enviar el video.');
+  return data.id;
 }
 async function generarVideoConPrompt(box, segundos, prompt){
   const ctx=editorCtx, d=ctx.draft, out=box.querySelector('.ed-vid-out'), btn=box.querySelector('.ed-video-hacer');
@@ -4757,26 +4835,49 @@ async function generarVideoConPrompt(box, segundos, prompt){
   const imagenes=await imagenesDeCaja();
   if(segundos>15 && !imagenes.length){ out.hidden=false; out.textContent='⚠️ Para más de 15 segundos agrega imágenes de referencia: el modo de solo texto llega hasta 15 s.'; return; }
   if(!(await confirmarCobroVideo(segundos, imagenes.length))) return;
-  btn.disabled=true;
+  btn.disabled=true; out.hidden=false;
   try{
-    const video=await enviarVideoAHiggsfield(prompt, segundos, imagenes, out);
-    out.innerHTML=`<video controls playsinline src="${escHtml(video)}" style="max-width:100%;border-radius:12px"></video><div><a href="${escHtml(video)}" target="_blank" rel="noopener">Abrir o descargar video ↗</a></div><div class="ed-vid-drive">⏳ Guardando copia en tu Drive…</div>
+    const id=await enviarVideoAHiggsfield(prompt, segundos, imagenes);
+    d.videosPendientes=(Array.isArray(d.videosPendientes)?d.videosPendientes:[]).concat([{id, fecha:new Date().toISOString(), segundos, prompt}]);
+    await guardarBorrador(ctx);
+    videosEnCurso.set(id,{box,out,ctx,segundos,prompt});
+    await seguirVideo(id, Date.now());
+  }catch(err){
+    out.innerHTML='<div class="ed-vid-estado">⚠️ '+escHtml(err.message)+'</div>';
+  }finally{
+    btn.disabled=false;
+  }
+}
+// Muestra el video listo en el post, lo registra y ofrece guardar la copia en Drive (con un clic, para que Google no lo bloquee).
+async function mostrarVideoListo(box, ctx, segundos, prompt, video, out, id){
+  const d=ctx.draft;
+  out.innerHTML=`<video controls playsinline src="${escHtml(video)}" style="max-width:100%;border-radius:12px"></video><div><a href="${escHtml(video)}" target="_blank" rel="noopener">Abrir o descargar video ↗</a></div><div class="ed-vid-drive"></div>
       <div class="ed-vid-retro"><label>¿Qué le cambiarías?</label><textarea class="ed-vid-cambios" rows="3" style="width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border-radius:12px;border:1px solid var(--line);margin:6px 0 10px;" placeholder="Ej. más rápido al inicio, cámara más cerca del celular…"></textarea>
       <button type="button" class="btn ed-vid-mejorar">Mejorar y hacer otra versión</button></div>`;
-    const link=(await guardarVideoEnDrive(video, out)) || '';
-    d.videos=Array.isArray(d.videos)?d.videos:[];
-    d.videos.push({fecha:new Date().toISOString(), segundos, prompt, link});
-    try{ guardarEditor(); await doSave(); }catch(e){}
-    out.querySelector('.ed-vid-mejorar').addEventListener('click',async()=>{
-      const cambios=out.querySelector('.ed-vid-cambios').value.trim();
-      if(!cambios) return;
-      btn.disabled=true;
-      try{ mostrarPromptVideo(box, segundos, await pedirPromptVideo(box, segundos, {prompt, cambios})); }
-      catch(err){ out.textContent='⚠️ '+err.message; }
-      btn.disabled=false;
-    });
-  }catch(err){ out.textContent='⚠️ '+err.message; }
-  btn.disabled=false;
+  d.videos=Array.isArray(d.videos)?d.videos:[];
+  const rec={fecha:new Date().toISOString(), segundos, prompt, link:''};
+  d.videos.push(rec);
+  d.videosPendientes=(Array.isArray(d.videosPendientes)?d.videosPendientes:[]).filter(p=>p.id!==id);
+  await guardarBorrador(ctx);
+  const aviso=out.querySelector('.ed-vid-drive');
+  const copiar=async()=>{
+    if(editorCtx!==ctx){ aviso.textContent='Abre este post para guardar la copia en tu Drive.'; return; }
+    const link=await guardarVideoEnDrive(video,out);
+    if(link){ rec.link=link; await guardarBorrador(ctx); }
+  };
+  if(window.JHNube && JHNube.conectadoAhora()) await copiar();
+  else {
+    aviso.innerHTML='<button type="button" class="btn-guion ed-vid-guardar">Guardar copia en mi Drive</button>';
+    aviso.querySelector('.ed-vid-guardar').addEventListener('click', async()=>{ aviso.textContent='Guardando…'; await copiar(); });
+  }
+  out.querySelector('.ed-vid-mejorar').addEventListener('click',async()=>{
+    const cambios=out.querySelector('.ed-vid-cambios').value.trim();
+    if(!cambios) return;
+    const btn=box.querySelector('.ed-video-hacer'); btn.disabled=true;
+    try{ mostrarPromptVideo(box, segundos, await pedirPromptVideo(box, segundos, {prompt, cambios})); }
+    catch(err){ out.textContent='⚠️ '+err.message; }
+    btn.disabled=false;
+  });
 }
 async function hacerVideoPost(box){
   const out=box.querySelector('.ed-vid-out'), btn=box.querySelector('.ed-video-hacer');
@@ -4813,7 +4914,7 @@ function confirmarCobroVideo(segundos, cantImagenes){
     ov.innerHTML=`<div class="ed-cobro" role="dialog" aria-modal="true" aria-labelledby="ed-cobro-t">
       <div class="ed-cobro-top"><span class="ed-cobro-mono" aria-hidden="true">🤖</span><span class="ed-cobro-lapiz" aria-hidden="true">✏️</span></div>
       <h3 id="ed-cobro-t">¿Hacemos el video?</h3>
-      <p>Este video dura <b>${segundos} segundos</b> y se cobra de tu saldo de Higgsfield.</p>${cantImagenes ? '' : '<p class="ed-cobro-aviso"><b>No agregaste imágenes de referencia.</b> Con fotos de tu negocio el video sale mucho mejor. ¿Lo generamos igual?</p>'}
+      <p>Este video dura <b>${segundos} segundos</b> y se cobra de tus créditos del Hub de Jefes.</p>${cantImagenes ? '' : '<p class="ed-cobro-aviso"><b>No agregaste imágenes de referencia.</b> Con fotos de tu negocio el video sale mucho mejor. ¿Lo generamos igual?</p>'}
       <div class="ed-cobro-btns"><button type="button" class="ed-cobro-no">${cantImagenes ? 'Cancelar' : 'Agregar imágenes'}</button><button type="button" class="ed-cobro-si">${cantImagenes ? 'Aceptar' : 'Generar igual'}</button></div>
     </div>`;
     const cerrar=v=>{ document.removeEventListener('keydown',tecla); ov.remove(); resolve(v); };
@@ -5701,6 +5802,7 @@ function guardarEditor(){
   if(draft.miniatura) row.miniatura=draft.miniatura; else delete row.miniatura;
   if(draft.refImgs && draft.refImgs.length) row.refImgs=draft.refImgs.slice(0,3); else delete row.refImgs;
   if(draft.videos && draft.videos.length) row.videos=draft.videos; else delete row.videos;
+  if(draft.videosPendientes && draft.videosPendientes.length) row.videosPendientes=draft.videosPendientes; else delete row.videosPendientes;
   if(+draft.semana!==semanaDeFase(row.fase)){
     const suffix=tab==='historias' ? FASE_SUFFIJOS[+draft.semana]||'' : '';
     row.fase=suffix ? `Semana ${draft.semana} · ${suffix}` : `Semana ${draft.semana}`;
