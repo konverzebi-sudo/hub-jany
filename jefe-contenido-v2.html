@@ -536,6 +536,9 @@
   .ed-cuadro-box{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:90px;border:2px dashed var(--line);border-radius:16px;background:var(--surface-2);overflow:hidden;cursor:pointer;text-align:center;}
   .ed-cuadro-box:hover,.ed-cuadro-box.soltando{border-color:var(--accent-text);background:var(--accent-soft);}
   @media (max-width:600px){.ed-dos{grid-template-columns:1fr;}}
+  /* Formato Imagen: la imagen ya es la portada, así que solo sale la caja de Material (la miniatura se llena sola con ella) */
+  .ed-material.solo-material .ed-dos{grid-template-columns:1fr;}
+  .ed-material.solo-material .ed-cuadro:first-child{display:none;}
   .ed-cuadro-box img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;cursor:grab;}
   .ed-cuadro-box img[hidden],.ed-cuadro-vacio[hidden]{display:none;}
   .ed-cuadro-vacio{font-family:'Barlow',sans-serif;font-size:14px;color:var(--text-dim);padding:12px;}
@@ -4471,10 +4474,14 @@ function enlazarMaterial(ov){
   });
 }
 
+// Los avisos de «✅ Listo» se quitan solos a los 5 segundos para que la caja quede limpia; los demás se quedan.
+let avisoSubidaTimer = null;
 function avisoSubidaEditor(html, conBoton){
   const el = document.getElementById('ed-mat-subida');
   if(!el) return null;
+  clearTimeout(avisoSubidaTimer);
   el.hidden = false; el.innerHTML = html;
+  if(/^\u2705/.test(String(html))) avisoSubidaTimer = setTimeout(()=>{ el.hidden = true; el.innerHTML = ''; }, 5000);
   return el;
 }
 // El archivo se ve de inmediato en "Así se verá tu post", se vuelve la miniatura (si no hay) y queda listo para
@@ -4674,6 +4681,20 @@ function enlazarMedios(ov){
     box.querySelector('.ed-medio-dictar-retro').addEventListener('click',e=>dictarEnTexto(e.currentTarget, box.querySelector('.ed-medio-cambios')));
   });
 }
+// La Miniatura del post como imagen para que la IA la lea al armar el prompt (cuando no se agregó otra imagen en la caja).
+async function imagenDeMiniatura(d){
+  const u=(d && d.miniatura) || '';
+  if(!u) return [];
+  try{
+    let url=u;
+    if(!/^data:image\//.test(u)){
+      const b=await (await fetch(u)).blob();
+      url=await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=rej; fr.readAsDataURL(b); });
+    }
+    const red=await reducirDataURL(url,1024,0.85);
+    return red ? [{mediaType:'image/jpeg', data:red.split(',')[1]}] : [];
+  }catch(e){ return []; } // si la miniatura es un link que no se deja leer, se sigue sin ella
+}
 // retro = {cambios, prompt}: mejora el prompt que ya existe con lo que pide la persona (no empieza de cero).
 async function generarPromptMedio(tipo, box, retro){
   const ctx=editorCtx, d=ctx.draft, m=MEDIO_META[tipo];
@@ -4683,6 +4704,9 @@ async function generarPromptMedio(tipo, box, retro){
   // Si no subiste material en esta caja, la IA usa el material de referencia guardado del post.
   const usaRefGuardado=!imagenes.length && Array.isArray(d.refImgs) && d.refImgs.length>0;
   if(usaRefGuardado) imagenes=d.refImgs.map(u=>({mediaType:'image/jpeg', data:u.split(',')[1]}));
+  // Sin material ni referencia guardada: se lee la Miniatura del post.
+  const usaMini=!imagenes.length && !!d.miniatura;
+  if(usaMini) imagenes=await imagenDeMiniatura(d);
   btn.disabled=true; st.textContent=retro?'⏳ Mejorando tu prompt…':'⏳ Creando tu prompt…';
   try{
     const resp=await fetch('/api/generar-guion-organico',{
@@ -4690,7 +4714,7 @@ async function generarPromptMedio(tipo, box, retro){
       body:JSON.stringify({
         cliente:CLIENTE_ID, modo:'prompt-medio', tipo,
         post:{gancho:d.gancho, formato:(FORMATOS_META[d.formato]||{}).label||d.formato, caption:d.caption, guion:d.guion, notas:d.notas},
-        texto:retro?retro.cambios:box.querySelector('.ed-medio-texto').value, imagenes, refGuardado:usaRefGuardado,
+        texto:retro?retro.cambios:box.querySelector('.ed-medio-texto').value, imagenes, refGuardado:usaRefGuardado || (usaMini && imagenes.length>0),
         ...(retro?{prompt_actual:retro.prompt}:{}),
       }),
     });
@@ -4749,14 +4773,17 @@ async function pedirPromptVideo(box, segundos, anterior){
   const idea=limpioTextoVideo((box.querySelector('.ed-medio-texto')||{}).value);
   const cuerpo=[d.gancho,d.caption,d.guion,limpioTextoVideo(d.notas),d.promptVideo].map(limpioTextoVideo).filter(Boolean).join('\n\n');
   if(!anterior && !cuerpo && !idea) throw new Error('Escribe primero el título o el caption del post.');
-  const imagenes=await imagenesDeCaja();
+  let imagenes=await imagenesDeCaja();
+  // Sin imágenes en la caja del video: se lee la Miniatura del post.
+  const usaMini=!imagenes.length && !!d.miniatura;
+  if(usaMini) imagenes=await imagenDeMiniatura(d);
   const texto = anterior
     ? (anterior.cambios || '')
     : `Duración del video: ${segundos} segundos. Debe verse completo de inicio a fin dentro de esos segundos, sin cortes a la mitad.\n\n${idea}`.trim();
   const resp=await fetch('/api/generar-guion-organico',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
     cliente:CLIENTE_ID, modo:'prompt-medio', tipo:'video', mejorar:true, segundos,
     post:{gancho:d.gancho, formato:(FORMATOS_META[d.formato]||{}).label||d.formato, caption:d.caption, guion:d.guion, notas:limpioTextoVideo(d.notas)},
-    texto, prompt_actual: anterior ? anterior.prompt : undefined, imagenes
+    texto, prompt_actual: anterior ? anterior.prompt : undefined, imagenes, refGuardado: usaMini && imagenes.length>0
   })});
   const data=await resp.json().catch(()=>({}));
   if(!resp.ok||!data.text) throw new Error(data.error||'No se pudo armar el prompt del video.');
@@ -5726,7 +5753,9 @@ function enlazarEditor(ov){
   const fmtPill=ov.querySelector('#ed-fmt-pill'), fmtMenu=ov.querySelector('#ed-fmt-menu');
   const cierraFmt=()=>{ fmtMenu.hidden=true; fmtPill.setAttribute('aria-expanded','false'); };
   fmtPill.addEventListener('click',e=>{ e.stopPropagation(); const abre=fmtMenu.hidden; fmtMenu.hidden=!abre; fmtPill.setAttribute('aria-expanded',String(abre)); });
-  fmtMenu.addEventListener('click',e=>{ const o=e.target.closest('[data-fmt]'); if(!o) return; draft.formato=o.dataset.fmt; cierraFmt(); ov.querySelector('#ed-fmt-txt').textContent=(FORMATOS_META[draft.formato]||FORMATOS_META.reel).ico+' '+(FORMATOS_META[draft.formato]||FORMATOS_META.reel).label; fmtMenu.querySelectorAll('[data-fmt]').forEach(x=>x.classList.toggle('on',x===o)); actualizarPreviewEditor(); });
+  const cajasPorFormato=()=>{ const m=ov.querySelector('.ed-material'); if(m) m.classList.toggle('solo-material', draft.formato==='imagen'); };
+  cajasPorFormato();
+  fmtMenu.addEventListener('click',e=>{ const o=e.target.closest('[data-fmt]'); if(!o) return; draft.formato=o.dataset.fmt; cierraFmt(); cajasPorFormato(); ov.querySelector('#ed-fmt-txt').textContent=(FORMATOS_META[draft.formato]||FORMATOS_META.reel).ico+' '+(FORMATOS_META[draft.formato]||FORMATOS_META.reel).label; fmtMenu.querySelectorAll('[data-fmt]').forEach(x=>x.classList.toggle('on',x===o)); actualizarPreviewEditor(); });
   ov.addEventListener('click',e=>{ if(!e.target.closest('#ed-fmt')) cierraFmt(); });
   ov.querySelector('#ed-redes').addEventListener('click',e=>{
     const b=e.target.closest('[data-red]'); if(!b) return;
