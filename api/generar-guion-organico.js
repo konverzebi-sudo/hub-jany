@@ -702,6 +702,7 @@ module.exports = async function handler(req, res) {
       if (imagenes.length && body.refGuardado) lineas.push('', 'Las imágenes adjuntas son el MATERIAL DE REFERENCIA guardado del post (si vienen de un video, son cuadros de ese video). Intégralo en el prompt donde mejor convenga.');
       else if (imagenes.length) lineas.push('', 'Las imágenes adjuntas son el MATERIAL REAL (si vienen de un video, son cuadros de ese video).');
       if (body.mejorar === true && tipo === 'video') {
+        lineas.push('', 'DURACIÓN OBLIGATORIA: ' + (parseInt(body.segundos, 10) || 5) + ' segundos. Ignora cualquier límite de duración de tu guía (la guía habla de 10 s; aquí el video dura lo que se indica): las escenas suman exactamente esos segundos y el video cierra dentro de ese tiempo. En la lista de Evita no pongas límites de duración distintos.');
         lineas.push('', 'REGLAS DEL VIDEO (obligatorias): sin texto, letras, números, subtítulos ni logotipo dentro del video. Movimiento vivo: cambios de toma, cámara en movimiento, transiciones y ritmo dinámico; el video debe verse completo y cerrar dentro de la duración indicada. Usa los colores de la marca en la escena (fondos, bloques, objetos) sin escribir palabras. Conserva la composición que pidió la persona.');
       }
       lineas.push('', 'Escribe ahora el prompt de ' + tipo + '.');
