@@ -129,7 +129,7 @@
     var item = o.item, s = st(item, 'carrusel'), out = host.querySelector('.amia-out'), btn = host.querySelector('[data-amia-go]');
     var prompt = (item.prompt_imagen || '').trim(), total = s.laminas, imgs = [];
     out.hidden = false;
-    if (!prompt) { out.textContent = '⚠️ Primero arma la idea del carrusel.'; return; }
+    if (!prompt) { out.textContent = '⚠️ Primero crea el prompt del carrusel (paso 1).'; return; }
     var pintar = function () {
       out.innerHTML = '<div class="amia-res" style="flex-wrap:wrap;gap:10px">' + Array.from({ length: total }, function (_, i) {
         return imgs[i] ? '<img src="' + imgs[i] + '" alt="Lámina ' + (i + 1) + '" style="width:min(200px,44%)">' : '<div style="width:min(200px,44%);aspect-ratio:4/5;border-radius:10px;background:#333;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px">' + (i < imgs.length ? '⚠️' : 'Diseñando ' + (i + 1) + '/' + total + '…') + '</div>';
