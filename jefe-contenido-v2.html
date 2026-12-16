@@ -533,7 +533,7 @@
   .mini-edit .btn-guion{font-size:13.5px;}
   .ed-dos{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;}
   .ed-cuadro{display:flex;flex-direction:column;gap:8px;min-width:0;}
-  .ed-cuadro-box{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:260px;border:2px dashed var(--line);border-radius:16px;background:var(--surface-2);overflow:hidden;cursor:pointer;text-align:center;}
+  .ed-cuadro-box{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:90px;border:2px dashed var(--line);border-radius:16px;background:var(--surface-2);overflow:hidden;cursor:pointer;text-align:center;}
   .ed-cuadro-box:hover,.ed-cuadro-box.soltando{border-color:var(--accent-text);background:var(--accent-soft);}
   @media (max-width:600px){.ed-dos{grid-template-columns:1fr;}}
   .ed-cuadro-box img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
@@ -4730,11 +4730,12 @@ async function pedirPromptVideo(box, segundos, anterior){
 function mostrarPromptVideo(box, segundos, prompt){
   const out=box.querySelector('.ed-vid-out');
   out.hidden=false;
-  out.innerHTML=`<div class="ed-vid-paso"><b>Revisa el prompt antes de cobrar</b>
+  out.innerHTML=`<div class="ed-vid-paso"><b>Paso 2 de 2: revisa la idea de tu video</b><div class="ed-hint">Cambia lo que quieras. Se cobra solo cuando pulses «Hacer video con este prompt».</div>
     <textarea class="ed-vid-prompt" rows="9" style="width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border-radius:12px;border:1px solid var(--line);margin:6px 0 10px;">${escHtml(prompt)}</textarea>
     <div class="ed-vid-acc"><button type="button" class="btn btn-solid ed-vid-ir">Hacer video con este prompt</button> <button type="button" class="btn ed-vid-cancelar">Cancelar</button></div></div>`;
   out.querySelector('.ed-vid-ir').addEventListener('click',()=>generarVideoConPrompt(box, segundos, out.querySelector('.ed-vid-prompt').value));
   out.querySelector('.ed-vid-cancelar').addEventListener('click',()=>{ out.innerHTML=''; out.hidden=true; });
+  out.scrollIntoView({behavior:'smooth', block:'center'});
 }
 // Manda el prompt a Higgsfield y espera el video. Devuelve la URL del video.
 // Espera del video. Cada pedido en curso vive en videosEnCurso (id → dónde mostrarlo). Su id queda guardado en el post
@@ -4783,10 +4784,20 @@ async function esperarVideo(id, inicio){
   }
   throw errorReintentar('El video sigue haciéndose y tarda más de lo normal. Se retoma solo cuando vuelvas a abrir este post.');
 }
-// Guarda el post solo si sigue abierto en el editor (si no, el pendiente queda guardado y se retoma al abrirlo).
+// Guarda los videos del post directo en su fila, SIN cerrar el editor (guardarEditor lo cierra: por eso antes el
+// editor se cerraba al mandar el video y se perdía). Funciona aunque el post ya esté cerrado.
 async function guardarBorrador(ctx){
-  if(editorCtx!==ctx) return;
-  try{ guardarEditor(); await doSave(); }catch(e){}
+  const d=ctx.draft;
+  if(editorCtx && editorCtx!==ctx && ctx.id && editorCtx.id===ctx.id){ // el mismo post se volvió a abrir
+    const e=editorCtx.draft; e.videos=d.videos; e.videosPendientes=d.videosPendientes; e.notas=d.notas; if(d.folio) e.folio=d.folio;
+  }
+  const hit=ctx.id?findItem(ctx.id):null; if(!hit) return;
+  const row=hit.row;
+  if(d.videos && d.videos.length) row.videos=d.videos; else delete row.videos;
+  if(d.videosPendientes && d.videosPendientes.length) row.videosPendientes=d.videosPendientes; else delete row.videosPendientes;
+  if(d.notas!=null) row.notas=d.notas;
+  if(d.folio) row.folio=d.folio;
+  scheduleSave(); try{ await doSave(); }catch(e){}
 }
 async function quitarPendiente(ctx, id){
   const d=ctx.draft; if(!Array.isArray(d.videosPendientes)) return;
@@ -4883,7 +4894,7 @@ async function hacerVideoPost(box){
   const out=box.querySelector('.ed-vid-out'), btn=box.querySelector('.ed-video-hacer');
   const segundos=parseInt(box.querySelector('.ed-vid-seg').value,10)||5;
   out.hidden=false; btn.disabled=true;
-  out.innerHTML='<div class="ed-vid-estado">⏳ Armando el prompt del video…</div>';
+  out.innerHTML='<div class="ed-vid-estado">⏳ Paso 1 de 2: armando la idea de tu video. Esto no se cobra.</div>';
   try{ mostrarPromptVideo(box, segundos, await pedirPromptVideo(box, segundos, null)); }
   catch(err){ out.textContent='⚠️ '+err.message; }
   btn.disabled=false;
@@ -4942,7 +4953,7 @@ async function guardarVideoEnDrive(urlVideo, out){
     const link='https://drive.google.com/file/d/'+r.id+'/view';
     d.notas=((d.notas||'')+'\n\nVideo en Drive: '+link).trim();
     aviso.innerHTML=`✅ Guardado en tu Drive · <a href="${escHtml(link)}" target="_blank" rel="noopener">abrir en Drive ↗</a>`;
-    try{ guardarEditor(); await doSave(); }catch(e){}
+    await guardarBorrador(ctx);
     return link;
   }catch(err){
     aviso.textContent='⚠️ No pude copiar el video a tu Drive ('+err.message+'). Descárgalo desde el enlace de arriba y súbelo con «Subir material».';
