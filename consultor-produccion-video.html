@@ -660,6 +660,7 @@
   .pv-fila.descartada{opacity:.6;}
   .pv-btn{border:1px solid var(--line);background:var(--surface);color:#222;border-radius:100px;padding:8px 14px;font-weight:700;font-size:13px;cursor:pointer;}
   .pv-btn.fuerte{background:var(--accent);border-color:var(--accent);color:#1A1A1A;}
+  .pv-cuatro{flex-wrap:wrap;}
   .pv-btn:disabled{opacity:.6;cursor:wait;}
   .pv-falta{border-top:1px solid var(--line);padding-top:10px;margin-top:10px;}
   .pv-falta img{display:block;width:120px;border-radius:12px;margin:8px 0;border:1px solid var(--line);}
@@ -2366,7 +2367,7 @@ function imagenesVideo(){ return refImagen ? [refImagen, ...refsExtra] : []; }
 
 async function armarPromptVideo(retro){
   if (pvBusy) return;
-  const contexto = $('chat-input').value.trim();
+  const contexto = $('chat-input').value.trim() || (retro ? 'Mejorar el prompt anterior con el ajuste pedido.' : '');
   if (!contexto) { setStatus('⚠️ Cuéntame qué quieres lograr con el video (producto, mensaje, objetivo, estilo).', true); return; }
   const imgs = imagenesVideo();
   pvBusy = true; setBusy(true); $('genera-btn').disabled = true;
@@ -2378,7 +2379,7 @@ async function armarPromptVideo(retro){
         videos: refVideos.map((v) => ({ segundos: v.segundos, fotogramas: v.fotogramas })),
         videos_salen: refVideosSalen.map((v) => ({ segundos: v.segundos, fotogramas: v.fotogramas })),
         ideas: refIdeas.map((r) => ({ mediaType: r.mediaType, data: r.data })) },
-      retro ? { retro } : {})) });
+      retro ? { retro, prompt_anterior: (($('pv-prompt') || {}).value || '') } : {})) });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok || !data.resultado) throw new Error(resp.status === 402 ? (data.error || '') : (data.error || 'No pude armar el prompt. Intenta de nuevo.'));
     pintarPromptVideo(data.resultado, imgs);
@@ -2403,7 +2404,9 @@ function pintarPromptVideo(r, imgs){
   caja.innerHTML = `
     <div class="pv-bloque"><h4>🎬 Prompt final</h4>${r.concepto ? `<p>${escHtml(r.concepto)}</p>` : ''}
       <textarea class="pv-prompt" id="pv-prompt">${escHtml(r.prompt)}</textarea>
-      <div class="pv-fila"><button type="button" class="pv-btn fuerte" id="pv-copiar">Copiar prompt</button></div></div>
+      <div class="pv-fila pv-cuatro"><button type="button" class="pv-btn fuerte" id="pv-copiar">📋 Copiar prompt</button><button type="button" class="pv-btn" id="pv-gemini">↗ Ir a Gemini</button><button type="button" class="pv-btn" id="pv-hacer">🎬 Hacer video</button><button type="button" class="pv-btn" id="pv-mejorar">✨ Mejorar</button></div>
+      <div class="pv-lbl">¿Qué le cambiarías al prompt? <small>(escríbelo y pulsa «Mejorar»)</small></div>
+      <textarea class="pv-prompt" id="pv-cambios" rows="2" placeholder="Ej. sin texto en pantalla, más humor, que dure 10 segundos…"></textarea></div>
     <div class="pv-bloque" id="pv-higgs"><h4>🎞️ Hacer el video</h4>
       <p class="pv-corto">Elige tamaño y duración, y pulsa Generar video.</p>
       <div class="pv-lbl">Duración</div>
@@ -2441,6 +2444,25 @@ $('pv-res').addEventListener('click', async (e) => {
   if (copiar) {
     try { await navigator.clipboard.writeText($('pv-prompt').value); copiar.textContent = '✓ Copiado'; }
     catch (err) { $('pv-prompt').select(); copiar.textContent = 'Selecciónalo y copia (Ctrl+C)'; }
+    return;
+  }
+  if (e.target.closest('#pv-gemini')) {
+    const txt = ($('pv-prompt').value || '').trim();
+    if (txt) { try { await navigator.clipboard.writeText(txt); } catch (err) {} }
+    window.open('https://gemini.google.com/app', '_blank', 'noopener');
+    setStatus(txt ? '✅ Prompt copiado: pégalo en Gemini.' : '');
+    return;
+  }
+  if (e.target.closest('#pv-hacer')) {
+    const est = document.querySelector('#pv-higgs [data-higgs="estimar"]');
+    $('pv-higgs').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (est) est.click();
+    return;
+  }
+  if (e.target.closest('#pv-mejorar')) {
+    const cambios = ($('pv-cambios').value || '').trim();
+    if (!cambios) { setStatus('Escribe qué le cambiarías y vuelve a pulsar «Mejorar».', true); $('pv-cambios').focus(); return; }
+    armarPromptVideo(cambios);
     return;
   }
   const higgs = e.target.closest('[data-higgs]');

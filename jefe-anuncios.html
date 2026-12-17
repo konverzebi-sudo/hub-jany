@@ -498,6 +498,19 @@
   .pm-copiar-gemini span{font-family:'Barlow',sans-serif;font-weight:600;font-size:13px;opacity:.75;}
   .pm-copiar-gemini.pm-b-claro{background:#fff;border:1.5px solid #1A1A1A;}
   .pm-vid-cuatro{align-items:flex-end;}
+  /* Panel de video: Describe tu video (o tu prompt) arriba, los dos cuadros de material y luego los botones */
+  .pm-vid{display:flex;flex-direction:column;gap:12px;}
+  .pm-vid>.pm-vid-ask,.pm-vid>.pm-vid-box{display:contents;}
+  .pm-vid>.pm-vid-ask[hidden]{display:none !important;}
+  .pm-vid .pm-vt{order:1;}
+  .pm-vid .pm-vid-zonas{order:2;}
+  .pm-vid .pm-vo3{order:1;}
+  .pm-vid .pm-vo4{order:4;}
+  .pm-vid .pm-vid-retro{order:5;}
+  .pm-vid .pm-logo-tip{order:6;}
+  .pm-vid .pm-vid-out{order:7;}
+  .pm-vid textarea.pm-vt,.pm-vid .pm-vt textarea{width:100%;box-sizing:border-box;border:none;background:#F0F0F0;border-radius:14px;padding:18px 20px;font:500 16px/1.45 'Barlow',sans-serif;resize:vertical;}
+  .pm-vid .pm-vt textarea{height:300px !important;max-height:300px;overflow:auto;}
   .pm-vid-cuatro .pm-vid-seg-l select{min-width:110px;padding:8px 10px;}
   .pm-copiar-gemini:hover{filter:brightness(.95);transform:translateY(-1px);}
   .pm-abrir-gemini{font-size:14px;font-weight:700;color:var(--accent-text);text-decoration:none;}
@@ -1166,7 +1179,7 @@
   <script src="/js/marca-logo.js"></script>
   <script src="/js/formatos-imagen.js"></script>
   <script src="/js/anuncio-medios-ia.js?v=2"></script>
-  <script src="/js/pr-zonas.js?v=1"></script>
+  <script src="/js/pr-zonas.js?v=2"></script>
   <script src="/js/anuncio-producir.js?v=2"></script>
   <script>window.__focoConfig = { grupos: true, productos366: true, soloCompletos366: true, campanaLocal: true, pagina: 'anuncios' }; // la pastilla de foco también deja elegir un grupo completo</script>
   <script src="/js/jefes-foco.js"></script>
@@ -4317,6 +4330,7 @@ function panelPieza(item, tipo){
 // Video con IA igual que en el Jefe de Contenido: una cajita para el material real (texto, imágenes o videos, dictado),
 // «Crear prompt», los segundos y «Hacer video». Con prompt ya hecho: se ve, se copia, se mejora y se hace el video.
 const vidAdj = {};          // id del anuncio → [{nombre, esVideo, img:{mediaType,data}}]
+const vidZonas = {};   // fotos de los dos cuadros de material por anuncio (se conservan al repintar el panel)
 const vidAsk = new Set();   // anuncios con la cajita abierta aunque ya tengan prompt («Crear de nuevo»)
 const VID_MAX_IMG = 4;
 function vidSegsHtml(){
@@ -4327,19 +4341,20 @@ function videoPanelHtml(item){
   const hay = !!(item.prompt_video||'').trim(), ask = !hay || vidAsk.has(item.id);
   return `<div class="pm-vid" data-vid>
     <div class="pm-vid-ask"${ask?'':' hidden'}>
-      <div class="pm-hint-inline">¿Tienes material real que quieras tomar en cuenta? Es opcional: cuéntalo con palabras o agrega imágenes o videos.</div>
-      <textarea class="pm-vid-texto" rows="2" placeholder="Ej. la foto de mi local, mi logo en blanco, que salga mi producto…"></textarea>
-      <div class="pm-vid-adj">
-        <label class="pm-vid-link" style="cursor:pointer;">📎 Agregar imágenes o videos<input type="file" class="pm-vid-file" data-em="img" accept="image/*,video/*" multiple style="display:none;"></label>
+      <div class="pm-vid-l pm-vt">Describe tu video:</div>
+      <textarea class="pm-vid-texto pm-vt" rows="5" placeholder="Descríbelo aquí… (qué quieres que pase, el tono, la música, cómo integrar tus imágenes)"></textarea>
+      <div class="pm-vid-adj pm-vo3">
+        <input type="file" class="pm-vid-file" hidden>
         <button type="button" class="pm-vid-link" data-vid-dictar="texto" title="Dicta tu idea con la voz (Chrome o Edge)">🎙️ Dictar</button>
         <span class="pm-vid-prev"></span>
       </div>
-      <div class="pm-vid-go"><button type="button" class="btn btn-solid" data-vid-crear>Crear prompt</button>${vidSegsHtml()}<button type="button" class="btn btn-solid" data-vid-hacer="nuevo">🎬 Hacer video</button></div>
+      <div class="pm-vid-go pm-vo4"><button type="button" class="btn btn-solid" data-vid-crear>Crear prompt</button>${vidSegsHtml()}<button type="button" class="btn btn-solid" data-vid-hacer="nuevo">🎬 Hacer video</button></div>
     </div>
+    <div class="pm-vid-zonas">${window.PrZonas?PrZonas.soloZonas():''}</div>
     ${hay ? `<div class="pm-vid-box">
-      <div class="detail-field"><div class="detail-field-head"><label>Prompt de video</label></div>
+      <div class="detail-field pm-vt"><div class="detail-field-head"><label>Tu prompt de video <span class="pm-hint-inline">(edítalo: aquí puedes explicar cómo integrar tus imágenes y todos los detalles)</span></label></div>
       <textarea data-id="${item.id}" data-field="prompt_video" rows="6">${escHtml(item.prompt_video)}</textarea></div>
-      <div class="pm-vid-acc pm-vid-go pm-vid-cuatro">
+      <div class="pm-vid-acc pm-vid-go pm-vid-cuatro pm-vo4">
         <button type="button" class="pm-copiar-gemini" data-copiar-prompt="video">📋 Copiar prompt</button>
         <button type="button" class="pm-copiar-gemini pm-b-claro" data-vid-gemini>↗ Ir a Gemini</button>
         <button type="button" class="pm-copiar-gemini pm-b-claro" data-vid-hacer="actual">🎬 Hacer video</button>
@@ -4390,9 +4405,12 @@ function bindVideoPanel(item, box){
     pintarPrev();
   });
   p.querySelectorAll('[data-vid-dictar]').forEach(b=>b.addEventListener('click',()=>vidDictar(b, p.querySelector(b.dataset.vidDictar==='cambios'?'.pm-vid-cambios':'.pm-vid-texto'))));
-  const imgs = ()=>adj.map(a=>a.img);
+  const zonas = window.PrZonas ? PrZonas.enlazar(p, { FI: window.FormatosImagen, avisar: t=>{ st.textContent = t; }, inicial: vidZonas[item.id] }) : null;
+  if(zonas) vidZonas[item.id] = zonas;
+  const imgs = ()=>zonas ? PrZonas.todas(zonas, 4) : adj.map(a=>a.img);
+  const notaZ = ()=>(zonas && PrZonas.hay(zonas)) ? PrZonas.nota(zonas, 4)+'\n\n' : '';
   const segs = btn=>parseInt((btn.closest('.pm-vid-go').querySelector('[data-vid-seg]')||{}).value,10)||5;
-  const textoCon = n=>{ const t=(p.querySelector('.pm-vid-texto')||{}).value||''; return (`Duración del video: ${n} segundos. Debe verse completo de inicio a fin dentro de esos segundos, sin cortes a la mitad.\n\n`+t).trim(); };
+  const textoCon = n=>{ const t=(p.querySelector('.pm-vid-texto')||{}).value||''; return (`Duración del video: ${n} segundos. Debe verse completo de inicio a fin dentro de esos segundos, sin cortes a la mitad.\n\n`+notaZ()+t).trim(); };
   const opts = { item, cliente: CLIENTE_ID, guardar: ()=>scheduleCardsSave(), nombreBase: ()=>nombreArchivoAnuncio(item),
     agregarLink: (url, nombre)=>{
       linksDe(item).unshift({ id:mkLinkId(), nombre, url }); sincronizarLinkPrincipal(item); scheduleCardsSave();

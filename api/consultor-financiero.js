@@ -706,10 +706,11 @@ async function handlePromptVideo(req, res, body) {
   partes.push(`Lo que quiere lograr:
 ${contextoPersona}`);
   const retro = txtPlan(body.retro, 1200);
-  if (retro) partes.push(`Ajuste que pidió sobre el prompt anterior: ${retro}`);
+  const promptAnterior = txtPlan(body.prompt_anterior, 6000);
+  if (retro) partes.push(`AJUSTE OBLIGATORIO que pidió sobre el prompt anterior (aplícalo tal cual; conserva lo demás): ${retro}` + (promptAnterior ? `\n\nPROMPT ANTERIOR (puede traer cambios que la persona escribió a mano; respétalos):\n${promptAnterior}` : ''));
   content.push({ type: 'text', text: partes.join('\n\n') });
 
-  const r = await llamarClaudeChat({ system, messages: [{ role: 'user', content }], maxTokens: 2500, cacheHistorial: { total: 1, max: 16 } });
+  const r = await llamarClaudeChat({ system, messages: [{ role: 'user', content }], maxTokens: 4000, cacheHistorial: { total: 1, max: 16 } });
   if (!r.ok) return res.status(r.status || 500).json({ error: r.error });
   await registrarUsoTokens(clienteId, 'consultor-produccion-video', r.usage);
   const resultado = normalizarPromptVideo(r.text, total);
