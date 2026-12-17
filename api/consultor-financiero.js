@@ -655,7 +655,11 @@ async function handlePromptVideo(req, res, body) {
     construirContextoDiseno(clienteId),
     contextoEnfoque(clienteId, body, { excluirJefe: 'jefe-diseno', limites: { producto: 2500, comunicacion: 3500, perfil: 3000, campana: 5000 } }),
   ]);
-  const system = systemConCache(cargarPromptVideo(), [adn, enfoque].filter(Boolean).join('\n\n'));
+  // Tipografía real de la marca (ADN): el texto que salga en el video usa estas letras, no otras.
+  const visualVideo = await leerJSON(`${clienteId}:brand-book.visual`).catch(() => null);
+  const letrasVideo = visualVideo && IMGGEN_FUENTES[visualVideo.tipografia_combo];
+  const letrasTxt = letrasVideo ? `LETRAS DE LA MARCA (el texto del video usa estas tipografías): títulos en ${letrasVideo[0]} (mayúsculas y peso fuerte), texto chico en ${letrasVideo[1]}.` : '';
+  const system = systemConCache(cargarPromptVideo(), [adn, enfoque, letrasTxt].filter(Boolean).join('\n\n'));
 
   const content = [];
   let total = 0;
