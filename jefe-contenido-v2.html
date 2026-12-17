@@ -542,6 +542,12 @@
   .ed-cuadro-box img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;cursor:grab;}
   .ed-cuadro-box img[hidden],.ed-cuadro-vacio[hidden]{display:none;}
   .ed-cuadro-vacio{font-family:'Barlow',sans-serif;font-size:14px;color:var(--text-dim);padding:12px;}
+  /* Vista previa del material dentro de su cuadro (y en Miniatura si el post no tiene una propia) */
+  .ed-cuadro-vista{position:absolute;inset:0;pointer-events:none;background:var(--surface-2);}
+  .ed-cuadro-vista img,.ed-cuadro-vista video{width:100%;height:100%;object-fit:contain;display:block;}
+  .ed-cuadro-vista[hidden]{display:none;}
+  .ed-cuadro-box:has(.ed-cuadro-vista),.ed-cuadro-box:has(> img:not([hidden])){height:170px;}
+  .ed-cuadro-tag{position:absolute;left:8px;bottom:8px;background:rgba(15,14,12,.78);color:#fff;font:600 12px 'Barlow',sans-serif;border-radius:999px;padding:3px 10px;}
   .ed-cobro-aviso{font-size:15px;}
   .ed-pill-fecha input::-webkit-calendar-picker-indicator{display:none;}
   .ed-abre-picker{background:none;border:0;padding:0 2px;font-size:inherit;line-height:1;cursor:pointer;}
@@ -5641,6 +5647,32 @@ function acceptSubida(formato){
   if(!/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent)) return 'video/*,image/*';
   return ['reel','video','historia'].includes(formato||'reel') ? 'video/*' : 'image/*';
 }
+// Pinta una vista previa (imagen o video) dentro de un cuadro del editor. src vacío = se quita.
+function vistaEnCuadro(caja, src, esVideo, etiqueta){
+  if(!caja) return;
+  let v=caja.querySelector('.ed-cuadro-vista');
+  const vacio=caja.querySelector('.ed-cuadro-vacio');
+  if(!src){ if(v) v.remove(); if(vacio && !caja.querySelector(':scope > img:not([hidden])')) vacio.hidden=false; return; }
+  const llave=src+'|'+(esVideo?'v':'i');
+  if(!v){ v=document.createElement('span'); v.className='ed-cuadro-vista'; v.setAttribute('aria-hidden','true'); caja.insertBefore(v, caja.firstChild); }
+  if(v.dataset.k!==llave){
+    v.dataset.k=llave;
+    v.innerHTML=(esVideo?`<video src="${src}" muted playsinline preload="metadata"></video>`:`<img src="${src}" alt="" referrerpolicy="no-referrer">`)+`<span class="ed-cuadro-tag">${escHtml(etiqueta)}</span>`;
+    const m=v.querySelector('img,video');
+    m.addEventListener('error',()=>{ if(v.dataset.k===llave){ v.remove(); if(vacio) vacio.hidden=false; } },{once:true});
+  }
+  if(vacio) vacio.hidden=true;
+}
+// Qué se ve del material del post: archivo recién elegido, imagen, video o la portada de Drive/YouTube.
+function vistaMaterial(draft, mi){
+  const loc=editorCtx && editorCtx.archivoLocal;
+  if(loc && loc.url) return {src:loc.url, video:!!loc.esVideo};
+  if(!mi) return null;
+  if(mi.tipo==='img') return {src:mi.src, video:false};
+  if(mi.tipo==='video') return {src:mi.src, video:true};
+  if(mi.thumb) return {src:mi.thumb, video:false};
+  return null;
+}
 function actualizarPreviewEditor(){
   if(!editorCtx) return;
   const {draft}=editorCtx;
@@ -5659,6 +5691,12 @@ function actualizarPreviewEditor(){
   const scr=document.getElementById('ed-screen');
   const fu=fuenteElegida(draft, editorCtx.fuente);
   const mi=fu?fu.mi:null;
+  {
+    const vm=vistaMaterial(draft, mi);
+    vistaEnCuadro(document.getElementById('ed-mat-caja'), vm&&vm.src, vm&&vm.video, 'Toca para cambiar');
+    // Sin miniatura propia: se ve la del material (al subir una imagen, esa manda).
+    vistaEnCuadro(document.getElementById('ed-mini'), !draft.miniatura && vm ? vm.src : '', vm&&vm.video, 'Del material · toca para elegir otra');
+  }
   if(scr){
     if(!scr.firstElementChild){ scr.innerHTML='<div class="ed-base" id="ed-base"></div><div class="ed-media-box" id="ed-media-box"></div><div class="ed-ui" id="ed-ui"></div>'; }
     const gr=ESTADO_GRAD[draft.estado]||ESTADO_GRAD.idea;
