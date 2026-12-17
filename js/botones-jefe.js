@@ -64,10 +64,63 @@
     var txt = btn.textContent.trim();
     if (txt && !/\bIA\b/.test(txt)) { var u = ultimoTexto(btn); if (u) u.nodeValue = u.nodeValue.replace(/\s*$/, ' con IA'); }
   }
+  // ── Duración del video: la lista «Segundos» se cambia por una barrita (reloj, bolita lima con el número y el máximo al final).
+  // La lista sigue ahí escondida: la barrita le pone el valor, así el resto del código no cambia.
+  var SEL_SEG = 'select.ed-vid-seg, select[data-vid-seg], select[data-amia-seg]';
+  var RELOJ = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v5l3.5 2"/></svg>';
+  function cssSeg() {
+    if (document.getElementById('bj-seg-css')) return;
+    var st = document.createElement('style'); st.id = 'bj-seg-css';
+    st.textContent =
+      '.bj-seg{display:flex;align-items:center;gap:12px;flex:1 1 100%;width:100%;order:-1;margin:4px 0 8px;font-family:Barlow,sans-serif}' +
+      '.bj-seg-ic{width:30px;height:30px;flex:0 0 30px;color:#0F0E0C}.bj-seg-ic svg{width:100%;height:100%}' +
+      '.bj-seg-pista{position:relative;flex:1;height:46px;display:flex;align-items:center}' +
+      '.bj-seg-barra{position:absolute;left:0;right:0;height:16px;border-radius:999px;background:#0F0E0C}' +
+      '.bj-seg-lleno{position:absolute;left:0;height:16px;border-radius:999px;background:#A4B41C}' +
+      '.bj-seg-bola{position:absolute;top:50%;width:44px;height:44px;margin-left:-22px;transform:translateY(-50%);border-radius:50%;background:#C9F507;color:#0F0E0C;font:800 17px "Inter Tight",sans-serif;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.25);pointer-events:none}' +
+      '.bj-seg-bola small{font:700 11px Barlow,sans-serif;margin-left:1px}' +
+      '.bj-seg-max{flex:0 0 auto;min-width:40px;height:40px;border-radius:50%;background:#E4E6DB;color:#5D6055;font:700 13px Barlow,sans-serif;display:flex;align-items:center;justify-content:center}' +
+      '.bj-seg input[type=range]{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}' +
+      '.bj-seg:focus-within .bj-seg-bola{outline:3px solid #0F0E0C;outline-offset:2px}';
+    document.head.appendChild(st);
+  }
+  function barraSegundos(sel) {
+    if (sel.__bjSeg || !sel.options.length) return;
+    sel.__bjSeg = true; cssSeg();
+    var vals = Array.prototype.map.call(sel.options, function (o) { return o.value; });
+    var caja = document.createElement('div'); caja.className = 'bj-seg';
+    caja.innerHTML = '<span class="bj-seg-ic">' + RELOJ + '</span><span class="bj-seg-pista"><span class="bj-seg-barra"></span><span class="bj-seg-lleno"></span><span class="bj-seg-bola"></span>' +
+      '<input type="range" min="0" max="' + (vals.length - 1) + '" step="1" aria-label="Duración del video en segundos"></span><span class="bj-seg-max" aria-hidden="true"></span>';
+    var r = caja.querySelector('input'), bola = caja.querySelector('.bj-seg-bola'), lleno = caja.querySelector('.bj-seg-lleno');
+    caja.querySelector('.bj-seg-max').textContent = parseInt(vals[vals.length - 1], 10) || vals[vals.length - 1];
+    function pintar() {
+      var i = Math.max(0, vals.indexOf(sel.value)); r.value = i;
+      var pct = vals.length > 1 ? i / (vals.length - 1) : 0;
+      // la bolita no se sale de la barra: va de 22 px a (ancho − 22 px)
+      bola.style.left = 'calc(22px + (100% - 44px) * ' + pct + ')';
+      lleno.style.width = 'calc(22px + (100% - 44px) * ' + pct + ')';
+      var n = parseInt(sel.value, 10);
+      bola.innerHTML = (isNaN(n) ? sel.value : n) + '<small>s</small>';
+      r.setAttribute('aria-valuetext', (isNaN(n) ? sel.value : n) + ' segundos');
+    }
+    r.addEventListener('input', function () { sel.value = vals[+r.value]; pintar(); sel.dispatchEvent(new Event('change', { bubbles: true })); });
+    sel.addEventListener('change', pintar);
+    // Se esconde la lista (y su etiqueta, si la envuelve o la nombra) y la barrita queda en su lugar.
+    var lab = sel.closest('label') || (sel.id && document.querySelector('label[for="' + sel.id + '"]'));
+    var ancla = sel.closest('label') || sel;
+    ancla.parentNode.insertBefore(caja, ancla.nextSibling);
+    // Si la fila es flex, que se acomode en dos renglones: la barrita arriba y los botones abajo.
+    var fila = ancla.parentNode; if (/flex/.test(getComputedStyle(fila).display)) fila.style.flexWrap = 'wrap';
+    sel.hidden = true; sel.style.display = 'none';
+    if (lab) { lab.style.display = 'none'; }
+    pintar();
+  }
   function revisar(raiz) {
     if (!raiz || !raiz.querySelectorAll) return;
     if (raiz.matches && raiz.matches('button')) arreglar(raiz);
     raiz.querySelectorAll('button').forEach(arreglar);
+    if (raiz.matches && raiz.matches(SEL_SEG)) barraSegundos(raiz);
+    raiz.querySelectorAll(SEL_SEG).forEach(barraSegundos);
   }
   // El texto de un botón puede cambiar (⏳ Creando… → ✨ Crear de nuevo): se vuelve a revisar.
   var pend = false, cola = [];
