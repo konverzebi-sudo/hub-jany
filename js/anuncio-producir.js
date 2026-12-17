@@ -114,13 +114,7 @@
         var f = FI.FORMATOS[k];
         return '<button type="button" class="pr-f' + (k === st.f ? ' on' : '') + '" data-pr-f="' + k + '" role="radio" aria-checked="' + (k === st.f) + '" title="' + esc(f.uso) + '">' + FI.figura(k) + '<span>' + esc(f.nombre) + '</span><small>' + f.w + '×' + f.h + '</small></button>';
       }).join('') + '</div>' : '') +
-      '<div class="pr-fila">' +
-        '<span class="pr-lam" data-pr-lam' + (carr ? '' : ' hidden') + '><button type="button" data-pr-menos aria-label="Menos láminas">−</button><b data-pr-num>' + st.laminas + ' láminas</b><button type="button" data-pr-mas aria-label="Más láminas">+</button></span>' +
-        '<input type="text" class="pr-ajuste" data-pr-ajuste placeholder="Toma en cuenta que… (opcional) · Ctrl+V para pegar una foto" aria-label="Toma en cuenta que (opcional)">' +
-        '<label class="pr-ref" title="Fotos de referencia (hasta 6' + (carr ? '; se reparten entre las láminas' : '') + ')"><span data-pr-ref-in>📎 Fotos</span><input type="file" data-em="img" accept="image/png,image/jpeg,image/webp" multiple hidden data-pr-file></label>' +
-        '<button type="button" class="pr-go" data-pr-go>✨ Diseñar con IA</button>' +
-        '<button type="button" class="pr-prompt" data-pr-prompt title="Te armo el texto para pegarlo en la app de imágenes que tú uses">📋 Hacer prompt</button>' +
-      '</div>' +
+      g.PrZonas.html({ lamVisible: carr, laminas: st.laminas, min: FI.LAMINAS.min, max: FI.LAMINAS.max }) +
       '<div class="pr-prompt-box" data-pr-prompt-box' + ((item.prompt_imagen || '').trim() ? '' : ' hidden') + '>' +
         '<div class="pr-prompt-nota">Copia este prompt y úsalo en la app que prefieras (ChatGPT, Gemini, Canva, Midjourney…). También lo uso al diseñar aquí.</div>' +
         '<textarea data-pr-prompt-txt aria-label="Prompt para tu app de imágenes">' + esc(item.prompt_imagen || '') + '</textarea>' +
@@ -141,33 +135,15 @@
     var $b = function (s) { return box.querySelector(s); };
     var res = $b('[data-pr-res]'), err = $b('[data-pr-err]'), go = $b('[data-pr-go]'), planBox = $b('[data-pr-plan]'), retroBox = $b('[data-pr-retro]');
     var avisar = function (t) { err.textContent = t ? '⚠️ ' + t : ''; err.hidden = !t; };
-    var pintarLam = function () { $b('[data-pr-num]').textContent = st.laminas + ' láminas'; };
-    var pintarRef = function () {
-      var el = $b('[data-pr-ref-in]');
-      var fotos = st.refs.map(function (r, i) { return '<span class="pr-ref-foto"><img src="' + r.dataUrl + '" alt="Foto ' + (i + 1) + '"><button type="button" class="pr-ref-x" data-pr-ref-x="' + i + '" aria-label="Quitar foto ' + (i + 1) + '">✕</button></span>'; }).join('');
-      el.innerHTML = fotos + (st.refs.length < REFS_MAX ? (st.refs.length ? ' 📎 Agregar' : '📎 Fotos') : ' (máx. 6)');
-    };
-    var cargarRef = function (f) {
-      if (!f || !/^image\/(png|jpeg|webp)$/.test(f.type)) { avisar('Usa fotos JPG, PNG o WEBP.'); return Promise.resolve(); }
-      if (st.refs.length >= REFS_MAX) { avisar('Puedes poner hasta 6 fotos de referencia.'); return Promise.resolve(); }
-      return leerDataURL(f).then(function (u) { return FI.chica(u, 1024); }).then(function (x) {
-        if (!x) { avisar('No pude leer esa foto.'); return; }
-        st.refs.push(x); avisar(''); pintarRef();
-      });
-    };
-    var refsPara = function (extra) {
-      if (!st.refs.length) return {};
-      var lam = extra && extra.lamina;
-      var r = st.refs[((lam ? lam.n : 1) - 1) % st.refs.length];
-      var x = { imagen: { mediaType: r.mediaType, data: r.data } };
-      if (!lam && st.refs.length > 1) x.material = st.refs.slice(1, 4).map(function (y) { return { mediaType: y.mediaType, data: y.data }; });
-      return x;
-    };
+    var pintarLam = function () { g.PrZonas.lam(box, st.laminas); };
+    // Los dos cuadros de material (js/pr-zonas.js): referencia y lo que sí o sí debe salir.
+    var zonas = g.PrZonas.enlazar(box, { FI: FI, avisar: avisar, alCambiarLaminas: function (n) { st.laminas = n; } });
+    var refsPara = function (extra) { return g.PrZonas.cuerpo(zonas, extra); };
     var promptTxt = function () { return ($b('[data-pr-prompt-txt]').value || '').trim(); };
     var contexto = function () { return [item.hook, item.copy_publicacion, item.visual_sugerido].map(function (x) { return (x || '').trim(); }).filter(Boolean).join('\n\n').slice(0, 2500); };
     var titulo = function () { return (item.titulo || item.hook || '').trim(); };
     var postInfo = function () { return { titulo: titulo(), productoId: item.producto_id || '', formato: item.formato || '', contexto: contexto() }; };
-    var hayInfo = function () { return !!(titulo() || contexto() || $b('[data-pr-ajuste]').value.trim() || st.refs.length || promptTxt()); };
+    var hayInfo = function () { return !!(titulo() || contexto() || $b('[data-pr-ajuste]').value.trim() || g.PrZonas.hay(zonas) || promptTxt()); };
     var nombreArchivo = function (i) { return (o.nombreBase() || 'anuncio') + (st.imgs.length > 1 ? '-' + (i + 1) : '') + '.png'; };
 
     var pintarRes = function (total, estado) {
@@ -331,7 +307,7 @@
       var f = FI.FORMATOS[st.f];
       var formato = carr ? 'Carrusel de ' + st.laminas + ' láminas, ' + f.w + '×' + f.h + ' px (' + f.ratio + '). Escribe el prompt de la portada y la idea visual de cada lámina para que combinen.' : 'Imagen ' + f.nombre.toLowerCase() + ', ' + f.w + '×' + f.h + ' px (' + f.ratio + ').';
       btn.disabled = true; btn.textContent = 'Armando…'; avisar(''); robot('Armando tu prompt…');
-      Promise.resolve(o.pedirPrompt([formato, $b('[data-pr-ajuste]').value.trim()].filter(Boolean).join('\n'), st.refs.slice(0, 4).map(function (r) { return { mediaType: r.mediaType, data: r.data }; })))
+      Promise.resolve(o.pedirPrompt([formato, $b('[data-pr-ajuste]').value.trim()].filter(Boolean).join('\n'), g.PrZonas.todas(zonas, 4)))
         .then(function (p) { txt.value = p || ''; caja.hidden = false; item.prompt_imagen = p || ''; o.guardar(); })
         .catch(function (e) { avisar(e.message || 'No se pudo armar el prompt.'); })
         .then(function () { btn.disabled = false; btn.textContent = '📋 Hacer prompt'; robot(''); });
@@ -342,22 +318,11 @@
       if (fb) { st.f = fb.dataset.prF; box.querySelectorAll('[data-pr-f]').forEach(function (b) { var on = b === fb; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }); return; }
       if (e.target.closest('[data-pr-menos]')) { st.laminas = Math.max(FI.LAMINAS.min, st.laminas - 1); pintarLam(); return; }
       if (e.target.closest('[data-pr-mas]')) { st.laminas = Math.min(FI.LAMINAS.max, st.laminas + 1); pintarLam(); return; }
-      var rx = e.target.closest('[data-pr-ref-x]');
-      if (rx) { e.preventDefault(); st.refs.splice(+rx.dataset.prRefX, 1); pintarRef(); return; }
       if (e.target.closest('[data-pr-go]')) { producir(); return; }
       if (e.target.closest('[data-pr-prompt]')) { hacerPrompt(); return; }
       if (e.target.closest('[data-pr-todas]')) { st.imgs.filter(Boolean).forEach(function (u, i) { var a = document.createElement('a'); a.href = u; a.download = nombreArchivo(i); a.click(); }); return; }
       var rh = e.target.closest('[data-pr-rehacer]');
       if (rh) rehacerUna(+rh.dataset.prRehacer);
-    });
-    $b('[data-pr-file]').addEventListener('change', function (e) {
-      var fs = Array.prototype.slice.call(e.target.files || []); e.target.value = '';
-      fs.reduce(function (p, f) { return p.then(function () { return cargarRef(f); }); }, Promise.resolve());
-    });
-    box.addEventListener('paste', function (e) {
-      if (e.target.closest('[data-pr-retro-txt]')) return;
-      var its = (e.clipboardData && e.clipboardData.items) || [];
-      for (var i = 0; i < its.length; i++) { if (its[i].kind === 'file' && /^image\//.test(its[i].type)) { e.preventDefault(); cargarRef(its[i].getAsFile()); return; } }
     });
     $b('[data-pr-ajuste]').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); producir(); } });
     $b('[data-pr-prompt-txt]').addEventListener('input', function (e) { item.prompt_imagen = e.target.value; o.guardar(); });
@@ -393,7 +358,7 @@
         });
       });
     }
-    pintarRef();
+    pintarLam();
   }
 
   g.AnuncioProducir = { montar: montar };
