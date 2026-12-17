@@ -305,7 +305,7 @@
     out.innerHTML = '<div class="amia-res"><video controls playsinline src="' + esc(url) + '"></video></div>' +
       '<div class="amia-fila"><a class="amia-sec" data-amia-bajar href="' + esc(url) + '" target="_blank" rel="noopener">Abrir o descargar ↗</a>' +
       '<button type="button" class="amia-go" data-amia-drive>Guardar en mi Drive y usarlo en el anuncio</button></div><div class="amia-est" data-amia-aviso></div>' +
-      '<p class="amia-hint">¿Le cambiarías algo? Usa «✏️ Actualizar o rehacer este prompt» y vuelve a hacer el video.</p>';
+      '<p class="amia-hint">¿Le cambiarías algo? Escríbelo en «¿Qué le cambiarías al prompt?», mejora el prompt y vuelve a hacer el video.</p>';
     var aviso = out.querySelector('[data-amia-aviso]'), final = { blob: null, ext: 'mp4' };
     return videoConLogo(url, aviso, o.cliente).then(function (x) {
       aviso.textContent = '';
@@ -325,16 +325,21 @@
       });
   }
   function hacerVideo(host, o) {
-    var item = o.item, s = st(item, 'video'), out = host.querySelector('.amia-out'), btn = host.querySelector('[data-amia-go]');
-    var prompt = (item.prompt_video || '').trim();
-    out.hidden = false;
+    var s = st(o.item, 'video');
+    hacerVideoEn(host.querySelector('.amia-out'), host.querySelector('[data-amia-go]'), o, o.item.prompt_video, s.segundos, s.refs);
+  }
+  // Hace el video con el prompt, los segundos y las fotos que se le den; lo muestra en «out» (barra, video, logo y Drive).
+  function hacerVideoEn(out, btn, o, prompt, segundos, refs) {
+    var item = o.item; prompt = (prompt || '').trim(); refs = refs || [];
+    css(); out.hidden = false;
     if (!prompt) { out.textContent = '⚠️ Primero crea el prompt del video.'; return; }
-    if (s.segundos > 15 && !s.refs.length) { out.textContent = '⚠️ Para más de 15 segundos agrega fotos de referencia: sin fotos el video llega hasta 15 s.'; return; }
-    confirmarCobro(s.segundos, s.refs.length).then(function (ok) {
+    if (segundos > 15 && !refs.length) { out.textContent = '⚠️ Para más de 15 segundos agrega imágenes: sin imágenes el video llega hasta 15 s.'; return; }
+    confirmarCobro(segundos, refs.length).then(function (ok) {
       if (!ok) return;
-      btn.disabled = true; robot('Tu video se está haciendo…');
+      if (btn) btn.disabled = true; robot('Tu video se está haciendo…');
       out.innerHTML = '<div class="amia-est">⏳ Enviando tu video…</div>';
-      var imagenes = s.refs.slice(0, 3).map(function (x) { return { mediaType: x.mediaType, data: x.data }; });
+      var imagenes = refs.slice(0, 3).map(function (x) { return { mediaType: x.mediaType, data: x.data }; });
+      var s = { segundos: segundos };
       return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agente: 'diseno-higgsfield', accion: 'enviar', confirmar: true, modo: 'texto', imagenes: imagenes, cliente: o.cliente, prompt: prompt, segundos: s.segundos, formato: '9:16', resolucion: '720p', audio: true }) })
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok || !d.id) throw new Error(d.error || 'No se pudo enviar el video.'); return d.id; }); })
         .then(function (id) {
@@ -344,14 +349,15 @@
           seguir(id, Date.now());
         })
         .catch(function (e) { out.innerHTML = '<div class="amia-est">⚠️ ' + esc(e.message) + '</div>'; robot(''); })
-        .then(function () { btn.disabled = false; });
+        .then(function () { if (btn) btn.disabled = false; });
     });
   }
   // Al abrir un anuncio con videos pendientes se retoma la espera (no se vuelve a cobrar: es el mismo pedido).
-  function reanudar(host, o) {
+  function reanudar(host, o) { reanudarEn(host.querySelector('.amia-out'), o); }
+  function reanudarEn(out, o) {
     var lista = o.item.videosPendientes || [];
-    if (!lista.length) return;
-    var out = host.querySelector('.amia-out'); out.hidden = false;
+    if (!lista.length || !out) return;
+    css(); out.hidden = false;
     lista.forEach(function (p) {
       var v = enCurso.get(p.id);
       if (v) { v.out = out; v.opts = o; v.item = o.item; return; }
@@ -399,5 +405,5 @@
     if (video) reanudar(host, o);
   }
 
-  g.AnuncioMediosIA = { montar: montar };
+  g.AnuncioMediosIA = { montar: montar, video: { hacer: hacerVideoEn, reanudar: reanudarEn } };
 })(window);
