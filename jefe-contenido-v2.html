@@ -1103,6 +1103,10 @@
   .ed-copiar-prompt b{font:800 16px 'Inter Tight',sans-serif;}
   .ed-copiar-prompt small{font-size:13.5px;font-weight:600;}
   .ed-copiar-prompt:hover{background:#B4E800;}
+  .ed-copiar-prompt.ed-b-claro{background:#fff;border:1.5px solid #1A1A1A;}
+  .ed-copiar-prompt.ed-b-claro:hover{background:#F4FBD9;}
+  .ed-cuatro{align-items:flex-end;}
+  .ed-cuatro .ed-vid-seg-l select{min-width:100px;}
   .ed-gemini{font:700 15px 'Barlow',sans-serif;color:var(--accent-text);text-decoration:none;}
   .ed-gemini:hover{text-decoration:underline;}
   .ed-tip{background:#FFF6D9;border-radius:14px;padding:12px 16px;font-size:14.5px;line-height:1.5;}
@@ -4623,6 +4627,10 @@ function videoExtrasHTML(){
   let o=''; for(let s=4;s<=30;s++) o+=`<option value="${s}"${s===5?' selected':''}>${s} s</option>`;
   return `<label class="ed-vid-seg-l">Segundos <select class="ed-vid-seg">${o}</select></label><button type="button" class="btn btn-solid ed-video-hacer">🎬 Hacer video</button>`;
 }
+function videoSegsHTML(){
+  let o=''; for(let n=4;n<=30;n++) o+=`<option value="${n}"${n===5?' selected':''}>${n} s</option>`;
+  return `<label class="ed-vid-seg-l">Segundos <select class="ed-vid-seg ed-vid-seg-box">${o}</select></label>`;
+}
 function medioEditorHTML(tipo, draft){
   const m=MEDIO_META[tipo];
   return `<div class="ed-medio" data-medio="${tipo}">
@@ -4634,15 +4642,15 @@ function medioEditorHTML(tipo, draft){
         <span class="ed-medio-prev"></span>
       </div>
       <div class="ed-medio-go"><button type="button" class="btn btn-solid ed-medio-gen">Crear prompt</button>${tipo==='video'?videoExtrasHTML():''}<span class="ed-medio-status mode-status"></span></div>
-      ${tipo==='video'?'<div class="ed-vid-out" hidden></div>':''}
     </div>
     <div class="ed-medio-box" hidden>
       <div class="ed-label">${m.titulo}</div>
       <textarea data-ed="${m.campo}" rows="5">${escHtml(draft[m.campo])}</textarea>
-      <div class="ed-actions ed-actions-prompt"><button type="button" class="ed-copiar-prompt ed-medio-copiar">📋 <b>Copiar prompt</b> <small>listo para pegar en ${tipo==='imagen'?'ChatGPT':'Gemini'}</small></button><a class="ed-gemini" href="${tipo==='imagen'?'https://chatgpt.com':'https://gemini.google.com/app'}" target="_blank" rel="noopener">Abrir ${tipo==='imagen'?'ChatGPT':'Gemini'} ↗</a><button type="button" class="btn-guion ed-medio-nuevo">✨ Crear de nuevo</button><button type="button" class="btn-guion ed-medio-ir">Ir a Jefe de Diseño con IA →</button></div>
-      <div class="ed-medio-retro" style="margin:12px 0;"><div class="ed-label">¿Qué le cambiarías al prompt?</div><textarea class="ed-medio-cambios" rows="2" placeholder="Ej. sin texto en pantalla, más humor, que dure 10 segundos…"></textarea><div class="ed-actions" style="align-items:center;"><button type="button" class="btn btn-solid ed-medio-mejorar">✨ Mejorar prompt</button><button type="button" class="btn-guion ed-medio-dictar-retro">🎙️ Dictar</button><span class="ed-medio-retro-st mode-status"></span></div></div>
+      <div class="ed-actions ed-actions-prompt ed-cuatro"><button type="button" class="ed-copiar-prompt ed-medio-copiar">📋 <b>Copiar prompt</b></button><button type="button" class="ed-copiar-prompt ed-b-claro ed-medio-ir-ia">↗ <b>Ir a ${tipo==='imagen'?'ChatGPT':'Gemini'}</b></button>${tipo==='video'?'<button type="button" class="ed-copiar-prompt ed-b-claro ed-medio-hacer-box">🎬 <b>Hacer video</b></button>':''}<button type="button" class="ed-copiar-prompt ed-b-claro ed-medio-mejorar">✨ <b>Mejorar</b></button>${tipo==='video'?videoSegsHTML():''}<button type="button" class="btn-guion ed-medio-ir">Ir a Jefe de Diseño con IA →</button></div>
+      <div class="ed-medio-retro" style="margin:12px 0;"><div class="ed-label">¿Qué le cambiarías al prompt? <small style="font-weight:500">(escríbelo y pulsa «Mejorar»)</small></div><textarea class="ed-medio-cambios" rows="2" placeholder="Ej. sin texto en pantalla, más humor, que dure 10 segundos…"></textarea><div class="ed-actions" style="align-items:center;"><button type="button" class="btn-guion ed-medio-dictar-retro">🎙️ Dictar</button><span class="ed-medio-retro-st mode-status"></span></div></div>
       ${tipo==='video'?'<div class="ed-tip">💡 <b>Sube tu logotipo a Gemini junto con este prompt</b> para que aparezca al final. El video dura de 15 a 20 segundos, lleva voz y está pensado como un comercial dinámico.</div>':(tipo==='imagen'?'<div class="ed-tip">💡 <b>Sube tu logotipo a ChatGPT junto con este prompt</b> (clip 📎): el prompt ya le indica en qué esquina colocarlo.</div>':'')}
     </div>
+    ${tipo==='video'?'<div class="ed-vid-out" hidden></div>':''}
   </div>`;
 }
 // Un video no se manda entero: se toman unos cuadros para que la IA vea de qué trata.
@@ -4715,7 +4723,6 @@ function enlazarMedios(ov){
       prev.innerHTML=ctx.medioAdj[tipo].map((a,i)=>`<span class="ed-medio-chip">${a.esVideo?'🎞️':'🖼️'} ${escHtml(a.nombre)}<button type="button" data-rm="${i}" aria-label="Quitar">✕</button></span>`).join('');
       prev.querySelectorAll('[data-rm]').forEach(b=>b.addEventListener('click',()=>{ ctx.medioAdj[tipo].splice(+b.dataset.rm,1); pintarPrev(); }));
     };
-    box.querySelector('.ed-medio-nuevo').addEventListener('click',()=>{ ctx.askAbierto[tipo]=true; pintarPanel(); });
     box.querySelector('.ed-medio-file').addEventListener('change',async e=>{
       const archivos=[...e.target.files]; e.target.value='';
       st.textContent='⏳ Preparando los archivos…';
@@ -4744,10 +4751,22 @@ function enlazarMedios(ov){
       navigator.clipboard.writeText(txt).then(()=>{ b.textContent='✅ Copiado'; setTimeout(()=>{ b.innerHTML=antes; },1500); });
     });
     box.querySelector('.ed-medio-ir').addEventListener('click',()=>irAProductor(tipo));
+    box.querySelector('.ed-medio-ir-ia').addEventListener('click',()=>{
+      const txt=((box.querySelector('[data-ed="'+m.campo+'"]')||{}).value||ctx.draft[m.campo]||'').trim();
+      if(txt && navigator.clipboard) navigator.clipboard.writeText(txt).catch(()=>{});
+      window.open(tipo==='imagen'?'https://chatgpt.com':'https://gemini.google.com/app','_blank','noopener');
+      box.querySelector('.ed-medio-retro-st').textContent=txt?'✅ Prompt copiado: pégalo en '+(tipo==='imagen'?'ChatGPT':'Gemini')+'.':'';
+    });
+    const hb=box.querySelector('.ed-medio-hacer-box');
+    if(hb) hb.addEventListener('click',()=>{
+      const txt=((box.querySelector('[data-ed="'+m.campo+'"]')||{}).value||ctx.draft[m.campo]||'').trim();
+      if(!txt) return;
+      generarVideoConPrompt(box, parseInt((box.querySelector('.ed-vid-seg-box')||{}).value,10)||5, txt);
+    });
     box.querySelector('.ed-medio-mejorar').addEventListener('click',()=>{
       const cambios=box.querySelector('.ed-medio-cambios').value.trim();
       const actual=(box.querySelector('[data-ed="'+m.campo+'"]')||{}).value||ctx.draft[m.campo]||'';
-      if(!cambios){ box.querySelector('.ed-medio-retro-st').textContent='Escribe qué le cambiarías.'; return; }
+      if(!cambios){ box.querySelector('.ed-medio-retro-st').textContent='Escribe qué le cambiarías y vuelve a pulsar «Mejorar».'; box.querySelector('.ed-medio-cambios').focus(); return; }
       generarPromptMedio(tipo, box, {cambios, prompt:actual});
     });
     box.querySelector('.ed-medio-dictar-retro').addEventListener('click',e=>dictarEnTexto(e.currentTarget, box.querySelector('.ed-medio-cambios')));
