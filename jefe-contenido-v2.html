@@ -1103,6 +1103,19 @@
   .ed-copiar-prompt b{font:800 16px 'Inter Tight',sans-serif;}
   .ed-copiar-prompt small{font-size:13.5px;font-weight:600;}
   .ed-copiar-prompt:hover{background:#B4E800;}
+  /* Panel de video: Describe tu video (o tu prompt) arriba, los dos cuadros de material y luego los botones */
+  .ed-medio[data-medio="video"]{display:flex;flex-direction:column;gap:12px;}
+  .ed-medio[data-medio="video"]>.ed-medio-ask,.ed-medio[data-medio="video"]>.ed-medio-box{display:contents;}
+  .ed-medio[data-medio="video"]>.ed-medio-ask[hidden],.ed-medio[data-medio="video"]>.ed-medio-box[hidden],.ed-vid-zonas[hidden]{display:none !important;}
+  .ed-medio[data-medio="video"] .ed-vid-t{order:1;}
+  .ed-medio[data-medio="video"] .ed-vid-zonas{order:2;}
+  .ed-medio[data-medio="video"] .ed-vid-o3{order:1;}
+  .ed-medio[data-medio="video"] .ed-vid-o4,.ed-medio[data-medio="video"] .ed-actions-prompt{order:4;}
+  .ed-medio[data-medio="video"] .ed-medio-retro{order:5;}
+  .ed-medio[data-medio="video"] .ed-tip{order:6;}
+  .ed-medio[data-medio="video"] .ed-vid-out{order:7;}
+  .ed-medio[data-medio="video"] textarea.ed-vid-t{width:100%;box-sizing:border-box;border:none;background:#F0F0F0;border-radius:14px;padding:18px 20px;font:500 16px/1.45 'Barlow',sans-serif;resize:vertical;}
+  .ed-medio[data-medio="video"] .ed-label.ed-vid-t{font:800 16px 'Inter Tight',sans-serif;margin:0;}
   .ed-copiar-prompt.ed-b-claro{background:#fff;border:1.5px solid #1A1A1A;}
   .ed-copiar-prompt.ed-b-claro:hover{background:#F4FBD9;}
   .ed-cuatro{align-items:flex-end;}
@@ -1215,7 +1228,7 @@
   <script src="/js/marca-logo.js"></script>
   <script src="/js/banco-ganchos.js"></script>
   <script src="/js/formatos-imagen.js"></script>
-  <script src="/js/pr-zonas.js?v=1"></script>
+  <script src="/js/pr-zonas.js?v=2"></script>
   <script src="/js/nombres-drive.js"></script>
   <script src="/js/nube-drive.js"></script>
   <script src="/js/guia-jefe.js"></script>
@@ -4635,17 +4648,19 @@ function medioEditorHTML(tipo, draft){
   const m=MEDIO_META[tipo];
   return `<div class="ed-medio" data-medio="${tipo}">
     <div class="ed-medio-ask" hidden>
-      <textarea class="ed-medio-texto" rows="3" placeholder="¿Tienes material real que quieras tomar en cuenta? Es opcional: cuéntalo con palabras y agrega imágenes o videos, por ejemplo: la foto de mi local, mi logo en blanco, que salga mi producto…"></textarea>
-      <div class="ed-medio-adj">
-        <label class="btn-guion" style="cursor:pointer;">📎 Agregar imágenes o videos<input type="file" class="ed-medio-file" data-em="img" accept="image/*,video/*" multiple style="display:none;"></label>
+      ${tipo==='video'?'<div class="ed-label ed-vid-t">Describe tu video:</div>':''}
+      <textarea class="ed-medio-texto${tipo==='video'?' ed-vid-t':''}" rows="${tipo==='video'?5:3}" placeholder="${tipo==='video'?'Descríbelo aquí… (qué quieres que pase, el tono, la música, cómo integrar tus imágenes)':'¿Tienes material real que quieras tomar en cuenta? Es opcional: cuéntalo con palabras y agrega imágenes o videos, por ejemplo: la foto de mi local, mi logo en blanco, que salga mi producto…'}"></textarea>
+      <div class="ed-medio-adj${tipo==='video'?' ed-vid-o3':''}">
+        ${tipo==='video'?'<input type="file" class="ed-medio-file" hidden>':'<label class="btn-guion" style="cursor:pointer;">📎 Agregar imágenes o videos<input type="file" class="ed-medio-file" data-em="img" accept="image/*,video/*" multiple style="display:none;"></label>'}
         <button type="button" class="btn-guion ed-medio-dictar" title="Dicta tu idea con la voz (Chrome o Edge)">🎙️ Dictar</button>
         <span class="ed-medio-prev"></span>
       </div>
-      <div class="ed-medio-go"><button type="button" class="btn btn-solid ed-medio-gen">Crear prompt</button>${tipo==='video'?videoExtrasHTML():''}<span class="ed-medio-status mode-status"></span></div>
+      <div class="ed-medio-go${tipo==='video'?' ed-vid-o4':''}"><button type="button" class="btn btn-solid ed-medio-gen">Crear prompt</button>${tipo==='video'?videoExtrasHTML():''}<span class="ed-medio-status mode-status"></span></div>
     </div>
+    ${tipo==='video'?'<div class="ed-vid-zonas" hidden>'+(window.PrZonas?PrZonas.soloZonas():'')+'<span class="ed-vid-robot"></span></div>':''}
     <div class="ed-medio-box" hidden>
-      <div class="ed-label">${m.titulo}</div>
-      <textarea data-ed="${m.campo}" rows="5">${escHtml(draft[m.campo])}</textarea>
+      <div class="ed-label${tipo==='video'?' ed-vid-t':''}">${tipo==='video'?'Tu prompt de video <small style="font-weight:500">(edítalo: aquí puedes explicar cómo integrar tus imágenes y todos los detalles)</small>':m.titulo}</div>
+      <textarea data-ed="${m.campo}" rows="${tipo==='video'?9:5}"${tipo==='video'?' class="ed-vid-t"':''}>${escHtml(draft[m.campo])}</textarea>
       <div class="ed-actions ed-actions-prompt ed-cuatro"><button type="button" class="ed-copiar-prompt ed-medio-copiar">📋 <b>Copiar prompt</b></button><button type="button" class="ed-copiar-prompt ed-b-claro ed-medio-ir-ia">↗ <b>Ir a ${tipo==='imagen'?'ChatGPT':'Gemini'}</b></button>${tipo==='video'?'<button type="button" class="ed-copiar-prompt ed-b-claro ed-medio-hacer-box">🎬 <b>Hacer video</b></button>':''}<button type="button" class="ed-copiar-prompt ed-b-claro ed-medio-mejorar">✨ <b>Mejorar</b></button>${tipo==='video'?videoSegsHTML():''}<button type="button" class="btn-guion ed-medio-ir">Ir a Jefe de Diseño con IA →</button></div>
       <div class="ed-medio-retro" style="margin:12px 0;"><div class="ed-label">¿Qué le cambiarías al prompt? <small style="font-weight:500">(escríbelo y pulsa «Mejorar»)</small></div><textarea class="ed-medio-cambios" rows="2" placeholder="Ej. sin texto en pantalla, más humor, que dure 10 segundos…"></textarea><div class="ed-actions" style="align-items:center;"><button type="button" class="btn-guion ed-medio-dictar-retro">🎙️ Dictar</button><span class="ed-medio-retro-st mode-status"></span></div></div>
       ${tipo==='video'?'<div class="ed-tip">💡 <b>Sube tu logotipo a Gemini junto con este prompt</b> para que aparezca al final. El video dura de 15 a 20 segundos, lleva voz y está pensado como un comercial dinámico.</div>':(tipo==='imagen'?'<div class="ed-tip">💡 <b>Sube tu logotipo a ChatGPT junto con este prompt</b> (clip 📎): el prompt ya le indica en qué esquina colocarlo.</div>':'')}
@@ -4690,6 +4705,7 @@ function pintarPanel(){
     const hay=!!(d[MEDIO_META[tipo].campo]||'').trim();
     box.querySelector('.ed-medio-ask').hidden=!(activo===tipo && (!hay || ctx.askAbierto[tipo]));
     box.querySelector('.ed-medio-box').hidden=!(activo===tipo && hay);
+    const zv=box.querySelector('.ed-vid-zonas'); if(zv) zv.hidden=activo!==tipo;
   });
   ov.querySelector('[data-guion-box]').hidden=activo!=='guion';
   ov.querySelector('[data-wa-box]').hidden=activo!=='wa';
@@ -4718,6 +4734,7 @@ function enlazarMedios(ov){
   ov.querySelectorAll('.ed-medio').forEach(box=>{
     const tipo=box.dataset.medio, m=MEDIO_META[tipo];
     const ask=box.querySelector('.ed-medio-ask'), st=box.querySelector('.ed-medio-status'), prev=box.querySelector('.ed-medio-prev');
+    if(tipo==='video' && window.PrZonas && box.querySelector('.ed-vid-zonas')) ctx.vidZonas=PrZonas.enlazar(box,{FI:window.FormatosImagen, avisar:t=>{ st.textContent=t; }});
     const usadas=()=>ctx.medioAdj[tipo].reduce((n,a)=>n+a.imgs.length,0);
     const pintarPrev=()=>{
       prev.innerHTML=ctx.medioAdj[tipo].map((a,i)=>`<span class="ed-medio-chip">${a.esVideo?'🎞️':'🖼️'} ${escHtml(a.nombre)}<button type="button" data-rm="${i}" aria-label="Quitar">✕</button></span>`).join('');
@@ -4791,7 +4808,9 @@ async function generarPromptMedio(tipo, box, retro){
   const ctx=editorCtx, d=ctx.draft, m=MEDIO_META[tipo];
   const st=box.querySelector(retro?'.ed-medio-retro-st':'.ed-medio-status'), btn=box.querySelector(retro?'.ed-medio-mejorar':'.ed-medio-gen');
   if(!d.gancho.trim() && !d.caption.trim()){ st.textContent='⚠️ Escribe primero el título o el caption del post.'; return; }
-  let imagenes=ctx.medioAdj[tipo].flatMap(a=>a.imgs);
+  const zv=(tipo==='video' && ctx.vidZonas && window.PrZonas) ? ctx.vidZonas : null;
+  let imagenes=zv ? PrZonas.todas(zv,4) : ctx.medioAdj[tipo].flatMap(a=>a.imgs);
+  const notaZonas=(zv && imagenes.length) ? PrZonas.nota(zv,4) : '';
   // Si no subiste material en esta caja, la IA usa el material de referencia guardado del post.
   const usaRefGuardado=!imagenes.length && Array.isArray(d.refImgs) && d.refImgs.length>0;
   if(usaRefGuardado) imagenes=d.refImgs.map(u=>({mediaType:'image/jpeg', data:u.split(',')[1]}));
@@ -4800,14 +4819,14 @@ async function generarPromptMedio(tipo, box, retro){
   if(usaMini) imagenes=await imagenDeMiniatura(d);
   btn.disabled=true; st.textContent=retro?'⏳ Mejorando tu prompt…':'⏳ Creando tu prompt…';
   // Mientras se crea, la caja se queda solo con el robotcito en el centro.
-  const cajaAsk=box.querySelector('.ed-medio-ask'); cajaAsk.classList.add('generando'); window.__jnPensandoEn=cajaAsk;
+  const cajaAsk=(tipo==='video' && box.querySelector('.ed-vid-robot')) || box.querySelector('.ed-medio-ask'); if(tipo!=='video') cajaAsk.classList.add('generando'); window.__jnPensandoEn=cajaAsk;
   try{
     const resp=await fetch('/api/generar-guion-organico',{
       method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({
         cliente:CLIENTE_ID, modo:'prompt-medio', tipo,
         post:{gancho:d.gancho, formato:(FORMATOS_META[d.formato]||{}).label||d.formato, caption:d.caption, guion:d.guion, notas:d.notas},
-        texto:retro?retro.cambios:box.querySelector('.ed-medio-texto').value, imagenes, refGuardado:usaRefGuardado || (usaMini && imagenes.length>0),
+        texto:(retro?retro.cambios:((notaZonas?notaZonas+'\n\n':'')+box.querySelector('.ed-medio-texto').value)), imagenes, refGuardado:usaRefGuardado || (usaMini && imagenes.length>0),
         ...(retro?{prompt_actual:retro.prompt}:{}),
       }),
     });
@@ -4822,7 +4841,7 @@ async function generarPromptMedio(tipo, box, retro){
     if(retro){ const c=box.querySelector('.ed-medio-cambios'); if(c) c.value=''; st.textContent='✅ Prompt mejorado.'; }
     else { ctx.askAbierto[tipo]=false; pintarPanel(); st.textContent=''; }
   }catch(err){ st.textContent='⚠️ '+err.message; }
-  cajaAsk.classList.remove('generando'); window.__jnPensandoEn=null;
+  if(tipo!=='video') cajaAsk.classList.remove('generando'); window.__jnPensandoEn=null;
   btn.disabled=false;
 }
 // «Hacer video»: genera el video con el texto del post (gancho, caption, guion, notas y prompt si ya existe).
@@ -4852,6 +4871,13 @@ function limpioTextoVideo(t){
 }
 async function imagenesDeCaja(){
   const imagenes=[];
+  if(editorCtx.vidZonas && window.PrZonas){
+    for(const im of PrZonas.todas(editorCtx.vidZonas,3)){
+      const red=await reducirDataURL('data:'+im.mediaType+';base64,'+im.data,1024,0.85).catch(()=>null);
+      if(red) imagenes.push({mediaType:'image/jpeg', data:red.split(',')[1]});
+    }
+    return imagenes;
+  }
   for(const a of ((editorCtx.medioAdj||{}).video||[])){
     for(const im of (a.imgs||[])){
       if(imagenes.length>=3) break;
@@ -4873,7 +4899,7 @@ async function pedirPromptVideo(box, segundos, anterior){
   if(usaMini) imagenes=await imagenDeMiniatura(d);
   const texto = anterior
     ? (anterior.cambios || '')
-    : `Duración del video: ${segundos} segundos. Debe verse completo de inicio a fin dentro de esos segundos, sin cortes a la mitad.\n\n${idea}`.trim();
+    : `Duración del video: ${segundos} segundos. Debe verse completo de inicio a fin dentro de esos segundos, sin cortes a la mitad.\n\n${(editorCtx.vidZonas&&window.PrZonas&&imagenes.length)?PrZonas.nota(editorCtx.vidZonas,3)+'\n\n':''}${idea}`.trim();
   const resp=await fetch('/api/generar-guion-organico',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
     cliente:CLIENTE_ID, modo:'prompt-medio', tipo:'video', mejorar:true, segundos,
     post:{gancho:d.gancho, formato:(FORMATOS_META[d.formato]||{}).label||d.formato, caption:d.caption, guion:d.guion, notas:limpioTextoVideo(d.notas)},

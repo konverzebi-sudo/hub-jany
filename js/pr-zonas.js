@@ -88,7 +88,7 @@
   // o = { FI, avisar(t), alCambiarLaminas(n) } → estado { ref:[], sale:[] } con fotos {mediaType,data,dataUrl}
   function enlazar(box, o) {
     css();
-    var z = { ref: [], sale: [] };
+    var z = { ref: ((o.inicial && o.inicial.ref) || []).slice(), sale: ((o.inicial && o.inicial.sale) || []).slice() };
     var pintar = function (k) {
       var cont = box.querySelector('[data-prz-fotos="' + k + '"]'), caja = box.querySelector('[data-prz="' + k + '"]');
       cont.innerHTML = z[k].map(function (r, i) { return '<span class="prz-foto"><img src="' + r.dataUrl + '" alt="Foto ' + (i + 1) + '"><button type="button" class="prz-x" data-prz-x="' + k + ':' + i + '" aria-label="Quitar foto ' + (i + 1) + '">✕</button></span>'; }).join('');
@@ -126,6 +126,7 @@
       var its = (e.clipboardData && e.clipboardData.items) || [];
       for (var i = 0; i < its.length; i++) { if (its[i].kind === 'file' && /^image\//.test(its[i].type)) { e.preventDefault(); agregar('ref', [its[i].getAsFile()]); return; } }
     });
+    if (o.inicial) { pintar('ref'); pintar('sale'); }
     var r = box.querySelector('[data-prz-rango]');
     if (r) {
       r.addEventListener('input', function () { lam(box, +r.value); if (o.alCambiarLaminas) o.alCambiarLaminas(+r.value); });
@@ -146,5 +147,15 @@
   function todas(z, n) { return z.sale.concat(z.ref).slice(0, n || 4).map(parte); }
   function hay(z) { return z.ref.length + z.sale.length > 0; }
 
-  g.PrZonas = { css: css, html: html, enlazar: enlazar, lam: lam, cuerpo: cuerpo, todas: todas, hay: hay };
+  // Solo los dos cuadros (para el panel de video). nota(z, n) dice a la IA cuáles imágenes SÍ salen y cuáles son solo referencia.
+  function soloZonas() { return '<div class="prz-zonas">' + zona('ref') + zona('sale') + '</div>'; }
+  function nota(z, n) {
+    n = n || 4;
+    var ns = Math.min(z.sale.length, n), nr = Math.min(z.ref.length, n - ns), t = [];
+    if (ns) t.push('Las primeras ' + ns + ' imagen(es) adjunta(s) son MATERIAL QUE SÍ O SÍ DEBE SALIR en el video, tal cual (la persona, el producto o el lugar con su forma real); intégralas en una escena completa.');
+    if (nr) t.push('Las siguientes ' + nr + ' imagen(es) son SOLO REFERENCIA de estilo, composición e ideas: no salen tal cual, haz algo nuevo parecido.');
+    return t.join(' ');
+  }
+
+  g.PrZonas = { css: css, html: html, enlazar: enlazar, lam: lam, cuerpo: cuerpo, todas: todas, hay: hay, soloZonas: soloZonas, nota: nota };
 })(window);
