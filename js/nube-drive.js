@@ -135,7 +135,7 @@
   function listar(ruta) {
     return carpeta(ruta || CARPETAS.campana).then(function (id) {
       var q = "'" + id + "' in parents and trashed=false";
-      return api('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) + '&orderBy=modifiedTime desc&pageSize=200&fields=files(id,name,mimeType,size,modifiedTime)').then(function (r) { return r.json(); });
+      return api('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) + '&orderBy=modifiedTime desc&pageSize=200&fields=files(id,name,mimeType,size,modifiedTime,thumbnailLink,md5Checksum)').then(function (r) { return r.json(); });
     }).then(function (d) { return d.files || []; });
   }
 
@@ -153,6 +153,117 @@
       }).then(function (r) { if (!r.ok) throw new Error('subida ' + r.status); return r.json(); });
     });
   }
+
+  // Manda un archivo a la papelera del Drive del cliente (se puede recuperar ahí unos 30 días).
+  function eliminar(id) {
+    return api('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?fields=id', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true })
+    }).then(function (r) { return r.json(); });
+  }
+  function linkDe(id) { return 'https://drive.google.com/file/d/' + id + '/view'; }
+
+  // Hub de la página (para leer sus posts): el de la URL, o ?cliente=, o jefeshub.
+  function hubActual() {
+    try { if (typeof CLIENTE_ID !== 'undefined' && CLIENTE_ID) return CLIENTE_ID; } catch (e) {}
+    var b = location.pathname.split('/').filter(Boolean);
+    if (b.length > 1) return b[0];
+    return new URLSearchParams(location.search).get('cliente') || 'jefeshub';
+  }
+  var CAMPOS_POST = ['linkPub', 'linkFinal', 'linkArchivo', 'linkVirgen'];
+  function leerJSON(k) { return window.storage.get(k).then(function (r) { return r && r.value ? JSON.parse(r.value) : null; }).catch(function () { return null; }); }
+  // ¿En qué posts (Contenido e Historias) y anuncios se usa este archivo? Se busca su id en los links guardados.
+  function usosDe(id) {
+    if (!window.storage) return Promise.resolve([]);
+    var hub = hubActual(), usos = [];
+    var tiene = function (u) { return typeof u === 'string' && u.indexOf(id) >= 0; };
+    return Promise.all([leerJSON(hub + ':agente-contenido'), leerJSON(hub + ':agente-anuncios')]).then(function (r) {
+      var cont = r[0] || {}, anun = Array.isArray(r[1]) ? r[1] : [];
+      [['contenido', 'Contenido'], ['historias', 'Historias']].forEach(function (t) {
+        (Array.isArray(cont[t[0]]) ? cont[t[0]] : []).forEach(function (p) {
+          if (p && CAMPOS_POST.some(function (c) { return tiene(p[c]); })) usos.push({ donde: t[1], titulo: p.gancho || 'Sin título' });
+        });
+      });
+      anun.forEach(function (c) {
+        if (!c) return;
+        var ls = (Array.isArray(c.links) ? c.links : []).map(function (l) { return l && l.url; }).concat(c.link_archivo_final);
+        if (ls.some(tiene)) usos.push({ donde: 'Campañas', titulo: c.titulo || 'Sin título' });
+      });
+      return usos;
+    });
+  }
+  // Cambia en todos los posts y anuncios el link del archivo viejo por el del nuevo (para que ninguno quede vacío).
+  function reemplazarEnPosts(viejo, nuevo) {
+    if (!window.storage) return Promise.resolve(0);
+    var hub = hubActual(), n = 0, nuevoLink = linkDe(nuevo);
+    var cambia = function (u) { return (typeof u === 'string' && u.indexOf(viejo) >= 0) ? (n++, nuevoLink) : u; };
+    return Promise.all([leerJSON(hub + ':agente-contenido'), leerJSON(hub + ':agente-anuncios')]).then(function (r) {
+      var cont = r[0], anun = r[1], tareas = [], antes;
+      if (cont) {
+        antes = n;
+        ['contenido', 'historias'].forEach(function (t) {
+          (Array.isArray(cont[t]) ? cont[t] : []).forEach(function (p) { if (p) CAMPOS_POST.forEach(function (c) { p[c] = cambia(p[c]); }); });
+        });
+        if (n > antes) tareas.push(window.storage.set(hub + ':agente-contenido', JSON.stringify(cont)).catch(function () {}));
+      }
+      if (Array.isArray(anun)) {
+        antes = n;
+        anun.forEach(function (c) {
+          if (!c) return;
+          if (Array.isArray(c.links)) c.links.forEach(function (l) { if (l) l.url = cambia(l.url); });
+          c.link_archivo_final = cambia(c.link_archivo_final);
+        });
+        if (n > antes) tareas.push(window.storage.set(hub + ':agente-anuncios', JSON.stringify(anun)).catch(function () {}));
+      }
+      return Promise.all(tareas).then(function () { return n; });
+    });
+  }
+
+  // Orden de las carpetas que cada quien acomoda arrastrando (se recuerda en este navegador).
+  var LLAVE_ORDEN = 'jh-nube-orden-carpetas';
+  var AREAS_BASE = [
+    { k: 'material', t: 'Material crudo', ruta: CARPETAS.material },
+    { k: 'campana', t: 'Anuncios (Campañas)', ruta: CARPETAS.campana },
+    { k: 'contenido', t: 'Contenido', ruta: CARPETAS.contenido },
+    { k: 'ia', t: 'Creaciones IA sin usar', ruta: CARPETAS.ia },
+    { k: 'misref', t: 'Mis referencias', ruta: CARPETAS.misref },
+    { k: 'estilo', t: 'Referencias de estilo', ruta: CARPETAS.estilo }
+  ];
+  function areasOrdenadas() {
+    var orden = []; try { orden = JSON.parse(localStorage.getItem(LLAVE_ORDEN) || '[]'); } catch (e) {}
+    var pos = function (k) { var i = orden.indexOf(k); return i < 0 ? 99 : i; };
+    return AREAS_BASE.slice().sort(function (a, b) { return pos(a.k) - pos(b.k) || AREAS_BASE.indexOf(a) - AREAS_BASE.indexOf(b); });
+  }
+  function guardarOrden(keys) { try { localStorage.setItem(LLAVE_ORDEN, JSON.stringify(keys)); } catch (e) {} }
+  // Hace que una fila de pastillas (con data-k) se pueda acomodar arrastrando (mouse o dedo).
+  function hacerAcomodable(fila, alCambiar) {
+    var arrastrado = null;
+    fila.querySelectorAll('[data-k]').forEach(function (b) {
+      b.draggable = true;
+      b.addEventListener('dragstart', function (e) { arrastrado = b; b.classList.add('nube-moviendo'); try { e.dataTransfer.setData('text/plain', b.dataset.k); e.dataTransfer.effectAllowed = 'move'; } catch (x) {} });
+      b.addEventListener('dragend', function () { if (arrastrado) arrastrado.classList.remove('nube-moviendo'); arrastrado = null; alCambiar(Array.prototype.map.call(fila.querySelectorAll('[data-k]'), function (x) { return x.dataset.k; })); });
+      b.addEventListener('dragover', function (e) {
+        if (!arrastrado || arrastrado === b) return; e.preventDefault();
+        var r = b.getBoundingClientRect(), antes = (e.clientX - r.left) < r.width / 2;
+        fila.insertBefore(arrastrado, antes ? b : b.nextSibling);
+      });
+      // En celular: mantener presionado y deslizar.
+      var tId = null, tocando = false;
+      b.addEventListener('touchstart', function () { tId = setTimeout(function () { tocando = true; arrastrado = b; b.classList.add('nube-moviendo'); }, 350); }, { passive: true });
+      b.addEventListener('touchmove', function (e) {
+        if (!tocando) { clearTimeout(tId); return; }
+        e.preventDefault();
+        var t = e.touches[0], otro = document.elementFromPoint(t.clientX, t.clientY);
+        otro = otro && otro.closest('[data-k]');
+        if (otro && otro !== b && otro.parentNode === fila) { var r = otro.getBoundingClientRect(); fila.insertBefore(b, (t.clientX - r.left) < r.width / 2 ? otro : otro.nextSibling); }
+      }, { passive: false });
+      b.addEventListener('touchend', function (e) {
+        clearTimeout(tId);
+        if (tocando) { e.preventDefault(); tocando = false; b.classList.remove('nube-moviendo'); arrastrado = null; alCambiar(Array.prototype.map.call(fila.querySelectorAll('[data-k]'), function (x) { return x.dataset.k; })); }
+      });
+    });
+  }
+  // Miniatura de Google (más grande que la de 220 px que trae por defecto).
+  function miniGrande(f, px) { return f && f.thumbnailLink ? f.thumbnailLink.replace(/=s\d+$/, '=s' + (px || 600)) : ''; }
 
   // Cambia el nombre de un archivo en el Drive del cliente (solo archivos que subió la app).
   function renombrar(id, nombre) {
@@ -329,81 +440,166 @@
     if (tokenOk()) mostrarConectado();
   }
 
-  // Explorador «Mis archivos»: las 3 áreas de «Hub de Jefes», con su lista, subida y descarga.
+  // Explorador «Mis archivos»: las carpetas de «Hub de Jefes» (se acomodan arrastrando) y sus archivos en tarjetas,
+  // con Descargar y Eliminar. Los repetidos (misma huella del archivo) se marcan para que se puedan limpiar; al eliminar
+  // se avisa en qué posts se usa y se puede cambiar por otra imagen para que ningún post quede vacío.
+  function ponerCssExplorador() {
+    if (document.getElementById('nube-ex-css')) return;
+    var s = document.createElement('style'); s.id = 'nube-ex-css';
+    s.textContent =
+      '.nube-ex-tab{cursor:grab}.nube-ex-tab.nube-moviendo{opacity:.45;cursor:grabbing}' +
+      '.nube-ex-ayuda{font:500 12.5px Barlow,sans-serif;color:#5D6055;margin:-6px 0 12px}' +
+      '.nube-ex-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:16px}' +
+      '@media (max-width:560px){.nube-ex-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.nube-ex-acc{flex-direction:column}}' +
+      '.nube-ex-card{background:#fff;border-radius:22px;padding:8px;box-shadow:0 2px 10px rgba(15,14,12,.08);display:flex;flex-direction:column;gap:8px;position:relative}' +
+      '.nube-ex-th{position:relative;aspect-ratio:4/5;border-radius:16px;overflow:hidden;background:#F6F7F1;display:flex;align-items:center;justify-content:center}' +
+      '.nube-ex-th img,.nube-ex-th video{width:100%;height:100%;object-fit:cover;display:block}' +
+      '.nube-ex-th video{object-fit:contain;background:#0F0E0C}' +
+      '.nube-ex-play{position:absolute;inset:0;margin:auto;width:64px;height:64px;border-radius:50%;border:0;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer;display:flex;align-items:center;justify-content:center}' +
+      '.nube-ex-play::before{content:"";border-left:18px solid #0F0E0C;border-top:11px solid transparent;border-bottom:11px solid transparent;margin-left:5px}' +
+      '.nube-ex-doc{font-size:40px}' +
+      '.nube-ex-rep{position:absolute;top:10px;left:10px;background:#C9F507;color:#0F0E0C;font:700 11px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.04em;border-radius:6px;padding:2px 7px}' +
+      '.nube-ex-nom2{font:500 13px/1.3 Barlow,sans-serif;color:#0F0E0C;padding:0 4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}' +
+      '.nube-ex-tam2{font:500 12px Barlow,sans-serif;color:#5D6055;padding:0 4px}' +
+      '.nube-ex-acc{display:flex;gap:6px;padding:0 2px 2px}' +
+      '.nube-ex-acc button{flex:1;min-height:38px;border-radius:999px;font:700 13.5px Barlow,sans-serif;cursor:pointer}' +
+      '.nube-ex-bajar{background:#fff;border:1px solid #E4E6DB;color:#0F0E0C}' +
+      '.nube-ex-bajar:hover{border-color:#0F0E0C}' +
+      '.nube-ex-borrar{background:transparent;border:1px solid transparent;color:#B42318}' +
+      '.nube-ex-borrar:hover{border-color:#F4C7C3;background:#FFF5F4}' +
+      '.nube-dlg-fondo{position:fixed;inset:0;z-index:2147482500;background:rgba(15,14,12,.55);display:flex;align-items:center;justify-content:center;padding:20px}' +
+      '.nube-dlg{background:#fff;border-radius:20px;width:min(620px,100%);max-height:88vh;overflow:auto;padding:22px 24px;font:400 15px/1.5 Barlow,sans-serif;color:#0F0E0C;box-shadow:0 24px 60px rgba(0,0,0,.35)}' +
+      '.nube-dlg h3{margin:0 0 8px;font:800 21px/1.25 "Inter Tight",sans-serif}' +
+      '.nube-dlg ul{margin:6px 0 14px;padding-left:20px}' +
+      '.nube-dlg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin:8px 0 16px}' +
+      '.nube-dlg-op{border:2px solid transparent;border-radius:14px;padding:4px;background:#F6F7F1;cursor:pointer;text-align:left;font:500 12px/1.25 Barlow,sans-serif}' +
+      '.nube-dlg-op img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block;margin-bottom:4px;background:#E4E6DB}' +
+      '.nube-dlg-op[aria-pressed="true"]{border-color:#0F0E0C;background:#fff}' +
+      '.nube-dlg-op small{display:block;color:#5D6055}' +
+      '.nube-dlg-acc{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end}' +
+      '.nube-dlg-acc button{min-height:42px;border-radius:999px;padding:8px 18px;font:700 14px Barlow,sans-serif;cursor:pointer;border:1px solid #E4E6DB;background:#fff;color:#0F0E0C}' +
+      '.nube-dlg-acc .si{background:#C9F507;border-color:#C9F507;box-shadow:0 3px 0 #8FAE00}' +
+      '.nube-dlg-acc .si:disabled{opacity:.4;box-shadow:none;cursor:default}' +
+      '.nube-dlg-acc .peligro{background:transparent;border-color:transparent;color:#B42318;text-decoration:underline}';
+    document.head.appendChild(s);
+  }
+  // Ventanita: confirmar la eliminación y, si el archivo se usa en posts, elegir con qué imagen cambiarlo.
+  function dialogoEliminar(f, hermanos, alTerminar, aviso) {
+    usosDe(f.id).then(function (usos) {
+      var fondo = document.createElement('div'); fondo.className = 'nube-dlg-fondo';
+      var igual = function (x) { return x.md5Checksum && x.md5Checksum === f.md5Checksum; };
+      var otros = hermanos.filter(function (x) { return x.id !== f.id && (!/^video\//.test(f.mimeType || '') ? /^image\//.test(x.mimeType || '') : true); })
+        .sort(function (a, b) { return (igual(b) ? 1 : 0) - (igual(a) ? 1 : 0); });
+      var elegido = usos.length && otros[0] && igual(otros[0]) ? otros[0].id : '';
+      fondo.innerHTML = '<div class="nube-dlg" role="dialog" aria-modal="true" aria-labelledby="nube-dlg-t">' +
+        (usos.length
+          ? '<h3 id="nube-dlg-t">Ojo: este archivo se usa en ' + usos.length + (usos.length === 1 ? ' publicación' : ' publicaciones') + '</h3>' +
+            '<ul>' + usos.map(function (u) { return '<li><b>' + esc(u.donde) + ':</b> ' + esc(u.titulo) + '</li>'; }).join('') + '</ul>' +
+            (otros.length
+              ? '<p>Para que no queden vacías, elige con qué archivo lo cambio' + (elegido ? ' (ya marqué uno <b>igual</b>)' : '') + ':</p>' +
+                '<div class="nube-dlg-grid">' + otros.slice(0, 24).map(function (x) {
+                  var src = miniGrande(x, 300);
+                  return '<button type="button" class="nube-dlg-op" data-id="' + esc(x.id) + '" aria-pressed="' + (x.id === elegido) + '">' +
+                    (src ? '<img src="' + esc(src) + '" alt="" referrerpolicy="no-referrer">' : '<img alt="">') +
+                    (igual(x) ? '<b>Igual</b>' : '') + '<small>' + esc(x.name) + '</small></button>';
+                }).join('') + '</div>'
+              : '<p>No hay otro archivo en esta carpeta para cambiarlo. Si lo eliminas, esas publicaciones se quedan sin este material.</p>')
+          : '<h3 id="nube-dlg-t">¿Eliminar este archivo?</h3><p><b>' + esc(f.name) + '</b> no se usa en ninguna publicación.</p>') +
+        '<p style="color:#5D6055;font-size:13.5px">Se va a la papelera de tu Google Drive: ahí lo puedes recuperar unos 30 días.</p>' +
+        '<div class="nube-dlg-acc"><button type="button" data-a="no">Cancelar</button>' +
+        (usos.length && otros.length
+          ? '<button type="button" class="peligro" data-a="solo">Eliminar sin cambiar</button><button type="button" class="si" data-a="cambiar"' + (elegido ? '' : ' disabled') + '>Cambiar y eliminar</button>'
+          : '<button type="button" class="si" data-a="solo">Eliminar</button>') +
+        '</div></div>';
+      function cerrar() { fondo.remove(); document.removeEventListener('keydown', esc1, true); }
+      function esc1(e) { if (e.key === 'Escape') { e.preventDefault(); cerrar(); } }
+      fondo.addEventListener('click', function (e) {
+        if (e.target === fondo) return cerrar();
+        var op = e.target.closest('.nube-dlg-op');
+        if (op) {
+          elegido = op.dataset.id;
+          fondo.querySelectorAll('.nube-dlg-op').forEach(function (b) { b.setAttribute('aria-pressed', String(b === op)); });
+          var si = fondo.querySelector('[data-a="cambiar"]'); if (si) si.disabled = false;
+          return;
+        }
+        var a = e.target.closest('[data-a]'); if (!a) return;
+        if (a.dataset.a === 'no') return cerrar();
+        if (a.dataset.a === 'solo' && usos.length && !confirm('Esas publicaciones se van a quedar sin este material. ¿Eliminar de todos modos?')) return;
+        cerrar();
+        var paso = a.dataset.a === 'cambiar' && elegido
+          ? (aviso('Cambiando el archivo en tus publicaciones…'), reemplazarEnPosts(f.id, elegido))
+          : Promise.resolve(0);
+        paso.then(function (n) {
+          aviso('Eliminando…');
+          return eliminar(f.id).then(function () {
+            var listo = n ? '✅ Listo: lo cambié en ' + n + (n === 1 ? ' lugar' : ' lugares') + ' y lo mandé a la papelera.' : '✅ Listo: lo mandé a la papelera de tu Drive.';
+            return Promise.resolve(alTerminar()).then(function () { aviso(listo); });
+          });
+        }).catch(function (e) { aviso(e && e.message === 'sesion' ? 'Conecta tu Drive primero.' : 'No se pudo eliminar. Intenta de nuevo.'); });
+      });
+      document.addEventListener('keydown', esc1, true);
+      document.body.appendChild(fondo);
+      var foco = fondo.querySelector('[data-a="no"]'); if (foco) foco.focus();
+    });
+  }
   function montarExplorador(host) {
-    var AREAS = [
-      { k: 'material', t: 'Material crudo', ruta: CARPETAS.material },
-      { k: 'campana', t: 'Anuncios (Campañas)', ruta: CARPETAS.campana },
-      { k: 'contenido', t: 'Contenido', ruta: CARPETAS.contenido },
-      { k: 'ia', t: 'Creaciones IA sin usar', ruta: CARPETAS.ia },
-      { k: 'misref', t: 'Mis referencias', ruta: CARPETAS.misref },
-      { k: 'estilo', t: 'Referencias de estilo', ruta: CARPETAS.estilo }
-    ];
-    var actual = AREAS[0];
+    ponerCssExplorador();
+    var AREAS = areasOrdenadas();
+    var actual = AREAS[0], archivos = [];
     host.innerHTML = '<div class="nube-ex">' +
       '<div class="nube-ex-top"><div class="nube-ex-tabs" role="tablist">' + AREAS.map(function (a) {
         return '<button type="button" role="tab" class="pb-chip nube-ex-tab" data-k="' + a.k + '">' + esc(a.t) + '</button>';
       }).join('') + '</div>' +
       '</div>' +
+      '<p class="nube-ex-ayuda">Acomoda las carpetas arrastrándolas, como te quede más a la mano.</p>' +
       '<div class="pb-card nube-ex-zona" tabindex="0">Arrastra archivos aquí o <label class="nube-ex-elegir">elige archivos<input type="file" multiple hidden></label>' +
       '<small class="nube-ex-dest"></small></div>' +
-      '<p class="nube-ex-estado" aria-live="polite"></p><div class="nube-ex-lista"></div></div>';
+      '<p class="nube-ex-estado" aria-live="polite"></p><div class="nube-ex-grid nube-ex-lista"></div></div>';
     var $ = function (s) { return host.querySelector(s); };
     var estado = $('.nube-ex-estado'), lista = $('.nube-ex-lista'), zona = $('.nube-ex-zona');
     function aviso(t) { estado.textContent = t || ''; }
+    hacerAcomodable($('.nube-ex-tabs'), guardarOrden);
     function marcarTab() {
       host.querySelectorAll('.nube-ex-tab').forEach(function (b) { b.classList.toggle('activo', b.dataset.k === actual.k); b.setAttribute('aria-selected', String(b.dataset.k === actual.k)); });
       $('.nube-ex-dest').textContent = 'Se guardan en: Hub de Jefes / ' + actual.ruta.join(' / ');
     }
-    // Vista previa: las imágenes se cargan al verse en pantalla; los videos, al tocar «Ver».
-    // Los archivos se guardan en memoria por id para no volver a bajarlos al cambiar de carpeta.
+    // Las imágenes usan la miniatura de Google; si no carga, se baja el archivo. Los videos se cargan al tocar ▶.
     var vistas = {};
-    var observador = null;
-    function cargarVista(slot) {
-      var id = slot.dataset.id, tipo = slot.dataset.tipo;
-      function pintar(u) {
-        slot.classList.toggle('nube-ex-vista-video', tipo === 'video');
-        slot.innerHTML = tipo === 'video' ? '<video src="' + u + '" controls playsinline preload="metadata"></video>' : '<img src="' + u + '" alt="">';
-      }
-      if (vistas[id]) return pintar(vistas[id]);
-      if (slot.dataset.cargando) return;
-      slot.dataset.cargando = '1';
-      slot.innerHTML = '<span class="nube-ex-cargando">Cargando…</span>';
-      bajarBlob(id).then(function (b) {
-        var u = URL.createObjectURL(b); vistas[id] = u; delete slot.dataset.cargando; pintar(u);
-      }).catch(function () {
-        delete slot.dataset.cargando;
-        slot.innerHTML = tipo === 'video' ? '<button type="button" class="nube-ex-ver">▶ Ver</button>' : '<span class="nube-ex-cargando">Sin vista</span>';
-      });
+    function bajarVista(th, f, comoVideo) {
+      if (vistas[f.id]) return pintarArchivo(th, f, vistas[f.id], comoVideo);
+      th.dataset.cargando = '1';
+      bajarBlob(f.id).then(function (b) { var u = URL.createObjectURL(b); vistas[f.id] = u; pintarArchivo(th, f, u, comoVideo); })
+        .catch(function () { th.innerHTML = '<span class="nube-ex-doc">🖼️</span>'; });
     }
-    function pintarVistas() {
-      if (observador) observador.disconnect();
-      observador = ('IntersectionObserver' in window) ? new IntersectionObserver(function (entradas) {
-        entradas.forEach(function (en) { if (en.isIntersecting) { observador.unobserve(en.target); cargarVista(en.target); } });
-      }, { rootMargin: '150px' }) : null;
-      lista.querySelectorAll('.nube-ex-vista[data-tipo="imagen"]').forEach(function (s) {
-        if (vistas[s.dataset.id]) return; // ya pintada arriba
-        if (observador) observador.observe(s); else cargarVista(s);
-      });
+    function pintarArchivo(th, f, u, comoVideo) {
+      var rep = th.querySelector('.nube-ex-rep'); rep = rep ? rep.outerHTML : '';
+      th.innerHTML = (comoVideo ? '<video src="' + u + '" controls autoplay playsinline></video>' : '<img src="' + u + '" alt="">') + rep;
     }
-    function filaHTML(f) {
-      var tipo = /^image\//.test(f.mimeType || '') ? 'imagen' : (/^video\//.test(f.mimeType || '') ? 'video' : '');
-      var vista = tipo === 'video' ? '<span class="nube-ex-vista" data-id="' + esc(f.id) + '" data-tipo="video"><button type="button" class="nube-ex-ver">▶ Ver</button></span>'
-        : tipo === 'imagen' ? '<span class="nube-ex-vista" data-id="' + esc(f.id) + '" data-tipo="imagen"></span>'
-        : '<span class="nube-ex-vista nube-ex-vista-no"></span>';
-      return '<div class="nube-ex-fila">' + vista + '<span class="nube-ex-nom">' + esc(f.name) + '</span><span class="nube-ex-tam">' + tamano(f.size) + '</span>' +
-        '<button type="button" class="pb-btn-borde nube-ex-bajar" data-id="' + esc(f.id) + '" data-nom="' + esc(f.name) + '">Descargar</button></div>';
+    function tarjetaHTML(f, repetido) {
+      var esImg = /^image\//.test(f.mimeType || ''), esVid = /^video\//.test(f.mimeType || '');
+      var src = miniGrande(f, 600);
+      var th = (src && (esImg || esVid)) ? '<img src="' + esc(src) + '" alt="" loading="lazy" referrerpolicy="no-referrer" data-falla="' + (esImg ? 'bajar' : 'quitar') + '">' : (esImg ? '<img alt="" data-falla="bajar">' : (esVid ? '' : '<span class="nube-ex-doc">📄</span>'));
+      return '<div class="nube-ex-card" data-id="' + esc(f.id) + '">' +
+        '<div class="nube-ex-th">' + th + (esVid ? '<button type="button" class="nube-ex-play" aria-label="Ver video"></button>' : '') + (repetido ? '<span class="nube-ex-rep">Repetido</span>' : '') + '</div>' +
+        '<div class="nube-ex-nom2" title="' + esc(f.name) + '">' + esc(f.name) + '</div>' +
+        '<div class="nube-ex-tam2">' + tamano(f.size) + '</div>' +
+        '<div class="nube-ex-acc"><button type="button" class="nube-ex-bajar">Descargar</button><button type="button" class="nube-ex-borrar">Eliminar</button></div></div>';
     }
+    function porId(id) { return archivos.filter(function (x) { return x.id === id; })[0]; }
     function refrescar() {
       aviso('Cargando…'); lista.innerHTML = ''; estado.classList.remove('nube-ex-falta');
       return listar(actual.ruta).then(function (fs) {
-        aviso(fs.length ? '' : 'Esta carpeta está vacía.');
-        lista.innerHTML = fs.map(filaHTML).join('');
-        // Las vistas ya bajadas se pintan de una vez; el resto espera a verse.
-        lista.querySelectorAll('.nube-ex-vista[data-tipo]').forEach(function (s) { if (vistas[s.dataset.id]) cargarVista(s); });
-        pintarVistas();
+        archivos = fs;
+        var cuenta = {}; fs.forEach(function (f) { if (f.md5Checksum) cuenta[f.md5Checksum] = (cuenta[f.md5Checksum] || 0) + 1; });
+        var reps = fs.filter(function (f) { return f.md5Checksum && cuenta[f.md5Checksum] > 1; }).length;
+        aviso(fs.length ? (reps ? 'Tienes ' + reps + ' archivos repetidos: los marqué para que puedas limpiar.' : '') : 'Esta carpeta está vacía.');
+        lista.innerHTML = fs.map(function (f) { return tarjetaHTML(f, f.md5Checksum && cuenta[f.md5Checksum] > 1); }).join('');
+        lista.querySelectorAll('img[data-falla]').forEach(function (im) {
+          var card = im.closest('.nube-ex-card'), f = porId(card.dataset.id);
+          var falla = function () { if (im.dataset.falla === 'bajar') bajarVista(im.parentNode, f, false); else im.remove(); };
+          if (!im.getAttribute('src')) falla(); else im.addEventListener('error', falla, { once: true });
+        });
       }).catch(function (e) {
-        // Sin permiso: el aviso se resalta y, si se toca, abre el permiso de Google.
         var sesion = e.message === 'sesion';
         estado.classList.toggle('nube-ex-falta', sesion);
         aviso(sesion ? 'Conecta tu Drive para ver tus archivos.' : 'No pude cargar la carpeta. Intenta de nuevo.');
@@ -419,8 +615,8 @@
         .catch(function (e) { aviso(e.message === 'sesion' ? 'Conecta tu Drive primero.' : 'No se pudo subir todo. Revisa e intenta de nuevo.'); });
     }
     host.addEventListener('click', function (e) {
-      var ver = e.target.closest('.nube-ex-ver');
-      if (ver) { cargarVista(ver.parentNode); return; }
+      var card = e.target.closest('.nube-ex-card'), f = card && porId(card.dataset.id);
+      if (f && e.target.closest('.nube-ex-play')) { bajarVista(card.querySelector('.nube-ex-th'), f, true); return; }
       var t = e.target.closest('[data-k]');
       if (t && t.classList.contains('nube-ex-tab')) {
         actual = AREAS.filter(function (a) { return a.k === t.dataset.k; })[0];
@@ -430,19 +626,18 @@
         conectar().then(function () { refrescar(); }).catch(function (e) { aviso(motivo(e)); });
         return;
       }
-      var b = e.target.closest('.nube-ex-bajar');
-      if (b) { aviso('Descargando…'); descargar({ id: b.dataset.id, name: b.dataset.nom }).then(function () { aviso(''); }).catch(function () { aviso('No se pudo descargar.'); }); }
+      if (f && e.target.closest('.nube-ex-bajar')) { aviso('Descargando…'); descargar(f).then(function () { aviso(''); }).catch(function () { aviso('No se pudo descargar.'); }); return; }
+      if (f && e.target.closest('.nube-ex-borrar')) dialogoEliminar(f, archivos, refrescar, aviso);
     });
     $('.nube-ex-elegir input').addEventListener('change', function (e) { var f = e.target.files; e.target.value = ''; subirVarios(f); });
-    zona.addEventListener('dragover', function (e) { e.preventDefault(); zona.classList.add('arrastrando'); });
+    zona.addEventListener('dragover', function (e) { if (!e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') < 0) return; e.preventDefault(); zona.classList.add('arrastrando'); });
     zona.addEventListener('dragleave', function () { zona.classList.remove('arrastrando'); });
     zona.addEventListener('drop', function (e) { e.preventDefault(); zona.classList.remove('arrastrando'); subirVarios(e.dataTransfer.files); });
-    // Si se conecta el Drive desde el botón de la barra lateral, la lista se actualiza sola.
     document.addEventListener('jh-drive-conectado', function () { refrescar(); });
     marcarTab();
     refrescar();
   }
 
   if (config()) { try { cargarGis().catch(function () {}); } catch (e) {} }
-  window.JHNube = { montar: montar, migrar: migrar, conectadoAhora: conectadoAhora, yaConecto: yaConecto, renovarSiHaceFalta: renovarSiHaceFalta, listar: listar, bajarBlob: bajarBlob, subir: subir, descargar: descargar, conectar: conectar, montarExplorador: montarExplorador, CARPETAS: CARPETAS, imagenesDe: imagenesDe, referenciasParaImagen: referenciasParaImagen };
+  window.JHNube = { eliminar: eliminar, linkDe: linkDe, usosDe: usosDe, areasOrdenadas: areasOrdenadas, guardarOrden: guardarOrden, hacerAcomodable: hacerAcomodable, miniGrande: miniGrande, montar: montar, migrar: migrar, conectadoAhora: conectadoAhora, yaConecto: yaConecto, renovarSiHaceFalta: renovarSiHaceFalta, listar: listar, bajarBlob: bajarBlob, subir: subir, descargar: descargar, conectar: conectar, montarExplorador: montarExplorador, CARPETAS: CARPETAS, imagenesDe: imagenesDe, referenciasParaImagen: referenciasParaImagen };
 })();

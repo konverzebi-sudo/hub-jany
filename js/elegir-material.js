@@ -1,81 +1,17 @@
-/* «Elegir de mi material»: galería con el material que ya está guardado en el hub, para usarlo en otro post
-   sin volver a subirlo. Lo usan el Jefe de Contenido, el Jefe de Anuncios y el Jefe de Diseño con IA.
-   Junta, en vivo y por hub (nada de marca en el código):
-     - Posts e historias del Jefe de Contenido (<hub>:agente-contenido): sus links de material y su miniatura.
-     - Anuncios del Jefe de Anuncios (<hub>:agente-anuncios): sus links y su miniatura.
-     - Imágenes hechas con IA en el Jefe de Diseño (<hub>:productor-galeria-*).
-   Uso: window.elegirMaterial({ cliente, soloLinks, soloImagenes, excluirId, onElegir(item) })
-     item = { id, titulo, origen, url (link o ''), mini (imagen para ver o ''), esImagen (mini es una imagen guardada) }
-   window.elegirMaterial.aArchivo(dataUrl, nombre) → File, para quien necesite el archivo.
+/* «De tu material guardado»: elegir un archivo de las carpetas de «Mis archivos» (el Google Drive de la marca, carpeta
+   «Hub de Jefes») para usarlo en otro post sin volver a subirlo. Lo usan Contenido, Anuncios y Diseño con IA.
+   Las carpetas salen en el mismo orden que cada quien acomodó en Mis archivos (y aquí también se pueden arrastrar).
    Sin botones nuevos: a cualquier <input type="file" data-em> se le pregunta antes «¿De dónde?»
      · «De tu dispositivo» abre la ventana normal de archivos.
-     · «De tu material guardado» abre la galería; la imagen elegida entra al mismo input como si se hubiera subido
-       (data-em="img": solo imágenes guardadas). Con data-em="link" el input recibe el evento «em-elegido»
-       (detail = item) para usar el mismo link sin volver a subir nada; si nadie lo atiende, entra como imagen. */
+     · «De tu material guardado» abre las carpetas del Drive:
+         data-em="img": el archivo entra al mismo input como si se hubiera subido (solo para la IA, no se guarda otra vez).
+         data-em="link": el input recibe el evento «em-elegido» (detail = { id, url, titulo, esImagen, mini }) para usar el
+         mismo link del Drive; nada se vuelve a subir. */
 (function () {
   'use strict';
   if (window.elegirMaterial) return;
 
-  var CAMPOS_CONTENIDO = [['linkPub', 'Ya publicado'], ['linkFinal', 'Listo para publicar'], ['linkArchivo', 'Para editar'], ['linkVirgen', 'Material virgen']];
-
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function leer(k) {
-    return window.storage.get(k).then(function (r) { return r && r.value ? JSON.parse(r.value) : null; }).catch(function () { return null; });
-  }
-  function esDataImg(s) { return typeof s === 'string' && /^data:image\//.test(s); }
-  function esUrlSegura(s) { return typeof s === 'string' && /^https?:\/\//i.test(s.trim()); }
-
-  // Vista chiquita de un link (Drive, YouTube o una imagen directa); si no se puede, se muestra un ícono.
-  function vistaDeLink(url) {
-    var u = (url || '').trim(); if (!u) return '';
-    if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
-    var L; try { L = new URL(u); } catch (e) { return ''; }
-    var h = L.hostname.replace(/^www\./, '').toLowerCase(), m, id = null;
-    if (/\.(jpe?g|png|gif|webp|avif)$/i.test(L.pathname) || h.endsWith('googleusercontent.com')) return L.toString();
-    if (h === 'drive.google.com') { m = L.pathname.match(/\/file\/d\/([\w-]+)/); id = m ? m[1] : L.searchParams.get('id'); if (id && /^[\w-]+$/.test(id)) return 'https://drive.google.com/thumbnail?id=' + id + '&sz=w400'; }
-    if (h === 'youtu.be') id = L.pathname.slice(1).split('/')[0];
-    else if (h.endsWith('youtube.com')) { id = L.searchParams.get('v'); if (!id && (m = L.pathname.match(/^\/(?:shorts|embed|live)\/([\w-]{6,})/))) id = m[1]; }
-    if (id && /^[\w-]{6,}$/.test(id)) return 'https://img.youtube.com/vi/' + id + '/hqdefault.jpg';
-    return '';
-  }
-
-  async function juntar(cliente) {
-    var out = [];
-    var cont = await leer(cliente + ':agente-contenido');
-    if (cont) {
-      [['contenido', 'Contenido'], ['historias', 'Historias']].forEach(function (t) {
-        (Array.isArray(cont[t[0]]) ? cont[t[0]] : []).forEach(function (p) {
-          if (!p) return;
-          var campo = CAMPOS_CONTENIDO.find(function (c) { return esUrlSegura(p[c[0]]); });
-          var mini = esDataImg(p.miniatura) ? p.miniatura : '';
-          if (!campo && !mini) return;
-          var url = campo ? p[campo[0]].trim() : '';
-          out.push({ id: p.id, titulo: p.gancho || 'Sin título', origen: t[1], url: url, mini: mini || vistaDeLink(url), esImagen: !!mini, fecha: p.fecha || '' });
-        });
-      });
-    }
-    var anun = await leer(cliente + ':agente-anuncios');
-    (Array.isArray(anun) ? anun : []).forEach(function (c) {
-      if (!c) return;
-      var links = (Array.isArray(c.links) ? c.links : []).map(function (l) { return l && l.url; }).concat(c.link_archivo_final).filter(esUrlSegura);
-      var mini = esDataImg(c.miniatura) ? c.miniatura : '';
-      if (!links.length && !mini) return;
-      var url = links.length ? links[0].trim() : '';
-      out.push({ id: c.id, titulo: c.titulo || 'Sin título', origen: 'Campañas', url: url, mini: mini || vistaDeLink(url), esImagen: !!mini, fecha: c.fecha || '' });
-    });
-    return out;
-  }
-  async function juntarGaleria(cliente) {
-    var idx = await leer(cliente + ':productor-galeria-idx');
-    var lista = (Array.isArray(idx) ? idx : []).slice(0, 24);
-    var imgs = await Promise.all(lista.map(function (it) {
-      return window.storage.get(cliente + ':productor-galeria:' + it.id).then(function (r) { return (r && r.value) || ''; }).catch(function () { return ''; });
-    }));
-    return lista.map(function (it, i) {
-      return esDataImg(imgs[i]) ? { id: 'gal-' + it.id, titulo: 'Imagen hecha con IA', origen: 'Diseños con IA', url: '', mini: imgs[i], esImagen: true, fecha: '' } : null;
-    }).filter(Boolean);
-  }
-
   function ponerEstilos() {
     if (document.getElementById('elegir-material-css')) return;
     var s = document.createElement('style');
@@ -112,9 +48,38 @@
     document.head.appendChild(s);
   }
 
-  window.elegirMaterial = async function (op) {
+  // Asegura que esté cargada la conexión con Drive (js/nube-drive.js).
+  function conNube() {
+    if (window.JHNube) return Promise.resolve(window.JHNube);
+    return new Promise(function (ok, mal) {
+      var sc = document.querySelector('script[src^="/js/nube-drive.js"]');
+      if (!sc) { sc = document.createElement('script'); sc.src = '/js/nube-drive.js'; document.head.appendChild(sc); }
+      var n = 0; (function esperar() { if (window.JHNube) return ok(window.JHNube); if (++n > 100) return mal(new Error('nube')); setTimeout(esperar, 50); })();
+    });
+  }
+  // Imagen chiquita (dataURL) para la miniatura del post.
+  function miniDe(blob) {
+    return new Promise(function (res) {
+      var u = URL.createObjectURL(blob), im = new Image();
+      im.onload = function () {
+        var k = Math.min(1, 480 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', 0.8));
+      };
+      im.onerror = function () { URL.revokeObjectURL(u); res(''); };
+      im.src = u;
+    });
+  }
+  // ¿Este archivo sirve para este input? (según lo que acepta: imágenes, videos o los dos)
+  function aceptaDe(input) {
+    var a = (input && input.getAttribute('accept')) || '';
+    var img = !a || /image/.test(a), vid = !a || /video/.test(a);
+    return function (f) { var m = f.mimeType || ''; return (img && /^image\//.test(m)) || (vid && /^video\//.test(m)); };
+  }
+
+  // Ventana con las carpetas de Mis archivos. op = { acepta(f), onElegir(f, nube) }
+  window.elegirMaterial = function (op) {
     op = op || {};
-    var cliente = op.cliente || 'jefeshub';
     ponerEstilos();
     var viejo = document.querySelector('.emt-fondo'); if (viejo) viejo.remove();
     var fondo = document.createElement('div');
@@ -122,8 +87,8 @@
     fondo.innerHTML =
       '<div class="emt-caja" role="dialog" aria-modal="true" aria-labelledby="emt-t">' +
         '<div class="emt-head"><h2 id="emt-t">Elige de <span>tu material</span></h2><button type="button" class="emt-x" aria-label="Cerrar">✕</button></div>' +
-        '<div class="emt-filtros" role="group" aria-label="De dónde"></div>' +
-        '<div class="emt-grid"><p class="emt-vacio">⏳ Buscando tu material…</p></div>' +
+        '<div class="emt-filtros" role="tablist" aria-label="Carpetas"></div>' +
+        '<div class="emt-grid"><p class="emt-vacio">⏳ Abriendo tus carpetas…</p></div>' +
       '</div>';
     var antes = document.activeElement;
     function cerrar() { document.removeEventListener('keydown', teclas, true); fondo.remove(); if (antes && antes.focus) antes.focus(); }
@@ -133,44 +98,65 @@
     document.addEventListener('keydown', teclas, true);
     document.body.appendChild(fondo);
     fondo.querySelector('.emt-x').focus();
-
-    var items = [];
-    try {
-      items = await juntar(cliente);
-      if (!op.soloLinks) items = items.concat(await juntarGaleria(cliente));
-    } catch (e) {}
-    if (!document.body.contains(fondo)) return;
-    items = items.filter(function (it) {
-      if (op.excluirId && it.id === op.excluirId) return false;
-      if (op.soloLinks && !it.url) return false;
-      if (op.soloImagenes && !it.esImagen) return false;
-      return true;
-    });
-    var filtro = '';
-    var origenes = items.map(function (it) { return it.origen; }).filter(function (o, i, a) { return a.indexOf(o) === i; });
     var cajaF = fondo.querySelector('.emt-filtros'), grid = fondo.querySelector('.emt-grid');
-    function pintar() {
-      cajaF.innerHTML = origenes.length > 1 ? [''].concat(origenes).map(function (o) {
-        return '<button type="button" class="emt-f" data-o="' + esc(o) + '" aria-pressed="' + (o === filtro) + '">' + (o ? esc(o) : 'Todo') + '</button>';
-      }).join('') : '';
-      var vis = items.filter(function (it) { return !filtro || it.origen === filtro; });
-      grid.innerHTML = vis.length ? vis.map(function (it) {
-        var i = items.indexOf(it);
-        return '<button type="button" class="emt-it" data-i="' + i + '" title="Usar este material">' +
-          '<span class="emt-th">' + (it.mini ? '<img src="' + esc(it.mini) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(\'🔗\')">' : '🔗') + '</span>' +
-          '<span class="emt-tx"><span class="emt-or">' + esc(it.origen) + '</span><span class="emt-ti">' + esc(it.titulo) + '</span></span></button>';
-      }).join('') : '<p class="emt-vacio">' + (op.soloImagenes
-        ? 'Todavía no tienes imágenes guardadas. Las miniaturas de tus posts y las imágenes que hagas con IA aparecen aquí.'
-        : 'Todavía no tienes material guardado. Lo que subas en tus posts, campañas y diseños aparece aquí.') + '</p>';
+    var acepta = op.acepta || function () { return true; };
+    var N = null, areas = [], actual = null, archivos = [];
+    function mensaje(html) { grid.innerHTML = '<p class="emt-vacio">' + html + '</p>'; }
+    function pintarCarpetas() {
+      cajaF.innerHTML = areas.map(function (a) {
+        return '<button type="button" class="emt-f" role="tab" data-k="' + a.k + '" aria-pressed="' + (a === actual) + '">📁 ' + esc(a.t) + '</button>';
+      }).join('');
+      N.hacerAcomodable(cajaF, function (keys) {
+        N.guardarOrden(keys);
+        areas = keys.map(function (k) { return areas.filter(function (a) { return a.k === k; })[0]; });
+      });
     }
-    cajaF.addEventListener('click', function (e) { var b = e.target.closest('.emt-f'); if (!b) return; filtro = b.dataset.o; pintar(); });
-    grid.addEventListener('click', function (e) {
-      var b = e.target.closest('.emt-it'); if (!b) return;
-      var it = items[+b.dataset.i]; if (!it) return;
-      cerrar();
-      if (typeof op.onElegir === 'function') op.onElegir(it);
+    function cargar() {
+      fondo.querySelectorAll('.emt-f').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.k === actual.k)); });
+      mensaje('⏳ Buscando en «' + esc(actual.t) + '»…');
+      N.listar(actual.ruta).then(function (fs) {
+        if (!document.body.contains(fondo)) return;
+        archivos = fs.filter(acepta);
+        if (!archivos.length) return mensaje('No hay archivos que sirvan aquí en «' + esc(actual.t) + '». Prueba otra carpeta.');
+        grid.innerHTML = archivos.map(function (f, i) {
+          var src = N.miniGrande(f, 400), vid = /^video\//.test(f.mimeType || '');
+          return '<button type="button" class="emt-it" data-i="' + i + '" title="Usar este archivo">' +
+            '<span class="emt-th">' + (src ? '<img src="' + esc(src) + '" alt="" loading="lazy" referrerpolicy="no-referrer" data-i="' + i + '">' : (vid ? '🎬' : '🖼️')) + '</span>' +
+            '<span class="emt-tx">' + (vid ? '<span class="emt-or">Video</span>' : '') + '<span class="emt-ti">' + esc(f.name) + '</span></span></button>';
+        }).join('');
+        // Si la miniatura de Google no carga, se baja la imagen.
+        grid.querySelectorAll('img[data-i]').forEach(function (im) {
+          im.addEventListener('error', function () {
+            var f = archivos[+im.dataset.i];
+            if (!/^image\//.test(f.mimeType || '')) { im.replaceWith('🎬'); return; }
+            N.bajarBlob(f.id).then(function (b) { im.src = URL.createObjectURL(b); }).catch(function () { im.replaceWith('🖼️'); });
+          }, { once: true });
+        });
+      }).catch(function (e) {
+        if (e && e.message === 'sesion') return pedirConexion();
+        mensaje('No pude abrir la carpeta. Intenta de nuevo.');
+      });
+    }
+    function pedirConexion() {
+      grid.innerHTML = '<p class="emt-vacio">Para ver tu material, conecta tu Google Drive.<br><br><button type="button" class="emt-f" data-conectar style="background:#C9F507;border-color:#C9F507">Conectar mi Drive</button></p>';
+    }
+    cajaF.addEventListener('click', function (e) {
+      var b = e.target.closest('.emt-f'); if (!b) return;
+      actual = areas.filter(function (a) { return a.k === b.dataset.k; })[0]; cargar();
     });
-    pintar();
+    grid.addEventListener('click', function (e) {
+      if (e.target.closest('[data-conectar]')) { N.conectar().then(cargar).catch(function () { mensaje('No se pudo conectar tu Drive. Intenta de nuevo.'); }); return; }
+      var b = e.target.closest('.emt-it'); if (!b) return;
+      var f = archivos[+b.dataset.i]; if (!f) return;
+      cerrar();
+      if (typeof op.onElegir === 'function') op.onElegir(f, N);
+    });
+    conNube().then(function (nube) {
+      N = nube; areas = N.areasOrdenadas(); actual = areas[0];
+      pintarCarpetas();
+      if (!N.conectadoAhora()) return pedirConexion();
+      cargar();
+    }).catch(function () { mensaje('No pude abrir tus carpetas. Recarga la página e intenta de nuevo.'); });
   };
 
   // ── «¿De dónde?» antes de abrir la ventana de archivos ──
@@ -184,7 +170,7 @@
         '<div class="emt-head"><h2 id="emt-q">¿De dónde lo <span>tomamos</span>?</h2><button type="button" class="emt-x" aria-label="Cerrar">✕</button></div>' +
         '<div class="emt-ops">' +
           '<button type="button" class="emt-op" data-op="disp"><span class="emt-op-i" aria-hidden="true">📱</span><b>De tu dispositivo</b><small>Sube un archivo de tu compu o celular.</small></button>' +
-          '<button type="button" class="emt-op" data-op="mat"><span class="emt-op-i" aria-hidden="true">🗂️</span><b>De tu material guardado</b><small>Usa lo que ya subiste en tus posts, campañas o diseños, sin volver a subirlo.</small></button>' +
+          '<button type="button" class="emt-op" data-op="mat"><span class="emt-op-i" aria-hidden="true">🗂️</span><b>De tu material guardado</b><small>Elige de las carpetas de Mis archivos, sin volver a subirlo.</small></button>' +
         '</div>' +
       '</div>';
     function cerrar() { document.removeEventListener('keydown', teclas, true); fondo.remove(); }
@@ -197,30 +183,36 @@
     fondo.querySelector('[data-op="mat"]').addEventListener('click', function () {
       cerrar();
       var modo = input.getAttribute('data-em');
-      window.elegirMaterial({
-        cliente: window.CLIENTE_ID || (typeof CLIENTE_ID !== 'undefined' ? CLIENTE_ID : ''),
-        soloImagenes: modo !== 'link',
-        onElegir: function (it) { entregar(input, it); }
-      });
+      window.elegirMaterial({ acepta: aceptaDe(input), onElegir: function (f, N) { entregar(input, f, N, modo); } });
     });
     document.addEventListener('keydown', teclas, true);
     document.body.appendChild(fondo);
     fondo.querySelector('[data-op="mat"]').focus();
   }
-  function entregar(input, it) {
-    if (input.getAttribute('data-em') === 'link') {
-      var ev = new CustomEvent('em-elegido', { detail: it, cancelable: true });
-      input.dispatchEvent(ev);
-      if (ev.defaultPrevented) return;
+  // Entrega el archivo elegido: como link del Drive (data-em="link") o como archivo para el input (data-em="img").
+  function avisoFlotante(t) {
+    var el = document.getElementById('emt-aviso');
+    if (!el) { el = document.createElement('div'); el.id = 'emt-aviso'; el.setAttribute('role', 'status'); el.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147482100;background:#0F0E0C;color:#fff;border-radius:999px;padding:10px 18px;font:600 14px Barlow,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3)'; document.body.appendChild(el); }
+    el.textContent = t; el.hidden = !t;
+  }
+  function entregar(input, f, N, modo) {
+    var esImg = /^image\//.test(f.mimeType || '');
+    avisoFlotante('⏳ Trayendo «' + f.name + '» de tu Drive…');
+    if (modo === 'link') {
+      var it = { id: f.id, url: N.linkDe(f.id), titulo: f.name, esImagen: esImg, mini: '' };
+      var listo = esImg ? N.bajarBlob(f.id).then(miniDe).then(function (m) { it.mini = m; }).catch(function () {}) : Promise.resolve();
+      return listo.then(function () {
+        avisoFlotante('');
+        input.dispatchEvent(new CustomEvent('em-elegido', { detail: it, cancelable: true }));
+      });
     }
-    if (!it.esImagen) return;
-    var f = window.elegirMaterial.aArchivo(it.mini, (it.titulo || 'material').slice(0, 40).replace(/[^\w\u00C0-\u017F -]+/g, '').trim() || 'material');
-    if (!f) return;
-    try {
-      var dt = new DataTransfer(); dt.items.add(f);
+    N.bajarBlob(f.id).then(function (blob) {
+      avisoFlotante('');
+      var file = new File([blob], f.name, { type: f.mimeType || blob.type });
+      var dt = new DataTransfer(); dt.items.add(file);
       input.files = dt.files;
       input.dispatchEvent(new Event('change', { bubbles: true }));
-    } catch (e) {}
+    }).catch(function () { avisoFlotante('⚠️ No pude traer el archivo. Intenta de nuevo.'); setTimeout(function () { avisoFlotante(''); }, 3500); });
   }
   document.addEventListener('click', function (e) {
     var input = e.target;
