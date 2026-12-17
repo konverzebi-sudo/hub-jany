@@ -93,8 +93,8 @@
       '.mlogo-chk{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;margin:0 0 6px;cursor:pointer;}' +
       '.mlogo-op{display:flex;flex-direction:column;gap:8px;}.mlogo-op[hidden]{display:none;}' +
       '.mlogo-fila{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;}' +
-      '.mlogo-fila label{display:flex;align-items:center;gap:6px;cursor:pointer;}' +
-      '.mlogo-logo{border:1px solid #D9D9D9;border-radius:10px;padding:4px 8px 4px 4px;}' +
+      '.mlogo-fila label{display:flex;align-items:center;gap:6px;cursor:pointer;border:1px solid transparent;border-radius:10px;padding:4px 8px 4px 4px;}' +
+      '.mlogo-logo{border-color:#D9D9D9;}' +
       '.mlogo-mini{width:34px;height:34px;object-fit:contain;background:#F4F4F4;border-radius:6px;}' +
       '.mlogo-txt{width:min(320px,100%);border:1px solid #D9D9D9;border-radius:12px;padding:9px 12px;font-family:Barlow,sans-serif;font-size:14px;}' +
       '.mlogo-txt[hidden]{display:none;}' +
