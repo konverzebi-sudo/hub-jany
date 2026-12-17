@@ -600,6 +600,24 @@
   .pm-pbtn.sel .pm-pbtn-est{color:#1A1A1A !important;opacity:1;}
   @media (max-width:700px){.pm-pieza-btns{flex-wrap:wrap;}.pm-pbtn{flex:1 1 calc(33.3% - 12px);}}
   @media (max-width:420px){.pm-pbtn{flex:1 1 calc(50% - 12px);}}
+  .pm-pbtn.sel,.pm-pbtn.activo.sel{background:var(--accent);}
+  .pm-vid{display:flex;flex-direction:column;gap:12px;background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:16px;}
+  .pm-vid-ask,.pm-vid-box{display:flex;flex-direction:column;gap:10px;}
+  .pm-vid-ask[hidden],.pm-vid-out[hidden]{display:none;}
+  .pm-vid textarea{width:100%;box-sizing:border-box;font:15px Barlow,sans-serif;padding:10px 12px;border-radius:12px;border:1px solid var(--line);resize:vertical;}
+  .pm-vid-adj{display:flex;align-items:center;gap:16px;flex-wrap:wrap;}
+  .pm-vid-link{background:none;border:0;padding:0;font:700 15px Barlow,sans-serif;color:#5C7A00;cursor:pointer;}
+  .pm-vid-link.grab{color:#C62828;}
+  .pm-vid-chip{display:inline-flex;align-items:center;gap:6px;background:#F4F5EE;border-radius:100px;padding:4px 10px;font-size:13px;}
+  .pm-vid-chip button{border:0;background:none;cursor:pointer;font-size:12px;}
+  .pm-vid-prev{display:flex;gap:6px;flex-wrap:wrap;}
+  .pm-vid-go{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;}
+  .pm-vid-seg-l{display:flex;flex-direction:column;gap:4px;font:600 15px Barlow,sans-serif;}
+  .pm-vid-seg-l select{min-width:150px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);font:15px Barlow,sans-serif;background:#fff;}
+  .pm-vid-acc{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+  .pm-vid-l{font:800 14.5px 'Inter Tight',sans-serif;}
+  .pm-vid-retro{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:12px;}
+  .pm-vid-paso{display:flex;flex-direction:column;gap:8px;}
   .pm-estilo{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:10px 14px;}
   .pm-estilo-t{font:800 14.5px Inter Tight,sans-serif;}
   .pm-estilo-thumbs{display:flex;gap:4px;}
@@ -1098,7 +1116,7 @@
   <script src="/js/storage-client.js"></script>
   <script src="/js/marca-logo.js"></script>
   <script src="/js/formatos-imagen.js"></script>
-  <script src="/js/anuncio-medios-ia.js"></script>
+  <script src="/js/anuncio-medios-ia.js?v=2"></script>
   <script>window.__focoConfig = { grupos: true, productos366: true, soloCompletos366: true, campanaLocal: true, pagina: 'anuncios' }; // la pastilla de foco también deja elegir un grupo completo</script>
   <script src="/js/jefes-foco.js"></script>
   <script src="/js/nombres-drive.js"></script>
@@ -4165,6 +4183,147 @@ function panelPieza(item, tipo){
   return `<div class="pm-panel${abierto?' abierto':''}" data-panel="${tipo}"><div class="pm-panel-t">${PIEZAS[tipo].ico} ${PIEZAS[tipo].boton}</div>${cuerpo}</div>`;
 }
 
+// Video con IA igual que en el Jefe de Contenido: una cajita para el material real (texto, imágenes o videos, dictado),
+// «Crear prompt», los segundos y «Hacer video». Con prompt ya hecho: se ve, se copia, se mejora y se hace el video.
+const vidAdj = {};          // id del anuncio → [{nombre, esVideo, img:{mediaType,data}}]
+const vidAsk = new Set();   // anuncios con la cajita abierta aunque ya tengan prompt («Crear de nuevo»)
+const VID_MAX_IMG = 4;
+function vidSegsHtml(){
+  let o=''; for(let n=4;n<=30;n++) o+=`<option value="${n}"${n===5?' selected':''}>${n} s</option>`;
+  return `<label class="pm-vid-seg-l">Segundos <select data-vid-seg>${o}</select></label>`;
+}
+function videoPanelHtml(item){
+  const hay = !!(item.prompt_video||'').trim(), ask = !hay || vidAsk.has(item.id);
+  return `<div class="pm-vid" data-vid>
+    <div class="pm-vid-ask"${ask?'':' hidden'}>
+      <div class="pm-hint-inline">¿Tienes material real que quieras tomar en cuenta? Es opcional: cuéntalo con palabras o agrega imágenes o videos.</div>
+      <textarea class="pm-vid-texto" rows="2" placeholder="Ej. la foto de mi local, mi logo en blanco, que salga mi producto…"></textarea>
+      <div class="pm-vid-adj">
+        <label class="pm-vid-link" style="cursor:pointer;">📎 Agregar imágenes o videos<input type="file" class="pm-vid-file" accept="image/*,video/*" multiple style="display:none;"></label>
+        <button type="button" class="pm-vid-link" data-vid-dictar="texto" title="Dicta tu idea con la voz (Chrome o Edge)">🎙️ Dictar</button>
+        <span class="pm-vid-prev"></span>
+      </div>
+      <div class="pm-vid-go"><button type="button" class="btn btn-solid" data-vid-crear>Crear prompt</button>${vidSegsHtml()}<button type="button" class="btn btn-solid" data-vid-hacer="nuevo">🎬 Hacer video</button></div>
+    </div>
+    ${hay ? `<div class="pm-vid-box">
+      <div class="detail-field"><div class="detail-field-head"><label>Prompt de video</label></div>
+      <textarea data-id="${item.id}" data-field="prompt_video" rows="6">${escHtml(item.prompt_video)}</textarea></div>
+      <div class="pm-vid-acc">
+        <button type="button" class="pm-copiar-gemini" data-copiar-prompt="video">📋 Copiar prompt <span>listo para pegar en Gemini</span></button>
+        <a class="pm-abrir-gemini" href="https://gemini.google.com/app" target="_blank" rel="noopener">Abrir Gemini ↗</a>
+        <button type="button" class="pm-vid-link" data-vid-nuevo>✨ Crear de nuevo</button>
+      </div>
+      <div class="pm-vid-go">${vidSegsHtml()}<button type="button" class="btn btn-solid" data-vid-hacer="actual">🎬 Hacer video con este prompt</button></div>
+      <div class="pm-vid-retro"><label class="pm-vid-l">¿Qué le cambiarías al prompt?</label>
+        <textarea class="pm-vid-cambios" rows="2" placeholder="Ej. sin texto en pantalla, más humor, que dure 10 segundos…"></textarea>
+        <div class="pm-vid-go"><button type="button" class="btn btn-solid" data-vid-mejorar>✨ Mejorar prompt</button><button type="button" class="pm-vid-link" data-vid-dictar="cambios">🎙️ Dictar</button></div></div>
+      <div class="pm-logo-tip">💡 <b>Sube tu logotipo a Gemini junto con este prompt</b> si lo haces allá. Si lo haces aquí, tu logo se pone al final según «Agregar logotipo».</div>
+    </div>` : ''}
+    <div class="pm-vid-out" hidden></div>
+  </div>`;
+}
+function vidDictar(btn, area){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){ alert('Para dictar usa Chrome o Edge.'); return; }
+  if(btn._rec){ btn._rec.stop(); return; }
+  const rec = new SR(); rec.lang='es-MX'; rec.interimResults=true; rec.continuous=false;
+  const base = area.value ? area.value.replace(/\s+$/,'')+' ' : '';
+  rec.onresult = e=>{ let t=''; for(let i=0;i<e.results.length;i++) t+=e.results[i][0].transcript; area.value = base+t; };
+  rec.onend = ()=>{ btn._rec=null; btn.classList.remove('grab'); };
+  btn._rec = rec; btn.classList.add('grab');
+  try{ rec.start(); }catch(err){ btn._rec=null; btn.classList.remove('grab'); }
+}
+function bindVideoPanel(item, box){
+  const p = box.querySelector('[data-vid]'); if(!p) return;
+  const st = box.querySelector('#pm-pieza-status'), out = p.querySelector('.pm-vid-out');
+  const adj = vidAdj[item.id] = vidAdj[item.id] || [];
+  const prev = p.querySelector('.pm-vid-prev');
+  const pintarPrev = ()=>{
+    prev.innerHTML = adj.map((a,i)=>`<span class="pm-vid-chip">${a.esVideo?'🎞️':'🖼️'} ${escHtml(a.nombre)}<button type="button" data-vid-rm="${i}" aria-label="Quitar">✕</button></span>`).join('');
+  };
+  pintarPrev();
+  prev.addEventListener('click', e=>{ const b=e.target.closest('[data-vid-rm]'); if(b){ adj.splice(+b.dataset.vidRm,1); pintarPrev(); } });
+  p.querySelector('.pm-vid-file').addEventListener('change', async e=>{
+    const fs = [...e.target.files]; e.target.value='';
+    st.textContent = '⏳ Preparando los archivos…';
+    for(const f of fs){
+      if(adj.length>=VID_MAX_IMG){ st.textContent='⚠️ Máximo '+VID_MAX_IMG+' imágenes (de un video se toma un cuadro).'; break; }
+      try{
+        const esVideo = f.type.startsWith('video/');
+        const data = esVideo ? await videoFileAFotogramaJpegBase64(f, 1280) : await imagenFileAJpegBase64(f, 1280);
+        adj.push({ nombre:f.name||'archivo', esVideo, img:{ mediaType:'image/jpeg', data } });
+      }catch(err){ st.textContent='⚠️ No pude leer '+(f.name||'el archivo'); }
+    }
+    if(st.textContent.startsWith('⏳')) st.textContent='';
+    pintarPrev();
+  });
+  p.querySelectorAll('[data-vid-dictar]').forEach(b=>b.addEventListener('click',()=>vidDictar(b, p.querySelector(b.dataset.vidDictar==='cambios'?'.pm-vid-cambios':'.pm-vid-texto'))));
+  const imgs = ()=>adj.map(a=>a.img);
+  const segs = btn=>parseInt((btn.closest('.pm-vid-go').querySelector('[data-vid-seg]')||{}).value,10)||5;
+  const textoCon = n=>{ const t=(p.querySelector('.pm-vid-texto')||{}).value||''; return (`Duración del video: ${n} segundos. Debe verse completo de inicio a fin dentro de esos segundos, sin cortes a la mitad.\n\n`+t).trim(); };
+  const opts = { item, cliente: CLIENTE_ID, guardar: ()=>scheduleCardsSave(), nombreBase: ()=>nombreArchivoAnuncio(item),
+    agregarLink: (url, nombre)=>{
+      linksDe(item).unshift({ id:mkLinkId(), nombre, url }); sincronizarLinkPrincipal(item); scheduleCardsSave();
+      if(postModalEl && postModalId===item.id){ linkVistaId=''; pintarLinks(item, postModalEl); pintarPreviewPost(item); }
+    } };
+  const hacer = (btn, prompt, n)=>{ if(window.AnuncioMediosIA && AnuncioMediosIA.video) AnuncioMediosIA.video.hacer(out, btn, opts, prompt, n, imgs()); };
+  const crear = p.querySelector('[data-vid-crear]');
+  if(crear) crear.addEventListener('click',()=>crearPieza(item, 'video', textoCon(segs(crear)), imgs(), box));
+  const nuevo = p.querySelector('[data-vid-nuevo]');
+  if(nuevo) nuevo.addEventListener('click',()=>{ vidAsk.add(item.id); pintarPiezas(item); });
+  const mej = p.querySelector('[data-vid-mejorar]');
+  if(mej) mej.addEventListener('click',()=>{
+    const c = p.querySelector('.pm-vid-cambios').value.trim();
+    if(!c){ st.textContent='Escribe qué le cambiarías.'; return; }
+    crearPieza(item, 'video', c, imgs(), box, item.prompt_video);
+  });
+  p.querySelectorAll('[data-vid-hacer]').forEach(b=>b.addEventListener('click', async ()=>{
+    const n = segs(b);
+    if(b.dataset.vidHacer==='actual'){ hacer(b, item.prompt_video, n); return; }
+    // Desde la cajita: primero se arma el prompt con los segundos elegidos y se muestra para revisarlo (no se cobra todavía).
+    b.disabled = true; st.textContent = '⏳ Armando el prompt de tu video…';
+    try{
+      const prompt = await pedirPromptVideoAnuncio(item, textoCon(n), imgs());
+      st.textContent = '';
+      out.hidden = false;
+      out.innerHTML = `<div class="pm-vid-paso"><b>Paso 2 de 2: revisa la idea de tu video</b><div class="pm-hint-inline">Cambia lo que quieras. Se cobra solo cuando pulses «Hacer video con este prompt».</div>
+        <textarea class="pm-vid-rev" rows="9">${escHtml(prompt)}</textarea>
+        <div class="pm-vid-go"><button type="button" class="btn btn-solid" data-vid-ir>🎬 Hacer video con este prompt</button><button type="button" class="btn btn-outline" data-vid-cancelar>Cancelar</button></div></div>`;
+      out.querySelector('[data-vid-cancelar]').addEventListener('click',()=>{ out.innerHTML=''; out.hidden=true; });
+      out.querySelector('[data-vid-ir]').addEventListener('click', e=>{
+        const txt = out.querySelector('.pm-vid-rev').value.trim(); if(!txt) return;
+        item.prompt_video = txt; scheduleCardsSave();
+        hacer(e.currentTarget, txt, n);
+      });
+      out.scrollIntoView({behavior:'smooth', block:'center'});
+    }catch(err){ st.textContent = '⚠️ ' + (err.message || 'No se pudo armar el prompt del video.'); }
+    b.disabled = false;
+  }));
+  if(window.AnuncioMediosIA && AnuncioMediosIA.video) AnuncioMediosIA.video.reanudar(out, opts);
+}
+// Pide solo el prompt del video (sin pintar de nuevo el panel), para revisarlo antes de hacer el video.
+async function pedirPromptVideoAnuncio(item, texto, imagenes){
+  const res = await fetch('/api/generar-anuncios', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({
+      modo:'pieza', cliente: CLIENTE_ID, tipo:'video',
+      grupo_id: item.grupo_id || grupoId || '', producto_id: item.producto_id || productoId || '',
+      card: {
+        titulo:item.titulo, hook:item.hook, etapa:item.etapa, formato:item.formato, objetivo:item.objetivo, angulo:item.angulo,
+        audiencia:item.audiencia, copy_publicacion:item.copy_publicacion, visual_sugerido:item.visual_sugerido,
+        duracion_sugerida:item.duracion_sugerida, cta_boton:item.cta_boton, link_destino:item.link_destino,
+        retroalimentacion:item.retroalimentacion, guion:item.guion,
+      },
+      texto: texto || '', marca: (window.MarcaLogo ? MarcaLogo.payload(CLIENTE_ID) : undefined),
+      usar_estilo: usarEstiloActivo(), prompt_actual:'', imagenes: (imagenes||[]).slice(0,4), formato_refs:[], material_refs:[],
+    }),
+  });
+  const raw = await res.text(); let data = null; try{ data = JSON.parse(raw); }catch(e){}
+  if(!res.ok || !data) throw new Error((data && data.error) || (res.status===413 ? 'El archivo pesa mucho; prueba con uno más ligero.' : 'No se pudo armar el prompt del video.'));
+  const pv = data.pieza && data.pieza.prompt_video;
+  if(!pv) throw new Error('No llegó el prompt del video. Intenta de nuevo.');
+  return pv;
+}
 // Módulo de piezas = parte del Jefe de Diseño con IA, en 3 pasos sencillos:
 //  1) elegir qué crear (prompt de video, prompt de imagen, guion o caption), 2) si es visual, subir imágenes de referencia
 //  (opcional; se guardan como el estilo de la marca) o saltar y seguir con la identidad que ya tiene, 3) generar.
@@ -4180,7 +4339,9 @@ function pintarPiezas(item, modal){
       <span class="pm-pbtn-ico">${PIEZAS[t].ico}</span><span class="pm-pbtn-nom">${PIEZA_NOMBRE[t]}</span>
       <span class="pm-pbtn-est">${(t==='guion'||t==='whatsapp') ? (tiene(t) ? '✓ Listo' : '＋ Crear') : 'con IA'+(tiene(t) ? ' ✓' : '')}</span></button>`;
   let paso2 = '';
-  if(sel){
+  if(sel==='video'){
+    paso2 = videoPanelHtml(item);
+  }else if(sel){
     if(tiene(sel)){
       piezasAbiertas.add(item.id+':'+sel);
       paso2 = panelPieza(item, sel); // ya está lista: se ve, se copia y se puede actualizar
@@ -4224,6 +4385,7 @@ function pintarPiezas(item, modal){
   }));
   bindCardEvents(box);
   bindRefZonas(box, item, modal);
+  bindVideoPanel(item, box);
 
   box.querySelectorAll('[data-pieza]').forEach(b=>b.addEventListener('click',()=>{
     const t = b.dataset.pieza;
@@ -4359,7 +4521,7 @@ function repintarRefs(){ if(refsCtx) pintarPiezas(refsCtx.item, refsCtx.modal); 
 
 async function crearPieza(item, tipo, texto, material, box, promptActual){
   const status = box.querySelector('#pm-pieza-status');
-  const botones = box.querySelectorAll('.pm-pbtn,[data-pieza-crear],[data-pieza-generar],[data-estilo-gestionar]');
+  const botones = box.querySelectorAll('.pm-pbtn,[data-pieza-crear],[data-pieza-generar],[data-estilo-gestionar],[data-vid-crear],[data-vid-hacer],[data-vid-mejorar]');
   botones.forEach(b=>b.disabled = true);
   status.textContent = '⏳ ' + PIEZAS[tipo].carga;
   try{
@@ -4378,7 +4540,7 @@ async function crearPieza(item, tipo, texto, material, box, promptActual){
         marca: (window.MarcaLogo ? MarcaLogo.payload(CLIENTE_ID) : undefined),
         usar_estilo: usarEstiloActivo(),
         prompt_actual: promptActual || '',
-        imagenes: material ? [{ mediaType:'image/jpeg', data:material.data }] : [],
+        imagenes: Array.isArray(material) ? material.slice(0,4) : material ? [{ mediaType:'image/jpeg', data:material.data }] : [],
         formato_refs: refsPieza.formato.map(d=>({ mediaType:'image/jpeg', data:d.split(',')[1] })),
         material_refs: refsPieza.material.map(d=>({ mediaType:'image/jpeg', data:d.split(',')[1] })),
       }),
@@ -4391,6 +4553,7 @@ async function crearPieza(item, tipo, texto, material, box, promptActual){
     if(!item.guion) item.guion = {};
     scheduleCardsSave();
     piezaMaterial[tipo] = null;
+    if(tipo==='video'){ vidAdj[item.id] = []; vidAsk.delete(item.id); }
     refsPieza.formato.length = 0; refsPieza.material.length = 0;
     pintarPiezas(item);
     pintarPreviewPost(item);
