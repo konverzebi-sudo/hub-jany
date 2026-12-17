@@ -184,6 +184,8 @@
     '.jnp.jnp-chat{position:static;transform:none;display:inline-flex;align-self:flex-start;gap:8px;margin:0 0 8px;padding:2px 10px 2px 2px;border:0;border-radius:12px;background:transparent;box-shadow:none;font-size:13.5px;max-width:100%;animation:jnpEntraChat .2s cubic-bezier(.23,1,.32,1)}',
     '.jnp.jnp-modal{z-index:2500;left:50% !important;top:50%;bottom:auto;transform:translate(-50%,-50%);padding:18px 30px 18px 18px;border-radius:24px;border:2px solid #C9F507;box-shadow:0 24px 70px rgba(0,0,0,.35);font-size:17px;animation:jnpEntraModal .25s cubic-bezier(.23,1,.32,1)}',
     '.jnp.jnp-modal svg{width:96px}.jnp.jnp-modal .jnp-txt small{font-size:14px}',
+    // Dentro de un contenedor de la página (window.__jnPensandoEn), el robot va en su sitio, no fijo abajo.
+    '.jnp.jnp-en-contenedor{position:static;transform:none;left:auto;bottom:auto;margin:0 auto;}',
     '@keyframes jnpEntraModal{from{opacity:0;transform:translate(-50%,-46%) scale(.96)}to{opacity:1;transform:translate(-50%,-50%)}}',
     '.jnp.jnp-chat svg{width:44px}.jnp.jnp-chat .jnp-txt small{font-size:11.5px}',
     '@keyframes jnpEntraChat{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}',
@@ -1051,6 +1053,15 @@
     }
     function colocar() {
       if (!caja) return;
+      // Opcional: una página puede pedir que el robot salga dentro de un contenedor suyo (window.__jnPensandoEn).
+      // Va primero, también dentro del editor de un post, para que el robot quede donde lo pidió la página.
+      var dentro = window.__jnPensandoEn;
+      if (dentro && document.contains(dentro)) {
+        if (caja.parentElement !== dentro) dentro.appendChild(caja);
+        caja.classList.remove('jnp-chat', 'jnp-modal');
+        caja.classList.add('jnp-en-contenedor');
+        return;
+      }
       // Con una ventana abierta (por ejemplo el editor de un post) el robot sale grande en el centro, sobre la ventana,
       // para que se note que algo se está haciendo y no se cierre.
       if (document.getElementById('ed-overlay')) {
@@ -1060,15 +1071,7 @@
         return;
       }
       caja.classList.remove('jnp-modal');
-      // Opcional: una página puede pedir que el robot salga dentro de un contenedor suyo (window.__jnPensandoEn).
-      // Si no se pasa, todo sigue igual para los demás Jefes.
-      var dentro = window.__jnPensandoEn;
-      if (dentro && document.contains(dentro)) {
-        if (caja.parentElement !== dentro) dentro.appendChild(caja);
-        caja.classList.remove('jnp-chat');
-        caja.classList.add('jnp-en-contenedor');
-        return;
-      }
+      // Si no se pasa contenedor, todo sigue igual para los demás Jefes.
       var r = campo && document.contains(campo) && Date.now() - campoT < 20000 ? campo.getBoundingClientRect() : null;
       var visible = r && r.width > 0 && r.height > 0;
       if (visible) {
