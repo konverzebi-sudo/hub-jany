@@ -1170,7 +1170,7 @@ async function manejarModoChat(body, res) {
 // El detalle base ya no trae estas piezas; el usuario las pide con su botón y solo entonces se gastan
 // los tokens. Recibe la tarjeta (lo ya desarrollado) y, para imagen/video, material real opcional.
 const PIEZAS_VALIDAS = ['guion', 'whatsapp', 'imagen', 'video', 'copy_redes'];
-const PIEZA_MAX_TOKENS = { guion: 1400, whatsapp: 350, imagen: 900, video: 1400, copy_redes: 1200 };
+const PIEZA_MAX_TOKENS = { guion: 1400, whatsapp: 350, imagen: 900, video: 3200, copy_redes: 1200 };
 
 function formatearEstiloReferencia(estilo) {
   const g = estilo && typeof estilo.guia === 'string' ? estilo.guia.trim() : '';
@@ -1225,8 +1225,9 @@ async function manejarModoPieza(body, res) {
   if (promptActual) {
     // Actualizar: partir del prompt que ya existe y aplicar solo los cambios pedidos.
     lineas.push('', 'PROMPT ACTUAL (la persona ya lo tiene; ACTUALÍZALO y devuélvelo completo, conservando todo lo que no pidió cambiar):', promptActual);
-    lineas.push('', material ? 'CAMBIOS QUE PIDE LA PERSONA: ' + material : 'La persona no escribió cambios: mejora el prompt manteniendo su idea.');
-  } else if (material) lineas.push('', 'MATERIAL REAL (lo que la persona cuenta que tiene o cómo lo imagina):', material);
+    lineas.push('', material ? 'CAMBIOS QUE PIDE LA PERSONA (obligatorios: aplícalos todos tal cual los pidió): ' + material : 'La persona no escribió cambios: mejora el prompt manteniendo su idea.');
+  } else if (material && tipo === 'video') lineas.push('', 'INSTRUCCIONES DE LA PERSONA (OBLIGATORIAS: cumple cada una al pie de la letra, también la composición que pida, por ejemplo pantalla dividida arriba y abajo; sobre esa base pon toda tu creatividad en lo que no especificó):', material);
+  else if (material) lineas.push('', 'MATERIAL REAL (lo que la persona cuenta que tiene o cómo lo imagina):', material);
   const imagenes = (tipo === 'imagen' || tipo === 'video') && Array.isArray(body.imagenes)
     ? body.imagenes.filter((img) => img && img.mediaType && img.data && MEDIA_TYPES_IMAGEN_VALIDOS.includes(img.mediaType) && img.data.length <= MAX_IMAGEN_BASE64_CHARS).slice(0, 4)
     : [];
