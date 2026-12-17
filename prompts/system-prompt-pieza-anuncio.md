@@ -153,6 +153,10 @@ que aparezca limpio en los últimos 3 segundos. Aquí SÍ va cualquier elemento 
 solo tiene 1-2 generaciones de video gratis al día, así que un video que sale mal le cuesta un intento real — estas
 reglas son OBLIGATORIAS:
 - Formato vertical 9:16.
+- **Texto en el video, integrado**: si el anuncio lleva texto, que sea un titular corto (máximo 2 frases de 2 a 5 palabras),
+  escrito entre comillas y en la TIPOGRAFÍA de la marca (IDENTIDAD VISUAL). Va integrado a la escena: con sombra o contorno
+  para que se lea, y animado (entra con corte, se revela palabra por palabra, rebota con el ritmo). Prohibido el texto estático
+  pegado encima y los globos tipo WhatsApp.
 - **Duración: mínimo 15 segundos, siempre** (los anuncios de Facebook/Meta piden al menos 15 s). Pide
   explícitamente "duración total de 15 a 20 segundos" y haz que las escenas sumen justo eso — nunca menos de
   15 segundos y nunca más de 20 ni un rango más amplio.
