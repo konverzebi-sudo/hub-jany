@@ -221,6 +221,11 @@
     .t3-rev-card p { font-size: 14px; line-height: 1.55; color: var(--text-dim); margin: 0 0 16px; flex: 1; }
     .t3-rev-card .ask-btn { align-self: stretch; }
     @media (max-width: 760px) { .t3-rev-cards { grid-template-columns: 1fr; } }
+    .t3-pop-fondo { position: fixed; inset: 0; z-index: 10000; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .t3-pop { background: var(--surface, #fff); border: 2px solid var(--line); border-radius: 16px; padding: 24px; max-width: 460px; width: 100%; }
+    .t3-pop .t3-rev-emoji { font-size: 34px; line-height: 1; display: block; margin: 0 0 12px; }
+    .t3-pop p { font-size: 15px; line-height: 1.55; margin: 0 0 12px; }
+    .t3-pop-acc { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
     .t3-ver-lleno { margin-top: 18px; }
     .t3-ver-lleno > summary { cursor: pointer; font-size: 13.5px; color: var(--text-dim); }
     .t3-modal { position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,.72); display: flex; align-items: center; justify-content: center; padding: 16px; }
@@ -1326,12 +1331,31 @@ async function copiarPromptOtraIA366(btn) {
 
 function pedirRevisionGeneral366() {
   if (builderBusy) return;
-  const ok = window.confirm('Ojo: la revisión general lee TODA tu estrategia y gasta bastantes tokens (créditos de IA).\n\nNo hace falta hacerla seguido. Úsala cuando hiciste cambios grandes en tu estrategia o campaña, o cuando quieras verificar que todo cuadra.\n\n¿Quieres pedirla ahora?');
-  if (!ok) return;
-  activarChat366();
-  builderMessages.push({ role: 'user', content: 'Hazme la revisión general de mi estrategia 366: revisa todo lo que tengo guardado en mis Notas (Producto 366, Tu cliente ideal, Sistema para vender 366 y Comunicación 366) y dime qué está completo, qué falta y qué debo mejorar, en ese orden. Por ahora no me hagas preguntas nuevas: solo la revisión.' });
-  renderBuilderChat();
-  llamarConstructor();
+  if (document.getElementById('t3-pop-rev')) return;
+  const fondo = document.createElement('div');
+  fondo.id = 't3-pop-rev';
+  fondo.className = 't3-pop-fondo';
+  fondo.innerHTML = '<div class="t3-pop" role="dialog" aria-modal="true" aria-labelledby="t3-pop-h">' +
+    '<span class="t3-rev-emoji">🔎</span><h4 id="t3-pop-h" class="t3-rev-h">Revisión general</h4>' +
+    '<p>Le pides al Jefe que lea <strong>TODO</strong> lo que llenaste y te diga qué falta o qué no cuadra en tu estrategia.</p>' +
+    '<div class="t3-aviso"><strong>Ojo:</strong> esta revisión lee toda tu estrategia y gasta bastantes tokens (créditos de IA). No hace falta hacerla seguido: úsala cuando hiciste cambios grandes en tu estrategia o campaña, o cuando quieras verificar que todo cuadra.</div>' +
+    '<div class="t3-pop-acc"><button type="button" class="q-back" id="t3-pop-no">Cancelar</button><button type="button" class="ask-btn" id="t3-pop-si">Sí, pedir la revisión</button></div></div>';
+  document.body.appendChild(fondo);
+  const cerrar = () => { fondo.remove(); document.removeEventListener('keydown', onTecla); };
+  const onTecla = (e) => { if (e.key === 'Escape') cerrar(); };
+  document.addEventListener('keydown', onTecla);
+  fondo.addEventListener('click', (e) => { if (e.target === fondo) cerrar(); });
+  fondo.querySelector('#t3-pop-no').onclick = cerrar;
+  const si = fondo.querySelector('#t3-pop-si');
+  si.onclick = () => {
+    cerrar();
+    if (builderBusy) return;
+    activarChat366();
+    builderMessages.push({ role: 'user', content: 'Hazme la revisión general de mi estrategia 366: revisa todo lo que tengo guardado en mis Notas (Producto 366, Tu cliente ideal, Sistema para vender 366 y Comunicación 366) y dime qué está completo, qué falta y qué debo mejorar, en ese orden. Por ahora no me hagas preguntas nuevas: solo la revisión.' });
+    renderBuilderChat();
+    llamarConstructor();
+  };
+  si.focus();
 }
 
 /* ─── DESCARGAR LA ESTRATEGIA (Word) ─── */
@@ -1426,15 +1450,15 @@ function inicializarMapa366() {
   if (!tl) return;
   const PASOS = [
     { id: 'mapa', nombre: 'Activa tu Jefe 366', tipo: 'texto' },
-    { id: 'producto', nombre: 'Producto 366', tipo: 'notas', el: 's366-producto', cont: 'ep-panels-container', guardar: () => guardarProductos() },
-    { id: 'perfil', nombre: 'Tu cliente ideal', tipo: 'notas', el: 's366-perfil', cont: 'epc-panels-container', guardar: () => guardarPerfiles() },
-    { id: 'sistema', nombre: 'Sistema para vender 366', tipo: 'notas', el: 's366-sistema', cont: 'es-panels-container', guardar: () => guardarSistemas() },
-    { id: 'comunicacion', nombre: 'Comunicación 366', tipo: 'notas', el: 's366-comunicacion', cont: 'ec-panels-container', guardar: () => guardarComunicaciones() },
-    { id: 'contenido', nombre: '¡Haz tu contenido!', tipo: 'bloque', sec: 's366-contenido', sel: '.ideas-cta' },
-    { id: 'anuncios', nombre: 'Tu estrategia de anuncios', tipo: 'bloque', sec: 's366-anuncios', sel: '.ideas-cta' },
-    { id: 'whatsapp', nombre: 'Chats estratégicos de WhatsApp', tipo: 'bloque', sec: 's366-whatsapp', sel: '.ideas-cta' },
-    { id: 'calculadora', nombre: 'Veamos las finanzas', tipo: 'bloque', sec: 's366-calculadora', sel: ':scope > .card' },
-    { id: 'resumen', nombre: 'Revisión general', tipo: 'resumen' },
+    { id: 'producto', nombre: 'Tu producto para vender los 366 días del año', tipo: 'notas', el: 's366-producto', cont: 'ep-panels-container', guardar: () => guardarProductos() },
+    { id: 'perfil', nombre: 'Scanner de tu cliente potencial', tipo: 'notas', el: 's366-perfil', cont: 'epc-panels-container', guardar: () => guardarPerfiles() },
+    { id: 'sistema', nombre: 'El ecosistema para hacerlo posible', tipo: 'notas', el: 's366-sistema', cont: 'es-panels-container', guardar: () => guardarSistemas() },
+    { id: 'comunicacion', nombre: 'Así nos vamos a comunicar...', tipo: 'notas', el: 's366-comunicacion', cont: 'ec-panels-container', guardar: () => guardarComunicaciones() },
+    { id: 'contenido', nombre: '¡Tu contenido!', tipo: 'bloque', sec: 's366-contenido', sel: '.ideas-cta' },
+    { id: 'anuncios', nombre: '¡Jefe de campaña!', tipo: 'bloque', sec: 's366-anuncios', sel: '.ideas-cta' },
+    { id: 'whatsapp', nombre: '¡Tu WhatsApp de Negocios!', tipo: 'bloque', sec: 's366-whatsapp', sel: '.ideas-cta' },
+    { id: 'calculadora', nombre: 'Hablemos de tus finanzas', tipo: 'bloque', sec: 's366-calculadora', sel: ':scope > .card' },
+    { id: 'resumen', nombre: '¡Ya lo tienes!', tipo: 'resumen' },
   ];
   const HECHOS_KEY = 'jefeshub_366_pasos_' + CLIENTE_ID;
   let hechos = {};
