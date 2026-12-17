@@ -1068,6 +1068,10 @@
   .pr-img img{display:block;width:100%;height:100%;object-fit:cover;}
   .pr-n{align-self:flex-start;background:#0F0B16;color:var(--accent);font:800 12px 'Inter Tight',sans-serif;border-radius:100px;padding:3px 10px;}
   .pr-fija.on{color:#1A1A1A !important;background:var(--accent);border-radius:100px;padding:2px 10px;}
+  .pr-carga .jnp{position:static;margin-top:6px;}
+  .pr-carga .jnp svg{width:84px;height:auto;}
+  .ed-medio-ask.generando{align-items:center;justify-content:center;min-height:200px;}
+  .ed-medio-ask.generando > :not(.jnp-en-contenedor){display:none !important;}
   .pr-carga{position:absolute;inset:0;background:linear-gradient(110deg,#1A1626 30%,#2C2640 50%,#1A1626 70%);background-size:220% 100%;animation:prBrillo 1.4s linear infinite;}
   @keyframes prBrillo{to{background-position:-120% 0;}}
   .pr-carga-txt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#C9F507;font:800 14px 'Inter Tight',sans-serif;}
@@ -4584,8 +4588,7 @@ function medioEditorHTML(tipo, draft){
   const m=MEDIO_META[tipo];
   return `<div class="ed-medio" data-medio="${tipo}">
     <div class="ed-medio-ask" hidden>
-      <div class="ed-hint">¿Tienes material real que quieras tomar en cuenta? Es opcional: cuéntalo con palabras o agrega imágenes o videos.</div>
-      <textarea class="ed-medio-texto" rows="2" placeholder="Ej. la foto de mi local, mi logo en blanco, que salga mi producto…"></textarea>
+      <textarea class="ed-medio-texto" rows="3" placeholder="¿Tienes material real que quieras tomar en cuenta? Es opcional: cuéntalo con palabras y agrega imágenes o videos, por ejemplo: la foto de mi local, mi logo en blanco, que salga mi producto…"></textarea>
       <div class="ed-medio-adj">
         <label class="btn-guion" style="cursor:pointer;">📎 Agregar imágenes o videos<input type="file" class="ed-medio-file" data-em="img" accept="image/*,video/*" multiple style="display:none;"></label>
         <button type="button" class="btn-guion ed-medio-dictar" title="Dicta tu idea con la voz (Chrome o Edge)">🎙️ Dictar</button>
@@ -4738,6 +4741,8 @@ async function generarPromptMedio(tipo, box, retro){
   const usaMini=!imagenes.length && !!d.miniatura;
   if(usaMini) imagenes=await imagenDeMiniatura(d);
   btn.disabled=true; st.textContent=retro?'⏳ Mejorando tu prompt…':'⏳ Creando tu prompt…';
+  // Mientras se crea, la caja se queda solo con el robotcito en el centro.
+  const cajaAsk=box.querySelector('.ed-medio-ask'); cajaAsk.classList.add('generando'); window.__jnPensandoEn=cajaAsk;
   try{
     const resp=await fetch('/api/generar-guion-organico',{
       method:'POST', headers:{'Content-Type':'application/json'},
@@ -4759,6 +4764,7 @@ async function generarPromptMedio(tipo, box, retro){
     if(retro){ const c=box.querySelector('.ed-medio-cambios'); if(c) c.value=''; st.textContent='✅ Prompt mejorado.'; }
     else { ctx.askAbierto[tipo]=false; pintarPanel(); st.textContent=''; }
   }catch(err){ st.textContent='⚠️ '+err.message; }
+  cajaAsk.classList.remove('generando'); window.__jnPensandoEn=null;
   btn.disabled=false;
 }
 // «Hacer video»: genera el video con el texto del post (gancho, caption, guion, notas y prompt si ya existe).
@@ -5379,6 +5385,7 @@ function enlazarProducir(ov,refMini){
     $b('[data-pr-pie]').hidden=false; $b('[data-pr-todas]').hidden=true;
     st.letras=await FI.muestraLetras(CLIENTE_ID); // las letras del ADN, para que el texto salga con ellas
     st.drive=await driveP;
+    window.__jnPensandoEn=res.querySelector('.pr-carga'); // el robotcito sale dentro del cuadro «Diseñando…»
     try{
       if(!st.fijas.has(0)) st.imgs[0]=await pedir(total>1?{lamina:{n:1,total}, plan:planParaImagen()}:null);
       pintarRes(total,estado);
@@ -5393,7 +5400,7 @@ function enlazarProducir(ov,refMini){
     }catch(e){ estado[0]='error'; avisar(e.message); res.innerHTML=''; }
     $b('[data-pr-todas]').hidden=st.imgs.filter(Boolean).length<2;
     if(st.f==='carrusel' && st.imgs.filter(Boolean).length>1){ const fz=FI.FORMATOS[fmt()]; editorCtx.laminas={imgs:st.imgs.filter(Boolean), ratio:+(fz.w/fz.h).toFixed(4)}; actualizarPreviewEditor(); }
-    st.creando=false; go.disabled=false; go.textContent=st.f==='carrusel'?'↻ Nuevo plan':'↻ Diseñar otra'; guardarProduccion(); marcarHecho(st.f==='carrusel'?'carrusel':'producir');
+    window.__jnPensandoEn=null; st.creando=false; go.disabled=false; go.textContent=st.f==='carrusel'?'↻ Nuevo plan':'↻ Diseñar otra'; guardarProduccion(); marcarHecho(st.f==='carrusel'?'carrusel':'producir');
   };
   // Rehacer una sola lámina (las demás no se tocan): usa la portada como guía de estilo.
   const rehacerUna=async(i)=>{
