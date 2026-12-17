@@ -17,6 +17,18 @@ const PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-guion-o
 const PREGUNTAS_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-post-ia-preguntas.md');
 const ARRANQUE_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-post-ia-arranque.md');
 const MEDIOS_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-prompt-medios.md');
+// Tipografías de cada combo del ADN (mismas que usa el Jefe de Diseño en imágenes): títulos y texto chico.
+const FUENTES_VIDEO = {
+  'bold-impact': ['Bebas Neue', 'Inter'],
+  'modern-clean': ['Montserrat', 'Lato'],
+  'elegant-luxury': ['Playfair Display', 'Raleway'],
+  'sporty-dynamic': ['Oswald', 'Roboto'],
+  'varsity-sport': ['Anton', 'Barlow'],
+  'western-rustic': ['Rye', 'Roboto Slab'],
+  'friendly-rounded': ['Quicksand', 'Nunito'],
+  'tech-digital': ['Space Grotesk', 'Inter'],
+  'warm-editorial': ['DM Serif Display', 'DM Sans'],
+};
 const ARMAR_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-post-ia-armar.md');
 const METODO_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-contenido-metodo.md');
 // Reglas de calidad compartidas (texto que suena a persona, carruseles virales, imágenes de nivel).
@@ -709,7 +721,7 @@ module.exports = async function handler(req, res) {
           '2) GUION POR TOMAS CON TIEMPO: divide el video en tomas de 2 a 3 segundos, cada una con su marca de tiempo (ej. [0–2 s], [2–5 s]). Máximo 6 tomas en 15 segundos: más cortes salen borrosos. Cada toma dice el plano, un solo movimiento de cámara (dolly in, push in rápido, handheld follow, arc shot, crane up, whip pan, toma cenital) y qué pasa. El primer segundo es un gancho visual fuerte.',
           '3) NADA ESTÁTICO: dentro de cada toma la cámara o la persona se mueve desde el primer segundo (paneo, zoom, dolly, cámara en mano, persona que gesticula). Prohibido cualquier plano quieto o fijo.',
           '4) DINÁMICA Y HUMOR: al menos un gesto divertido o reacción de personaje, un cambio de ritmo y una transición con energía (corte rápido, match cut, zoom de impacto).',
-          '5) SIN TEXTO: sin letras, números, subtítulos ni logotipo dentro del video. Los colores de la marca van en la escena (fondos, bloques, objetos), sin palabras.',
+          '5) TEXTO INTEGRADO (solo un titular corto): como máximo 2 frases de 2 a 5 palabras, en español, tomadas del gancho del post. Escribe cada frase entre comillas y di en qué toma aparece. El texto va integrado a la escena y no pegado encima: tipografía de la marca (ver LETRAS DE LA MARCA), tamaño grande, con sombra suave o contorno para que se lea sobre cualquier fondo. Anímalo con movimiento profesional (entra con un corte limpio, se revela palabra por palabra, o rebota y desliza con el ritmo de la voz o la música). Puede ir sobre un bloque o franja con el color de acento de la marca, siempre en movimiento. Prohibido el texto estático, centrado y fijo todo el video, y los globos o cuadros tipo chat de WhatsApp. Sin logotipo ni números.',
           '6) Conserva la composición que pidió la persona y cierra dentro de la duración indicada.',
           'ORDEN DEL PROMPT: las primeras 30 palabras son lo más importante: sujeto + acción + cámara. Después: entorno, estilo y restricciones.',
           'VOCABULARIO DE CÁMARA (Seedance lo lee directo): usa términos concretos con velocidad, trayectoria y punto final. Ejemplos: "dolly in lento hasta el primer plano del celular", "push in rápido", "handheld follow" (cámara en mano siguiendo a la persona), "crane up" (grúa hacia arriba), "arc shot" (la cámara gira alrededor del sujeto), "pull back wide" (se abre al plano general), "whip pan" (paneo rápido entre dos personajes). Prohibido usar solo palabras de ánimo como "dinámico" o "épico": la cámara necesita un movimiento concreto.',
@@ -719,6 +731,8 @@ module.exports = async function handler(req, res) {
       {
         const visual = await leerJSON(`${clienteId}:brand-book.visual`).catch(() => null);
         if (visual && Array.isArray(visual.paleta) && visual.paleta.length) lineas.push('', 'COLORES DE LA MARCA (usa EXACTAMENTE estos colores en la escena, no inventes otros): ' + visual.paleta.slice(0, 8).join(', ') + '.');
+        const letras = visual && FUENTES_VIDEO[visual.tipografia_combo];
+        if (letras) lineas.push('', 'LETRAS DE LA MARCA (el texto del video usa estas tipografías, no otras): títulos en ' + letras[0] + ' (mayúsculas y peso fuerte), texto chico en ' + letras[1] + '.');
       }
       }
       lineas.push('', 'DISPOSITIVOS REALES (obligatorio): si salen celulares, computadoras, tabletas u otros aparatos, que sean reales y con su tamaño y forma correctos; las manos los agarran de forma natural, con los dedos bien puestos (cinco por mano, sin dedos de más ni fundidos con el aparato); la pantalla se mantiene firme y plana, sin deformarse al moverse; no inventes aparatos ni botones raros.');
