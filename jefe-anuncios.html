@@ -501,6 +501,22 @@
   .pm-abrir-gemini:hover{text-decoration:underline;}
   .pm-logo-tip{flex:1 1 100%;font-size:13.5px;line-height:1.45;color:var(--text-dim);background:#FFF8D6;border-radius:12px;padding:9px 12px;}
   .pm-links{display:flex;flex-direction:column;gap:10px;}
+  /* Cuadro «Material» (igual que en el Jefe de Contenido): subir archivo o pegar un link; con material, su vista previa adentro. */
+  .pm-mat-t{font-family:'Inter Tight',sans-serif;font-weight:800;font-size:17px;color:#0F0E0C;}
+  .pm-mat-t span{font-family:'Barlow',sans-serif;font-weight:500;font-size:14px;color:var(--text-dim);}
+  .pm-mat-caja{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:170px;border:2px dashed #E4E6DB;border-radius:16px;background:#F6F7F1;overflow:hidden;cursor:pointer;text-align:center;}
+  .pm-mat-caja:hover,.pm-mat-caja.soltando{border-color:#4E7A00;background:#F4FBD9;}
+  .pm-mat-caja.con-link{flex-direction:column;gap:10px;height:auto;min-height:140px;padding:16px;}
+  .pm-mat-vacio{font-family:'Barlow',sans-serif;font-size:15px;color:var(--text-dim);}
+  .pm-mat-vista{position:absolute;inset:0;pointer-events:none;background:#F6F7F1;}
+  .pm-mat-vista img,.pm-mat-vista video{width:100%;height:100%;object-fit:contain;display:block;}
+  .pm-mat-tag{position:absolute;left:8px;bottom:8px;background:rgba(15,14,12,.78);color:#fff;font:600 12px 'Barlow',sans-serif;border-radius:999px;padding:3px 10px;}
+  .pm-mat-add{display:flex;gap:8px;align-items:center;width:100%;}
+  .pm-mat-caja .pm-mat-add{max-width:460px;cursor:auto;}
+  .pm-mat-add input{flex:1;min-width:0;font:500 15px 'Barlow',sans-serif;border:1px solid #E4E6DB;border-radius:12px;padding:10px 14px;background:#fff;}
+  .pm-mat-add input.mal{border-color:#C62828;}
+  .pm-mat-add button{border:0;background:none;font:700 15px 'Barlow',sans-serif;color:#4E7A00;cursor:pointer;white-space:nowrap;}
+  .pm-mat-subida{font:600 13.5px 'Barlow',sans-serif;color:#4E7A00;}
   .pm-links-t{font-family:'Barlow',sans-serif;font-weight:700;font-size:14.5px;color:#1F5FA8;}
   .pm-lk-lista{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
   .pm-lk{display:inline-flex;align-items:center;gap:2px;background:#EEF5FD;border:1px solid #BBD7F2;border-radius:100px;padding:3px 4px 3px 4px;max-width:100%;}
@@ -545,6 +561,8 @@
   .adp{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow-card);font-family:Barlow,sans-serif;}
   .adp-top{display:flex;align-items:center;gap:10px;padding:12px 14px 6px;}
   .adp-av{width:38px;height:38px;border-radius:50%;background:var(--accent);color:#1A1A1A;display:flex;align-items:center;justify-content:center;font:800 16px Inter Tight,sans-serif;flex-shrink:0;}
+  .adp-av.con-logo{background:#fff;border:1px solid #E4E6DB;overflow:hidden;}
+  .adp-av.con-logo img{width:100%;height:100%;object-fit:contain;display:block;}
   .adp-quien{display:flex;flex-direction:column;line-height:1.2;min-width:0;}
   .adp-marca{font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .adp-quien small{font-size:12px;color:var(--text-dim);}
@@ -689,6 +707,12 @@
   .meta-fields-box[hidden]{display:none;}
   .meta-wrap{display:flex;flex-direction:column;gap:12px;align-items:flex-start;}
   .meta-wrap .meta-fields-box{width:100%;box-sizing:border-box;}
+  /* Ventana del anuncio: Meta Ads, Campos para Meta Ads y Ecosistema de la campaña en una misma línea; lo que abren va abajo. */
+  .pm-meta-linea{display:flex;flex-wrap:wrap;gap:10px;align-items:center;}
+  .pm-meta-linea > .meta-wrap{display:contents;}
+  .pm-meta-linea > .meta-wrap > :not(.pm-meta-btn){flex:1 1 100%;order:2;}
+  .pm-meta-linea .pm-meta-btn{padding:0 14px !important;}
+  .pm-meta-linea .pm-camp-est{display:none;}
   .pm-meta-btn{display:inline-flex;align-items:center;gap:8px;}
   .pm-meta-btn svg{width:20px;height:20px;}
   .pm-meta-car{font-size:11px;opacity:.7;transition:transform .15s;}
@@ -1370,8 +1394,10 @@ function abrirEstiloRef(){
   }
 }
 
+// Logo de la marca (ADN, brand-book.visual.logo): va en el circulito de la vista previa del anuncio.
+let logoMarca='';
 async function cargarInicial(){
-  try{ const r=await window.storage.get(CLIENTE_ID+':brand-book.visual'); const v = r&&r.value?JSON.parse(r.value):null; paletaMarca = v && Array.isArray(v.paleta) ? v.paleta.map(hexMarca).filter(Boolean) : []; }catch(e){ paletaMarca=[]; }
+  try{ const r=await window.storage.get(CLIENTE_ID+':brand-book.visual'); const v = r&&r.value?JSON.parse(r.value):null; paletaMarca = v && Array.isArray(v.paleta) ? v.paleta.map(hexMarca).filter(Boolean) : []; logoMarca = v && typeof v.logo==='string' ? v.logo : ''; }catch(e){ paletaMarca=[]; }
   try{ const r=await window.storage.get(CLIENTE_ID+':grupos-negocio'); grupos = r&&r.value?JSON.parse(r.value):[]; }catch(e){ grupos=[]; }
   try{ const r=await window.storage.get(CLIENTE_ID+':catalogo-productos'); productos = r&&r.value?JSON.parse(r.value):[]; }catch(e){ productos=[]; }
   try{
@@ -3912,7 +3938,6 @@ function pintarPreviewPost(item){
   box._item = item;
   if(!box.querySelector('.adp')){
     box.innerHTML = `
-      <div class="adp-etq">Así se verá tu anuncio</div>
       <button type="button" class="pm-pill pm-share-open" data-share-open>📱 Vista previa para compartir</button>
       <div class="pm-linkchips"></div>
       <div class="adp">
@@ -3928,7 +3953,9 @@ function pintarPreviewPost(item){
     });
   }
   const marca = marcaVisible() || 'Tu marca';
-  box.querySelector('.adp-av').textContent = marca.trim().charAt(0).toUpperCase();
+  const av = box.querySelector('.adp-av');
+  if(logoMarca){ if(!av.querySelector('img')){ av.innerHTML='<img alt="">'; av.firstChild.src=logoMarca; } av.classList.add('con-logo'); }
+  else { av.classList.remove('con-logo'); av.textContent = marca.trim().charAt(0).toUpperCase(); }
   box.querySelector('.adp-marca').textContent = marca;
   const copy = (item.copy_publicacion || '').trim();
   const cEl = box.querySelector('.adp-copy');
@@ -3961,7 +3988,7 @@ function pintarPreviewPost(item){
     media.style.setProperty('--a', gr[0]); media.style.setProperty('--b', gr[1]);
     media.innerHTML = `${mi && mi.tipo!=='link' ? '' : `<span class="pm-ico">${FORMATO_ICO[item.formato]||'🎬'}</span>`}${capa}<span class="pchip">${escHtml(item.formato||'reel')}</span>`;
     box.querySelector('.pm-hint').innerHTML = !mi
-      ? (lv ? 'No pude leer este link: revisa que sea una dirección completa (empieza con https://).' : 'Agrega el link del anuncio final (arriba) y aquí lo verás en el anuncio.')
+      ? (lv ? 'No pude leer este link: revisa que sea una dirección completa (empieza con https://).' : '')
       : (mi.tipo==='link'
           ? `Este link no se puede mostrar aquí. <a href="${mi.abrir}" target="_blank" rel="noopener">Abrir material ↗</a>`
           : `<a href="${mi.abrir}" target="_blank" rel="noopener">Abrir en una pestaña ↗</a>${mi.host==='drive.google.com' ? '<br>Si no se ve, en Drive comparte el archivo con “Cualquier persona con el enlace”.' : ''}`);
@@ -4056,6 +4083,60 @@ function iconoLink(url){
   if(m.tipo==='video') return '🎬';
   return '🔗';
 }
+// Lo que se ve del material dentro de su cuadro: la imagen, el video o la portada (Drive, YouTube) del link principal.
+function vistaMaterialAnuncio(item){
+  const l = linkVista(item); const m = l ? infoMaterial(l.url) : null;
+  if(m && m.tipo==='img') return { src:m.src, video:false };
+  if(m && m.tipo==='video') return { src:m.src, video:true };
+  if(m && m.thumb) return { src:m.thumb, video:false };
+  if(item.miniatura) return { src:item.miniatura, video:false };
+  return null;
+}
+// Suma un link de material al anuncio y lo deja como el que se ve.
+function agregarMaterialAnuncio(item, url, nombre, mini){
+  const links = linksDe(item);
+  const nuevo = { id:mkLinkId(), nombre:nombre||'Material', url };
+  links.unshift(nuevo); linkVistaId = nuevo.id;
+  if(mini && !item.miniatura) item.miniatura = mini;
+  sincronizarLinkPrincipal(item); scheduleCardsSave(); pintarLinks(item); pintarPreviewPost(item);
+}
+function enlazarMaterialAnuncio(item, box){
+  const caja = box.querySelector('.pm-mat-caja'), inp = box.querySelector('.pm-mat-url'), file = box.querySelector('.pm-mat-file');
+  const estado = box.querySelector('.pm-mat-subida');
+  const aviso = t => { if(estado) estado.textContent = t||''; };
+  if(!caja) return;
+  const agregar = ()=>{
+    const url = inp.value.trim(); if(!url) return;
+    if(!/[.]/.test(url) || !infoMaterial(url)){ inp.classList.add('mal'); setTimeout(()=>inp.classList.remove('mal'),1200); return; }
+    agregarMaterialAnuncio(item, url, 'Material');
+  };
+  box.querySelector('.pm-mat-agregar').addEventListener('click', e=>{ e.preventDefault(); agregar(); });
+  inp.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); agregar(); } });
+  // De tu material guardado: se usa el mismo link de Drive, sin volver a subir nada.
+  file.addEventListener('em-elegido', e=>{
+    const it = e.detail||{}; e.preventDefault();
+    if(it.url) agregarMaterialAnuncio(item, it.url, it.titulo ? String(it.titulo).replace(/\.[a-z0-9]{2,5}$/i,'').slice(0,40) : 'Material', it.mini);
+    mostrarToast('✅ Listo: tomé «'+escHtml(it.titulo||'tu material')+'» de tu material guardado. No se volvió a subir nada.');
+  });
+  // De tu dispositivo: se sube a tu Drive (carpeta Anuncios) y queda su link.
+  const subirArchivo = async f=>{
+    if(!f) return;
+    const N = window.JHNube;
+    if(!N){ aviso('No pude abrir tu Drive. Recarga la página e intenta de nuevo.'); return; }
+    try{
+      if(!N.conectadoAhora()) await N.conectar();
+      aviso('⏳ Subiendo «'+f.name+'» a tu Drive…');
+      const ext = (/\.[A-Za-z0-9]{1,6}$/.exec(f.name||'')||[''])[0];
+      const r = await N.subir(f, nombreArchivoAnuncio(item)+ext, N.CARPETAS.campana);
+      aviso('');
+      agregarMaterialAnuncio(item, 'https://drive.google.com/file/d/'+r.id+'/view', 'Material');
+    }catch(err){ aviso('⚠️ No se pudo subir. Conecta tu Drive e intenta de nuevo.'); }
+  };
+  file.addEventListener('change', e=>{ const f = e.target.files && e.target.files[0]; e.target.value=''; subirArchivo(f); });
+  caja.addEventListener('dragover', e=>{ if(!Array.from(e.dataTransfer?.types||[]).includes('Files')) return; e.preventDefault(); caja.classList.add('soltando'); });
+  caja.addEventListener('dragleave', ()=>caja.classList.remove('soltando'));
+  caja.addEventListener('drop', e=>{ if(!e.dataTransfer?.files?.length) return; e.preventDefault(); caja.classList.remove('soltando'); subirArchivo(e.dataTransfer.files[0]); });
+}
 function pintarLinks(item, modal){
   const box = (modal||postModalEl).querySelector('#pm-links');
   if(!box) return;
@@ -4079,7 +4160,18 @@ function pintarLinks(item, modal){
       </div>
     </div>`;
   const editando = links.find(l=>l.id===linkEditandoId);
-  box.innerHTML = `
+  const vm = vistaMaterialAnuncio(item);
+  const filaLink = `<div class="pm-mat-add"><input type="text" class="pm-mat-url" placeholder="o pega un link…" aria-label="Pegar un link del material"><button type="button" class="pm-mat-agregar">+ Agregar</button></div>`;
+  const matHTML = `
+    <div class="pm-mat-t">Material <span>(video o imagen)</span></div>
+    <label class="pm-mat-caja${vm?'':' con-link'}" title="Toca para elegir un archivo o arrástralo aquí">
+      ${vm ? `<span class="pm-mat-vista" aria-hidden="true">${vm.video?`<video src="${escHtml(vm.src)}" muted playsinline preload="metadata"></video>`:`<img src="${escHtml(vm.src)}" alt="" referrerpolicy="no-referrer" data-alt="${item.miniatura && item.miniatura!==vm.src ? escHtml(item.miniatura) : ''}" onerror="if(this.dataset.alt){this.src=this.dataset.alt;this.dataset.alt='';}else{this.style.visibility='hidden';}">`}<span class="pm-mat-tag">Toca para cambiar</span></span>` : '<span class="pm-mat-vacio">📎 Subir archivo</span>'}
+      <input type="file" class="pm-mat-file" accept="video/*,image/*" data-em="link" hidden>
+      ${vm ? '' : filaLink}
+    </label>
+    ${vm ? filaLink : ''}
+    <div class="pm-mat-subida" role="status" aria-live="polite"></div>`;
+  box.innerHTML = matHTML + `
     <div class="pm-links-t">🔗 Links del anuncio <span class="pm-hint-inline">(Drive, Canva, el video, la imagen…)</span></div>
     <div class="pm-lk-lista">
       ${links.filter(l=>l.id!==linkEditandoId && l.url && l.url.trim()).map((l)=>pastilla(l, links.indexOf(l))).join('')}
@@ -4108,6 +4200,7 @@ function pintarLinks(item, modal){
       item.links = links.filter(x=>x.id!==editando.id); linkEditandoId = ''; guardar(); pintarLinks(item); pintarPreviewPost(item);
     });
   }
+  enlazarMaterialAnuncio(item, box);
   const add = box.querySelector('[data-link-add]');
   if(add) add.addEventListener('click',()=>{
     const nuevo = { id:mkLinkId(), nombre:'', url:'' };
@@ -4445,20 +4538,20 @@ function pintarPiezas(item, modal){
   box.querySelectorAll('[data-copiar-texto="guion"]').forEach(b=>b.addEventListener('click',()=>copiarConAviso(b, guionComoTexto(item), '✅ Guion copiado')));
 }
 
-// Formato (Reel / Imagen / Carrusel): al elegir uno, los demás se ocultan y queda un botón "Cambiar" para volver a elegir.
+// Formato (Reel / Imagen / Carrusel): al elegir uno, los demás se ocultan. Para cambiarlo se pica el mismo formato
+// (lleva ▾) y vuelven a salir las opciones; así junto quedan los iconos de las redes.
 const formatoCambiar = new Set();
 function bindFormatos(item, el){
   const c = el.querySelector('#pm-formatos'); if(!c) return;
   const cambiando = formatoCambiar.has(item.id);
-  const mostrar = FORMATOS.filter(f => !item.formato || cambiando || f===item.formato);
-  c.innerHTML = mostrar.map(f=>`<button type="button" class="pm-pill${item.formato===f?' on':''}" data-formato="${f}">${FORMATO_ICO[f]||''} ${f.charAt(0).toUpperCase()+f.slice(1)}</button>`).join('')
-    + (item.formato && !cambiando ? `<button type="button" class="pm-pill" data-cambiar-formato>✏️ Cambiar</button>` : '');
+  const solo = item.formato && !cambiando;
+  const mostrar = FORMATOS.filter(f => !solo || f===item.formato);
+  c.innerHTML = mostrar.map(f=>`<button type="button" class="pm-pill${item.formato===f?' on':''}" data-formato="${f}"${solo?' aria-haspopup="true" title="Toca para cambiar el formato"':''}>${FORMATO_ICO[f]||''} ${f.charAt(0).toUpperCase()+f.slice(1)}${solo?' <span aria-hidden="true">▾</span>':''}</button>`).join('');
   c.querySelectorAll('[data-formato]').forEach(b=>b.addEventListener('click',()=>{
+    if(solo){ formatoCambiar.add(item.id); bindFormatos(item, el); const p = c.querySelector('.pm-pill.on'); if(p) p.focus(); return; }
     item.formato = b.dataset.formato; formatoCambiar.delete(item.id);
     bindFormatos(item, el); scheduleCardsSave(); pintarPreviewPost(item);
   }));
-  const cb = c.querySelector('[data-cambiar-formato]');
-  if(cb) cb.addEventListener('click',()=>{ formatoCambiar.add(item.id); bindFormatos(item, el); });
 }
 
 // Dos cajas de referencia para imagen/video: "Formato de referencia" (estilo a imitar) y
@@ -4717,21 +4810,24 @@ function abrirPostModal(id){
           <section class="pm-bloque" id="pm-b-nube"><div class="pm-bloque-t">📁 Archivos del anuncio</div><div id="pm-nube"></div></section>
 
           <section class="pm-bloque" id="pm-b-copy">
-            <div class="pm-bloque-t">✍️ Copy para publicar</div>
+            <div class="pm-bloque-t">✍️ Copy para anuncio</div>
             <div class="pm-copy-grid">
               <div class="pm-copy-izq">
-                ${promptFieldHtml(item,'copy_publicacion','Copy para publicar (puedes editarlo aquí)')}
-                <div id="pm-copy-redes"></div>
-                ${metaFieldsHtml(item)}
-                <div class="meta-wrap" id="pm-campana"></div>
+                ${promptFieldHtml(item,'copy_publicacion','Copy para anuncio (puedes editarlo aquí)')}
               </div>
             </div>
           </section>
 
           <section class="pm-bloque"><div class="pm-piezas" id="pm-piezas"></div></section>
 
+          <section class="pm-bloque pm-bloque-meta">
+            <div class="pm-meta-linea">
+            ${metaFieldsHtml(item)}
+            <div class="meta-wrap" id="pm-campana"></div>
+            </div>
+          </section>
+
           <section class="pm-bloque pm-mas">
-            <div class="pm-bloque-t">🎯 Más sobre este anuncio</div>
             <div class="detail-field retro-field">
               <label>💬 Retroalimentación (se usa en las próximas generaciones)</label>
               <textarea data-id="${item.id}" data-field="retroalimentacion" placeholder="Ej: falta mencionar el resultado que obtuvieron los clientes...">${escHtml(item.retroalimentacion)}</textarea>
