@@ -52,7 +52,8 @@
     if (!marcado && !(t && ES_IA.test(t.nodeValue))) return;
     btn.__bj = true;
     btn.classList.add('bj-ia');
-    var cargando = /⏳|…|\.\.\./.test(btn.textContent);
+    // Si el robotcito ya está dentro del botón, el botón está trabajando: el robot dice «…» y no debe quitar el icono.
+    var cargando = !btn.querySelector('.jnp') && /⏳|…|\.\.\./.test(btn.textContent);
     if (t) t.nodeValue = t.nodeValue.replace(/^\s*\p{Extended_Pictographic}️?\s*/u, '');
     var img = btn.querySelector('.bj-ico');
     if (cargando) { if (img) img.remove(); return; }
