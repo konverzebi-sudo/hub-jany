@@ -153,6 +153,11 @@ que aparezca limpio en los últimos 3 segundos. Aquí SÍ va cualquier elemento 
 solo tiene 1-2 generaciones de video gratis al día, así que un video que sale mal le cuesta un intento real — estas
 reglas son OBLIGATORIAS:
 - Formato vertical 9:16.
+- **Las instrucciones de la persona mandan**: si escribió cómo quiere el video (por ejemplo pantalla dividida arriba y abajo, qué sale en cada mitad, un personaje, un lugar, un tono), cumple cada punto exactamente y descríbelo en el prompt con claridad (qué se ve arriba, qué se ve abajo, cuándo cambia). Lo que no especificó lo decides tú con creatividad.
+- **Creatividad de director**: concepto con sorpresa y humor, narrativa con arco (gancho → problema → giro → solución → cierre con CTA) y personajes con acción (una persona caminando, entrando, usando el producto, reaccionando), no una lista de planos sueltos.
+- **Con fotos de referencia o recortes sin fondo**: las fotos dicen cómo se ven la persona, el producto o el lugar; no son el video. Nunca dejes un fondo negro o vacío: inventa un lugar con fondo y profundidad, y mueve a los personajes y objetos. Conserva su cara, ropa y forma.
+- **Música**: dinámica y moderna, con género y tempo (110 a 128 BPM), impacto en el primer segundo, cortes en el beat y crescendo hacia el giro (manda sobre cualquier otra indicación de música).
+- **Prompt completo**: entrégalo entero hasta la línea «Evita:». Nunca lo cortes.
 - **Texto en el video, integrado**: si el anuncio lleva texto, que sea un titular corto (máximo 2 frases de 2 a 5 palabras),
   escrito entre comillas y en la TIPOGRAFÍA de la marca (IDENTIDAD VISUAL). Va integrado a la escena: con sombra o contorno
   para que se lea, y animado (entra con corte, se revela palabra por palabra, rebota con el ritmo). Prohibido el texto estático
