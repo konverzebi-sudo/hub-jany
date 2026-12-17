@@ -7,6 +7,11 @@
   if (window.__jefesNav) return;
   window.__jefesNav = true;
 
+  // Botones iguales en todo el hub (redonditos con sombrita; los de IA en lima con el robotcito y «con IA»).
+  if (!document.querySelector('script[src^="/js/botones-jefe.js"]')) {
+    var bj = document.createElement('script'); bj.src = '/js/botones-jefe.js'; bj.defer = true; document.head.appendChild(bj);
+  }
+
   var SLUG = /^[a-z0-9][a-z0-9-]{1,39}$/;
   var seg = location.pathname.split('/').filter(Boolean);
   var tenant = seg.length >= 2 && SLUG.test(seg[0]) ? seg[0] : '';
