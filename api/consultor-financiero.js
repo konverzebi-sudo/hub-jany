@@ -38,7 +38,7 @@
 const fs = require('fs');
 const path = require('path');
 const { sql } = require('@vercel/postgres');
-const { sumarAlMes, sumarMedio } = require('./_lib/uso-mensual');
+const { sumarAlMes, sumarMedio, usdImagen, usdVideoSegundo } = require('./_lib/uso-mensual');
 const { revisar: revisarSaldo, cobrar: cobrarSaldo } = require('./_lib/saldo');
 const { systemConCache, historialConCache, camposUso } = require('./_lib/cache-claude');
 const { conLector: lectorMemoria366, formatearFicha366 } = require('./_lib/memoria-366');
@@ -1092,7 +1092,7 @@ async function handleDisenoImagen(req, res, body) {
   if (!b64) return res.status(502).json({ error: 'El generador no devolvió ninguna imagen.' });
 
   const nuevoConteo = usadasHoy + 1;
-  await registrarUsoMedio(clienteId, { proveedor: 'openai', imagenes: 1 });
+  await registrarUsoMedio(clienteId, { proveedor: 'openai', imagenes: 1, usd: usdImagen(calidad), tipo: `imagen-${calidad}` });
   try {
     await escribirJSON(capKey, nuevoConteo);
   } catch (err) {
@@ -1143,7 +1143,7 @@ async function handleDisenoVideo(req, res, body) {
   });
   const d = await r.json().catch(() => ({}));
   if (!r.ok || !d.name) return res.status(502).json({ error: 'No se pudo empezar el video. Revisa la clave y la facturación de Gemini.' });
-  await registrarUsoMedio((body.cliente || DEFAULT_CLIENTE_IMGGEN).toString(), { proveedor: 'gemini', segundos });
+  await registrarUsoMedio((body.cliente || DEFAULT_CLIENTE_IMGGEN).toString(), { proveedor: 'gemini', segundos, usd: segundos * usdVideoSegundo(modelo), tipo: 'video-gemini' });
   return res.status(200).json({ operacion: d.name });
 }
 
@@ -1309,7 +1309,7 @@ async function handleHiggsfield(req, res, body) {
 
   // 3) Contar el uso y dejar el costo estimado en un registro, para medir cuánto cuesta de verdad.
   await escribirJSON(capKey, usadasHoy + 1).catch(() => {});
-  await registrarUsoMedio(clienteId, { proveedor: 'higgsfield', segundos: parametros.duration });
+  await registrarUsoMedio(clienteId, { proveedor: 'higgsfield', segundos: parametros.duration, usd: usdEstimado, tipo: 'video-higgsfield' });
   try {
     const logKey = `${clienteId}:higgsfield-log`;
     const log = (await leerJSON(logKey).catch(() => null)) || [];
