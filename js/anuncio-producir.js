@@ -117,7 +117,7 @@
       '<div class="pr-fila">' +
         '<span class="pr-lam" data-pr-lam' + (carr ? '' : ' hidden') + '><button type="button" data-pr-menos aria-label="Menos láminas">−</button><b data-pr-num>' + st.laminas + ' láminas</b><button type="button" data-pr-mas aria-label="Más láminas">+</button></span>' +
         '<input type="text" class="pr-ajuste" data-pr-ajuste placeholder="Toma en cuenta que… (opcional) · Ctrl+V para pegar una foto" aria-label="Toma en cuenta que (opcional)">' +
-        '<label class="pr-ref" title="Fotos de referencia (hasta 6' + (carr ? '; se reparten entre las láminas' : '') + ')"><span data-pr-ref-in>📎 Fotos</span><input type="file" accept="image/png,image/jpeg,image/webp" multiple hidden data-pr-file></label>' +
+        '<label class="pr-ref" title="Fotos de referencia (hasta 6' + (carr ? '; se reparten entre las láminas' : '') + ')"><span data-pr-ref-in>📎 Fotos</span><input type="file" data-em="img" accept="image/png,image/jpeg,image/webp" multiple hidden data-pr-file></label>' +
         '<button type="button" class="pr-go" data-pr-go>✨ Diseñar con IA</button>' +
         '<button type="button" class="pr-prompt" data-pr-prompt title="Te armo el texto para pegarlo en la app de imágenes que tú uses">📋 Hacer prompt</button>' +
       '</div>' +
@@ -133,7 +133,7 @@
       (carr ? '<div class="pr-retro" data-pr-retro hidden>' +
         '<div class="pr-retro-t">💬 Dar retro</div>' +
         '<textarea data-pr-retro-txt rows="2" placeholder="¿Qué mejoramos? Ej.: gancho más fuerte, menos texto en la lámina 3, hazlo más concreto… (puedes subir o pegar con Ctrl+V imágenes de referencia)" aria-label="Retro para mejorar"></textarea>' +
-        '<div class="pr-retro-acc"><label class="pr-ref" title="Imágenes o videos de referencia (hasta 3)"><span data-pr-retro-adj>📎 Imágenes o videos</span><input type="file" accept="image/png,image/jpeg,image/webp,video/*" multiple hidden data-pr-retro-file></label>' +
+        '<div class="pr-retro-acc"><label class="pr-ref" title="Imágenes o videos de referencia (hasta 3)"><span data-pr-retro-adj>📎 Imágenes o videos</span><input type="file" data-em="img" accept="image/png,image/jpeg,image/webp,video/*" multiple hidden data-pr-retro-file></label>' +
         '<button type="button" class="pr-go" data-pr-retro-go>✨ Mejorar</button></div></div>' : '') +
       '</div>';
 

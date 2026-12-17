@@ -1158,6 +1158,7 @@
 <div class="wrap">
   <script>(function(){var p=location.pathname;var b=window.__hub.slug!=='jefeshub'?'/'+window.__hub.slug:null;if(b)document.getElementById('back-hub').href=b;})();</script>
   <script src="/js/storage-client.js"></script>
+  <script src="/js/elegir-material.js" defer></script>
   <script src="/js/aviso-copy.js" defer></script>
   <script>window.__focoConfig = { grupos: true, productos366: true, soloCompletos366: true, campanaLocal: true, pagina: 'contenido' }; // la pastilla también deja elegir un grupo completo</script>
   <script src="/js/jefes-foco.js"></script>
@@ -4460,6 +4461,21 @@ function enlazarMaterial(ov){
   }
   // Video o imagen desde la compu: arrastrado a cualquier parte del editor o con "Subir archivo".
   ov.querySelector('#ed-mat-file').addEventListener('change',e=>{ const f=(e.target.files||[])[0]; e.target.value=''; if(f) ponerArchivoEnPost(f, true); });
+  // «De tu material guardado» (js/elegir-material.js): se usa el mismo link o la misma imagen, sin volver a subir nada.
+  ov.querySelector('#ed-mat-file').addEventListener('em-elegido',e=>{
+    const it=e.detail||{}; e.preventDefault();
+    const ponerMini=src=>{
+      d.miniatura=src;
+      const img=document.getElementById('ed-mini-img'); if(img){ img.src=src; img.hidden=false; }
+      const vacio=ov.querySelector('#ed-mini .ed-cuadro-vacio'); if(vacio) vacio.hidden=true;
+      const q=ov.querySelector('#ed-mini-quitar'); if(q) q.hidden=false;
+    };
+    if(it.url) d.linkFinal=it.url;
+    if(it.esImagen && (!d.miniatura || !it.url)) ponerMini(it.mini);
+    if(it.esImagen && !it.url) d.refImgs=[it.mini];
+    editorCtx.fuente=null; pintar(); actualizarPreviewEditor();
+    avisoSubidaEditor('✅ Listo: tomé «'+escHtml(it.titulo||'tu material')+'» de tu material guardado. No se volvió a subir nada.');
+  });
   const conArchivos = e=> Array.from(e.dataTransfer?.types||[]).includes('Files');
   let capas = 0;
   ov.addEventListener('dragenter',e=>{ if(!conArchivos(e)) return; e.preventDefault(); capas++; ov.classList.add('soltando'); });
@@ -4558,7 +4574,7 @@ function medioEditorHTML(tipo, draft){
       <div class="ed-hint">¿Tienes material real que quieras tomar en cuenta? Es opcional: cuéntalo con palabras o agrega imágenes o videos.</div>
       <textarea class="ed-medio-texto" rows="2" placeholder="Ej. la foto de mi local, mi logo en blanco, que salga mi producto…"></textarea>
       <div class="ed-medio-adj">
-        <label class="btn-guion" style="cursor:pointer;">📎 Agregar imágenes o videos<input type="file" class="ed-medio-file" accept="image/*,video/*" multiple style="display:none;"></label>
+        <label class="btn-guion" style="cursor:pointer;">📎 Agregar imágenes o videos<input type="file" class="ed-medio-file" data-em="img" accept="image/*,video/*" multiple style="display:none;"></label>
         <button type="button" class="btn-guion ed-medio-dictar" title="Dicta tu idea con la voz (Chrome o Edge)">🎙️ Dictar</button>
         <span class="ed-medio-prev"></span>
       </div>
@@ -5122,7 +5138,7 @@ function producirHTML(draft){
     <div class="pr-fila">
       <span class="pr-lam" data-pr-lam ${ini==='carrusel'?'':'hidden'}><button type="button" data-pr-menos aria-label="Menos láminas">−</button><b data-pr-num>${FI.LAMINAS.inicial} láminas</b><button type="button" data-pr-mas aria-label="Más láminas">+</button></span>
       <input type="text" class="pr-ajuste" data-pr-ajuste placeholder="Toma en cuenta que… (opcional) · Ctrl+V para pegar una foto" aria-label="Toma en cuenta que (opcional)">
-      <label class="pr-ref" data-pr-ref title="Fotos de referencia (hasta 6; en carrusel se reparten entre las láminas)"><span data-pr-ref-in>📎 Fotos</span><input type="file" accept="image/png,image/jpeg,image/webp" multiple hidden data-pr-file></label>
+      <label class="pr-ref" data-pr-ref title="Fotos de referencia (hasta 6; en carrusel se reparten entre las láminas)"><span data-pr-ref-in>📎 Fotos</span><input type="file" data-em="img" accept="image/png,image/jpeg,image/webp" multiple hidden data-pr-file></label>
       <button type="button" class="pr-go" data-pr-go>✨ Diseñar con IA</button>
       <button type="button" class="pr-prompt" data-pr-prompt title="Te armo el texto para pegarlo en la app de imágenes que tú uses">📋 Hacer prompt</button>
     </div>
@@ -5139,7 +5155,7 @@ function producirHTML(draft){
       <div class="pr-retro-t">💬 Dar retro</div>
       <textarea data-pr-retro-txt rows="2" placeholder="¿Qué mejoramos? Ej.: gancho más fuerte, menos texto en la lámina 3, hazlo más concreto… (puedes subir o pegar con Ctrl+V imágenes de referencia)" aria-label="Retro para mejorar"></textarea>
       <div class="pr-retro-acc">
-        <label class="pr-ref" title="Imágenes o videos de referencia (hasta 3)"><span data-pr-retro-adj>📎 Imágenes o videos</span><input type="file" accept="image/png,image/jpeg,image/webp,video/*" multiple hidden data-pr-retro-file></label>
+        <label class="pr-ref" title="Imágenes o videos de referencia (hasta 3)"><span data-pr-retro-adj>📎 Imágenes o videos</span><input type="file" data-em="img" accept="image/png,image/jpeg,image/webp,video/*" multiple hidden data-pr-retro-file></label>
         <button type="button" class="pr-go" data-pr-retro-go>✨ Mejorar</button>
       </div>
     </div>
@@ -5520,7 +5536,7 @@ function pintarEditor(){
                 <div class="ed-label">Material <span class="ed-hint">(video o imagen)</span></div>
                 <label class="ed-cuadro-box" id="ed-mat-caja" title="Toca para elegir un archivo o arrástralo aquí">
                   <span class="ed-cuadro-vacio"><span id="ed-mat-file-txt">🎬 Subir video o imagen</span></span>
-                  <input type="file" accept="video/*,image/*" id="ed-mat-file" hidden>
+                  <input type="file" accept="video/*,image/*" id="ed-mat-file" data-em="link" hidden>
                 </label>
                 <div class="ed-mat-add">
                   <input type="text" id="ed-mat-url" placeholder="o pega un link…">

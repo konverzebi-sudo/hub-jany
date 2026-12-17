@@ -62,7 +62,7 @@
     var s = st(item, tipo), box = host.querySelector('.amia-refs'), max = REFS_MAX[tipo];
     box.innerHTML = s.refs.map(function (r, i) {
       return '<div class="amia-th"><img src="' + r.dataUrl + '" alt="Foto ' + (i + 1) + '"><button type="button" data-amia-x="' + i + '" aria-label="Quitar foto">✕</button></div>';
-    }).join('') + (s.refs.length < max ? '<label class="amia-add" title="Agregar fotos">＋<input type="file" accept="image/*" multiple hidden data-amia-file></label>' : '') +
+    }).join('') + (s.refs.length < max ? '<label class="amia-add" title="Agregar fotos">＋<input type="file" accept="image/*" multiple hidden data-amia-file data-em="img"></label>' : '') +
       '<span class="amia-hint">' + s.refs.length + ' de ' + max + ' · arrastra, pega (Ctrl+V) o pícale ＋</span>';
     var inp = box.querySelector('[data-amia-file]');
     if (inp) inp.addEventListener('change', function (e) { var fs = Array.prototype.slice.call(e.target.files || []); e.target.value = ''; agregarRefs(host, item, tipo, fs); });
