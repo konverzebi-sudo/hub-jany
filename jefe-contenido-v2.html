@@ -548,6 +548,8 @@
   .ed-cuadro-vista[hidden]{display:none;}
   .ed-cuadro-box:has(.ed-cuadro-vista),.ed-cuadro-box:has(> img:not([hidden])){height:170px;}
   .ed-cuadro-tag{position:absolute;left:8px;bottom:8px;background:rgba(15,14,12,.78);color:#fff;font:600 12px 'Barlow',sans-serif;border-radius:999px;padding:3px 10px;}
+  .ed-mini-ia{align-self:flex-start;}
+  .ed-mini-ia[hidden]{display:none!important;}
   .ed-cobro-aviso{font-size:15px;}
   .ed-pill-fecha input::-webkit-calendar-picker-indicator{display:none;}
   .ed-abre-picker{background:none;border:0;padding:0 2px;font-size:inherit;line-height:1;cursor:pointer;}
@@ -5541,6 +5543,8 @@ function pintarEditor(){
                   <input type="file" accept="image/*" id="ed-mini-file" hidden>
                 </label>
                 <button type="button" class="btn-guion" id="ed-mini-quitar" ${draft.miniatura?'':'hidden'}>Quitar</button>
+                <button type="button" class="ed-copy-btn ed-mini-ia" id="ed-mini-ia" ${draft.miniatura?'hidden':''}>✨ Crear miniatura</button>
+                <span class="mode-status" id="ed-mini-ia-st" role="status" aria-live="polite"></span>
               </div>
               <div class="ed-cuadro">
                 <div class="ed-label">Material <span class="ed-hint">(video o imagen)</span></div>
@@ -5651,6 +5655,84 @@ function acceptSubida(formato){
   if(!/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent)) return 'video/*,image/*';
   return ['reel','video','historia'].includes(formato||'reel') ? 'video/*' : 'image/*';
 }
+// ─── CREAR MINIATURA CON IA ───────────────────────────────────────────────────────────────
+// Toma un cuadro del material del post (la imagen, o un fotograma del video) y le pide al Jefe de Diseño con IA una
+// portada llamativa con el título del post como texto. Si no se puede leer el material, la crea solo con la idea del post.
+function lienzoAJpeg(fuente, w, h){
+  const k=Math.min(1,1024/Math.max(w,h)), c=document.createElement('canvas');
+  c.width=Math.max(1,Math.round(w*k)); c.height=Math.max(1,Math.round(h*k));
+  c.getContext('2d').drawImage(fuente,0,0,c.width,c.height);
+  const u=c.toDataURL('image/jpeg',0.85); // falla si la imagen es de otro sitio sin permiso
+  return {mediaType:'image/jpeg', data:u.split(',')[1]};
+}
+function cuadroDeUrl(url, esVideo){
+  return new Promise(res=>{
+    const listo=x=>{ clearTimeout(t); res(x); };
+    const t=setTimeout(()=>res(null),15000);
+    if(esVideo){
+      const v=document.createElement('video'); v.muted=true; v.playsInline=true; v.preload='auto'; v.crossOrigin='anonymous';
+      v.onloadedmetadata=()=>{ try{ v.currentTime=Math.min(1.5,(v.duration||2)/3); }catch(e){ listo(null); } };
+      v.onseeked=()=>{ try{ listo(lienzoAJpeg(v,v.videoWidth,v.videoHeight)); }catch(e){ listo(null); } };
+      v.onerror=()=>listo(null); v.src=url;
+    } else {
+      const im=new Image(); im.crossOrigin='anonymous';
+      im.onload=()=>{ try{ listo(lienzoAJpeg(im,im.naturalWidth,im.naturalHeight)); }catch(e){ listo(null); } };
+      im.onerror=()=>listo(null); im.src=url;
+    }
+  });
+}
+async function cuadroDelMaterial(draft){
+  const loc=editorCtx&&editorCtx.archivoLocal;
+  if(loc&&loc.url){ const r=await cuadroDeUrl(loc.url,!!loc.esVideo); if(r) return r; }
+  const fu=fuenteElegida(draft, editorCtx&&editorCtx.fuente), mi=fu?fu.mi:null;
+  if(!mi) return null;
+  // Archivo de su Drive: se baja con su permiso (sin hacerlo público).
+  const idDrive=(mi.host==='drive.google.com') && ((/\/file\/d\/([\w-]+)/.exec(mi.abrir)||[])[1]);
+  if(idDrive && window.JHNube && JHNube.conectadoAhora()){
+    try{ const b=await JHNube.bajarBlob(idDrive); const u=URL.createObjectURL(b); const r=await cuadroDeUrl(u,/^video\//.test(b.type)); URL.revokeObjectURL(u); if(r) return r; }catch(e){}
+  }
+  if(mi.tipo==='img') return cuadroDeUrl(mi.src,false);
+  if(mi.tipo==='video') return cuadroDeUrl(mi.src,true);
+  if(mi.thumb) return cuadroDeUrl(mi.thumb,false);
+  return null;
+}
+async function crearMiniaturaIA(btn){
+  const draft=editorCtx&&editorCtx.draft, FI=window.FormatosImagen; if(!draft||!FI) return;
+  const st=document.getElementById('ed-mini-ia-st'), aviso=t=>{ if(st) st.textContent=t||''; };
+  const titulo=(draft.gancho||'').trim()||((draft.caption||'').trim().split('\n')[0]||'').slice(0,80);
+  const hayMat=!!(editorCtx.archivoLocal||fuenteElegida(draft, editorCtx.fuente));
+  if(!titulo && !hayMat){ aviso('Primero ponle título al post o sube su material, y con eso armo la miniatura.'); return; }
+  const fid=FI.formatoDePost(draft.formato)==='carrusel'?'cuadrada':FI.formatoDePost(draft.formato);
+  btn.disabled=true;
+  try{
+    aviso('⏳ Viendo tu material…');
+    const ref=hayMat ? await cuadroDelMaterial(draft) : null;
+    aviso('⏳ El Jefe de Diseño está creando tu miniatura… (tarda como un minuto)');
+    const contexto=[draft.descripcion,draft.caption].map(x=>(x||'').trim()).filter(Boolean).join('\n\n').slice(0,1500);
+    const resp=await fetch(API_IMAGEN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({
+      agente:'diseno-imagen', cliente:CLIENTE_ID, marca:(window.MarcaLogo?MarcaLogo.payload(CLIENTE_ID):undefined), tamano:FI.FORMATOS[fid].tamano,
+      prompt:'Es la MINIATURA (portada) de esta publicación: tiene que detener el scroll. '
+        +(ref?'La imagen adjunta es un cuadro del material real del post: úsala como base (misma persona, producto o lugar), mejor encuadrada, con más contraste y luz. ':'')
+        +'Pon el titular grande, corto y muy legible, con un acento de color de la marca; nada de texto de más.',
+      post:{titulo, productoId:draft.productoId||'', formato:draft.formato||'', contexto},
+    }, ref?{imagen:ref}:{}))});
+    const d=await resp.json().catch(()=>null);
+    if(!resp.ok||!d||!d.image) throw new Error((d&&d.error)||'No se pudo crear la miniatura.');
+    const grande=await FI.ajustar(d.image,fid);
+    const mini=await reducirDataURL(grande,640,0.8);
+    if(!mini) throw new Error('No se pudo preparar la miniatura.');
+    draft.miniatura=mini;
+    const img=document.getElementById('ed-mini-img'); if(img){ img.src=mini; img.hidden=false; }
+    const vacio=document.querySelector('#ed-mini .ed-cuadro-vacio'); if(vacio) vacio.hidden=true;
+    const q=document.getElementById('ed-mini-quitar'); if(q) q.hidden=false;
+    const tx=document.getElementById('ed-mini-txt'); if(tx) tx.textContent='📷 Cambiar imagen';
+    aviso('✅ Listo: ya tienes miniatura. Si no te convence, quítala y créala de nuevo.');
+  }catch(e){
+    aviso('⚠️ '+(/OPENAI_API_KEY/i.test(e.message)?'La creación de imágenes todavía no está activada en este hub.':e.message));
+  }finally{
+    btn.disabled=false; actualizarPreviewEditor();
+  }
+}
 // Pinta una vista previa (imagen o video) dentro de un cuadro del editor. src vacío = se quita.
 function vistaEnCuadro(caja, src, esVideo, etiqueta){
   if(!caja) return;
@@ -5700,6 +5782,7 @@ function actualizarPreviewEditor(){
     vistaEnCuadro(document.getElementById('ed-mat-caja'), vm&&vm.src, vm&&vm.video, 'Toca para cambiar');
     // Sin miniatura propia: se ve la del material (al subir una imagen, esa manda).
     vistaEnCuadro(document.getElementById('ed-mini'), !draft.miniatura && vm ? vm.src : '', vm&&vm.video, 'Del material · toca para elegir otra');
+    const bIA=document.getElementById('ed-mini-ia'); if(bIA && !bIA.disabled) bIA.hidden=!!draft.miniatura;
     // «o pega un link»: dentro del cuadro mientras no haya material; ya con material, abajo del cuadro.
     const caja=document.getElementById('ed-mat-caja'), fila=caja && caja.closest('.ed-cuadro').querySelector('.ed-mat-add');
     if(caja && fila){
@@ -5846,6 +5929,7 @@ function enlazarEditor(ov){
     refMini();
   });
   ov.querySelector('#ed-mini-quitar').addEventListener('click',()=>{ draft.miniatura=''; refMini(); });
+  ov.querySelector('#ed-mini-ia').addEventListener('click',e=>crearMiniaturaIA(e.currentTarget));
   { // Dos cuadros: tocar para elegir o arrastrar aquí (Miniatura a la izquierda, Material a la derecha).
     const cajaMini=ov.querySelector('#ed-mini'), cajaMat=ov.querySelector('#ed-mat-caja');
     [cajaMini,cajaMat].forEach(c=>{
