@@ -1117,6 +1117,7 @@
   <script src="/js/marca-logo.js"></script>
   <script src="/js/formatos-imagen.js"></script>
   <script src="/js/anuncio-medios-ia.js?v=2"></script>
+  <script src="/js/anuncio-producir.js?v=1"></script>
   <script>window.__focoConfig = { grupos: true, productos366: true, soloCompletos366: true, campanaLocal: true, pagina: 'anuncios' }; // la pastilla de foco también deja elegir un grupo completo</script>
   <script src="/js/jefes-foco.js"></script>
   <script src="/js/nombres-drive.js"></script>
@@ -4302,11 +4303,12 @@ function bindVideoPanel(item, box){
   if(window.AnuncioMediosIA && AnuncioMediosIA.video) AnuncioMediosIA.video.reanudar(out, opts);
 }
 // Pide solo el prompt del video (sin pintar de nuevo el panel), para revisarlo antes de hacer el video.
-async function pedirPromptVideoAnuncio(item, texto, imagenes){
+function pedirPromptVideoAnuncio(item, texto, imagenes){ return pedirPromptPieza(item, 'video', texto, imagenes); }
+async function pedirPromptPieza(item, tipo, texto, imagenes){
   const res = await fetch('/api/generar-anuncios', {
     method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({
-      modo:'pieza', cliente: CLIENTE_ID, tipo:'video',
+      modo:'pieza', cliente: CLIENTE_ID, tipo,
       grupo_id: item.grupo_id || grupoId || '', producto_id: item.producto_id || productoId || '',
       card: {
         titulo:item.titulo, hook:item.hook, etapa:item.etapa, formato:item.formato, objetivo:item.objetivo, angulo:item.angulo,
@@ -4319,9 +4321,9 @@ async function pedirPromptVideoAnuncio(item, texto, imagenes){
     }),
   });
   const raw = await res.text(); let data = null; try{ data = JSON.parse(raw); }catch(e){}
-  if(!res.ok || !data) throw new Error((data && data.error) || (res.status===413 ? 'El archivo pesa mucho; prueba con uno más ligero.' : 'No se pudo armar el prompt del video.'));
-  const pv = data.pieza && data.pieza.prompt_video;
-  if(!pv) throw new Error('No llegó el prompt del video. Intenta de nuevo.');
+  if(!res.ok || !data) throw new Error((data && data.error) || (res.status===413 ? 'El archivo pesa mucho; prueba con uno más ligero.' : 'No se pudo armar el prompt.'));
+  const pv = data.pieza && data.pieza[tipo==='video' ? 'prompt_video' : 'prompt_imagen'];
+  if(!pv) throw new Error('No llegó el prompt. Intenta de nuevo.');
   return pv;
 }
 // Módulo de piezas = parte del Jefe de Diseño con IA, en 3 pasos sencillos:
@@ -4341,6 +4343,8 @@ function pintarPiezas(item, modal){
   let paso2 = '';
   if(sel==='video'){
     paso2 = videoPanelHtml(item);
+  }else if((sel==='imagen' || sel==='carrusel') && window.AnuncioProducir && window.FormatosImagen){
+    paso2 = `<div class="pm-prod-ia" data-producir="${sel}"></div>`; // igual que en el Jefe de Contenido
   }else if(sel){
     if(tiene(sel)){
       piezasAbiertas.add(item.id+':'+sel);
@@ -4386,6 +4390,16 @@ function pintarPiezas(item, modal){
   bindCardEvents(box);
   bindRefZonas(box, item, modal);
   bindVideoPanel(item, box);
+  box.querySelectorAll('[data-producir]').forEach(h=>AnuncioProducir.montar(h, {
+    modo: h.dataset.producir, item, cliente: CLIENTE_ID,
+    guardar: ()=>scheduleCardsSave(),
+    nombreBase: ()=>nombreArchivoAnuncio(item),
+    pedirPrompt: (texto, imagenes)=>pedirPromptPieza(item, 'imagen', texto, imagenes),
+    agregarLink: (url, nombre)=>{
+      linksDe(item).unshift({ id:mkLinkId(), nombre, url }); sincronizarLinkPrincipal(item); scheduleCardsSave();
+      if(postModalEl && postModalId===item.id){ linkVistaId=''; pintarLinks(item, postModalEl); pintarPreviewPost(item); }
+    },
+  }));
 
   box.querySelectorAll('[data-pieza]').forEach(b=>b.addEventListener('click',()=>{
     const t = b.dataset.pieza;
