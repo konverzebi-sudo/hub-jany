@@ -21,21 +21,26 @@
     '.gj-fab{position:fixed;right:18px;bottom:18px;z-index:99990;background:#B8F725;color:#111;border:0;border-radius:99px;padding:10px 16px;font:700 13px Inter,system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.28)}' +
     '.hero-robot,.jefe-logo,.tt-hero-logo,.hero-logo{cursor:pointer}' +
     '.gj-ov{position:fixed;inset:0;z-index:99991;background:transparent}' +
-    '.gj-hl{position:fixed;z-index:99992;border-radius:12px;box-shadow:0 0 0 9999px rgba(0,0,0,.62),0 0 0 3px #B8F725;pointer-events:none;transition:top .25s,left .25s,width .25s,height .25s}' +
-    '.gj-card{position:fixed;z-index:99993;width:min(360px,calc(100vw - 24px));background:#fff;color:#111;border-radius:16px;padding:16px 18px;font:400 14px/1.5 Inter,system-ui,sans-serif;box-shadow:0 14px 40px rgba(0,0,0,.4)}' +
-    '.gj-card h4{margin:0 0 6px;font:700 16px/1.25 Sora,Inter,system-ui,sans-serif;color:#111}' +
+    '.gj-hl{position:fixed;z-index:99992;border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,.62),0 0 0 3px #C9F507;pointer-events:none;transition:top .25s,left .25s,width .25s,height .25s}' +
+    /* Mismo estilo que el tutorial del Jefe de Anuncios: tarjeta redondita, pastillas con el número en lima. */
+    '.gj-card{position:fixed;z-index:99993;width:min(400px,calc(100vw - 24px));max-height:calc(100vh - 20px);overflow-y:auto;background:#fff;color:#1A1A1A;border-radius:20px;padding:18px 20px;font:400 15px/1.5 Barlow,system-ui,sans-serif;box-shadow:0 24px 60px rgba(0,0,0,.35)}' +
+    '.gj-card h4{margin:0 0 8px;font:800 19px/1.25 \'Inter Tight\',Inter,system-ui,sans-serif;color:#1A1A1A}' +
     '.gj-card p{margin:0 0 12px;color:#333;white-space:pre-line}' +
-    '.gj-card .gj-n{font:600 11.5px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#6a6a6a;margin-bottom:8px}' +
-    '.gj-prog{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}' +
-    '.gj-p{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 11px Inter,sans-serif;border:2px solid #D4D4D8;color:#9A9AA2;background:#fff}' +
-    '.gj-p.ok{background:#111;border-color:#111;color:#B8F725}' +
-    '.gj-p.ya{background:#B8F725;border-color:#B8F725;color:#111}' +
-    '.gj-row{display:flex;align-items:center;gap:8px}' +
+    '.gj-prog{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}' +
+    '.gj-p{display:inline-flex;align-items:center;gap:6px;font:700 11.5px Barlow,system-ui,sans-serif;color:#8A8A92;background:#F1F1F4;border-radius:100px;padding:4px}' +
+    '.gj-p i{font-style:normal;width:20px;height:20px;border-radius:50%;background:#D8D8DE;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px}' +
+    '.gj-p span{display:none}' +
+    '.gj-p.ya{background:#1A1A1A;color:#fff;padding-right:10px}' +
+    '.gj-p.ya i{background:#C9F507;color:#1A1A1A}' +
+    '.gj-p.ya span{display:inline}' +
+    '.gj-p.ok i{background:#4E7A00}' +
+    '.gj-row{display:flex;align-items:center;gap:8px;margin-top:4px}' +
     '.gj-row .gj-sp{flex:1}' +
-    '.gj-btn{border:0;border-radius:9px;padding:9px 16px;font:700 13px Inter,sans-serif;cursor:pointer;background:#B8F725;color:#111}' +
+    '.gj-btn{border:0;border-radius:100px;padding:10px 18px;font:800 14px \'Inter Tight\',Inter,system-ui,sans-serif;cursor:pointer;background:#C9F507;color:#1A1A1A;transition:transform .08s}' +
+    '.gj-btn:active{transform:translateY(1px) scale(.98)}' +
     '.gj-btn.sec{background:transparent;border:1px solid #ccc;color:#444;font-weight:600}' +
     '.gj-btn:disabled{opacity:.35;cursor:default}' +
-    '.gj-skip{background:transparent;border:0;color:#666;font:600 12.5px Inter,sans-serif;text-decoration:underline;cursor:pointer;padding:8px 4px}';
+    '.gj-skip{background:transparent;border:0;color:#666;font:600 13px Barlow,system-ui,sans-serif;text-decoration:underline;cursor:pointer;padding:8px 2px}';
 
   function inyectarCss() {
     if (document.getElementById('gj-css')) return;
@@ -101,15 +106,15 @@
       if (!elemento(q)) return;
       total++;
       var num = total;
-      if (idx === i) { pos = num; chips += '<span class="gj-p ya" title="' + esc(q.titulo || '') + '">' + num + '</span>'; }
-      else if (actual.visitados[idx]) chips += '<span class="gj-p ok" title="' + esc(q.titulo || '') + '">✓</span>';
-      else chips += '<span class="gj-p" title="' + esc(q.titulo || '') + '">' + num + '</span>';
+      if (idx === i) { pos = num; chips += '<span class="gj-p ya" title="' + esc(q.titulo || '') + '"><i>' + num + '</i><span>@@PASO@@</span></span>'; }
+      else if (actual.visitados[idx]) chips += '<span class="gj-p ok" title="' + esc(q.titulo || '') + '"><i>✓</i></span>';
+      else chips += '<span class="gj-p" title="' + esc(q.titulo || '') + '"><i>' + num + '</i></span>';
     });
+    chips = chips.replace('@@PASO@@', 'Paso ' + pos + ' de ' + total);
     var card = els.card;
-    card.innerHTML = '<div class="gj-n">' + esc(actual.guia.nombre || 'Guía') + ' · paso ' + pos + ' de ' + total + '</div>' +
-      '<div class="gj-prog">' + chips + '</div>' +
+    card.innerHTML = '<div class="gj-prog">' + chips + '</div>' +
       '<h4>' + esc(p.titulo || '') + '</h4><p>' + esc(texto || '') + '</p>' +
-      '<div class="gj-row"><button type="button" class="gj-skip" data-gj="cerrar">Cerrar guía</button><span class="gj-sp"></span>' +
+      '<div class="gj-row"><button type="button" class="gj-skip" data-gj="cerrar">Cerrar</button><span class="gj-sp"></span>' +
       '<button type="button" class="gj-btn sec" data-gj="atras"' + (primero ? ' disabled' : '') + '>← Atrás</button>' +
       '<button type="button" class="gj-btn" data-gj="sig">' + (ultimo ? 'Entendido ✓' : 'Siguiente →') + '</button></div>';
     card.querySelector('[data-gj="cerrar"]').onclick = cerrar;
