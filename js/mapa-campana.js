@@ -266,6 +266,30 @@
     });
     return total;
   }
+  // Piezas nuevas (anuncios, contenido, historias) cuyo producto ya tiene su tarjeta en el mapa: se conectan solas a esa
+  // tarjeta, sin tocar lo que ya estaba. Así lo que se hace después aparece en el mapa sin tener que "Elegir piezas".
+  function conectarFaltantes(mapa, piezas, productos) {
+    piezas = piezas || {}; productos = productos || [];
+    var usadas = {}, total = 0;
+    mapa.nodos.forEach(function (n) { (n.piezas || []).forEach(function (id) { usadas[id] = true; }); });
+    var norm = function (t) { return String(t || '').trim().toLowerCase(); };
+    function nodoProducto(id) {
+      var pr = productos.find(function (x) { return x.id === id; });
+      return mapa.nodos.find(function (n) {
+        return n.tipo === 'producto' && n.id !== 'raiz' && ((n.producto || '') === id || (pr && norm(n.titulo) === norm(pr.label)));
+      });
+    }
+    ['anuncios', 'contenido', 'historias'].forEach(function (tipo) {
+      (piezas[tipo] || []).forEach(function (p) {
+        if (!p || !p.id || !p.producto || usadas[p.id]) return;
+        var prod = nodoProducto(p.producto); if (!prod) return;
+        var d = mapa.nodos.find(function (n) { return n.tipo === tipo && n.de === prod.id; });
+        if (!d) return;
+        d.piezas = (d.piezas || []).concat([p.id]); usadas[p.id] = true; total++;
+      });
+    });
+    return total;
+  }
   // ¿Hay piezas revueltas pegadas a la raíz (de antes) que deban repartirse por producto?
   function hayRevueltas(mapa) {
     return mapa.nodos.some(function (n) { return n.de === 'raiz' && RICOS[n.tipo] && (n.piezas || []).length; });
@@ -1531,6 +1555,8 @@
           st.mapa = previo;
           // Tu ecosistema completo: lo que quedó revuelto se reparte en el ecosistema de cada producto.
           if (!opts.productoActual && hayRevueltas(previo) && traerPiezasPorProducto(previo, PZ, opts.productos)) cambio = true;
+          // Lo nuevo que ya tiene producto se conecta solo a la tarjeta de ese producto.
+          if (opts.productoActual ? traerPiezas(previo, PZ) : conectarFaltantes(previo, PZ, opts.productos)) cambio = true;
           var raiz = nodo('raiz');
           if (raiz && opts.titulo) raiz.titulo = opts.titulo;
           if (cambio) acomodarUI(); else { dibujar(); verTodo(0.45); }
@@ -1544,7 +1570,7 @@
   }
 
   return {
-    TIPOS: TIPOS, META_OBJ: META_OBJ, armarEcosistema: armarEcosistema, traerPiezasPorProducto: traerPiezasPorProducto, hayRevueltas: hayRevueltas, FASES: FASES, ANCHO: ANCHO, ALTO: ALTO, ANCHO_RICO: ANCHO_RICO, SUGERIDOS: SUGERIDOS,
+    TIPOS: TIPOS, META_OBJ: META_OBJ, armarEcosistema: armarEcosistema, traerPiezasPorProducto: traerPiezasPorProducto, conectarFaltantes: conectarFaltantes, hayRevueltas: hayRevueltas, FASES: FASES, ANCHO: ANCHO, ALTO: ALTO, ANCHO_RICO: ANCHO_RICO, SUGERIDOS: SUGERIDOS,
     mapaVacio: mapaVacio, agregarHijo: agregarHijo, crearNodo: crearNodo, puedeUnir: puedeUnir, desciende: desciende,
     descendientes: descendientes, fusionarAnuncios: fusionarAnuncios, migrar: migrar, acomodar: acomodar, alinear: alinear, anchoDe: anchoDe, altoDe: altoDe,
     lineaEstado: lineaEstado, traerPiezas: traerPiezas, quitarNodo: quitarNodo, conexiones: conexiones, montar: montar

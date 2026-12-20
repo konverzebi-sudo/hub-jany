@@ -223,3 +223,15 @@ test('descendientes: trae todo lo que cuelga de una tarjeta', () => {
   assert.deepEqual(M.descendientes(m, a.id).sort(), [b.id, c.id].sort());
   assert.deepEqual(M.descendientes(m, c.id), []);
 });
+
+test('Mapa de campaña: un anuncio nuevo del producto se conecta solo a la tarjeta de anuncios de ese producto', () => {
+  const m = M.mapaVacio('Todo');
+  const prod = M.crearNodo(m, 'raiz', 'producto', { titulo: 'Visionaria' });
+  const an = M.crearNodo(m, prod.id, 'anuncios', {});
+  an.piezas = ['a1'];
+  const piezas = { anuncios: [{ id: 'a1', producto: 'v' }, { id: 'a2', producto: 'v' }, { id: 'a3', producto: 'otro' }, { id: 'a4', producto: '' }] };
+  const n = M.conectarFaltantes(m, piezas, [{ id: 'v', label: 'Visionaria' }]);
+  assert.strictEqual(n, 1);
+  assert.deepStrictEqual(an.piezas, ['a1', 'a2']);
+  assert.strictEqual(M.conectarFaltantes(m, piezas, [{ id: 'v', label: 'Visionaria' }]), 0);
+});
