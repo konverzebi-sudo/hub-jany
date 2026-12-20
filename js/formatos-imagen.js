@@ -4,8 +4,8 @@
 (function (g) {
   const FORMATOS = {
     cuadrada: { id: 'cuadrada', tamano: 'cuadrado', nombre: 'Cuadrada', w: 1080, h: 1080, ratio: '1:1', uso: 'Post del feed' },
-    portada:  { id: 'portada',  tamano: 'portada',  nombre: 'Portada reel', w: 1080, h: 1920, ratio: '9:16', uso: 'Lo importante al centro (el perfil la recorta)' },
-    historia: { id: 'historia', tamano: 'historia', nombre: 'Historia', w: 1080, h: 1920, ratio: '9:16', uso: 'Arriba y abajo libres' },
+    portada:  { id: 'portada',  tamano: 'portada',  nombre: 'Portada reel', w: 1080, h: 1920, ratio: '9:16', uso: 'Lo importante dentro de la zona segura del Reel' },
+    historia: { id: 'historia', tamano: 'historia', nombre: 'Historia', w: 1080, h: 1920, ratio: '9:16', uso: 'Tamaño Reel: lo importante en la zona segura' },
     carrusel: { id: 'carrusel', tamano: 'carrusel', nombre: 'Carrusel', w: 1080, h: 1350, ratio: '4:5', uso: 'Varias láminas con el mismo estilo', multiple: true },
   };
   const ORDEN = ['cuadrada', 'portada', 'historia', 'carrusel'];
@@ -146,8 +146,8 @@
     const s = document.createElement('style'); s.id = 'fi-css';
     s.textContent = '.fi-fig{position:relative;display:inline-block;border:2px solid currentColor;border-radius:4px;flex:none;}'
       + '.fi-portada::after{content:"";position:absolute;left:2px;right:2px;top:28%;bottom:28%;border:1.5px dashed currentColor;border-radius:2px;opacity:.6;}'
-      + '.fi-historia::before,.fi-historia::after{content:"";position:absolute;left:0;right:0;height:16%;background:currentColor;opacity:.25;}'
-      + '.fi-historia::before{top:0}.fi-historia::after{bottom:0}'
+      + '.fi-historia::before,.fi-historia::after{content:"";position:absolute;left:0;right:0;background:currentColor;opacity:.25;}'
+      + '.fi-historia::before{top:0;height:14%}.fi-historia::after{bottom:0;height:35%}'
       + '.fi-capa{position:absolute;inset:-2px;border:2px solid currentColor;border-radius:4px;opacity:.35;transform:translate(5px,-4px);}'
       + '.fi-capa2{opacity:.18;transform:translate(10px,-8px);}';
     document.head.appendChild(s);
