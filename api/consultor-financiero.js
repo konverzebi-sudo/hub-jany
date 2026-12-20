@@ -890,6 +890,7 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina, f
       if (p.otras) lineas.push(`Las otras láminas del carrusel dicen: ${p.otras}. Esta no repite su idea ni su acomodo.`);
     } else if (!lamina || lamina.n === 1) lineas.push(`Incluye como titular, bien legible y sin errores de ortografía, exactamente este texto: «${titulo}». Nunca escribas en la imagen códigos, claves ni nombres internos de la publicación (por ejemplo algo como «VIS3_002», «A_», «Ca_»): solo texto que un cliente entienda.`);
     else lineas.push('Los textos van en español, bien legibles y sin errores de ortografía.');
+    lineas.push('Ilustra la idea REAL del negocio, no la metáfora al pie de la letra: si el título o el copy usan una comparación o frase figurada (por ejemplo «manejas con los ojos cerrados»), NO dibujes el objeto de la comparación (espejos retrovisores, autos, carreteras, etc.). Muestra el producto o servicio de esta publicación en uso, el negocio y a la persona a quien le hablamos, con la emoción de la idea en su gesto. Todo lo que aparezca debe tener que ver con lo que vende la marca.');
   }
   const sizeFija = vertical ? IMGGEN_SIZE_VERTICAL : IMGGEN_SIZE;
   const sizeCarrusel = formaC === 'cuadrado' ? IMGGEN_SIZE : formaC === 'historia' ? IMGGEN_SIZE_EXACTA.historia : '';
