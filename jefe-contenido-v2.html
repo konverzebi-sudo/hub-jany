@@ -4519,7 +4519,7 @@ function enlazarMaterial(ov){
     }});
     const loc=editorCtx && editorCtx.archivoLocal;
     if(loc && !loc.link) items.push(['🗑️ Quitar archivo',()=>{ editorCtx.archivoLocal=null; pintar(); actualizarPreviewEditor(); avisoSubidaEditor('Quitaste el archivo del post.'); }]);
-    if(!items.length) return;
+    items.push(['➕ Agregar… (dispositivo, material o link)',()=>ov.querySelector('#ed-mat-file').click()]);
     const m=document.createElement('div'); m.className='ed-mat-menu';
     items.forEach(([t,fn])=>{ const b=document.createElement('button'); b.type='button'; b.textContent=t; b.addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); cerrarMenu(); fn(); }); m.appendChild(b); });
     document.body.appendChild(m);
@@ -4530,7 +4530,6 @@ function enlazarMaterial(ov){
   if(cajaMat){
     cajaMat.addEventListener('contextmenu',e=>{
       if(e.target.closest('input,button,a')) return;
-      if(!lista.querySelector('.ed-mat-fila')) return;
       e.preventDefault(); abrirMenu(e.clientX,e.clientY);
     });
     let tp=null;
@@ -5856,7 +5855,7 @@ function menuContextual(x,y,items){
   setTimeout(()=>document.addEventListener('pointerdown',function f(e){ if(m.contains(e.target)) return; m.remove(); document.removeEventListener('pointerdown',f); }),0);
 }
 // Pinta una vista previa (imagen o video) dentro de un cuadro del editor. src vacío = se quita.
-function vistaEnCuadro(caja, src, esVideo, etiqueta){
+function vistaEnCuadro(caja, src, esVideo, etiqueta, respaldo){
   if(!caja) return;
   let v=caja.querySelector('.ed-cuadro-vista');
   const vacio=caja.querySelector('.ed-cuadro-vacio');
@@ -5873,7 +5872,10 @@ function vistaEnCuadro(caja, src, esVideo, etiqueta){
       const id=(/drive[.]google[.]com\/thumbnail[?]id=([\w-]+)/.exec(src)||[])[1];
       if(id && !v.dataset.reint && window.JHNube && JHNube.miniaturaDe){
         v.dataset.reint='1';
-        JHNube.miniaturaDe(id).then(u=>{ if(u && v.dataset.k===llave && v.isConnected){ m.addEventListener('error',caer,{once:true}); m.src=u; } else caer(); });
+        JHNube.miniaturaDe(id).then(u=>{ if(u && v.dataset.k===llave && v.isConnected){ m.addEventListener('error',caer,{once:true}); m.src=u; } else if(respaldo && v.isConnected){ v.dataset.resp='1'; m.addEventListener('error',caer,{once:true}); m.src=respaldo; } else caer(); });
+      } else if(respaldo && !v.dataset.resp){
+        // Sin portada de Drive: se usa la imagen chica que se guardó con el post al subir el archivo.
+        v.dataset.resp='1'; m.addEventListener('error',caer,{once:true}); m.src=respaldo;
       } else caer();
     },{once:true});
   }
@@ -5909,7 +5911,7 @@ function actualizarPreviewEditor(){
   const mi=fu?fu.mi:null;
   {
     const vm=vistaMaterial(draft, mi);
-    vistaEnCuadro(document.getElementById('ed-mat-caja'), vm&&vm.src, vm&&vm.video, 'Toca para cambiar');
+    vistaEnCuadro(document.getElementById('ed-mat-caja'), vm&&vm.src, vm&&vm.video, 'Clic derecho para editar', (draft.refImgs&&draft.refImgs[0])||'');
     // Sin miniatura propia: se ve la del material (al subir una imagen, esa manda).
     vistaEnCuadro(document.getElementById('ed-mini'), !draft.miniatura && vm ? vm.src : '', vm&&vm.video, 'Del material · toca para elegir otra');
     const bIA=document.getElementById('ed-mini-ia'); if(bIA && !bIA.disabled) bIA.hidden=!!draft.miniatura;
