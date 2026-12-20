@@ -165,7 +165,9 @@
   }
 
   // ─── Drive: el archivo se guarda en «Anuncios (Campañas)» y queda como link del anuncio (se ve en la vista previa) ───
-  function guardarEnDrive(out, o, blob, nom, etiqueta) {
+  // agregar=false: solo se guarda en Drive (botón «Guardar»); agregar=true: además entra al anuncio (botón «Usar en el post»).
+  function guardarEnDrive(out, o, blob, nom, etiqueta, agregar) {
+    if (agregar === undefined) agregar = true;
     var aviso = out.querySelector('[data-amia-aviso]'), nube = g.JHNube;
     if (!nube) { aviso.textContent = '⚠️ Drive no está disponible en esta página.'; return Promise.resolve(''); }
     aviso.textContent = 'Guardando en tu Drive…';
@@ -173,8 +175,8 @@
       .then(function () { return nube.subir(new File([blob], nom, { type: blob.type || 'application/octet-stream' }), nom, nube.CARPETAS.campana); })
       .then(function (r) {
         var link = 'https://drive.google.com/file/d/' + r.id + '/view';
-        o.agregarLink(link, etiqueta);
-        aviso.innerHTML = '✅ Guardado en tu Drive y agregado al anuncio · <a href="' + esc(link) + '" target="_blank" rel="noopener">abrir ↗</a>';
+        if (agregar) o.agregarLink(link, etiqueta);
+        aviso.innerHTML = (agregar ? '✅ Guardado en tu Drive y agregado al post' : '✅ Guardado en tu Drive') + ' · <a href="' + esc(link) + '" target="_blank" rel="noopener">abrir ↗</a>';
         return link;
       })
       .catch(function (err) { aviso.textContent = '⚠️ No pude guardarlo en tu Drive (' + (err && err.message || 'error') + '). Descárgalo y súbelo en «Archivos del anuncio».'; return ''; });
@@ -310,8 +312,9 @@
   }
   function mostrarVideo(out, o, url) {
     out.innerHTML = '<div class="amia-res"><video controls playsinline src="' + esc(url) + '"></video></div>' +
-      '<div class="amia-fila"><a class="amia-sec" data-amia-bajar href="' + esc(url) + '" target="_blank" rel="noopener">Abrir o descargar ↗</a>' +
-      '<button type="button" class="amia-go" data-amia-drive>Guardar en mi Drive y usarlo en el anuncio</button></div><div class="amia-est" data-amia-aviso></div>' +
+      '<div class="amia-fila"><a class="amia-sec" data-amia-bajar href="' + esc(url) + '" target="_blank" rel="noopener">⬇ Descargar</a>' +
+      '<button type="button" class="amia-sec" data-amia-guardar>☁ Guardar</button>' +
+      '<button type="button" class="amia-go" data-amia-usar>✅ Usar en el post</button></div><div class="amia-est" data-amia-aviso></div>' +
       '<p class="amia-hint">¿Le cambiarías algo? Escríbelo en «¿Qué le cambiarías al prompt?», mejora el prompt y vuelve a hacer el video.</p>';
     var aviso = out.querySelector('[data-amia-aviso]'), final = { blob: null, ext: 'mp4' };
     return videoConLogo(url, aviso, o.cliente).then(function (x) {
@@ -319,15 +322,26 @@
       if (x) {
         final = x; var u = URL.createObjectURL(x.blob);
         out.querySelector('video').src = u;
-        var a = out.querySelector('[data-amia-bajar]'); a.href = u; a.removeAttribute('target'); a.setAttribute('download', (o.nombreBase() || 'anuncio') + '-video.' + x.ext); a.textContent = 'Descargar video con logo ↓';
+        var a = out.querySelector('[data-amia-bajar]'); a.href = u; a.removeAttribute('target'); a.setAttribute('download', (o.nombreBase() || 'anuncio') + '-video.' + x.ext); a.textContent = '⬇ Descargar';
       }
     }).catch(function (e) { aviso.textContent = '⚠️ No pude poner el logo (' + e.message + '). Te dejo el video sin logo.'; })
       .then(function () {
-        out.querySelector('[data-amia-drive]').addEventListener('click', function (e) {
-          e.target.disabled = true;
-          Promise.resolve(final.blob || fetch(url).then(function (r) { return r.blob(); }))
-            .then(function (b) { return guardarEnDrive(out, o, b, (o.nombreBase() || 'anuncio') + '-video.' + final.ext, 'Video IA'); })
-            .then(function () { e.target.disabled = false; });
+        // Tres botones distintos: Descargar (a tu equipo), Guardar (solo a tu Drive) y Usar en el post (entra al anuncio).
+        var linkDrive = '', bG = out.querySelector('[data-amia-guardar]'), bU = out.querySelector('[data-amia-usar]');
+        var subir = function (agregar) {
+          return Promise.resolve(final.blob || fetch(url).then(function (r) { return r.blob(); }))
+            .then(function (b) { return guardarEnDrive(out, o, b, (o.nombreBase() || 'anuncio') + '-video.' + final.ext, 'Video IA', agregar); });
+        };
+        bG.addEventListener('click', function () {
+          if (linkDrive) { aviso.innerHTML = '✅ Ya está en tu Drive · <a href="' + esc(linkDrive) + '" target="_blank" rel="noopener">abrir ↗</a>'; return; }
+          bG.disabled = true;
+          subir(false).then(function (l) { linkDrive = l || ''; if (l) bG.textContent = '✓ Guardado'; bG.disabled = false; });
+        });
+        bU.addEventListener('click', function () {
+          bU.disabled = true;
+          var listo = function (l) { if (l) { linkDrive = l; bG.textContent = '✓ Guardado'; bU.textContent = '✓ Ya está en el post'; } else bU.disabled = false; };
+          if (linkDrive) { o.agregarLink(linkDrive, 'Video IA'); aviso.textContent = '✅ Agregado al post'; listo(linkDrive); return; }
+          subir(true).then(listo);
         });
       });
   }
