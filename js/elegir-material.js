@@ -171,6 +171,7 @@
         '<div class="emt-ops">' +
           '<button type="button" class="emt-op" data-op="disp"><span class="emt-op-i" aria-hidden="true">📱</span><b>De tu dispositivo</b><small>Sube un archivo de tu compu o celular.</small></button>' +
           '<button type="button" class="emt-op" data-op="mat"><span class="emt-op-i" aria-hidden="true">🗂️</span><b>De tu material guardado</b><small>Elige de las carpetas de Mis archivos, sin volver a subirlo.</small></button>' +
+          (input.hasAttribute('data-em-link') ? '<button type="button" class="emt-op" data-op="link"><span class="emt-op-i" aria-hidden="true">🔗</span><b>Un link</b><small>Pega el link de Drive, YouTube, Instagram…</small></button>' : '') +
         '</div>' +
       '</div>';
     function cerrar() { document.removeEventListener('keydown', teclas, true); fondo.remove(); }
@@ -184,6 +185,18 @@
       cerrar();
       var modo = input.getAttribute('data-em');
       window.elegirMaterial({ acepta: aceptaDe(input), onElegir: function (f, N) { entregar(input, f, N, modo); } });
+    });
+    var bLink = fondo.querySelector('[data-op="link"]');
+    if (bLink) bLink.addEventListener('click', function () {
+      // El mismo cuadro pide el link; al aceptarlo, el input recibe «em-link» (detail = { url }).
+      fondo.querySelector('.emt-ops').innerHTML =
+        '<input type="text" class="emt-url" placeholder="Pega aquí el link…" aria-label="Link del material" style="width:100%;box-sizing:border-box;padding:12px 14px;border:1px solid #E4E6DB;border-radius:12px;font:inherit;font-size:16px">' +
+        '<button type="button" class="emt-op emt-ok" style="grid-template-columns:1fr;text-align:center;background:#C9F507;border-color:#C9F507"><b>Agregar link</b></button>';
+      var u = fondo.querySelector('.emt-url'), ok = fondo.querySelector('.emt-ok');
+      var listo = function () { var v = u.value.trim(); if (!v) { u.focus(); return; } cerrar(); input.dispatchEvent(new CustomEvent('em-link', { detail: { url: v } })); };
+      ok.addEventListener('click', listo);
+      u.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); listo(); } });
+      u.focus();
     });
     document.addEventListener('keydown', teclas, true);
     document.body.appendChild(fondo);
