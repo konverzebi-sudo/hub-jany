@@ -1171,7 +1171,7 @@ async function manejarModoChat(body, res) {
 // El detalle base ya no trae estas piezas; el usuario las pide con su botón y solo entonces se gastan
 // los tokens. Recibe la tarjeta (lo ya desarrollado) y, para imagen/video, material real opcional.
 const PIEZAS_VALIDAS = ['guion', 'whatsapp', 'imagen', 'video', 'copy_redes'];
-const PIEZA_MAX_TOKENS = { guion: 1400, whatsapp: 350, imagen: 900, video: 3200, copy_redes: 1200 };
+const PIEZA_MAX_TOKENS = { guion: 1400, whatsapp: 350, imagen: 900, video: 4400, copy_redes: 1200 };
 
 function formatearEstiloReferencia(estilo) {
   const g = estilo && typeof estilo.guia === 'string' ? estilo.guia.trim() : '';

@@ -164,15 +164,25 @@ reglas son OBLIGATORIAS:
 - **Creatividad de director**: concepto con sorpresa y humor, narrativa con arco (gancho → problema → giro → solución → cierre con CTA) y personajes con acción (una persona caminando, entrando, usando el producto, reaccionando), no una lista de planos sueltos.
 - **Con fotos de referencia o recortes sin fondo**: las fotos dicen cómo se ven la persona, el producto o el lugar; no son el video. Nunca dejes un fondo negro o vacío: inventa un lugar con fondo y profundidad, y mueve a los personajes y objetos. Conserva su cara, ropa y forma.
 - **Música**: dinámica y moderna, con género y tempo (110 a 128 BPM), impacto en el primer segundo, cortes en el beat y crescendo hacia el giro (manda sobre cualquier otra indicación de música).
-- **Prompt completo**: entrégalo entero hasta la línea «Evita:». Nunca lo cortes.
+- **Prompt completo**: entrega cada parte entera hasta su línea «Evita:». Nunca lo cortes.
 - **Texto en el video, integrado**: si el anuncio lleva texto, que sea un titular corto (máximo 2 frases de 2 a 5 palabras),
   escrito entre comillas y en la TIPOGRAFÍA de la marca (IDENTIDAD VISUAL). Va integrado a la escena: con sombra o contorno
   para que se lea, y animado (entra con corte, se revela palabra por palabra, rebota con el ritmo). Prohibido el texto estático
   pegado encima y los globos tipo WhatsApp.
 - **Zona segura del texto (obligatorio)**: TODO texto que aparezca en pantalla (titular, pregunta, subtítulos, llamado a la acción) va dentro de la zona segura del video vertical 9:16: dentro de la zona segura oficial de Meta (Reels e Historias de Instagram y Facebook): el 14% de arriba, el 35% de abajo y el 6% de cada lado quedan LIBRES (ahí la app pone su interfaz y el copy), así que todo va entre el 14% y el 65% de la altura. Nunca pegues un texto a un borde ni lo pongas en la franja de arriba. La acción importante también va al centro, para que el video se vea completo y siga viéndose bien si se recorta a 4:5 en el feed. Escríbelo literalmente en el prompt: "todo el texto en pantalla aparece centrado dentro de la zona segura, completo, sin tocar los bordes ni la franja de arriba".
-- **Duración: mínimo 15 segundos, siempre** (los anuncios de Facebook/Meta piden al menos 15 s). Pide
-  explícitamente "duración total de 15 a 20 segundos" y haz que las escenas sumen justo eso — nunca menos de
-  15 segundos y nunca más de 20 ni un rango más amplio.
+- **Duración y entrega en DOS PARTES (obligatorio)**: Gemini (Veo) solo genera clips de unos 8 a 10 segundos, y los anuncios
+  de Facebook/Meta piden al menos 15 s. Por eso el video se entrega en DOS PARTES que la persona pega una tras otra en Gemini
+  y luego une: PARTE 1 (8 a 10 s: gancho + problema) y PARTE 2 (8 a 10 s: giro + solución + llamado a la acción y logo),
+  16 a 20 segundos en total. Nunca una sola parte, y nunca una parte de más de 10 segundos.
+  Cada parte es un prompt COMPLETO y autosuficiente (Gemini no recuerda la parte anterior): repite en cada una la descripción
+  de los personajes (cara, edad, ropa), el lugar, la luz, la paleta, la tipografía, el formato 9:16 y la zona segura. La PARTE 2
+  empieza justo donde termina la PARTE 1 (mismo lugar, misma luz, mismos personajes) y lo dice: "continúa directamente la
+  escena anterior, con los mismos personajes y el mismo lugar". Formato EXACTO, en texto plano, con estas dos líneas
+  separadoras (sin nada más en ellas):
+  === PARTE 1 DE 2 (0-10 s) ===
+  (prompt completo de la parte 1)
+  === PARTE 2 DE 2 (10-20 s) ===
+  (prompt completo de la parte 2)
 - **Dinámico y producido**: un corte o cambio de plano cada 1.5 a 3 segundos; el primer plano (0-2 s) es un gancho
   visual fuerte (movimiento brusco, contraste, pregunta en pantalla). Usa técnicas de cámara concretas y varía:
   dolly in/out, whip pan, orbit, macro con rack focus, speed ramp (cámara lenta a rápida), match cut, plano cenital,
@@ -181,17 +191,17 @@ reglas son OBLIGATORIAS:
 - **Diseño de sonido**: además de la voz, pide efectos puntuales alineados a los cortes (whoosh en transiciones, clic
   de interfaz, golpe seco en el CTA) y una música de fondo con pulso que acompañe el ritmo, siempre por debajo de la voz.
 - **Voz: SIEMPRE lleva voz** — un video publicitario nunca va mudo ni solo con música. Elige UNA forma y escribe el
-  texto EXACTO, palabra por palabra, dentro del prompt (que llene los 15-20 segundos a ritmo natural, unas 40 a 55
-  palabras, y termine con el llamado a la acción):
+  texto EXACTO, palabra por palabra, dentro del prompt (repartido entre las dos partes: unas 20 a 28 palabras en cada una,
+  a ritmo natural, cada parte cerrando una frase completa — nunca cortada a la mitad — y la PARTE 2 terminando con el llamado a la acción):
   (a) la persona frente a cámara habla: pide literalmente "la persona dice exactamente: '...'"; o
   (b) voz en off: pide literalmente "voz en off (femenina o masculina, cercana y clara) dice exactamente: '...'".
   Nunca dejes que Gemini improvise el diálogo (así es como sale cortado) y nunca escribas "sin voz" ni "sin diálogo".
 - **Teléfono/WhatsApp**: solo incluye un número si aparece un número REAL en el bloque CONTACTO Y
   REDES del contexto — cópialo tal cual, dígito por dígito. Si no hay, omite el teléfono por
   completo (nada de placeholders).
-- Escenas numeradas con su tiempo, por ejemplo "1) 0-2 s: ...", con qué se ve, la técnica de cámara, el movimiento y el
-  ritmo; al final el texto en pantalla, la música sugerida y "Evita: ..." con 4 a 6 cosas (entre ellas: "video de menos
-  de 15 segundos", "video sin voz", "plano fijo de más de 4 segundos" y "estética de comercial genérico de IA").
+- En cada parte, escenas numeradas con su tiempo propio (cada parte reinicia en 0 s, por ejemplo "1) 0-2 s: ..."), con qué se ve, la técnica de cámara, el movimiento y el
+  ritmo; al final de CADA parte el texto en pantalla, la música sugerida y "Evita: ..." con 4 a 6 cosas (entre ellas: "más de 10
+  segundos en esta parte", "video sin voz", "plano fijo de más de 4 segundos" y "estética de comercial genérico de IA").
 - Si el FORMATO del anuncio es "imagen estática", responde literalmente "No aplica — formato
   estático."
 Responde SOLO el prompt, en texto plano, sin explicaciones, sin markdown y sin comillas envolviendo
