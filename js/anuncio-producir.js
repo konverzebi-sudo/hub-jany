@@ -74,10 +74,18 @@
       '.pr-it.ancha{width:220px;}',
       '.pr-img{position:relative;border-radius:14px;overflow:hidden;background:#0F0B16;}',
       '.pr-img img{display:block;width:100%;height:100%;object-fit:cover;}',
+      '.pr-it.pr-elegible .pr-img{cursor:pointer;outline:3px solid transparent;outline-offset:-3px;transition:outline-color .12s;}',
+      '.pr-it.pr-elegible.pr-sel .pr-img{outline-color:#C9F507;box-shadow:0 0 0 2px #0F0E0C;}',
+      '.pr-chk{position:absolute;top:8px;right:8px;z-index:2;width:26px;height:26px;border-radius:50%;background:#fff;border:2px solid #C9C9BD;display:flex;align-items:center;justify-content:center;font:800 15px sans-serif;color:transparent;pointer-events:none;}',
+      '.pr-sel .pr-chk{background:#C9F507;border-color:#0F0E0C;color:#0F0E0C;}',
       '.pr-n{align-self:flex-start;background:#0F0B16;color:var(--accent);font:800 12px "Inter Tight",sans-serif;border-radius:100px;padding:3px 10px;}',
       '.pr-carga{position:absolute;inset:0;background:linear-gradient(110deg,#1A1626 30%,#2C2640 50%,#1A1626 70%);background-size:220% 100%;animation:prBrillo 1.4s linear infinite;}',
       '@keyframes prBrillo{to{background-position:-120% 0;}}',
       '.pr-carga-txt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#C9F507;font:800 14px "Inter Tight",sans-serif;}',
+      // El robot «Dame un momento…» sale dentro del cuadro, junto al círculo (no flotando abajo).
+      '.pr-carga-txt .jnp.jnp-en-contenedor{position:static;transform:none;left:auto;bottom:auto;margin:0;max-width:92%;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:#fff;flex-direction:column;gap:4px;text-align:center;animation:none;pointer-events:none;}',
+      '.pr-carga-txt .jnp svg{width:64px;background:#fff;border-radius:18px;padding:6px;box-sizing:content-box;}',
+      '.pr-carga-txt .jnp .jnp-txt{display:none;}',
       '.pr-spin{width:34px;height:34px;border-radius:50%;border:4px solid rgba(201,245,7,.25);border-top-color:#C9F507;animation:prGira .8s linear infinite;}',
       '@keyframes prGira{to{transform:rotate(360deg);}}',
       '@media (prefers-reduced-motion:reduce){.pr-carga{animation:none;}}',
@@ -107,7 +115,7 @@
     var FI = g.FormatosImagen; if (!host || !FI) return;
     css(); if (FI.estilos) FI.estilos();
     var item = o.item, carr = o.modo === 'carrusel';
-    var st = { f: carr ? 'carrusel' : 'cuadrada', laminas: FI.LAMINAS.inicial, refs: [], creando: false, imgs: [], tipos: [], letras: null, plan: null, retroImgs: [], drive: null };
+    var st = { f: carr ? 'carrusel' : 'cuadrada', laminas: FI.LAMINAS.inicial, refs: [], creando: false, imgs: [], tipos: [], letras: null, plan: null, retroImgs: [], drive: null, sel: [], fmts: [], mejora: '' };
     var ORDEN = carr ? [] : ['cuadrada', 'historia'];
     host.innerHTML = '<div class="pr-box">' +
       (ORDEN.length ? '<div class="pr-formatos" role="radiogroup" aria-label="Formato de la imagen">' + ORDEN.map(function (k) {
@@ -122,6 +130,10 @@
       '</div>' +
       '<div class="pr-err" data-pr-err hidden></div>' +
       '<div class="pr-plan" data-pr-plan hidden></div>' +
+      (carr ? '' : '<div class="pr-retro pr-mej" data-pr-mej hidden>' +
+        '<div class="pr-retro-t">💬 ¿Qué mejorarías de la imagen? <span style="font-weight:500;font-size:13px;">(opcional)</span></div>' +
+        '<textarea data-pr-mej-txt rows="2" placeholder="Ej.: menos texto, que se vea el producto en uso, colores más fuertes, otra escena… La nueva se suma a la anterior, no la borra." aria-label="Qué mejorarías de la imagen"></textarea>' +
+        '<div class="pr-retro-acc"><button type="button" class="pr-go" data-pr-mej-go>✨ Diseñar otra</button><button type="button" class="btn-guion" data-pr-mej-no>Cancelar</button></div></div>') +
       '<div class="pr-res" data-pr-res></div>' +
       '<div class="pr-pie" data-pr-pie hidden><span data-pr-cuenta></span><span class="pr-drive" data-pr-drive></span><button type="button" class="btn-guion" data-pr-todas hidden>⬇ Descargar todas</button></div>' +
       (carr ? '<div class="pr-retro" data-pr-retro hidden>' +
@@ -147,13 +159,14 @@
     var nombreArchivo = function (i) { return (o.nombreBase() || 'anuncio') + (st.imgs.length > 1 ? '-' + (i + 1) : '') + '.png'; };
 
     var pintarRes = function (total, estado) {
-      var f = FI.FORMATOS[st.f];
       res.innerHTML = Array.from({ length: total }, function (_, i) {
-        var u = st.imgs[i], fallo = estado[i] === 'error';
-        return '<div class="pr-it' + (f.w > f.h ? ' ancha' : '') + '"><div class="pr-img" style="aspect-ratio:' + f.w + '/' + f.h + '">' +
+        var f = FI.FORMATOS[(!carr && st.fmts[i]) || st.f];
+        var u = st.imgs[i], fallo = estado[i] === 'error', elegible = !carr && u, marcada = elegible && st.sel.indexOf(i) >= 0;
+        return '<div class="pr-it' + (f.w > f.h ? ' ancha' : '') + (elegible ? ' pr-elegible' : '') + (marcada ? ' pr-sel' : '') + '"' + (elegible ? ' data-pr-pick="' + i + '" role="button" tabindex="0" aria-pressed="' + marcada + '" title="Toca para elegir esta imagen"' : '') + '><div class="pr-img" style="aspect-ratio:' + f.w + '/' + f.h + '">' +
+          (elegible ? '<span class="pr-chk" aria-hidden="true">✓</span>' : '') +
           (u ? '<img src="' + u + '" alt="Imagen ' + (i + 1) + '">' : fallo ? '' : '<div class="pr-carga"><span class="pr-carga-txt"><i class="pr-spin"></i>Diseñando…</span></div>') + '</div>' +
-          (total > 1 ? '<span class="pr-n">' + (i + 1) + '/' + total + (st.tipos[i] ? ' · ' + esc(st.tipos[i]) : '') + '</span>' : '') +
-          (u ? '<div class="pr-acc">' + (total > 1 && !st.creando ? '<button type="button" data-pr-rehacer="' + i + '">↻ Rehacer esta</button>' : '') + '<a href="' + u + '" download="' + esc(nombreArchivo(i)) + '">⬇ Descargar</a></div>' : fallo ? '<div class="pr-err">No salió, intenta de nuevo.</div>' : '') + '</div>';
+          (total > 1 ? '<span class="pr-n">' + (carr ? (i + 1) + '/' + total + (st.tipos[i] ? ' · ' + esc(st.tipos[i]) : '') : 'Opción ' + (i + 1) + (marcada ? ' · elegida' : '')) + '</span>' : '') +
+          (u ? '<div class="pr-acc">' + (carr && total > 1 && !st.creando ? '<button type="button" data-pr-rehacer="' + i + '">↻ Rehacer esta</button>' : '') + '<a href="' + u + '" download="' + esc(nombreArchivo(i)) + '">⬇ Descargar</a></div>' : fallo ? '<div class="pr-err">No salió, intenta de nuevo.</div>' : '') + '</div>';
       }).join('');
     };
 
@@ -166,6 +179,7 @@
       }, refsPara(extra), st.letras ? { letras: { mediaType: st.letras.mediaType, data: st.letras.data } } : {},
       (st.drive && st.drive.estilo && st.drive.estilo.length) ? { banco: st.drive.estilo } : {},
       extra || {});
+      if (st.mejora) body.prompt = [body.prompt, 'MEJORAS QUE PIDE LA PERSONA sobre la versión anterior (aplícalas; genera una versión nueva y distinta): ' + st.mejora].filter(Boolean).join('\n\n');
       return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
         .then(function (r) { return r.json().catch(function () { return null; }).then(function (d) { return { ok: r.ok, d: d }; }); })
         .then(function (x) {
@@ -234,7 +248,9 @@
       aviso.querySelector('[data-pr-drive-ir]').addEventListener('click', subirDrive);
     };
     var subirDrive = function () {
-      var aviso = $b('[data-pr-drive]'), nube = g.JHNube, ok = st.imgs.filter(Boolean);
+      var aviso = $b('[data-pr-drive]'), nube = g.JHNube;
+      // En imagen sola se guardan las que elegiste (si no elegiste, la última); en carrusel, todas las láminas.
+      var ok = carr ? st.imgs.filter(Boolean) : (st.sel.length ? st.sel.slice().sort(function (a, b) { return a - b; }) : [st.imgs.length - 1]).map(function (k) { return st.imgs[k]; }).filter(Boolean);
       if (!nube || !ok.length) return;
       aviso.textContent = '⏳ Guardando en tu Drive…';
       var i = 0, primero = '';
@@ -255,33 +271,43 @@
         .catch(function (e) { aviso.innerHTML = '⚠️ No se pudo guardar en Drive (' + esc(e && e.message || 'error') + '). <button type="button" class="btn-guion" data-pr-drive-ir>Intentar otra vez</button>'; aviso.querySelector('[data-pr-drive-ir]').addEventListener('click', subirDrive); });
     };
 
-    var disenar = function () {
+    var disenar = function (mejora) {
       if (st.creando) return;
       if (!hayInfo()) { avisar('Escribe el copy o la idea del anuncio (o un ajuste) para que sepa qué diseñar.'); return; }
       var driveP = g.JHNube && g.JHNube.referenciasParaImagen ? g.JHNube.referenciasParaImagen().catch(function () { return null; }) : Promise.resolve(null);
-      st.creando = true; go.disabled = true; go.textContent = 'Diseñando…'; avisar(''); robot('Diseñando tu ' + (carr ? 'carrusel' : 'imagen') + '…');
-      var total = carr ? (st.plan ? st.plan.laminas.length : st.laminas) : 1, estado = [];
-      st.imgs = []; st.tipos = []; pintarRes(total, estado);
+      st.creando = true; go.disabled = true; go.textContent = 'Diseñando…'; avisar('');
+      // Imagen sola: cada «Diseñar otra» SUMA una opción (no borra las anteriores); carrusel: se rehace completo.
+      var nuevo = (!carr && st.imgs.some(Boolean)) ? st.imgs.length : 0;
+      st.mejora = typeof mejora === 'string' ? mejora.trim() : '';
+      var total = carr ? (st.plan ? st.plan.laminas.length : st.laminas) : nuevo + 1, estado = [];
+      if (!carr) st.fmts[nuevo] = st.f;
+      // El robot va dentro del primer cuadro «Diseñando…» (junto al círculo); si se vuelve a dibujar, se vuelve a poner ahí.
+      var robotEnCuadro = function () {
+        var c = res.querySelector('.pr-carga-txt'); g.__jnPensandoEn = c || null;
+        if (c && st.creando) robot('Diseñando tu ' + (carr ? 'carrusel' : 'imagen') + '…');
+      };
+      if (!nuevo) { st.imgs = []; st.tipos = []; st.sel = []; st.fmts = [st.f]; }
+      pintarRes(total, estado); robotEnCuadro();
       $b('[data-pr-pie]').hidden = false; $b('[data-pr-todas]').hidden = true; $b('[data-pr-drive]').textContent = '';
       Promise.all([FI.muestraLetras ? FI.muestraLetras(o.cliente).catch(function () { return null; }) : null, driveP])
         .then(function (x) { st.letras = x[0]; st.drive = x[1]; return pedir(total > 1 ? { lamina: { n: 1, total: total }, plan: planParaImagen() } : null); })
         .then(function (u) {
-          st.imgs[0] = u; pintarRes(total, estado);
-          if (total < 2) return;
+          st.imgs[nuevo] = u; if (!carr) st.sel = [nuevo]; pintarRes(total, estado); robotEnCuadro();
+          if (!carr) return;
           // Las demás láminas salen juntas, con la portada como guía de estilo para que combinen.
           return FI.chica(st.imgs[0], 768).then(function (guia) {
             return Promise.all(Array.from({ length: total - 1 }, function (_, k) { return k + 2; }).map(function (n) {
               return pedir({ lamina: { n: n, total: total }, plan: planParaImagen(), estilo: guia ? { mediaType: guia.mediaType, data: guia.data } : undefined })
                 .then(function (u2) { st.imgs[n - 1] = u2; }, function (e) { estado[n - 1] = 'error'; avisar(e.message); })
-                .then(function () { pintarRes(total, estado); });
+                .then(function () { pintarRes(total, estado); robotEnCuadro(); });
             }));
           });
         })
-        .catch(function (e) { estado[0] = 'error'; avisar(e.message); res.innerHTML = ''; })
+        .catch(function (e) { avisar(e.message); if (!nuevo) { estado[0] = 'error'; res.innerHTML = ''; } })
         .then(function () {
-          st.creando = false; go.disabled = false; robot('');
+          st.creando = false; st.mejora = ''; go.disabled = false; g.__jnPensandoEn = null; robot('');
           go.textContent = carr ? '↻ Nuevo plan' : '↻ Diseñar otra';
-          pintarRes(total, estado);
+          pintarRes((!carr && nuevo && !st.imgs[nuevo]) ? nuevo : total, estado);
           var hechas = st.imgs.filter(Boolean).length;
           $b('[data-pr-todas]').hidden = hechas < 2;
           if (hechas) pintarDrive();
@@ -298,7 +324,13 @@
       }).then(function (u) { st.imgs[i] = u; }, function (e) { st.imgs[i] = guardada; avisar(e.message); })
         .then(function () { st.creando = false; pintarRes(total, estado); pintarDrive(); });
     };
-    var producir = function () { if (carr) armarPlan(); else disenar(); };
+    var mejBox = $b('[data-pr-mej]');
+    var producir = function () {
+      if (carr) { armarPlan(); return; }
+      // Ya hay una imagen: antes de diseñar otra, se pregunta qué mejorarías (opcional). La nueva se suma, no reemplaza.
+      if (st.imgs.some(Boolean) && !st.creando && mejBox) { mejBox.hidden = false; var t = $b('[data-pr-mej-txt]'); t.focus(); mejBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+      disenar();
+    };
 
     // Hacer prompt: el Jefe arma el texto (sin crear imagen) para pegarlo en cualquier app; queda guardado en el anuncio.
     var hacerPrompt = function () {
@@ -319,11 +351,20 @@
       if (e.target.closest('[data-pr-menos]')) { st.laminas = Math.max(FI.LAMINAS.min, st.laminas - 1); pintarLam(); return; }
       if (e.target.closest('[data-pr-mas]')) { st.laminas = Math.min(FI.LAMINAS.max, st.laminas + 1); pintarLam(); return; }
       if (e.target.closest('[data-pr-go]')) { producir(); return; }
+      if (e.target.closest('[data-pr-mej-no]')) { mejBox.hidden = true; return; }
+      if (e.target.closest('[data-pr-mej-go]')) { var tx = $b('[data-pr-mej-txt]'); var m = tx.value.trim(); tx.value = ''; mejBox.hidden = true; disenar(m); return; }
+      var pk = e.target.closest('[data-pr-pick]');
+      if (pk && !e.target.closest('a')) {
+        var k = +pk.dataset.prPick, ix = st.sel.indexOf(k);
+        if (ix >= 0) st.sel.splice(ix, 1); else st.sel.push(k);
+        pintarRes(st.imgs.length, []); return;
+      }
       if (e.target.closest('[data-pr-prompt]')) { hacerPrompt(); return; }
       if (e.target.closest('[data-pr-todas]')) { st.imgs.filter(Boolean).forEach(function (u, i) { var a = document.createElement('a'); a.href = u; a.download = nombreArchivo(i); a.click(); }); return; }
       var rh = e.target.closest('[data-pr-rehacer]');
       if (rh) rehacerUna(+rh.dataset.prRehacer);
     });
+    res.addEventListener('keydown', function (e) { if (e.key !== 'Enter' && e.key !== ' ') return; var pk = e.target.closest && e.target.closest('[data-pr-pick]'); if (pk) { e.preventDefault(); pk.click(); } });
     $b('[data-pr-ajuste]').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); producir(); } });
     $b('[data-pr-prompt-txt]').addEventListener('input', function (e) { item.prompt_imagen = e.target.value; o.guardar(); });
     $b('[data-pr-prompt-copiar]').addEventListener('click', function (e) {
