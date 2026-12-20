@@ -718,6 +718,19 @@
   .es-add{aspect-ratio:1/1;border:1.5px dashed #9DBFE3;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;color:var(--accent-text);font:700 22px Barlow,sans-serif;}
   .es-add span{font-size:11.5px;}
   .es-add:hover{background:var(--accent-soft);}
+  .es-barra{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 10px;}
+  .es-btn{cursor:pointer;display:inline-flex;align-items:center;}
+  .es-v{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.7);color:#fff;font:700 11px Barlow,sans-serif;border-radius:100px;padding:2px 8px;}
+  .es-n{position:absolute;left:4px;top:4px;min-width:20px;height:20px;border-radius:50%;background:#C9F507;color:#0F0E0C;font:800 12px "Inter Tight",sans-serif;display:flex;align-items:center;justify-content:center;}
+  .es-car{grid-column:1/-1;border:1.5px solid var(--line);border-radius:14px;padding:10px;background:#fafafa;}
+  .es-car-t{font:800 14px "Inter Tight",sans-serif;display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+  .es-car-t span{font:500 12px Barlow,sans-serif;color:var(--text-dim);}
+  .es-car-x{margin-left:auto;border:none;background:none;color:#B3261E;font:700 12.5px Barlow,sans-serif;cursor:pointer;}
+  .es-car-tira{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;}
+  .es-sl .es-mov{position:absolute;right:3px;bottom:3px;display:flex;gap:2px;}
+  .es-sl .es-mov button{position:static;width:20px;height:20px;border-radius:6px;font-size:10px;background:rgba(0,0,0,.65);color:#fff;border:none;cursor:pointer;}
+  .es-sl .es-mov button:disabled{opacity:.35;cursor:default;}
+  @media (max-width:600px){.es-car-tira{grid-template-columns:repeat(3,minmax(0,1fr));}}
   .es-cont{font-size:13px;color:var(--text-dim);margin-bottom:10px;}
   .es-guia{margin-top:12px;display:flex;flex-direction:column;gap:8px;}
   .es-guia textarea{width:100%;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:500 14.5px/1.5 Barlow,sans-serif;resize:vertical;outline:none;}
@@ -1376,13 +1389,17 @@ function mkConjunto(){ return { id:mkConjuntoId(), ubicacion:'', edad:'', genero
 // solo para poder verlas y volver a analizar. Los prompts de imagen y video se apoyan en esa guía si el interruptor está activo.
 const ESTILO_KEY = CLIENTE_ID + ':anuncios-estilo';
 const ESTILO_IMGS_KEY = CLIENTE_ID + ':anuncios-estilo-imgs';
+const ESTILO_ITEMS_KEY = CLIENTE_ID + ':anuncios-estilo-items';
 const ESTILO_PREF = 'anuncios-usar-estilo-' + CLIENTE_ID;
-let estiloRef = { guia:'', fecha:'', imgs:[] };
+let estiloRef = { guia:'', fecha:'', imgs:[], items:[] };
 function usarEstiloActivo(){ try{ return localStorage.getItem(ESTILO_PREF)!=='0'; }catch(e){ return true; } }
 function setUsarEstilo(v){ try{ localStorage.setItem(ESTILO_PREF, v?'1':'0'); }catch(e){} }
 async function cargarEstiloRef(){
   try{ const r = await window.storage.get(ESTILO_KEY); const d = r&&r.value ? JSON.parse(r.value) : {}; estiloRef.guia = d.guia||''; estiloRef.fecha = d.fecha||''; }catch(e){}
   try{ const r = await window.storage.get(ESTILO_IMGS_KEY); const d = r&&r.value ? JSON.parse(r.value) : []; estiloRef.imgs = Array.isArray(d) ? d.filter(x=>typeof x==='string' && x.startsWith('data:image')) : []; }catch(e){}
+  // Referencias nuevas (imagen, video, carrusel en orden). Si no hay, se arman con las imágenes de antes.
+  try{ const r = await window.storage.get(ESTILO_ITEMS_KEY); const d = r&&r.value ? JSON.parse(r.value) : []; estiloRef.items = normalizarItemsEstilo(d); }catch(e){ estiloRef.items = []; }
+  if(estiloRef.items.length) estiloRef.imgs = estiloRef.items.map(it=>it.imgs[0]);
 }
 function reducirImagenDataUrl(file, maxLado, calidad){
   return new Promise((resolve, reject)=>{
@@ -1396,24 +1413,63 @@ function reducirImagenDataUrl(file, maxLado, calidad){
     img.src = url;
   });
 }
+// Cada referencia es: una imagen, un video (se toman 3 cuadros) o un carrusel (varias imágenes o videos, EN ORDEN).
+// Se guardan como {tipo, imgs:[dataURL…], vid:[bool…]} en <hub>:anuncios-estilo-items; la lista plana vieja sigue en ...-imgs.
+const ES_MAX_CUADROS = 24, ES_MIN_CUADROS = 3, ES_LADO = 640, ES_CAL = 0.65;
+function framesDeVideo(file, n){
+  return new Promise((resolve, reject)=>{
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto';
+    const url = URL.createObjectURL(file); v.src = url;
+    const out = []; let i = 0, puntos = [];
+    const fin = (ok, e)=>{ URL.revokeObjectURL(url); ok ? resolve(out) : reject(e || new Error('No se pudo leer el video.')); };
+    v.onerror = ()=>fin(false);
+    v.onloadedmetadata = ()=>{
+      const d = v.duration; if(!isFinite(d) || d<=0) return fin(false);
+      puntos = n===1 ? [0.5] : Array.from({length:n}, (_,k)=>0.08 + k*(0.84/(n-1)));
+      v.currentTime = puntos[0]*d;
+    };
+    v.onseeked = ()=>{
+      try{ const c = dibujarEnCanvasRedimensionado(v.videoWidth, v.videoHeight, ES_LADO); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); out.push(c.toDataURL('image/jpeg', ES_CAL)); }
+      catch(e){ return fin(false, e); }
+      i++; if(i>=puntos.length) return fin(true);
+      v.currentTime = puntos[i]*v.duration;
+    };
+    setTimeout(()=>fin(false, new Error('El video tardó demasiado en leerse.')), 25000);
+  });
+}
+function normalizarItemsEstilo(arr){
+  return (Array.isArray(arr)?arr:[]).map(it=>{
+    if(typeof it==='string') return it.startsWith('data:image') ? { tipo:'imagen', imgs:[it], vid:[false] } : null;
+    if(!it || !['imagen','video','carrusel'].includes(it.tipo)) return null;
+    const imgs = (Array.isArray(it.imgs)?it.imgs:[]).filter(x=>typeof x==='string' && x.startsWith('data:image'));
+    if(!imgs.length) return null;
+    return { tipo:it.tipo, imgs, vid: imgs.map((_,i)=>!!(it.vid&&it.vid[i])) };
+  }).filter(Boolean);
+}
 function abrirEstiloRef(){
   document.querySelectorAll('.ay-overlay').forEach(x=>x.remove());
-  let imgs = estiloRef.imgs.slice();
+  let items = normalizarItemsEstilo(estiloRef.items && estiloRef.items.length ? estiloRef.items : estiloRef.imgs);
   let guia = estiloRef.guia;
   const ov = document.createElement('div');
   ov.className = 'ay-overlay';
   ov.innerHTML = `<div class="ay-box es-box" role="dialog" aria-modal="true">
     <button type="button" class="ay-x" aria-label="Cerrar">✕</button>
     <h3>🎨 Mi estilo visual</h3>
-    <p class="ay-nota">Sube de <b>3 a 10 imágenes</b> de diseños que te encantan (anuncios, posts, referencias). El Jefe las analiza una vez, guarda tu estilo y, cuando le pidas un prompt de imagen o de video, se basa en él para que no salga genérico. Puedes pegarlas con Ctrl+V.</p>
+    <p class="ay-nota">Agrega lo que te encanta: <b>imágenes</b>, <b>videos</b> o un <b>carrusel</b> (varias imágenes o videos <b>en orden</b>). El Jefe analiza el estilo y también el <b>orden y el ritmo</b> de los carruseles y videos, guarda tu estilo y, cuando le pidas un prompt de imagen o de video, se basa en él para que no salga genérico. Puedes cambiarlo cuando quieras.</p>
+    <div class="es-barra">
+      <label class="btn btn-outline es-btn">＋ Imagen<input type="file" accept="image/*" multiple hidden data-es-in="imagen"></label>
+      <label class="btn btn-outline es-btn">＋ Video<input type="file" accept="video/*" hidden data-es-in="video"></label>
+      <label class="btn btn-outline es-btn">＋ Carrusel<input type="file" accept="image/*,video/*" multiple hidden data-es-in="carrusel"></label>
+    </div>
     <div class="es-grid" id="es-grid"></div>
     <div class="es-cont" id="es-cont"></div>
     <div class="ay-btns" style="justify-content:flex-start"><button type="button" class="btn btn-solid" data-es-analizar>🔍 Analizar mi estilo</button></div>
     <div class="mode-status" id="es-status"></div>
     <div class="es-guia" id="es-guia-box" hidden>
       <div class="pm-label">Tu estilo <span class="pm-hint-inline">(puedes ajustarlo a mano)</span></div>
-      <textarea id="es-guia" rows="11"></textarea>
+      <textarea id="es-guia" rows="13"></textarea>
       <div class="ay-btns"><button type="button" class="btn btn-outline" data-es-borrar>Borrar mi estilo</button><button type="button" class="btn btn-solid" data-es-guardar>Guardar mi estilo</button></div>
+      <p class="ay-nota" style="margin:6px 0 0">Al guardar, este estilo (con el orden de tus carruseles y videos) se usa en tus <b>creaciones futuras</b>: Anuncios, Contenido y Diseño. Si cambias tus referencias, se vuelven a analizar solas al guardar.</p>
     </div>
   </div>`;
   document.body.appendChild(ov);
@@ -1421,64 +1477,121 @@ function abrirEstiloRef(){
   const status = txt=>{ q('#es-status').textContent = txt||''; };
   const cerrar = ()=>{ ov.remove(); document.removeEventListener('keydown', tecla); document.removeEventListener('paste', pegar); };
   const tecla = e=>{ if(e.key==='Escape') cerrar(); };
+  const cuadros = ()=>items.reduce((a,it)=>a+it.imgs.length, 0);
   function pintar(){
-    q('#es-grid').innerHTML = imgs.map((d,i)=>`<div class="es-th"><img src="${d}" alt=""><button type="button" data-es-del="${i}" aria-label="Quitar">✕</button></div>`).join('')
-      + (imgs.length<10 ? `<label class="es-add">＋<span>Agregar</span><input type="file" accept="image/*" multiple hidden></label>` : '');
-    q('#es-cont').textContent = imgs.length + ' de 10 imágenes' + (imgs.length<3 ? ' · faltan '+(3-imgs.length)+' como mínimo' : '');
-    q('[data-es-analizar]').disabled = imgs.length < 3;
+    q('#es-grid').innerHTML = items.map((it,i)=>{
+      if(it.tipo==='carrusel'){
+        return `<div class="es-car"><div class="es-car-t">🎠 Carrusel · ${it.imgs.length} láminas <span>(el orden cuenta)</span><button type="button" class="es-car-x" data-es-del="${i}" aria-label="Quitar carrusel">✕ Quitar</button></div>
+          <div class="es-car-tira">${it.imgs.map((d,k)=>`<div class="es-th es-sl"><img src="${d}" alt=""><span class="es-n">${k+1}</span>${it.vid[k]?'<span class="es-v">🎬</span>':''}
+            <div class="es-mov"><button type="button" data-es-izq="${i}:${k}" aria-label="Mover antes"${k===0?' disabled':''}>◀</button><button type="button" data-es-der="${i}:${k}" aria-label="Mover después"${k===it.imgs.length-1?' disabled':''}>▶</button><button type="button" data-es-sl="${i}:${k}" aria-label="Quitar lámina">✕</button></div></div>`).join('')}
+            <label class="es-add es-sl-add">＋<span>Lámina</span><input type="file" accept="image/*,video/*" multiple hidden data-es-mas="${i}"></label></div></div>`;
+      }
+      return `<div class="es-th"><img src="${it.imgs[0]}" alt="">${it.tipo==='video'?'<span class="es-v">🎬 Video</span>':''}<button type="button" data-es-del="${i}" aria-label="Quitar">✕</button></div>`;
+    }).join('');
+    q('#es-cont').textContent = items.length + (items.length===1?' referencia':' referencias') + ' · ' + cuadros() + ' de ' + ES_MAX_CUADROS + ' cuadros' + (cuadros()<ES_MIN_CUADROS ? ' · faltan '+(ES_MIN_CUADROS-cuadros())+' como mínimo' : '');
+    q('[data-es-analizar]').disabled = cuadros() < ES_MIN_CUADROS;
     const gb = q('#es-guia-box'); gb.hidden = !guia; q('#es-guia').value = guia || '';
-    q('[data-es-del]') && q('#es-grid').querySelectorAll('[data-es-del]').forEach(b=>b.addEventListener('click',()=>{ imgs.splice(+b.dataset.esDel,1); pintar(); }));
-    const inp = q('.es-add input'); if(inp) inp.addEventListener('change', async e=>{ await agregar([...e.target.files]); e.target.value=''; });
+    const g = q('#es-grid');
+    g.querySelectorAll('[data-es-del]').forEach(b=>b.addEventListener('click',()=>{ items.splice(+b.dataset.esDel,1); pintar(); }));
+    const mover = (attr, d)=>g.querySelectorAll('['+attr+']').forEach(b=>b.addEventListener('click',()=>{
+      const [i,k] = b.getAttribute(attr).split(':').map(Number), it = items[i], j = k+d; if(j<0||j>=it.imgs.length) return;
+      [it.imgs[k],it.imgs[j]] = [it.imgs[j],it.imgs[k]]; [it.vid[k],it.vid[j]] = [it.vid[j],it.vid[k]]; pintar();
+    }));
+    mover('data-es-izq',-1); mover('data-es-der',1);
+    g.querySelectorAll('[data-es-sl]').forEach(b=>b.addEventListener('click',()=>{
+      const [i,k] = b.dataset.esSl.split(':').map(Number), it = items[i]; it.imgs.splice(k,1); it.vid.splice(k,1);
+      if(it.imgs.length<1) items.splice(i,1); pintar();
+    }));
+    g.querySelectorAll('[data-es-mas]').forEach(inp=>inp.addEventListener('change', async e=>{ const fs=[...e.target.files]; e.target.value=''; await agregarLaminas(+inp.dataset.esMas, fs); }));
   }
-  async function agregar(files){
-    const validas = files.filter(f=>f.type.startsWith('image/')).slice(0, 10-imgs.length);
-    if(!validas.length) return;
-    status('⏳ Preparando imágenes…');
-    for(const f of validas){ try{ imgs.push(await reducirImagenDataUrl(f, 768, 0.7)); }catch(e){} }
-    status(''); pintar();
+  // Una lámina por archivo (imagen = ella misma; video = un cuadro representativo), en el orden en que se eligieron.
+  async function laminasDe(files, lugar){
+    const imgs = [], vid = [];
+    for(const f of files){
+      if(imgs.length>=lugar) break;
+      try{
+        if(f.type.startsWith('video/')){ const fr = await framesDeVideo(f, 1); imgs.push(fr[0]); vid.push(true); }
+        else if(f.type.startsWith('image/')){ imgs.push(await reducirImagenDataUrl(f, ES_LADO, ES_CAL)); vid.push(false); }
+      }catch(e){}
+    }
+    return { imgs, vid };
   }
-  const pegar = e=>{ const fs = [...((e.clipboardData&&e.clipboardData.files)||[])].filter(f=>f.type.startsWith('image/')); if(fs.length){ e.preventDefault(); agregar(fs); } };
+  async function agregarLaminas(i, files){
+    const it = items[i]; if(!it) return;
+    const lugar = ES_MAX_CUADROS - cuadros(); if(lugar<=0){ status('⚠️ Ya llegaste al máximo de '+ES_MAX_CUADROS+' cuadros.'); return; }
+    status('⏳ Preparando láminas…');
+    const r = await laminasDe(files, lugar); it.imgs.push(...r.imgs); it.vid.push(...r.vid); status(''); pintar();
+  }
+  async function agregar(tipo, files){
+    files = files.filter(f=>f.type.startsWith('image/') || f.type.startsWith('video/'));
+    if(!files.length) return;
+    const lugar = ES_MAX_CUADROS - cuadros(); if(lugar<=0){ status('⚠️ Ya llegaste al máximo de '+ES_MAX_CUADROS+' cuadros.'); return; }
+    status('⏳ Preparando…');
+    try{
+      if(tipo==='imagen'){
+        for(const f of files.filter(f=>f.type.startsWith('image/')).slice(0, lugar)){ try{ items.push({ tipo:'imagen', imgs:[await reducirImagenDataUrl(f, ES_LADO, ES_CAL)], vid:[false] }); }catch(e){} }
+      }else if(tipo==='video'){
+        const f = files.find(f=>f.type.startsWith('video/')); if(!f){ status('⚠️ Elige un archivo de video.'); return; }
+        const n = Math.min(3, lugar); const fr = await framesDeVideo(f, n); items.push({ tipo:'video', imgs:fr, vid:fr.map(()=>true) });
+      }else{
+        const r = await laminasDe(files, lugar);
+        if(r.imgs.length<2){ status('⚠️ Un carrusel necesita al menos 2 imágenes o videos.'); return; }
+        items.push({ tipo:'carrusel', imgs:r.imgs, vid:r.vid });
+      }
+      status('');
+    }catch(e){ status('⚠️ '+(e&&e.message||'No se pudo leer el archivo.')); }
+    pintar();
+  }
+  ov.querySelectorAll('[data-es-in]').forEach(inp=>inp.addEventListener('change', async e=>{ const fs=[...e.target.files]; e.target.value=''; await agregar(inp.dataset.esIn, fs); }));
+  const pegar = e=>{ const fs = [...((e.clipboardData&&e.clipboardData.files)||[])].filter(f=>f.type.startsWith('image/')); if(fs.length){ e.preventDefault(); agregar('imagen', fs); } };
   document.addEventListener('keydown', tecla); document.addEventListener('paste', pegar);
   ov.addEventListener('mousedown', e=>{ if(e.target===ov) cerrar(); });
   q('.ay-x').addEventListener('click', cerrar);
-  q('[data-es-analizar]').addEventListener('click', async ()=>{
-    if(imgs.length<3) return;
-    const btn = q('[data-es-analizar]'); btn.disabled = true; status('⏳ Analizando tu estilo… puede tardar unos segundos.');
+  // Firma de las referencias (tipo, orden y contenido): sirve para saber si cambiaron desde el último análisis.
+  const firma = ()=>items.map(it=>it.tipo+':'+it.imgs.map(d=>d.length+d.slice(-16)).join(',')).join('|');
+  let firmaAnalizada = guia ? firma() : '';
+  async function analizar(){
+    if(cuadros()<ES_MIN_CUADROS) return false;
+    const btn = q('[data-es-analizar]'); btn.disabled = true; status('⏳ Analizando tu estilo y el orden de tus referencias… puede tardar unos segundos.');
     try{
       const res = await fetch('/api/generar-anuncios', { method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ modo:'estilo', cliente:CLIENTE_ID, imagenes: imgs.map(d=>({ mediaType:'image/jpeg', data:d.split(',')[1] })) }) });
+        body: JSON.stringify({ modo:'estilo', cliente:CLIENTE_ID, referencias: items.map(it=>({ tipo:it.tipo, imagenes: it.imgs.map(d=>({ mediaType:'image/jpeg', data:d.split(',')[1] })), videos: it.vid })) }) });
       const data = await res.json().catch(()=>({}));
-      if(!res.ok){ status(res.status===402 ? (data.error||'Llegaste al tope de uso de IA.') : '⚠️ '+(data.error||'No se pudo analizar el estilo.')); btn.disabled = false; return; }
-      guia = data.guia || ''; status('✅ Listo. Revisa tu estilo abajo y guárdalo.'); pintar();
-    }catch(e){ status('⚠️ Error de conexión. Intenta de nuevo.'); btn.disabled = false; }
-  });
+      if(!res.ok){ status(res.status===402 ? (data.error||'Llegaste al tope de uso de IA.') : '⚠️ '+(data.error||'No se pudo analizar el estilo.')); btn.disabled = false; return false; }
+      guia = data.guia || ''; firmaAnalizada = firma(); status('✅ Listo. Revisa tu estilo abajo y guárdalo.'); pintar(); return !!guia;
+    }catch(e){ status('⚠️ Error de conexión. Intenta de nuevo.'); btn.disabled = false; return false; }
+  }
+  q('[data-es-analizar]').addEventListener('click', analizar);
   q('[data-es-guardar]').addEventListener('click', async ()=>{
+    // Si agregaste, quitaste o reordenaste referencias desde el último análisis, se vuelven a analizar solas antes de guardar.
+    if(cuadros()>=ES_MIN_CUADROS && (!guia || firma()!==firmaAnalizada)){ if(!(await analizar())) return; }
     guia = q('#es-guia').value.trim();
     if(!guia){ status('⚠️ La guía está vacía.'); return; }
-    estiloRef = { guia, fecha:new Date().toISOString().slice(0,10), imgs: imgs.slice() };
+    estiloRef = { guia, fecha:new Date().toISOString().slice(0,10), items: items.map(it=>({ tipo:it.tipo, imgs:it.imgs.slice(), vid:it.vid.slice() })), imgs: items.map(it=>it.imgs[0]) };
     try{
-      await window.storage.set(ESTILO_KEY, JSON.stringify({ guia, fecha: estiloRef.fecha, n: imgs.length }));
-      await window.storage.set(ESTILO_IMGS_KEY, JSON.stringify(imgs));
+      await window.storage.set(ESTILO_KEY, JSON.stringify({ guia, fecha: estiloRef.fecha, n: items.length }));
+      await window.storage.set(ESTILO_ITEMS_KEY, JSON.stringify(estiloRef.items));
+      await window.storage.set(ESTILO_IMGS_KEY, JSON.stringify(estiloRef.imgs));
     }catch(e){ status('⚠️ No se pudo guardar. Intenta de nuevo.'); return; }
     setUsarEstilo(true); cerrar();
     if(postModalEl && postModalId){ const it = cards.find(c=>c.id===postModalId); if(it) pintarPiezas(it); }
     mostrarToast('✅ Guardé tu estilo visual. Los prompts de imagen y video se harán con él.');
   });
   q('[data-es-borrar]').addEventListener('click', async ()=>{
-    if(!confirm('¿Borrar tu estilo visual y sus imágenes?')) return;
-    estiloRef = { guia:'', fecha:'', imgs:[] };
-    try{ await window.storage.set(ESTILO_KEY, JSON.stringify({})); await window.storage.set(ESTILO_IMGS_KEY, JSON.stringify([])); }catch(e){}
+    if(!confirm('¿Borrar tu estilo visual y sus referencias?')) return;
+    estiloRef = { guia:'', fecha:'', imgs:[], items:[] };
+    try{ await window.storage.set(ESTILO_KEY, JSON.stringify({})); await window.storage.set(ESTILO_ITEMS_KEY, JSON.stringify([])); await window.storage.set(ESTILO_IMGS_KEY, JSON.stringify([])); }catch(e){}
     cerrar();
     if(postModalEl && postModalId){ const it = cards.find(c=>c.id===postModalId); if(it) pintarPiezas(it); }
   });
   pintar();
-  // Si todavía no tiene imágenes, se llenan solas con su carpeta «Referencias de estilo» de Drive (si ya lo conectó).
-  if(!imgs.length && window.JHNube){
+  // Si todavía no tiene referencias, se llenan solas con su carpeta «Referencias de estilo» de Drive (si ya lo conectó).
+  if(!items.length && window.JHNube){
     status('⏳ Buscando tus Referencias de estilo en Drive…');
     window.JHNube.referenciasParaImagen(10, 0).then(r=>{
       const nuevas = (r && r.estilo) || [];
       if(!document.body.contains(ov)) return;
-      if(nuevas.length && !imgs.length){ nuevas.forEach(x=>imgs.push('data:'+x.mediaType+';base64,'+x.data)); status('Tomé '+nuevas.length+' imágenes de tu carpeta «Referencias de estilo».'); pintar(); }
+      if(nuevas.length && !items.length){ nuevas.forEach(x=>items.push({ tipo:'imagen', imgs:['data:'+x.mediaType+';base64,'+x.data], vid:[false] })); status('Tomé '+nuevas.length+' imágenes de tu carpeta «Referencias de estilo».'); pintar(); }
       else status('');
     });
   }
