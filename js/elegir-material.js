@@ -7,7 +7,7 @@
          data-em="img": el archivo entra al mismo input como si se hubiera subido (solo para la IA, no se guarda otra vez).
          data-em="link": el input recibe el evento «em-elegido» (detail = { id, url, titulo, esImagen, mini }) para usar el
          mismo link del Drive; nada se vuelve a subir. Se pueden marcar varios: llega un «em-elegido» por archivo
-         (detail.indice, detail.total, detail.ultimo). */
+         (detail.indice, detail.total, detail.ultimo). Con data-em-uno se elige un solo archivo. */
 (function () {
   'use strict';
   if (window.elegirMaterial) return;
@@ -215,7 +215,7 @@
       cerrar();
       var modo = input.getAttribute('data-em');
       window.elegirMaterial({
-        acepta: aceptaDe(input), multiple: modo === 'link' || input.multiple,
+        acepta: aceptaDe(input), multiple: !input.hasAttribute('data-em-uno') && (modo === 'link' || input.multiple),
         onElegir: function (f, N) { entregar(input, f, N, modo); },
         onElegirVarios: function (fs, N) { entregarVarios(input, fs, N, modo); }
       });

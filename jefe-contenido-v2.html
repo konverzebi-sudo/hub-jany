@@ -5669,7 +5669,7 @@ function pintarEditor(){
                 <label class="ed-cuadro-box" id="ed-mini" title="Toca para elegir una imagen o arrástrala aquí">
                   <img id="ed-mini-img" src="${draft.miniatura||''}" alt="Miniatura" ${draft.miniatura?'':'hidden'}>
                   <span class="ed-cuadro-vacio" ${draft.miniatura?'hidden':''}><span id="ed-mini-txt">📷 Subir imagen</span><button type="button" class="ed-copy-btn ed-mini-ia" id="ed-mini-ia" ${draft.miniatura?'hidden':''}>✨ Crear miniatura con IA</button></span>
-                  <input type="file" accept="image/*" id="ed-mini-file" hidden>
+                  <input type="file" accept="image/*" id="ed-mini-file" data-em="link" data-em-link data-em-uno hidden>
                 </label>
                 <span class="mode-status" id="ed-mini-ia-st" role="status" aria-live="polite"></span>
               </div>
@@ -6100,6 +6100,15 @@ function enlazarEditor(ov){
     const f=e.target.files&&e.target.files[0]; if(!f) return;
     draft.miniatura=(await comprimirMiniatura(f))||draft.miniatura;
     refMini();
+  });
+  // Mismo pop que Material: de tu dispositivo / de tu material guardado / un link (js/elegir-material.js).
+  ov.querySelector('#ed-mini-file').addEventListener('em-elegido',e=>{
+    const it=e.detail||{}; e.preventDefault();
+    if(it.esImagen && it.mini){ draft.miniatura=it.mini; refMini(); } else avisoSubidaEditor('La miniatura es una imagen. Elige una foto.');
+  });
+  ov.querySelector('#ed-mini-file').addEventListener('em-link',e=>{
+    const m=infoMaterial(((e.detail&&e.detail.url)||'').trim()); const src=m&&(m.tipo==='img'?m.src:m.thumb);
+    if(src){ draft.miniatura=src; refMini(); } else avisoSubidaEditor('Ese link no es una imagen que pueda usar de miniatura.');
   });
   // Clic derecho o mantener apretado sobre la miniatura: poner otra o quitarla.
   { const cm=ov.querySelector('#ed-mini');
