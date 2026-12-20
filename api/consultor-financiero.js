@@ -1204,7 +1204,13 @@ const HIGGS_DURACION_MAX = 30; // tope de Seedance 2.5 según la documentación 
 function higgsParametros(body, urls, videos) {
   const duracion = Math.min(HIGGS_DURACION_MAX, Math.max(4, parseInt(body.segundos, 10) || 5));
   const formato = HIGGS_FORMATOS.includes(body.formato) ? body.formato : '9:16';
+  // Dirección fija para que no salga un video básico (diapositivas de las fotos) ni con logos inventados.
+  const direccion = urls.length || (videos && videos.length)
+    ? 'DIRECCIÓN: las imágenes son solo referencia de cómo se ven las personas, el producto, las pantallas y el lugar; NO las muestres como diapositivas ni las reproduzcas tal cual. Crea una escena narrativa con arco (gancho, problema, giro, solución, cierre), personajes que actúan y se mueven, cámara dinámica (dolly, whip pan, orbit, zoom a la pantalla), cortes cada 2 a 3 segundos, fondo con profundidad y ambiente real. Si una imagen es una pantalla o interfaz, aparece DENTRO de un monitor o celular de la escena, nunca a cuadro completo. No dibujes ningún logotipo ni mascota de la marca (se agrega después). Todo texto en pantalla, corto y dentro de la zona segura (sin el 14% de arriba ni el 35% de abajo).'
+    : 'DIRECCIÓN: escena narrativa con arco (gancho, problema, giro, solución, cierre), cámara dinámica, cortes cada 2 a 3 segundos, personajes que actúan. No dibujes ningún logotipo de la marca (se agrega después). Todo texto en pantalla, corto y dentro de la zona segura (sin el 14% de arriba ni el 35% de abajo).';
   const prompt = txtPlan(body.prompt, 2400) + `
+
+${direccion}
 
 Formato del video: ${formato}. Duración: ${duracion} segundos.`;
   const referencias = {};
