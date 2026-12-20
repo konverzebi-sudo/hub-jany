@@ -1014,12 +1014,16 @@
   .ed-medio-box{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px;margin-top:10px;display:flex;flex-direction:column;gap:10px;}
   .ed-medio-box[hidden]{display:none;}
   /* Producir: elige formato y la imagen se crea aquí mismo con la idea del post */
+  .ed-copy-barra{display:flex;justify-content:flex-end;align-items:center;gap:6px;padding:6px 8px 0;}
+  .ed-copy-barra .btn-guion{padding:4px 8px;}
+  emoji-picker{width:min(340px,86vw);height:340px;--num-columns:8;}
+  .ed-emoji-pop.ed-emoji-full{display:block;padding:0;overflow:hidden;right:8px;top:40px;margin-top:0;}
   .ed-emoji-pop{position:absolute;right:0;top:100%;margin-top:6px;z-index:30;display:grid;grid-template-columns:repeat(8,1fr);gap:2px;padding:10px;background:#fff;border:1px solid var(--line,#E2E2E2);border-radius:16px;box-shadow:0 14px 36px rgba(0,0,0,.18);width:max-content;max-width:92vw;}
   .ed-emoji-op{border:none;background:transparent;font-size:23px;line-height:1;padding:7px;border-radius:10px;cursor:pointer;}
   .ed-emoji-op:hover{background:var(--accent-soft,#F1FFB8);}
   .ed-copy-gen{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin-top:10px;}
   /* Los botones de generar copy van adentro del cuadro de copy, centrados abajo. El borde pasa del cuadro de texto a la caja. */
-  .ed-copy-caja{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:10px;}
+  .ed-copy-caja{position:relative;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:10px;}
   .ed-copy-caja:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px rgba(192,248,0,.25);}
   .ed-form .ed-copy-caja textarea,.ed-form .ed-copy-caja textarea:focus{border:none;box-shadow:none;background:transparent;border-radius:10px 10px 0 0;}
   .ed-copy-caja .ed-copy-gen{margin-top:0;padding:6px 12px 14px;}
@@ -5647,7 +5651,6 @@ function pintarEditor(){
                   <span class="ed-cuadro-vacio" ${draft.miniatura?'hidden':''}><span id="ed-mini-txt">📷 Subir imagen</span><button type="button" class="ed-copy-btn ed-mini-ia" id="ed-mini-ia" ${draft.miniatura?'hidden':''}>✨ Crear miniatura con IA</button></span>
                   <input type="file" accept="image/*" id="ed-mini-file" hidden>
                 </label>
-                <button type="button" class="btn-guion" id="ed-mini-quitar" ${draft.miniatura?'':'hidden'}>Quitar</button>
                 <span class="mode-status" id="ed-mini-ia-st" role="status" aria-live="polite"></span>
               </div>
               <div class="ed-cuadro">
@@ -5670,9 +5673,9 @@ function pintarEditor(){
             </div>
           </div>
           <div class="ed-block">
-            <div class="ed-label-row"><div class="ed-label">✍️ Copy para Publicar: <span class="ed-hint">(escribe aquí la idea y te armo el copy)</span></div>
-              <span class="ed-actions"><button type="button" class="btn-guion" id="ed-emoji" title="Agregar emojis" aria-haspopup="true">😀 Emojis</button><button type="button" class="btn-guion" id="ed-copiar">📋 Copiar</button></span></div>
+            <div class="ed-label-row"><div class="ed-label">✍️ Copy para Publicar: <span class="ed-hint">(escribe aquí la idea y te armo el copy)</span></div></div>
             <div class="ed-copy-caja">
+              <div class="ed-copy-barra"><button type="button" class="btn-guion" id="ed-emoji" title="Agregar emojis" aria-haspopup="true">😀 Emojis</button><button type="button" class="btn-guion ed-copiar-ico" id="ed-copiar" title="Copiar" aria-label="Copiar">📋</button></div>
               <textarea data-ed="caption" rows="8" class="ed-grande" placeholder="Escribe aquí la idea del post (o tu borrador) y dale a Generar copy.">${escHtml(draft.caption)}</textarea>
               <div class="ed-copy-gen">
                 <button type="button" class="ed-copy-btn${draft.copyIA?' usado':''}" data-copy-canal="redes">✨ Generar copy para redes</button>
@@ -5837,6 +5840,17 @@ async function crearMiniaturaIA(btn){
   }finally{
     window.__jnPensandoEn=null; btn.disabled=false; actualizarPreviewEditor();
   }
+}
+// Menú flotante chico (Editar / Quitar…): items = [[texto, función], …].
+function menuContextual(x,y,items){
+  document.querySelectorAll('.ed-mat-menu').forEach(m=>m.remove());
+  if(!items.length) return;
+  const m=document.createElement('div'); m.className='ed-mat-menu';
+  items.forEach(([t,fn])=>{ const b=document.createElement('button'); b.type='button'; b.textContent=t; b.addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); m.remove(); fn(); }); m.appendChild(b); });
+  document.body.appendChild(m);
+  m.style.left=Math.max(8,Math.min(x,innerWidth-m.offsetWidth-8))+'px';
+  m.style.top=Math.max(8,Math.min(y,innerHeight-m.offsetHeight-8))+'px';
+  setTimeout(()=>document.addEventListener('pointerdown',function f(e){ if(m.contains(e.target)) return; m.remove(); document.removeEventListener('pointerdown',f); }),0);
 }
 // Pinta una vista previa (imagen o video) dentro de un cuadro del editor. src vacío = se quita.
 function vistaEnCuadro(caja, src, esVideo, etiqueta){
@@ -6016,7 +6030,6 @@ function enlazarEditor(ov){
   const refMini=()=>{
     const img=ov.querySelector('#ed-mini-img');
     img.src=draft.miniatura||''; img.hidden=!draft.miniatura;
-    ov.querySelector('#ed-mini-quitar').hidden=!draft.miniatura;
     ov.querySelector('#ed-mini-txt').textContent='📷 '+(draft.miniatura?'Cambiar imagen':'Subir imagen');
     actualizarPreviewEditor();
   };
@@ -6025,7 +6038,16 @@ function enlazarEditor(ov){
     draft.miniatura=(await comprimirMiniatura(f))||draft.miniatura;
     refMini();
   });
-  ov.querySelector('#ed-mini-quitar').addEventListener('click',()=>{ draft.miniatura=''; refMini(); });
+  // Clic derecho o mantener apretado sobre la miniatura: poner otra o quitarla.
+  { const cm=ov.querySelector('#ed-mini');
+    const menuMini=(x,y)=>{ if(!draft.miniatura) return; menuContextual(x,y,[
+      ['🖼️ Poner otra imagen',()=>ov.querySelector('#ed-mini-file').click()],
+      ['🗑️ Quitar miniatura',()=>{ draft.miniatura=''; refMini(); }]]); };
+    cm.addEventListener('contextmenu',e=>{ if(!draft.miniatura || e.target.closest('button')) return; e.preventDefault(); menuMini(e.clientX,e.clientY); });
+    let tp=null;
+    cm.addEventListener('pointerdown',e=>{ if(!draft.miniatura || e.target.closest('button')) return; const x=e.clientX,y=e.clientY; clearTimeout(tp); tp=setTimeout(()=>{ cm.addEventListener('click',ev=>ev.preventDefault(),{once:true,capture:true}); menuMini(x,y); },600); });
+    ['pointerup','pointerleave','pointercancel','dragstart'].forEach(t=>cm.addEventListener(t,()=>clearTimeout(tp)));
+  }
   ov.querySelector('#ed-mini-ia').addEventListener('click',e=>crearMiniaturaIA(e.currentTarget));
   { // Dos cuadros: tocar para elegir o arrastrar aquí (Miniatura a la izquierda, Material a la derecha).
     const cajaMini=ov.querySelector('#ed-mini'), cajaMat=ov.querySelector('#ed-mat-caja');
@@ -6068,15 +6090,24 @@ function enlazarEditor(ov){
     const EMOJIS=['1️⃣','2️⃣','3️⃣','4️⃣','5️⃣','👉','👇','➡️','✅','❌','⚠️','🔥','💡','🎯','🚀','✨','💰','📈','📌','⏰','💬','📲','🙌','💪','😉','😍','🤯','🤔','👀','❤️','⭐','🏆','📣','🧠','🤖','🛒','📅','🎁','🔑','⬇️'];
     const pop=document.createElement('div'); pop.id='ed-emoji-pop'; pop.className='ed-emoji-pop';
     pop.innerHTML=EMOJIS.map(x=>`<button type="button" class="ed-emoji-op">${x}</button>`).join('');
-    btnEmoji.parentNode.style.position='relative'; btnEmoji.parentNode.appendChild(pop);
+    const caja=btnEmoji.closest('.ed-copy-caja'); caja.appendChild(pop);
     const ta=ov.querySelector('[data-ed="caption"]');
-    pop.addEventListener('click',ev=>{
-      const b=ev.target.closest('.ed-emoji-op'); if(!b||!ta) return;
+    const meter=txt=>{
+      if(!ta) return;
       const a=ta.selectionStart==null?ta.value.length:ta.selectionStart, z=ta.selectionEnd==null?a:ta.selectionEnd;
-      ta.value=ta.value.slice(0,a)+b.textContent+ta.value.slice(z);
-      const pos=a+b.textContent.length; ta.focus(); ta.setSelectionRange(pos,pos);
+      ta.value=ta.value.slice(0,a)+txt+ta.value.slice(z);
+      const pos=a+txt.length; ta.focus(); ta.setSelectionRange(pos,pos);
       ta.dispatchEvent(new Event('input',{bubbles:true}));
-    });
+    };
+    pop.addEventListener('click',ev=>{ const b=ev.target.closest('.ed-emoji-op'); if(b) meter(b.textContent); });
+    // Todos los emojis con buscador en español (se carga al abrir por primera vez); si no hay internet, queda la lista corta.
+    import('https://cdn.jsdelivr.net/npm/emoji-picker-element@1/index.js').then(()=>{
+      if(!pop.isConnected) return;
+      const pk=document.createElement('emoji-picker'); pk.setAttribute('locale','es');
+      pk.setAttribute('data-source','https://cdn.jsdelivr.net/npm/emoji-picker-element-data@1/es/cldr/data.json');
+      pk.addEventListener('emoji-click',ev=>meter(ev.detail.unicode||''));
+      pop.className='ed-emoji-pop ed-emoji-full'; pop.innerHTML=''; pop.appendChild(pk);
+    }).catch(()=>{});
     const cerrar=ev=>{ if(!pop.contains(ev.target)){ pop.remove(); document.removeEventListener('click',cerrar); } };
     setTimeout(()=>document.addEventListener('click',cerrar),0);
   });
