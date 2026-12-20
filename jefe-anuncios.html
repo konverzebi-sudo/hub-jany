@@ -536,6 +536,10 @@
   .pm-mat-vacio{font-family:'Barlow',sans-serif;font-size:15px;color:var(--text-dim);}
   .pm-mat-vista{position:absolute;inset:0;pointer-events:none;background:#F6F7F1;}
   .pm-mat-vista img,.pm-mat-vista video{width:100%;height:100%;object-fit:contain;display:block;}
+    .pm-mat-vistas{position:absolute;inset:0;display:flex;gap:6px;padding:6px;pointer-events:none;background:#F6F7F1;}
+  .pm-mat-vistas .pm-mat-vista{position:relative;inset:auto;flex:1 1 0;min-width:0;height:100%;border-radius:10px;overflow:hidden;background:#000;}
+  .pm-mat-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.92);color:#1A1A1A;display:flex;align-items:center;justify-content:center;font-size:14px;padding-left:2px;}
+  .pm-mat-caja:has(.pm-mat-vistas) .pm-mat-lista,.pm-mat-caja:has(.pm-mat-vistas) .pm-mat-add{display:none;}
   .pm-mat-tag{position:absolute;left:8px;bottom:8px;background:rgba(15,14,12,.78);color:#fff;font:600 12px 'Barlow',sans-serif;border-radius:999px;padding:3px 10px;}
   .pm-mat-add{display:flex;gap:8px;align-items:center;width:100%;}
   .pm-mat-caja .pm-mat-add{max-width:460px;cursor:auto;}
@@ -4372,6 +4376,18 @@ function pmVistaFalla(img){
   } else if(img.dataset.respaldo){ const r = img.dataset.respaldo; img.dataset.respaldo = ''; img.src = r; }
   else if(v) v.remove();
 }
+function vistaDeLink(l){
+  const m = l ? infoMaterial(l.url) : null;
+  if(m && m.tipo==='img') return { src:m.src, video:false };
+  if(m && m.tipo==='video') return { src:m.src, video:true };
+  if(m && m.thumb) return { src:m.thumb, video:false };
+  if(l && l.vista) return { src:l.vista, video:false };
+  return null;
+}
+// Todo el material del anuncio (se acumula: una imagen y un video, etc.), del más nuevo al más viejo.
+function vistasTodoMaterial(item){
+  return linksConUrl(item).map(l=>{ const v = vistaDeLink(l); return v ? Object.assign({ respaldo:l.vista||'' }, v) : null; }).filter(Boolean).slice(0,4);
+}
 function vistaSoloMaterial(item){
   const l = linkVista(item); const m = l ? infoMaterial(l.url) : null;
   if(m && m.tipo==='img') return { src:m.src, video:false };
@@ -4471,7 +4487,9 @@ function pintarLinks(item, modal){
     const corto = (l.url||'').replace(/^https?:[/][/](www[.])?/,'').slice(0,46);
     return `<div class="pm-mat-fila"><span class="pm-mat-et">${escHtml(nombreLink(l,i))}</span><a href="${escHtml(linkHref(l.url))}" target="_blank" rel="noopener">${escHtml(corto)}</a></div>`;
   }).join('');
-  const vistaMat = vm ? `<span class="pm-mat-vista" aria-hidden="true">${vm.video?`<video src="${escHtml(vm.src)}" muted playsinline preload="metadata" onerror="this.closest('.pm-mat-vista').remove()"></video>`:`<img src="${escHtml(vm.src)}" alt="" referrerpolicy="no-referrer" data-respaldo="${escHtml((linkVista(item)||{}).vista||'')}" onerror="pmVistaFalla(this)">`}<span class="pm-mat-tag">Clic derecho para editar</span></span>` : '';
+  const vms = vistasTodoMaterial(item);
+  const tile = v=>`<span class="pm-mat-vista" aria-hidden="true">${v.video?`<video src="${escHtml(v.src)}" muted playsinline preload="metadata" onerror="this.closest('.pm-mat-vista').remove()"></video>`:`<img src="${escHtml(v.src)}" alt="" referrerpolicy="no-referrer" data-respaldo="${escHtml(v.respaldo)}" onerror="pmVistaFalla(this)">`}${v.video?'<span class="pm-mat-play">▶</span>':''}</span>`;
+  const vistaMat = vms.length ? `<span class="pm-mat-vistas${vms.length>1?' varios':''}">${vms.map(tile).join('')}<span class="pm-mat-tag">Clic derecho para editar</span></span>` : '';
   box.innerHTML = `<div class="pm-dos">
     <div class="pm-dos-col">
       <div class="pm-mat-t">Miniatura <span>(se ve en Próximos posts)</span></div>
