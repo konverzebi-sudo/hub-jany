@@ -6,7 +6,8 @@
      · «De tu material guardado» abre las carpetas del Drive:
          data-em="img": el archivo entra al mismo input como si se hubiera subido (solo para la IA, no se guarda otra vez).
          data-em="link": el input recibe el evento «em-elegido» (detail = { id, url, titulo, esImagen, mini }) para usar el
-         mismo link del Drive; nada se vuelve a subir. */
+         mismo link del Drive; nada se vuelve a subir. Se pueden marcar varios: llega un «em-elegido» por archivo
+         (detail.indice, detail.total, detail.ultimo). */
 (function () {
   'use strict';
   if (window.elegirMaterial) return;
@@ -32,6 +33,14 @@
       '.emt-it:active{transform:scale(.98)}' +
       '.emt-th{aspect-ratio:1/1;background:#E4E6DB;display:flex;align-items:center;justify-content:center;font-size:34px;overflow:hidden}' +
       '.emt-th img{width:100%;height:100%;object-fit:cover;display:block}' +
+      '.emt-it{position:relative}' +
+      '.emt-it.emt-sel{border-color:#0F0E0C;box-shadow:0 0 0 3px #C9F507}' +
+      '.emt-chk{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:50%;background:#fff;border:2px solid #C9C9BD;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800;color:transparent}' +
+      '.emt-sel .emt-chk{background:#C9F507;border-color:#0F0E0C;color:#0F0E0C}' +
+      '.emt-pie{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:14px 24px;border-top:1px solid #E4E6DB;background:#fff;border-radius:0 0 20px 20px}' +
+      '.emt-pie span{font-size:14.5px;color:#5D6055}' +
+      '.emt-usar{font-family:"Barlow",system-ui,sans-serif;font-weight:800;font-size:16px;min-height:44px;padding:8px 22px;border-radius:999px;border:0;background:#C9F507;color:#0F0E0C;cursor:pointer;box-shadow:0 3px 0 #8FAE00}' +
+      '.emt-usar[disabled]{opacity:.45;cursor:default;box-shadow:none}' +
       '.emt-tx{padding:8px 10px 10px}' +
       '.emt-or{display:inline-block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;background:#C9F507;border-radius:6px;padding:1px 6px;margin-bottom:4px}' +
       '.emt-ti{font-size:13.5px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}' +
@@ -89,6 +98,7 @@
         '<div class="emt-head"><h2 id="emt-t">Elige de <span>tu material</span></h2><button type="button" class="emt-x" aria-label="Cerrar">✕</button></div>' +
         '<div class="emt-filtros" role="tablist" aria-label="Carpetas"></div>' +
         '<div class="emt-grid"><p class="emt-vacio">⏳ Abriendo tus carpetas…</p></div>' +
+        (op.multiple ? '<div class="emt-pie"><span class="emt-cuenta">Toca los archivos que quieras usar</span><button type="button" class="emt-usar" disabled>Usar</button></div>' : '') +
       '</div>';
     var antes = document.activeElement;
     function cerrar() { document.removeEventListener('keydown', teclas, true); fondo.remove(); if (antes && antes.focus) antes.focus(); }
@@ -101,6 +111,13 @@
     var cajaF = fondo.querySelector('.emt-filtros'), grid = fondo.querySelector('.emt-grid');
     var acepta = op.acepta || function () { return true; };
     var N = null, areas = [], actual = null, archivos = [];
+    var sel = {}, orden = [];   // elegidos (en el orden en que se tocaron); se conservan al cambiar de carpeta
+    function pintarPie() {
+      var b = fondo.querySelector('.emt-usar'), t = fondo.querySelector('.emt-cuenta'); if (!b) return;
+      var n = orden.length; b.disabled = !n;
+      b.textContent = n > 1 ? 'Usar ' + n + ' archivos' : 'Usar';
+      t.textContent = n ? n + (n === 1 ? ' elegido' : ' elegidos') + ' · puedes seguir tocando más o cambiar de carpeta' : 'Toca los archivos que quieras usar';
+    }
     function mensaje(html) { grid.innerHTML = '<p class="emt-vacio">' + html + '</p>'; }
     function pintarCarpetas() {
       cajaF.innerHTML = areas.map(function (a) {
@@ -120,7 +137,7 @@
         if (!archivos.length) return mensaje('No hay archivos que sirvan aquí en «' + esc(actual.t) + '». Prueba otra carpeta.');
         grid.innerHTML = archivos.map(function (f, i) {
           var src = N.miniGrande(f, 400), vid = /^video\//.test(f.mimeType || '');
-          return '<button type="button" class="emt-it" data-i="' + i + '" title="Usar este archivo">' +
+          return '<button type="button" class="emt-it' + (op.multiple && sel[f.id] ? ' emt-sel' : '') + '" data-i="' + i + '" title="' + (op.multiple ? 'Marcar este archivo' : 'Usar este archivo') + '"' + (op.multiple ? ' aria-pressed="' + !!sel[f.id] + '"' : '') + '>' + (op.multiple ? '<span class="emt-chk" aria-hidden="true">✓</span>' : '') +
             '<span class="emt-th">' + (src ? '<img src="' + esc(src) + '" alt="" loading="lazy" referrerpolicy="no-referrer" data-i="' + i + '">' : (vid ? '🎬' : '🖼️')) + '</span>' +
             '<span class="emt-tx">' + (vid ? '<span class="emt-or">Video</span>' : '') + '<span class="emt-ti">' + esc(f.name) + '</span></span></button>';
         }).join('');
@@ -148,8 +165,21 @@
       if (e.target.closest('[data-conectar]')) { N.conectar().then(cargar).catch(function () { mensaje('No se pudo conectar tu Drive. Intenta de nuevo.'); }); return; }
       var b = e.target.closest('.emt-it'); if (!b) return;
       var f = archivos[+b.dataset.i]; if (!f) return;
+      if (op.multiple) {
+        if (sel[f.id]) { delete sel[f.id]; orden = orden.filter(function (id) { return id !== f.id; }); }
+        else { sel[f.id] = f; orden.push(f.id); }
+        b.classList.toggle('emt-sel', !!sel[f.id]); b.setAttribute('aria-pressed', String(!!sel[f.id]));
+        pintarPie(); return;
+      }
       cerrar();
       if (typeof op.onElegir === 'function') op.onElegir(f, N);
+    });
+    var bUsar = fondo.querySelector('.emt-usar');
+    if (bUsar) bUsar.addEventListener('click', function () {
+      var fs = orden.map(function (id) { return sel[id]; }).filter(Boolean); if (!fs.length) return;
+      cerrar();
+      if (typeof op.onElegirVarios === 'function') op.onElegirVarios(fs, N);
+      else fs.forEach(function (f) { if (typeof op.onElegir === 'function') op.onElegir(f, N); });
     });
     conNube().then(function (nube) {
       N = nube; areas = N.areasOrdenadas(); actual = areas[0];
@@ -184,7 +214,11 @@
     fondo.querySelector('[data-op="mat"]').addEventListener('click', function () {
       cerrar();
       var modo = input.getAttribute('data-em');
-      window.elegirMaterial({ acepta: aceptaDe(input), onElegir: function (f, N) { entregar(input, f, N, modo); } });
+      window.elegirMaterial({
+        acepta: aceptaDe(input), multiple: modo === 'link' || input.multiple,
+        onElegir: function (f, N) { entregar(input, f, N, modo); },
+        onElegirVarios: function (fs, N) { entregarVarios(input, fs, N, modo); }
+      });
     });
     var bLink = fondo.querySelector('[data-op="link"]');
     if (bLink) bLink.addEventListener('click', function () {
@@ -208,11 +242,12 @@
     if (!el) { el = document.createElement('div'); el.id = 'emt-aviso'; el.setAttribute('role', 'status'); el.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147482100;background:#0F0E0C;color:#fff;border-radius:999px;padding:10px 18px;font:600 14px Barlow,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3)'; document.body.appendChild(el); }
     el.textContent = t; el.hidden = !t;
   }
-  function entregar(input, f, N, modo) {
+  function entregar(input, f, N, modo, pos) {
+    pos = pos || { indice: 0, total: 1 };
     var esImg = /^image\//.test(f.mimeType || '');
     avisoFlotante('⏳ Trayendo «' + f.name + '» de tu Drive…');
     if (modo === 'link') {
-      var it = { id: f.id, url: N.linkDe(f.id), titulo: f.name, esImagen: esImg, mini: '' };
+      var it = { id: f.id, url: N.linkDe(f.id), titulo: f.name, esImagen: esImg, mini: '', indice: pos.indice, total: pos.total, ultimo: pos.indice === pos.total - 1 };
       var listo = esImg ? N.bajarBlob(f.id).then(miniDe).then(function (m) { it.mini = m; }).catch(function () {}) : Promise.resolve();
       return listo.then(function () {
         avisoFlotante('');
@@ -226,6 +261,20 @@
       input.files = dt.files;
       input.dispatchEvent(new Event('change', { bubbles: true }));
     }).catch(function () { avisoFlotante('⚠️ No pude traer el archivo. Intenta de nuevo.'); setTimeout(function () { avisoFlotante(''); }, 3500); });
+  }
+  // Varios archivos de una vez: como links (uno por uno, en orden) o como archivos juntos en el mismo input (si acepta varios).
+  function entregarVarios(input, fs, N, modo) {
+    if (modo === 'link') {
+      return fs.reduce(function (p, f, i) { return p.then(function () { return entregar(input, f, N, modo, { indice: i, total: fs.length }); }); }, Promise.resolve());
+    }
+    var lista = input.multiple ? fs : fs.slice(0, 1);
+    avisoFlotante('⏳ Trayendo ' + lista.length + (lista.length === 1 ? ' archivo' : ' archivos') + ' de tu Drive…');
+    Promise.all(lista.map(function (f) { return N.bajarBlob(f.id).then(function (blob) { return new File([blob], f.name, { type: f.mimeType || blob.type }); }); })).then(function (files) {
+      avisoFlotante('');
+      var dt = new DataTransfer(); files.forEach(function (x) { dt.items.add(x); });
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }).catch(function () { avisoFlotante('⚠️ No pude traer los archivos. Intenta de nuevo.'); setTimeout(function () { avisoFlotante(''); }, 3500); });
   }
   document.addEventListener('click', function (e) {
     var input = e.target;
