@@ -1257,7 +1257,7 @@ async function handleHiggsfield(req, res, body) {
       salida.video = url;
     }
     if (d.status === 'failed') salida.error = 'No se pudo hacer el video. No se cobraron créditos. Prueba con otro prompt u otras imágenes.';
-    if (d.status === 'nsfw') salida.error = 'El video no pasó la revisión de contenido. No se cobraron créditos.';
+    if (d.status === 'nsfw') salida.error = 'El generador de video rechazó este pedido por su revisión de contenido (a veces se equivoca con fotos de personas o rostros). No se cobraron créditos. Prueba otra vez con otras fotos o sin fotos, o cambia el prompt y evita gente en primer plano.';
     return res.status(200).json(salida);
   }
 

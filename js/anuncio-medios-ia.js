@@ -233,7 +233,7 @@
             fallas = 0;
             if (s.error) throw err(s.error, true);
             if (s.estado === 'completed' && s.video) { progreso(v.out, 0, 'completed', 100); return s.video; }
-            if (s.estado === 'nsfw') throw err('El video no pasó la revisión de contenido. No se cobraron créditos.', false);
+            if (s.estado === 'nsfw') throw err('El generador de video rechazó este pedido por su revisión de contenido (a veces se equivoca con fotos de personas o rostros). No se cobraron créditos. Prueba otra vez con otras fotos o sin fotos, o cambia el prompt y evita gente en primer plano.', false);
             if (s.estado === 'failed' || s.estado === 'canceled') throw err('No se pudo hacer el video. No se cobraron créditos.', false);
             progreso(v.out, Date.now() - inicio, s.estado);
             return vuelta();
