@@ -2813,7 +2813,7 @@ async function piezasParaMapa(){
       if(!mini) mini = c.miniatura || '';
       if(!mini){ try{ const l = linksConUrl(c).find(x=>x.vista); if(l) mini = l.vista; }catch(e){} }
       if(!mini){ try{ const v = vistaMaterialAnuncio(c); if(v && !v.video) mini = v.src; }catch(e){} }
-      return { id:c.id, titulo:c.titulo||c.hook||'', fase:c.etapa||'', extra: etiqueta[c.formato]||c.formato||'',
+      return { id:c.id, titulo:c.titulo||c.hook||'', fase:c.etapa||'', extra: formatosDe(c).map(f=>etiqueta[f]||f).join(' + ')||c.formato||'',
         estado:c.estado||'idea', fecha:c.fecha||'', miniatura:mini, producto:c.producto_id||'' };
     });
   let contenido = [], historias = [];
@@ -4175,7 +4175,7 @@ function pintarPreviewPost(item){
 
   const lv = linkVista(item);
   const mi = infoMaterial(lv && lv.url);
-  const claveMedia = (lv ? lv.url.trim() : '') + '|' + est + '|' + (item.formato || '');
+  const claveMedia = (lv ? lv.url.trim() : '') + '|' + est + '|' + (formatosDe(item).join(',') || '');
   if(box.dataset.media !== claveMedia){
     box.dataset.media = claveMedia;
     let capa = '';
@@ -4192,7 +4192,7 @@ function pintarPreviewPost(item){
     const media = box.querySelector('.adp-media');
     media.dataset.f = item.formato || 'reel';
     media.style.setProperty('--a', gr[0]); media.style.setProperty('--b', gr[1]);
-    media.innerHTML = `${mi && mi.tipo!=='link' ? '' : `<span class="pm-ico">${FORMATO_ICO[item.formato]||'🎬'}</span>`}${capa}<span class="pchip">${escHtml(item.formato||'reel')}</span>`;
+    media.innerHTML = `${mi && mi.tipo!=='link' ? '' : `<span class="pm-ico">${FORMATO_ICO[item.formato]||'🎬'}</span>`}${capa}<span class="pchip">${escHtml(formatosDe(item).join(' + '))}</span>`;
     box.querySelector('.pm-hint').innerHTML = !mi
       ? (lv ? 'No pude leer este link: revisa que sea una dirección completa (empieza con https://).' : '')
       : (mi.tipo==='link'
@@ -4862,17 +4862,33 @@ function pintarPiezas(item, modal){
 // Formato (Reel / Imagen / Carrusel): al elegir uno, los demás se ocultan. Para cambiarlo se pica el mismo formato
 // (lleva ▾) y vuelven a salir las opciones; así junto quedan los iconos de las redes.
 const formatoCambiar = new Set();
+// Una pieza puede tener varios formatos (ej. Reel + Imagen). El primero es el principal (item.formato); todos van en item.formatos.
+function formatosDe(item){
+  const l = (Array.isArray(item.formatos)?item.formatos:[]).filter(f=>FORMATOS.includes(f));
+  if(!l.length) l.push(FORMATOS.includes(item.formato) ? item.formato : 'reel');
+  return [...new Set(l)];
+}
 function bindFormatos(item, el){
   const c = el.querySelector('#pm-formatos'); if(!c) return;
-  const cambiando = formatoCambiar.has(item.id);
-  const solo = item.formato && !cambiando;
-  const mostrar = FORMATOS.filter(f => !solo || f===item.formato);
-  c.innerHTML = mostrar.map(f=>`<button type="button" class="pm-pill${item.formato===f?' on':''}" data-formato="${f}"${solo?' aria-haspopup="true" title="Toca para cambiar el formato"':''}>${FORMATO_ICO[f]||''} ${f.charAt(0).toUpperCase()+f.slice(1)}${solo?' <span aria-hidden="true">▾</span>':''}</button>`).join('');
+  const sel = formatosDe(item);
+  const abierto = !item.formato || formatoCambiar.has(item.id);
+  const nom = f=>f.charAt(0).toUpperCase()+f.slice(1);
+  if(!abierto){
+    c.innerHTML = sel.map((f,i)=>`<button type="button" class="pm-pill on" data-formato="${f}" aria-haspopup="true" title="Toca para cambiar o sumar formatos">${FORMATO_ICO[f]||''} ${nom(f)}${i===sel.length-1?' <span aria-hidden="true">▾</span>':''}</button>`).join('');
+    c.querySelectorAll('[data-formato]').forEach(b=>b.addEventListener('click',()=>{
+      formatoCambiar.add(item.id); bindFormatos(item, el); const p = c.querySelector('.pm-pill.on'); if(p) p.focus();
+    }));
+    return;
+  }
+  c.innerHTML = FORMATOS.map(f=>`<button type="button" class="pm-pill${sel.includes(f)?' on':''}" data-formato="${f}" aria-pressed="${sel.includes(f)}">${FORMATO_ICO[f]||''} ${nom(f)}</button>`).join('')
+    + `<button type="button" class="pm-pill" data-listo="1" title="Listo">✓ Listo</button>`;
   c.querySelectorAll('[data-formato]').forEach(b=>b.addEventListener('click',()=>{
-    if(solo){ formatoCambiar.add(item.id); bindFormatos(item, el); const p = c.querySelector('.pm-pill.on'); if(p) p.focus(); return; }
-    item.formato = b.dataset.formato; formatoCambiar.delete(item.id);
+    let l = formatosDe(item); const f = b.dataset.formato;
+    if(l.includes(f)){ if(l.length===1) return; l = l.filter(x=>x!==f); } else l.push(f);
+    item.formatos = l; item.formato = l[0];
     bindFormatos(item, el); scheduleCardsSave(); pintarPreviewPost(item);
   }));
+  c.querySelector('[data-listo]').addEventListener('click',()=>{ formatoCambiar.delete(item.id); bindFormatos(item, el); });
 }
 
 // Dos cajas de referencia para imagen/video: "Formato de referencia" (estilo a imitar) y
