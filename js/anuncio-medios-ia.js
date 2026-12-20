@@ -258,7 +258,7 @@
       var v = enCurso.get(id) || v0;
       if (e.reintentar !== true) { quitarPendiente(v.item, id); v.opts.guardar(); }
       v.out.innerHTML = '<div class="amia-est">⚠️ ' + esc(e.message) + '</div>';
-    }).then(function () { enCurso.delete(id); robot(''); });
+    }).then(function () { var vf = enCurso.get(id) || v0; if (vf.opts && vf.opts.enPreview) vf.opts.enPreview(false); enCurso.delete(id); robot(''); });
   }
   // Pone el logo (o el @) real de la marca encima del video ya hecho (la IA deforma los logos). Devuelve {blob, ext} o null.
   function videoConLogo(url, aviso, cliente) {
@@ -336,7 +336,7 @@
     if (segundos > 15 && !refs.length) { out.textContent = '⚠️ Para más de 15 segundos agrega imágenes: sin imágenes el video llega hasta 15 s.'; return; }
     confirmarCobro(segundos, refs.length).then(function (ok) {
       if (!ok) return;
-      if (btn) btn.disabled = true; robot('Tu video se está haciendo…');
+      if (btn) btn.disabled = true; if (o.enPreview) o.enPreview(true); robot('Tu video se está haciendo…');
       out.innerHTML = '<div class="amia-est">⏳ Enviando tu video…</div>';
       var imagenes = refs.slice(0, 3).map(function (x) { return { mediaType: x.mediaType, data: x.data }; });
       var s = { segundos: segundos };
@@ -348,7 +348,7 @@
           enCurso.set(id, { out: out, item: item, opts: o, segundos: s.segundos, prompt: prompt });
           seguir(id, Date.now());
         })
-        .catch(function (e) { out.innerHTML = '<div class="amia-est">⚠️ ' + esc(e.message) + '</div>'; robot(''); })
+        .catch(function (e) { out.innerHTML = '<div class="amia-est">⚠️ ' + esc(e.message) + '</div>'; if (o.enPreview) o.enPreview(false); robot(''); })
         .then(function () { if (btn) btn.disabled = false; });
     });
   }
@@ -357,7 +357,7 @@
   function reanudarEn(out, o) {
     var lista = o.item.videosPendientes || [];
     if (!lista.length || !out) return;
-    css(); out.hidden = false;
+    css(); out.hidden = false; if (o.enPreview) o.enPreview(true);
     lista.forEach(function (p) {
       var v = enCurso.get(p.id);
       if (v) { v.out = out; v.opts = o; v.item = o.item; return; }
