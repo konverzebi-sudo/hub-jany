@@ -287,7 +287,9 @@
     'elegant-luxury': { t: 'Playfair Display', x: 'Raleway', w: 700, m: false }, 'sporty-dynamic': { t: 'Oswald', x: 'Roboto', w: 700, m: true },
     'varsity-sport': { t: 'Anton', x: 'Barlow', w: 400, m: true }, 'western-rustic': { t: 'Rye', x: 'Roboto Slab', w: 400, m: false },
     'friendly-rounded': { t: 'Quicksand', x: 'Nunito', w: 700, m: false }, 'tech-digital': { t: 'Space Grotesk', x: 'Barlow', w: 700, m: false },
-    'warm-editorial': { t: 'DM Serif Display', x: 'DM Sans', w: 400, m: false }
+    'warm-editorial': { t: 'DM Serif Display', x: 'DM Sans', w: 400, m: false },
+    'retro-script': { t: 'Pacifico', x: 'Nunito', w: 400, m: false }, 'bold-serif': { t: 'Abril Fatface', x: 'Lato', w: 400, m: false },
+    'clean-geometric': { t: 'Poppins', x: 'Inter', w: 700, m: false }
   };
   // Carga la fuente de Google y espera a que esté lista antes de dibujar (si falla, se usa Barlow).
   function cargarFuente(nombre, peso) {
@@ -303,7 +305,7 @@
   // Estilo de marca desde el ADN (brand-book.visual): colores (fondo = el más oscuro, acento = el más vivo) y tipografía elegida.
   // Sin datos guardados: neutros y Barlow, nunca los de otra marca.
   function coloresMarca(cliente) {
-    var base = { fondo: '#0B0B0B', acento: '#FFFFFF', fuente: 'Barlow', texto: 'Barlow', peso: 800, mayus: false };
+    var base = { fondo: '#0B0B0B', acento: '#FFFFFF', fuente: 'Barlow', texto: 'Barlow', peso: 800, mayus: false, tinta: '', botonTxt: '', recto: false, cierre: {} };
     if (!g.storage || !cliente) return Promise.resolve(base);
     return Promise.resolve(g.storage.get(cliente + ':brand-book.visual')).then(function (r) {
       var v = r && r.value ? JSON.parse(r.value) : null, out = Object.assign({}, base);
@@ -312,9 +314,14 @@
         var osc = pal.slice().sort(function (a, b) { return lumin(a) - lumin(b); })[0], viv = pal.slice().sort(function (a, b) { return sat(b) - sat(a); })[0];
         out.fondo = lumin(osc) < 0.3 ? osc : base.fondo; out.acento = viv || base.acento;
       }
-      var f = v && FUENTES_ADN[v.tipografia_combo];
+      // Lo que se eligió a mano en el ADN (Estilo de marca) manda sobre lo deducido.
+      var ro = (v && v.roles) || {}, h6 = function (x) { return /^#[0-9a-f]{6}$/i.test(x || '') ? x : ''; };
+      if (h6(ro.fondo)) out.fondo = ro.fondo; if (h6(ro.acento)) out.acento = ro.acento; out.tinta = h6(ro.texto); out.botonTxt = h6(ro.boton);
+      out.recto = !!(v && v.reglas && v.reglas.boton === 'recto'); out.cierre = (v && v.cierre) || {};
+      var f = v && FUENTES_ADN[v.tipografia_combo], rm = v && v.reglas && v.reglas.mayus;
+      if (rm === 'si') out.mayus = true; else if (rm === 'no') out.mayus = false;
       if (!f) return out;
-      out.fuente = f.t; out.texto = f.x; out.peso = f.w; out.mayus = !!f.m;
+      out.fuente = f.t; out.texto = f.x; out.peso = f.w; if (rm !== 'si' && rm !== 'no') out.mayus = !!f.m;
       return Promise.all([cargarFuente(f.t, f.w), cargarFuente(f.x, 700)]).then(function () { return out; });
     }).catch(function () { return base; });
   }
@@ -336,6 +343,10 @@
     return Promise.all([cargarLogo, coloresMarca(cliente)]).then(function (rs) {
       var logo = rs[0], col = rs[1];
       if (logo === false) return null;
+      var ci = col.cierre || {}; // cierre estándar del ADN: solo rellena lo que el anuncio no trae
+      if (!tx.cta) tx.cta = String(ci.cta || '').trim().slice(0, 40);
+      if (!tx.link) tx.link = String(ci.link || '').trim().replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/$/, '').slice(0, 60);
+      tx.cierreFrase = String(ci.frase || '').trim().slice(0, 80);
       if (aviso) aviso.textContent = '⏳ Poniendo el texto y el logo de tu marca en el video…';
       return fetch(url).then(function (r) { return r.blob(); }).then(function (fuente) {
         var vid = document.createElement('video'); vid.src = URL.createObjectURL(fuente); vid.playsInline = true;
@@ -364,8 +375,8 @@
             txt = may(txt); var ls = renglones(txt, fs), lh = Math.round(fs * 1.15), ph = Math.round(fs * 0.5), ancho = 0;
             c.save(); c.font = PESO + ' ' + fs + 'px ' + FUENTE; ls.forEach(function (l) { ancho = Math.max(ancho, c.measureText(l).width); });
             var w = Math.min(W - 2 * lado, ancho + ph * 2), h = ls.length * lh + ph, x = (W - w) / 2, y = yTop;
-            c.globalAlpha = alfa; c.fillStyle = col.acento; rect(x, y, w, h, Math.round(fs * 0.45)); c.fill();
-            c.fillStyle = lumin(col.acento) > 0.55 ? '#111' : '#fff'; c.textAlign = 'center'; c.textBaseline = 'top';
+            c.globalAlpha = alfa; c.fillStyle = col.acento; rect(x, y, w, h, col.recto ? 0 : Math.round(fs * 0.45)); c.fill();
+            c.fillStyle = col.botonTxt || (lumin(col.acento) > 0.55 ? '#111' : '#fff'); c.textAlign = 'center'; c.textBaseline = 'top';
             ls.forEach(function (l, k) { c.fillText(l, W / 2, y + ph / 2 + k * lh + Math.round(fs * 0.06)); }); c.restore(); return h;
           };
           var logoCaja = function (anchoMax, altoMax) { var lw = anchoMax, lh = Math.round(lw * logo.naturalHeight / logo.naturalWidth); if (lh > altoMax) { lh = altoMax; lw = Math.round(lh * logo.naturalWidth / logo.naturalHeight); } return { w: lw, h: lh }; };
@@ -389,8 +400,9 @@
               var y = Math.round(H * 0.24);
               if (logo) { var cl = logoCaja(Math.round(W * 0.46), Math.round(H * 0.13)); c.drawImage(logo, (W - cl.w) / 2, y, cl.w, cl.h); y += cl.h + Math.round(H * 0.045); }
               else if (p.modo === 'arroba' && p.texto) { var hh = titular(p.texto, y, Math.round(W * 0.07), al); y += hh + Math.round(H * 0.035); }
+              if (tx.cierreFrase) { y += titular(tx.cierreFrase, y, Math.round(W * 0.06), al) + Math.round(H * 0.025); }
               if (tx.cta) { y += pildora(tx.cta, y, Math.round(W * 0.056), al) + Math.round(H * 0.025); }
-              if (tx.link) { c.globalAlpha = al * 0.9; c.fillStyle = lumin(col.fondo) < 0.5 ? '#fff' : '#111'; c.font = '700 ' + Math.round(W * 0.04) + 'px "' + col.texto + '", Barlow, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top'; c.fillText(tx.link, W / 2, y); }
+              if (tx.link) { c.globalAlpha = al * 0.9; c.fillStyle = col.tinta || (lumin(col.fondo) < 0.5 ? '#fff' : '#111'); c.font = '700 ' + Math.round(W * 0.04) + 'px "' + col.texto + '", Barlow, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top'; c.fillText(tx.link, W / 2, y); }
               c.restore();
             }
           };

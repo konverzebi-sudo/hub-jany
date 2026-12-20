@@ -164,11 +164,13 @@ test('Generador: la muestra de letras del ADN va adjunta con los nombres de las 
 });
 
 test('Formatos: las letras del ADN coinciden con las del generador', () => {
-  const fs = require('fs');
-  const api = fs.readFileSync(require('path').join(__dirname, '..', 'api', 'consultor-financiero.js'), 'utf8');
+  const { COMBOS } = require('../api/_lib/marca-estilo');
   for (const [id, [t, x]] of Object.entries(F.LETRAS)) {
-    assert.ok(api.includes(`'${id}': ['${t[0]}', '${x[0]}']`), id);
+    assert.ok(COMBOS[id], id);
+    assert.equal(COMBOS[id].fuente, t[0], id);
+    assert.equal(COMBOS[id].texto, x[0], id);
   }
+  for (const id of Object.keys(COMBOS)) assert.ok(F.LETRAS[id], 'falta en formatos-imagen: ' + id);
 });
 
 test('Carrusel en tres tamaños: cuadrado 1:1, oficial 4:5 (por defecto) e historias 9:16', async () => {

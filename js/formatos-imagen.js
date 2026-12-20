@@ -94,15 +94,18 @@
 
   // Letras del ADN (mismos ids que FONT_COMBOS en ADN.html): [familia, peso, consulta de Google Fonts].
   const LETRAS = {
-    'bold-impact': [['Bebas Neue', 400, 'Bebas+Neue'], ['Inter', 400, 'Inter:wght@400']],
+    'bold-impact': [['Bebas Neue', 400, 'Bebas+Neue'], ['Barlow', 400, 'Barlow:wght@400']],
     'modern-clean': [['Montserrat', 800, 'Montserrat:wght@800'], ['Lato', 400, 'Lato:wght@400']],
     'elegant-luxury': [['Playfair Display', 700, 'Playfair+Display:wght@700'], ['Raleway', 400, 'Raleway:wght@400']],
     'sporty-dynamic': [['Oswald', 700, 'Oswald:wght@700'], ['Roboto', 400, 'Roboto:wght@400']],
     'varsity-sport': [['Anton', 400, 'Anton'], ['Barlow', 400, 'Barlow:wght@400']],
     'western-rustic': [['Rye', 400, 'Rye'], ['Roboto Slab', 400, 'Roboto+Slab:wght@400']],
     'friendly-rounded': [['Quicksand', 700, 'Quicksand:wght@700'], ['Nunito', 400, 'Nunito:wght@400']],
-    'tech-digital': [['Space Grotesk', 700, 'Space+Grotesk:wght@700'], ['Inter', 400, 'Inter:wght@400']],
+    'tech-digital': [['Space Grotesk', 700, 'Space+Grotesk:wght@700'], ['Barlow', 400, 'Barlow:wght@400']],
     'warm-editorial': [['DM Serif Display', 400, 'DM+Serif+Display'], ['DM Sans', 400, 'DM+Sans:wght@400']],
+    'retro-script': [['Pacifico', 400, 'Pacifico'], ['Nunito', 400, 'Nunito:wght@400']],
+    'bold-serif': [['Abril Fatface', 400, 'Abril+Fatface'], ['Lato', 400, 'Lato:wght@400']],
+    'clean-geometric': [['Poppins', 700, 'Poppins:wght@700'], ['Inter', 400, 'Inter:wght@400']],
   };
   // Muestra de las letras reales de la marca (se dibuja aquí con la fuente cargada y se manda como imagen al generador,
   // que no puede instalar fuentes pero así las imita mucho mejor). Una vez por página.
