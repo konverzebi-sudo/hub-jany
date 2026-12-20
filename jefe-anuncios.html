@@ -4390,6 +4390,16 @@ function pmVistaFalla(img){
   } else if(img.dataset.respaldo){ const r = img.dataset.respaldo; img.dataset.respaldo = ''; img.src = r; }
   else if(v) v.remove();
 }
+// El prompt de video para Gemini viene en 2 partes (Gemini hace clips de ~10 s): «=== PARTE 1 DE 2 (0-10 s) ===» … «=== PARTE 2 DE 2 (10-20 s) ===».
+const RE_PARTE_VIDEO = /^[ \t]*=== *PARTE *\d+ *DE *\d+[^\n]*===[ \t]*$/gm;
+function partesVideo(txt){
+  const t = String(txt||'');
+  const idx = []; let m; RE_PARTE_VIDEO.lastIndex = 0;
+  while((m = RE_PARTE_VIDEO.exec(t))) idx.push({ ini:m.index, fin:m.index+m[0].length });
+  if(idx.length < 2) return [t.trim()].filter(Boolean);
+  return idx.map((x,i)=>t.slice(x.fin, i+1<idx.length ? idx[i+1].ini : undefined).trim()).filter(Boolean);
+}
+const promptVideoLimpio = txt => partesVideo(txt).join('\n\n');
 function vistaDeLink(l){
   const m = l ? infoMaterial(l.url) : null;
   if(m && m.tipo==='img') return { src:m.src, video:false };
@@ -4657,7 +4667,9 @@ function videoPanelHtml(item){
       <div class="detail-field pm-vt"><div class="detail-field-head"><label>Tu prompt de video <span class="pm-hint-inline">(edítalo: aquí puedes explicar cómo integrar tus imágenes y todos los detalles)</span></label></div>
       <textarea data-id="${item.id}" data-field="prompt_video" rows="6">${escHtml(item.prompt_video)}</textarea></div>
       <div class="pm-vid-acc pm-vid-go pm-vid-cuatro pm-vo4">
-        <button type="button" class="pm-copiar-gemini" data-copiar-prompt="video">📋 Copiar prompt</button>
+        ${partesVideo(item.prompt_video).length>1
+          ? partesVideo(item.prompt_video).map((_,i)=>`<button type="button" class="pm-copiar-gemini${i?' pm-b-claro':''}" data-copiar-parte="${i}" title="Gemini hace videos de unos 10 segundos: pega cada parte por separado y luego une los clips">📋 Copiar parte ${i+1}</button>`).join('')
+          : `<button type="button" class="pm-copiar-gemini" data-copiar-prompt="video">📋 Copiar prompt</button>`}
         <button type="button" class="pm-copiar-gemini pm-b-claro" data-vid-gemini>↗ Ir a Gemini</button>
         <button type="button" class="pm-copiar-gemini pm-b-claro" data-vid-hacer="actual">🎬 Hacer video</button>
         <button type="button" class="pm-copiar-gemini pm-b-claro" data-vid-mejorar>✨ Mejorar</button>
@@ -4726,10 +4738,11 @@ function bindVideoPanel(item, box){
   // «Ir a Gemini»: copia el prompt y abre Gemini en otra pestaña para pegarlo.
   const ir = p.querySelector('[data-vid-gemini]');
   if(ir) ir.addEventListener('click',()=>{
-    const txt = ((p.querySelector('[data-field="prompt_video"]')||{}).value || item.prompt_video || '').trim();
+    const todo = ((p.querySelector('[data-field="prompt_video"]')||{}).value || item.prompt_video || '').trim();
+    const ps = partesVideo(todo), txt = ps[0] || '';
     if(txt && navigator.clipboard) navigator.clipboard.writeText(txt).catch(()=>{});
     window.open('https://gemini.google.com/app','_blank','noopener');
-    st.textContent = txt ? '✅ Prompt copiado: pégalo en Gemini.' : '';
+    st.textContent = txt ? (ps.length>1 ? '✅ Parte 1 copiada: pégala en Gemini. Cuando termine, vuelve por la parte 2.' : '✅ Prompt copiado: pégalo en Gemini.') : '';
   });
   const mej = p.querySelector('[data-vid-mejorar]');
   if(mej) mej.addEventListener('click',()=>{
@@ -4742,7 +4755,7 @@ function bindVideoPanel(item, box){
   });
   p.querySelectorAll('[data-vid-hacer]').forEach(b=>b.addEventListener('click', async ()=>{
     const n = segs(b);
-    if(b.dataset.vidHacer==='actual'){ hacer(b, item.prompt_video, n); return; }
+    if(b.dataset.vidHacer==='actual'){ hacer(b, promptVideoLimpio(item.prompt_video), n); return; }
     // Desde la cajita: primero se arma el prompt con los segundos elegidos y se muestra para revisarlo (no se cobra todavía).
     b.disabled = true; st.textContent = '⏳ Armando el prompt de tu video…';
     try{
@@ -4906,6 +4919,10 @@ function pintarPiezas(item, modal){
   box.querySelectorAll('[data-copiar-prompt]').forEach(b=>b.addEventListener('click',()=>{
     const t = b.dataset.copiarPrompt;
     copiarConAviso(b, (t==='video' ? item.prompt_video : item.prompt_imagen) || '', '✅ Copiado <span>pégalo en '+(t==='video'?'Gemini':'ChatGPT')+'</span>');
+  }));
+  box.querySelectorAll('[data-copiar-parte]').forEach(b=>b.addEventListener('click',()=>{
+    const i = +b.dataset.copiarParte, ps = partesVideo(item.prompt_video);
+    copiarConAviso(b, ps[i]||'', '✅ Parte '+(i+1)+' copiada <span>pégala en Gemini</span>');
   }));
   box.querySelectorAll('[data-copiar-texto="guion"]').forEach(b=>b.addEventListener('click',()=>copiarConAviso(b, guionComoTexto(item), '✅ Guion copiado')));
 }
