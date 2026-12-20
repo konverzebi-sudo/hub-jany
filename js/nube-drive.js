@@ -421,6 +421,14 @@
       .then(function (f) { return f && f.thumbnailLink ? f.thumbnailLink.replace(/=s\d+$/, '=s640') : ''; })
       .catch(function () { return ''; });
   }
+  // ¿El archivo de Drive es un video? (true / false; null si no se pudo saber)
+  function esVideoDe(id) {
+    if (!tokenOk()) return Promise.resolve(null);
+    return api('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?fields=mimeType')
+      .then(function (r) { return r.json(); })
+      .then(function (f) { return f && f.mimeType ? /^video\//.test(f.mimeType) : null; })
+      .catch(function () { return null; });
+  }
   function bajarBlob(id) {
     return api('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?alt=media').then(function (r) { return r.blob(); });
   }
@@ -779,5 +787,5 @@
   }
 
   if (config()) { try { cargarGis().catch(function () {}); } catch (e) {} }
-  window.JHNube = { nombreRaiz: nombreRaiz, eliminar: eliminar, linkDe: linkDe, usosDe: usosDe, areasOrdenadas: areasOrdenadas, guardarOrden: guardarOrden, hacerAcomodable: hacerAcomodable, miniGrande: miniGrande, montar: montar, migrar: migrar, conectadoAhora: conectadoAhora, yaConecto: yaConecto, renovarSiHaceFalta: renovarSiHaceFalta, listar: listar, bajarBlob: bajarBlob, miniaturaDe: miniaturaDe, subir: subir, descargar: descargar, conectar: conectar, montarExplorador: montarExplorador, CARPETAS: CARPETAS, imagenesDe: imagenesDe, referenciasParaImagen: referenciasParaImagen };
+  window.JHNube = { esVideoDe: esVideoDe, nombreRaiz: nombreRaiz, eliminar: eliminar, linkDe: linkDe, usosDe: usosDe, areasOrdenadas: areasOrdenadas, guardarOrden: guardarOrden, hacerAcomodable: hacerAcomodable, miniGrande: miniGrande, montar: montar, migrar: migrar, conectadoAhora: conectadoAhora, yaConecto: yaConecto, renovarSiHaceFalta: renovarSiHaceFalta, listar: listar, bajarBlob: bajarBlob, miniaturaDe: miniaturaDe, subir: subir, descargar: descargar, conectar: conectar, montarExplorador: montarExplorador, CARPETAS: CARPETAS, imagenesDe: imagenesDe, referenciasParaImagen: referenciasParaImagen };
 })();

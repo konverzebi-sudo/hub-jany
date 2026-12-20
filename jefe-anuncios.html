@@ -1233,7 +1233,7 @@
   <script>window.__focoConfig = { grupos: true, productos366: true, soloCompletos366: true, campanaLocal: true, pagina: 'anuncios' }; // la pastilla de foco también deja elegir un grupo completo</script>
   <script src="/js/jefes-foco.js"></script>
   <script src="/js/nombres-drive.js"></script>
-  <script src="/js/nube-drive.js?v=10"></script>
+  <script src="/js/nube-drive.js?v=11"></script>
   <script src="/js/mapa-campana.js"></script>
   <script>(async function(){
     var BRANDS=window.__hub.marcas({'rancho-seco':{fallback:'Rancho Seco',color:'#F2C230'},'rim':{fallback:'RIM',color:'#F472B6'},'optica-one':{fallback:'Óptica One',color:'#38BDF8'},'jefeshub':{fallback:'JefesHub',color:'#B8F725'}});
@@ -4309,9 +4309,10 @@ function vistaMaterialAnuncio(item){
   return null;
 }
 // Suma un link de material al anuncio y lo deja como el que se ve.
-function agregarMaterialAnuncio(item, url, nombre, mini, vista){
+function agregarMaterialAnuncio(item, url, nombre, mini, vista, esVideo){
   const links = linksDe(item);
   const nuevo = { id:mkLinkId(), nombre:nombre||'Material', url };
+  if(esVideo) nuevo.video = true;   // para mostrar el ▶ de play y distinguir video de imagen
   if(vista || mini) nuevo.vista = vista || mini;   // imagen chica guardada con el link, para verlo aunque el archivo de Drive sea privado
   links.unshift(nuevo); linkVistaId = nuevo.id;
   if(mini && !item.miniatura) item.miniatura = mini;
@@ -4390,8 +4391,8 @@ function vistaDeLink(l){
   const m = l ? infoMaterial(l.url) : null;
   if(m && m.tipo==='img') return { src:m.src, video:false };
   if(m && m.tipo==='video') return { src:m.src, video:true };
-  if(m && m.thumb) return { src:m.thumb, video:false };
-  if(l && l.vista) return { src:l.vista, video:false };
+  if(m && m.thumb) return { src:m.thumb, video:false, play:!!l.video };
+  if(l && l.vista) return { src:l.vista, video:false, play:!!l.video };
   return null;
 }
 // Todo el material del anuncio (se acumula: una imagen y un video, etc.), del más nuevo al más viejo.
@@ -4402,8 +4403,8 @@ function vistaSoloMaterial(item){
   const l = linkVista(item); const m = l ? infoMaterial(l.url) : null;
   if(m && m.tipo==='img') return { src:m.src, video:false };
   if(m && m.tipo==='video') return { src:m.src, video:true };
-  if(m && m.thumb) return { src:m.thumb, video:false };
-  if(l && l.vista) return { src:l.vista, video:false };
+  if(m && m.thumb) return { src:m.thumb, video:false, play:!!l.video };
+  if(l && l.vista) return { src:l.vista, video:false, play:!!l.video };
   return null;
 }
 function enlazarMaterialAnuncio(item, box){
@@ -4434,7 +4435,7 @@ function enlazarMaterialAnuncio(item, box){
   // De tu material guardado: se usa el mismo link de Drive, sin volver a subir nada.
   file.addEventListener('em-elegido', e=>{
     const it = e.detail||{}; e.preventDefault();
-    if(it.url) agregarMaterialAnuncio(item, it.url, it.titulo ? String(it.titulo).replace(/\.[a-z0-9]{2,5}$/i,'').slice(0,40) : 'Material', it.mini, it.mini);
+    if(it.url) agregarMaterialAnuncio(item, it.url, it.titulo ? String(it.titulo).replace(/\.[a-z0-9]{2,5}$/i,'').slice(0,40) : 'Material', it.mini, it.mini, it.esImagen===false);
     if(it.ultimo!==false) mostrarToast((it.total>1) ? '✅ Listo: tomé '+it.total+' archivos de tu material guardado. No se volvió a subir nada.' : '✅ Listo: tomé «'+escHtml(it.titulo||'tu material')+'» de tu material guardado. No se volvió a subir nada.');
   });
   // De tu dispositivo (o arrastrado a un cuadro): se sube a tu Drive (carpeta Anuncios) y queda su link como respaldo.
@@ -4449,7 +4450,7 @@ function enlazarMaterialAnuncio(item, box){
       const r = await N.subir(f, nombreArchivoAnuncio(item)+ext, N.CARPETAS.campana);
       aviso('');
       let vista = ''; try{ vista = /^video\//.test(f.type) ? await fotoDeVideoAnuncio(f) : await miniDeArchivoAnuncio(f); }catch(_){}
-      agregarMaterialAnuncio(item, 'https://drive.google.com/file/d/'+r.id+'/view', 'Material', '', vista);
+      agregarMaterialAnuncio(item, 'https://drive.google.com/file/d/'+r.id+'/view', 'Material', '', vista, /^video\//.test(f.type));
     }catch(err){ aviso('⚠️ No se pudo subir. Conecta tu Drive e intenta de nuevo.'); }
   };
   // De tu dispositivo: una o varias fotos/videos, todos se suman al material.
@@ -4505,6 +4506,20 @@ function enlazarMaterialAnuncio(item, box){
     return it;
   });
 }
+// Material que ya estaba guardado sin saber si es video: se pregunta una vez a Drive para poner el ▶ donde toca.
+const _vdVistos = new WeakSet();
+function detectarVideosMaterial(item, modal){
+  const N = window.JHNube; if(!N || !N.esVideoDe || !N.conectadoAhora || !N.conectadoAhora()) return;
+  const pend = linksConUrl(item).filter(l=>l.video===undefined && !_vdVistos.has(l) && /drive\.google\.com\/file\/d\/([\w-]+)/.test(l.url));
+  pend.forEach(l=>{
+    _vdVistos.add(l);
+    N.esVideoDe(/drive\.google\.com\/file\/d\/([\w-]+)/.exec(l.url)[1]).then(v=>{
+      if(v===null) return;
+      l.video = v;
+      if(v){ scheduleCardsSave(); if(postModalEl && postModalId===item.id) pintarLinks(item, postModalEl); }
+    });
+  });
+}
 function pintarLinks(item, modal){
   const box = (modal||postModalEl).querySelector('#pm-links');
   if(!box) return;
@@ -4515,7 +4530,7 @@ function pintarLinks(item, modal){
     return `<div class="pm-mat-fila"><span class="pm-mat-et">${escHtml(nombreLink(l,i))}</span><a href="${escHtml(linkHref(l.url))}" target="_blank" rel="noopener">${escHtml(corto)}</a></div>`;
   }).join('');
   const vms = vistasTodoMaterial(item);
-  const tile = v=>`<span class="pm-mat-vista" aria-hidden="true">${v.video?`<video src="${escHtml(v.src)}" muted playsinline preload="metadata" onerror="this.closest('.pm-mat-vista').remove()"></video>`:`<img src="${escHtml(v.src)}" alt="" referrerpolicy="no-referrer" data-respaldo="${escHtml(v.respaldo)}" onerror="pmVistaFalla(this)">`}${v.video?'<span class="pm-mat-play">▶</span>':''}</span>`;
+  const tile = v=>`<span class="pm-mat-vista" aria-hidden="true">${v.video?`<video src="${escHtml(v.src)}" muted playsinline preload="metadata" onerror="this.closest('.pm-mat-vista').remove()"></video>`:`<img src="${escHtml(v.src)}" alt="" referrerpolicy="no-referrer" data-respaldo="${escHtml(v.respaldo)}" onerror="pmVistaFalla(this)">`}${(v.video||v.play)?'<span class="pm-mat-play">▶</span>':''}</span>`;
   const vistaMat = vms.length ? `<span class="pm-mat-vistas${vms.length>1?' varios':''}">${vms.map(tile).join('')}</span>` : '';
   box.innerHTML = `<div class="pm-dos">
     <div class="pm-dos-col">
@@ -4538,6 +4553,7 @@ function pintarLinks(item, modal){
     </div>
   </div>`;
   enlazarMaterialAnuncio(item, box);
+  detectarVideosMaterial(item, modal);
 }
 
 // ─── PIEZAS BAJO DEMANDA (guion · caption de WhatsApp · prompt de imagen · prompt de video) ─────
@@ -4696,7 +4712,7 @@ function bindVideoPanel(item, box){
   const textoCon = n=>{ const t=(p.querySelector('.pm-vid-texto')||{}).value||''; return (`Duración del video: ${n} segundos. Debe verse completo de inicio a fin dentro de esos segundos, sin cortes a la mitad.\n\n`+notaZ()+t).trim(); };
   const opts = { item, cliente: CLIENTE_ID, guardar: ()=>scheduleCardsSave(), nombreBase: ()=>nombreArchivoAnuncio(item),
     agregarLink: (url, nombre)=>{
-      linksDe(item).unshift({ id:mkLinkId(), nombre, url }); sincronizarLinkPrincipal(item); scheduleCardsSave();
+      linksDe(item).unshift({ id:mkLinkId(), nombre, url, video:true }); sincronizarLinkPrincipal(item); scheduleCardsSave();
       if(postModalEl && postModalId===item.id){ linkVistaId=''; pintarLinks(item, postModalEl); pintarPreviewPost(item); }
     } };
   const hacer = (btn, prompt, n)=>{ if(window.AnuncioMediosIA && AnuncioMediosIA.video) AnuncioMediosIA.video.hacer(out, btn, opts, prompt, n, imgs()); };
@@ -4826,7 +4842,7 @@ function pintarPiezas(item, modal){
     guardar: ()=>scheduleCardsSave(),
     nombreBase: ()=>nombreArchivoAnuncio(item),
     agregarLink: (url, nombre)=>{
-      linksDe(item).unshift({ id:mkLinkId(), nombre, url }); sincronizarLinkPrincipal(item); scheduleCardsSave();
+      linksDe(item).unshift(Object.assign({ id:mkLinkId(), nombre, url }, h.dataset.medios==='video' ? { video:true } : {})); sincronizarLinkPrincipal(item); scheduleCardsSave();
       if(postModalEl && postModalId===item.id){ linkVistaId=''; pintarLinks(item, postModalEl); pintarPreviewPost(item); }
     },
   }));
