@@ -300,7 +300,8 @@
   .pthumb-play.sin{padding-left:0;font-size:24px;}
   .pthumb-red{position:absolute;right:8px;bottom:8px;z-index:2;background:#1A1A1A;color:#fff;font:800 10.5px 'Barlow',sans-serif;letter-spacing:.04em;text-transform:uppercase;padding:5px 10px;border-radius:100px;max-width:calc(100% - 16px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .pthumb-img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center;background:#000;}
-  .pthumb-frame{border:0;pointer-events:none;background:#000;}
+  /* El reproductor de Drive se arma solo y tiene un ancho mínimo: se dibuja a tamaño de celular (480×854) y se encoge (--k, lo calcula el script) para que el video quede completo y centrado. */
+  .pthumb-frame{border:0;pointer-events:none;background:#000;inset:auto;left:50%;top:50%;width:480px;height:854px;max-width:none;transform:translate(-50%,-50%) scale(var(--k,.57));transform-origin:center;}
   .pthumb .pchip,.pthumb .pthumb-etapa{z-index:1;}
   .pchip{position:absolute;top:10px;left:10px;background:#fff;border-radius:100px;padding:3px 11px;font-size:12.5px;font-weight:700;color:#1A1A1A;text-transform:capitalize;}
   .pthumb-etapa{position:absolute;top:8px;right:8px;z-index:2;font-size:11.5px;padding:3px 9px;}
@@ -536,8 +537,9 @@
   .pm-mat-vacio{font-family:'Barlow',sans-serif;font-size:15px;color:var(--text-dim);}
   .pm-mat-vista{position:absolute;inset:0;pointer-events:none;background:#F6F7F1;}
   .pm-mat-vista img,.pm-mat-vista video{width:100%;height:100%;object-fit:contain;display:block;}
-    .pm-mat-vistas{position:absolute;inset:0;display:flex;gap:6px;padding:6px;pointer-events:none;background:#F6F7F1;}
-  .pm-mat-vistas .pm-mat-vista{position:relative;inset:auto;flex:1 1 0;min-width:0;height:100%;border-radius:10px;overflow:hidden;background:#000;}
+    .pm-mat-vistas{position:absolute;inset:0;display:flex;gap:6px;padding:6px;pointer-events:none;background:#fff;}
+  .pm-mat-vistas .pm-mat-vista{position:relative;inset:auto;flex:1 1 0;min-width:0;height:100%;border-radius:10px;overflow:hidden;background:#fff;}
+  .pm-mat-vistas .pm-mat-vista video,.pm-mat-vistas .pm-mat-vista img{background:#fff;}
   .pm-mat-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.92);color:#1A1A1A;display:flex;align-items:center;justify-content:center;font-size:14px;padding-left:2px;}
   .pm-mat-caja:has(.pm-mat-vistas) .pm-mat-lista,.pm-mat-caja:has(.pm-mat-vistas) .pm-mat-add{display:none;}
   .pm-mat-tag{position:absolute;left:8px;bottom:8px;background:rgba(15,14,12,.78);color:#fff;font:600 12px 'Barlow',sans-serif;border-radius:999px;padding:3px 10px;}
@@ -4082,6 +4084,14 @@ function marcoPrevia(src){
   f.setAttribute('aria-hidden','true'); f.setAttribute('allow','autoplay'); f.referrerPolicy = 'no-referrer';
   return f;
 }
+// Calcula cuánto se encoge el reproductor de cada tarjeta (según su tamaño) y lo vuelve a calcular si la tarjeta cambia de tamaño.
+(function(){
+  const fijar = b=>{ const k = Math.min(b.clientWidth/480, b.clientHeight/854); if(k>0) b.style.setProperty('--k', k.toFixed(4)); };
+  const ro = window.ResizeObserver ? new ResizeObserver(es=>es.forEach(e=>fijar(e.target))) : null;
+  let t = 0;
+  const barrer = ()=>{ t = 0; document.querySelectorAll('.pthumb').forEach(b=>{ if(!b.querySelector('.pthumb-frame')) return; fijar(b); if(ro && !b.dataset.ro){ b.dataset.ro = '1'; ro.observe(b); } }); };
+  new MutationObserver(()=>{ if(!t) t = requestAnimationFrame(barrer); }).observe(document.documentElement, { childList:true, subtree:true });
+})();
 // Una miniatura que no carga se cambia por el reproductor del link (si lo hay) o se quita; los errores de <img> no burbujean, por eso se escucha en captura.
 document.addEventListener('error',(e)=>{
   const im = e.target;
@@ -4489,7 +4499,7 @@ function pintarLinks(item, modal){
   }).join('');
   const vms = vistasTodoMaterial(item);
   const tile = v=>`<span class="pm-mat-vista" aria-hidden="true">${v.video?`<video src="${escHtml(v.src)}" muted playsinline preload="metadata" onerror="this.closest('.pm-mat-vista').remove()"></video>`:`<img src="${escHtml(v.src)}" alt="" referrerpolicy="no-referrer" data-respaldo="${escHtml(v.respaldo)}" onerror="pmVistaFalla(this)">`}${v.video?'<span class="pm-mat-play">▶</span>':''}</span>`;
-  const vistaMat = vms.length ? `<span class="pm-mat-vistas${vms.length>1?' varios':''}">${vms.map(tile).join('')}<span class="pm-mat-tag">Clic derecho para editar</span></span>` : '';
+  const vistaMat = vms.length ? `<span class="pm-mat-vistas${vms.length>1?' varios':''}">${vms.map(tile).join('')}</span>` : '';
   box.innerHTML = `<div class="pm-dos">
     <div class="pm-dos-col">
       <div class="pm-mat-t">Miniatura <span>(se ve en Próximos posts)</span></div>
