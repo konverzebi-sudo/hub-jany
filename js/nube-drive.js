@@ -217,6 +217,41 @@
       return usos;
     });
   }
+  // Igual que usosDe pero para muchos archivos a la vez (lee el storage una sola vez): { idArchivo: [ {donde, titulo} ] }.
+  function mapaUsos(ids) {
+    var mapa = {};
+    if (!window.storage || !ids.length) return Promise.resolve(mapa);
+    var hub = hubActual();
+    return Promise.all([leerJSON(hub + ':agente-contenido'), leerJSON(hub + ':agente-anuncios')]).then(function (r) {
+      var cont = r[0] || {}, anun = Array.isArray(r[1]) ? r[1] : [];
+      var poner = function (links, donde, titulo) {
+        ids.forEach(function (id) {
+          if (links.some(function (u) { return typeof u === 'string' && u.indexOf(id) >= 0; })) (mapa[id] = mapa[id] || []).push({ donde: donde, titulo: titulo });
+        });
+      };
+      [['contenido', 'Contenido'], ['historias', 'Historias']].forEach(function (t) {
+        (Array.isArray(cont[t[0]]) ? cont[t[0]] : []).forEach(function (p) { if (p) poner(CAMPOS_POST.map(function (c) { return p[c]; }), t[1], p.gancho || 'Sin título'); });
+      });
+      anun.forEach(function (c) {
+        if (c) poner((Array.isArray(c.links) ? c.links : []).map(function (l) { return l && l.url; }).concat(c.link_archivo_final), 'Campañas', c.titulo || 'Sin título');
+      });
+      return mapa;
+    }).catch(function () { return mapa; });
+  }
+  // Pastilla negra abajo de la miniatura con el nombre del anuncio (o post) que usa el archivo.
+  function ponerUsos(fs, cont, attr) {
+    return mapaUsos(fs.map(function (f) { return f.id; })).then(function (mapa) {
+      fs.forEach(function (f) {
+        var us = mapa[f.id]; if (!us || !us.length) return;
+        var card = cont.querySelector('.nube-ex-card[' + attr + '="' + f.id + '"]'), th = card && card.querySelector('.nube-ex-th');
+        if (!th || th.querySelector('.nube-ex-uso')) return;
+        var b = document.createElement('span'); b.className = 'nube-ex-uso';
+        b.textContent = us[0].titulo + (us.length > 1 ? ' +' + (us.length - 1) : '');
+        b.title = us.map(function (u) { return u.donde + ': ' + u.titulo; }).join('\n');
+        th.appendChild(b);
+      });
+    });
+  }
   // Cambia en todos los posts y anuncios el link del archivo viejo por el del nuevo (para que ninguno quede vacío).
   function reemplazarEnPosts(viejo, nuevo) {
     if (!window.storage) return Promise.resolve(0);
@@ -493,6 +528,7 @@
       '.nube-ex-play{position:absolute;inset:0;margin:auto;width:64px;height:64px;border-radius:50%;border:0;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer;display:flex;align-items:center;justify-content:center}' +
       '.nube-ex-play::before{content:"";border-left:18px solid #0F0E0C;border-top:11px solid transparent;border-bottom:11px solid transparent;margin-left:5px}' +
       '.nube-ex-doc{font-size:40px}' +
+      '.nube-ex-uso{position:absolute;right:8px;bottom:8px;max-width:calc(100% - 16px);box-sizing:border-box;background:#0F0E0C;color:#fff;font:700 12px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.03em;border-radius:100px;padding:6px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}' +
       '.nube-ex-rep{position:absolute;top:10px;left:10px;background:#C9F507;color:#0F0E0C;font:700 11px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.04em;border-radius:6px;padding:2px 7px}' +
       '.nube-ex-nom2{font:500 13px/1.3 Barlow,sans-serif;color:#0F0E0C;padding:0 4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}' +
       '.nube-ex-tam2{font:500 12px Barlow,sans-serif;color:#5D6055;padding:0 4px}' +
@@ -608,7 +644,7 @@
         .catch(function () { th.innerHTML = '<span class="nube-ex-doc">🖼️</span>'; });
     }
     function pintarArchivo(th, f, u, comoVideo) {
-      var rep = th.querySelector('.nube-ex-rep'); rep = rep ? rep.outerHTML : '';
+      var rep = ''; th.querySelectorAll('.nube-ex-rep,.nube-ex-uso').forEach(function (x) { rep += x.outerHTML; });
       th.innerHTML = (comoVideo ? '<video src="' + u + '" controls autoplay playsinline></video>' : '<img src="' + u + '" alt="">') + rep;
     }
     function tarjetaHTML(f, repetido) {
@@ -631,6 +667,7 @@
         var reps = fs.filter(function (f) { return f.md5Checksum && cuenta[f.md5Checksum] > 1; }).length;
         aviso(fs.length ? (reps ? 'Tienes ' + reps + ' archivos repetidos: los marqué para que puedas limpiar.' : '') : 'Esta carpeta está vacía.');
         lista.innerHTML = fs.map(function (f) { return tarjetaHTML(f, f.md5Checksum && cuenta[f.md5Checksum] > 1); }).join('');
+        ponerUsos(fs, lista, 'data-id');
         lista.querySelectorAll('img[data-falla]').forEach(function (im) {
           var card = im.closest('.nube-ex-card'), f = porId(card.dataset.id);
           var falla = function () { if (im.dataset.falla === 'bajar') bajarVista(im.parentNode, f, false); else im.remove(); };
@@ -658,6 +695,7 @@
             '<div class="nube-ex-nom2" title="' + esc(f.name) + '">' + esc(f.name) + '</div><div class="nube-ex-tam2">' + tamano(f.size) + '</div>' +
             '<div class="nube-ex-acc"><button type="button" class="nube-ex-bajar nube-ex-vmover">Es de ' + esc(hub) + '</button></div></div>';
         }).join('') + '</div>';
+      ponerUsos(vieja.archivos, cont, 'data-vid');
     }
     function cargarVieja() {
       vieja = { id: null, archivos: [] }; pintarVieja();
