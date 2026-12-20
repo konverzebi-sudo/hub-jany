@@ -619,6 +619,16 @@
   .adp-copy.vacio{color:#9A9A9A;font-style:italic;}
   .adp-media{position:relative;aspect-ratio:4/5;max-height:460px;width:100%;background:linear-gradient(160deg,var(--a,#FFE3E3),var(--b,#F4A0A0));display:flex;align-items:center;justify-content:center;overflow:hidden;}
   .adp-media .pchip{z-index:2;}
+  /* Mientras se hace el video: en la vista previa sale «Diseñando…» con el robot y el círculo, igual que al hacer una imagen. */
+  .adp-carga{position:absolute;inset:0;z-index:1;background:linear-gradient(110deg,#1A1626 30%,#2C2640 50%,#1A1626 70%);background-size:220% 100%;animation:adpBrillo 1.4s linear infinite;}
+  @keyframes adpBrillo{to{background-position:-120% 0;}}
+  .adp-carga-txt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#C9F507;font:800 14px 'Inter Tight',sans-serif;text-align:center;padding:0 12px;}
+  .adp-carga-txt .jnp.jnp-en-contenedor{position:static;transform:none;left:auto;bottom:auto;margin:0;max-width:92%;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;flex-direction:column;animation:none;pointer-events:none;order:-1;}
+  .adp-carga-txt .jnp svg{width:76px;height:auto;background:none;border-radius:0;padding:0;filter:drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) drop-shadow(0 2px 0 #fff) drop-shadow(0 -2px 0 #fff) drop-shadow(1.5px 1.5px 0 #fff) drop-shadow(-1.5px -1.5px 0 #fff) drop-shadow(1.5px -1.5px 0 #fff) drop-shadow(-1.5px 1.5px 0 #fff);}
+  .adp-carga-txt .jnp .jnp-txt{display:none;}
+  .adp-spin{order:1;width:34px;height:34px;border-radius:50%;border:4px solid rgba(201,245,7,.25);border-top-color:#C9F507;animation:adpGira .8s linear infinite;}
+  @keyframes adpGira{to{transform:rotate(360deg);}}
+  @media (prefers-reduced-motion:reduce){.adp-carga{animation:none;}}
   /* Reel: marco vertical 9:16 y el video/imagen se ve COMPLETO (sin recortar arriba ni abajo). */
   .adp-media[data-f="reel"]{aspect-ratio:auto;height:min(560px,56vh);max-height:none;background:#000;}   /* cabe en la pantalla sin tener que bajar; el video queda centrado y completo */
   .adp-media .pm-media{object-fit:contain;}
@@ -1227,7 +1237,7 @@
   <script src="/js/aviso-copy.js" defer></script>
   <script src="/js/marca-logo.js"></script>
   <script src="/js/formatos-imagen.js"></script>
-  <script src="/js/anuncio-medios-ia.js?v=6"></script>
+  <script src="/js/anuncio-medios-ia.js?v=7"></script>
   <script src="/js/pr-zonas.js?v=5"></script>
   <script src="/js/anuncio-producir.js?v=4"></script>
   <script>window.__focoConfig = { grupos: true, productos366: true, soloCompletos366: true, campanaLocal: true, pagina: 'anuncios' }; // la pastilla de foco también deja elegir un grupo completo</script>
@@ -4185,7 +4195,8 @@ function pintarPreviewPost(item){
 
   const lv = linkVista(item);
   const mi = infoMaterial(lv && lv.url);
-  const claveMedia = (lv ? lv.url.trim() : '') + '|' + est + '|' + (formatosDe(item).join(',') || '');
+  const generando = vidGenerando.has(item.id) || (item.videosPendientes||[]).length>0;
+  const claveMedia = (lv ? lv.url.trim() : '') + '|' + est + '|' + (formatosDe(item).join(',') || '') + (generando ? '|gen' : '');
   if(box.dataset.media !== claveMedia){
     box.dataset.media = claveMedia;
     let capa = '';
@@ -4202,6 +4213,7 @@ function pintarPreviewPost(item){
     const media = box.querySelector('.adp-media');
     media.dataset.f = item.formato || 'reel';
     media.style.setProperty('--a', gr[0]); media.style.setProperty('--b', gr[1]);
+    if(generando){ media.innerHTML = `<div class="adp-carga"><span class="adp-carga-txt"><i class="adp-spin"></i>Diseñando tu video…</span></div><span class="pchip">${escHtml(formatosDe(item).join(' + '))}</span>`; box.querySelector('.pm-hint').innerHTML = ''; pintarChipsLinks(item, box); return; }
     media.innerHTML = `${mi && mi.tipo!=='link' ? '' : `<span class="pm-ico">${FORMATO_ICO[item.formato]||'🎬'}</span>`}${capa}<span class="pchip">${escHtml(formatosDe(item).join(' + '))}</span>`;
     box.querySelector('.pm-hint').innerHTML = !mi
       ? (lv ? 'No pude leer este link: revisa que sea una dirección completa (empieza con https://).' : '')
@@ -4640,6 +4652,20 @@ function panelPieza(item, tipo){
 // «Crear prompt», los segundos y «Hacer video». Con prompt ya hecho: se ve, se copia, se mejora y se hace el video.
 const vidAdj = {};          // id del anuncio → [{nombre, esVideo, img:{mediaType,data}}]
 const vidZonas = {};   // fotos de los dos cuadros de material por anuncio (se conservan al repintar el panel)
+const vidGenerando = new Set();   // anuncios cuyo video se está haciendo ahora (la vista previa muestra «Diseñando…»)
+// Aviso del generador de video: al empezar o terminar se repinta la vista previa y el robot sale dentro del cuadro «Diseñando…».
+function enPreviewVideo(item){
+  return on=>{
+    if(on) vidGenerando.add(item.id); else vidGenerando.delete(item.id);
+    if(postModalEl && postModalId===item.id) pintarPreviewPost(item);
+    // El robot de verdad va arriba de la barra de avance (panel de video); en la vista previa se pone una copia suya.
+    if(!on){ window.__jnPensandoEn = null; return; }
+    setTimeout(()=>{
+      const cont = document.querySelector('#pm-preview .adp-carga-txt'), svg = document.querySelector('.amia-robot .jnp svg');
+      if(cont && svg && !cont.querySelector('svg')){ const k = svg.cloneNode(true); k.style.cssText = 'order:-1;width:76px;height:auto;background:none;'; cont.appendChild(k); }
+    }, 400);
+  };
+}
 const vidAsk = new Set();   // anuncios con la cajita abierta aunque ya tengan prompt («Crear de nuevo»)
 const VID_MAX_IMG = 4;
 function vidSegsHtml(){
@@ -4722,7 +4748,7 @@ function bindVideoPanel(item, box){
   const notaZ = ()=>(zonas && PrZonas.hay(zonas)) ? PrZonas.nota(zonas, 4)+'\n\n' : '';
   const segs = btn=>parseInt((btn.closest('.pm-vid-go').querySelector('[data-vid-seg]')||{}).value,10)||5;
   const textoCon = n=>{ const t=(p.querySelector('.pm-vid-texto')||{}).value||''; return (`Duración del video: ${n} segundos. Debe verse completo de inicio a fin dentro de esos segundos, sin cortes a la mitad.\n\n`+notaZ()+t).trim(); };
-  const opts = { item, cliente: CLIENTE_ID, guardar: ()=>scheduleCardsSave(), nombreBase: ()=>nombreArchivoAnuncio(item),
+  const opts = { item, cliente: CLIENTE_ID, guardar: ()=>scheduleCardsSave(), nombreBase: ()=>nombreArchivoAnuncio(item), enPreview: enPreviewVideo(item),
     agregarLink: (url, nombre)=>{
       linksDe(item).unshift({ id:mkLinkId(), nombre, url, video:true }); sincronizarLinkPrincipal(item); scheduleCardsSave();
       if(postModalEl && postModalId===item.id){ linkVistaId=''; pintarLinks(item, postModalEl); pintarPreviewPost(item); }
@@ -4851,7 +4877,7 @@ function pintarPiezas(item, modal){
   if (window.MarcaLogo) MarcaLogo.montar(box.querySelector('#pm-mlogo'), CLIENTE_ID);
   // Diseño con IA aquí mismo: crear la imagen o hacer el video con el prompt del anuncio (como en el Jefe de Contenido).
   if (window.AnuncioMediosIA) box.querySelectorAll('[data-medios]').forEach(h=>AnuncioMediosIA.montar(h, {
-    tipo: h.dataset.medios, item, cliente: CLIENTE_ID,
+    tipo: h.dataset.medios, item, cliente: CLIENTE_ID, enPreview: enPreviewVideo(item),
     guardar: ()=>scheduleCardsSave(),
     nombreBase: ()=>nombreArchivoAnuncio(item),
     agregarLink: (url, nombre)=>{

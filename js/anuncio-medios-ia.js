@@ -45,6 +45,10 @@
       '.amia-res{background:#1A1A1A;border-radius:14px;padding:14px;display:flex;justify-content:center}' +
       '.amia-res img,.amia-res video{max-width:100%;max-height:440px;border-radius:10px;display:block}' +
       '.amia-est{font-size:14px;margin:6px 0}' +
+      '.amia-robot{display:flex;justify-content:flex-start;min-height:0}' +
+      '.amia-robot .jnp.jnp-en-contenedor{position:static;transform:none;left:auto;bottom:auto;margin:0 0 2px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;animation:none;pointer-events:none}' +
+      '.amia-robot .jnp svg{width:64px;height:auto}' +
+      '.amia-robot .jnp .jnp-txt{display:none}' +
       '.amia-barra{height:12px;border-radius:100px;background:#EFEFEA;border:1px solid #1A1A1A;overflow:hidden;margin:8px 0 4px}' +
       '.amia-relleno{height:100%;width:0;background:repeating-linear-gradient(45deg,var(--accent,#C0F800) 0 10px,#d6ff4d 10px 20px);background-size:28px 28px;animation:amiaRaya 1s linear infinite;transition:width .8s}' +
       '@keyframes amiaRaya{to{background-position:28px 0}}' +
@@ -210,11 +214,12 @@
   }
   function progreso(out, transcurrido, est, fijo) {
     var pct = fijo != null ? fijo : Math.min(92, Math.round(92 * (1 - Math.exp(-transcurrido / (7 * 60 * 1000)))));
-    if (!out.querySelector('.amia-barra')) out.innerHTML = '<div class="amia-est" data-t></div><div class="amia-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="amia-relleno"></div></div><small data-p></small>';
+    if (!out.querySelector('.amia-barra')) out.innerHTML = '<div class="amia-robot" data-robot></div><div class="amia-est" data-t></div><div class="amia-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="amia-relleno"></div></div><small data-p></small>';
     var f = frase(pct, est);
     out.querySelector('[data-t]').textContent = f;
     out.querySelector('.amia-relleno').style.width = pct + '%';
     out.querySelector('.amia-barra').setAttribute('aria-valuenow', String(pct));
+    g.__jnPensandoEn = out.querySelector('[data-robot]'); // el robotcito va arriba de la barra, no en un popup
     out.querySelector('[data-p]').textContent = pct + '%' + (fijo == null ? ' · lleva ' + Math.max(1, Math.round(transcurrido / 60000)) + ' min' : '');
     robot(f);
   }
@@ -260,7 +265,7 @@
       var v = enCurso.get(id) || v0;
       if (e.reintentar !== true) { quitarPendiente(v.item, id); v.opts.guardar(); }
       v.out.innerHTML = '<div class="amia-est">⚠️ ' + esc(e.message) + '</div>';
-    }).then(function () { enCurso.delete(id); robot(''); });
+    }).then(function () { var vf = enCurso.get(id) || v0; if (vf.opts && vf.opts.enPreview) vf.opts.enPreview(false); enCurso.delete(id); robot(''); });
   }
   // Pone el logo (o el @) real de la marca encima del video ya hecho (la IA deforma los logos). Devuelve {blob, ext} o null.
   function videoConLogo(url, aviso, cliente) {
@@ -357,8 +362,9 @@
     if (segundos > 15 && !refs.length) { out.textContent = '⚠️ Para más de 15 segundos agrega imágenes: sin imágenes el video llega hasta 15 s.'; return; }
     confirmarCobro(segundos, refs.length).then(function (ok) {
       if (!ok) return;
-      if (btn) btn.disabled = true; robot('Tu video se está haciendo…');
-      out.innerHTML = '<div class="amia-est">⏳ Enviando tu video…</div>';
+      if (btn) btn.disabled = true; if (o.enPreview) o.enPreview(true); robot('Tu video se está haciendo…');
+      out.innerHTML = '<div class="amia-robot" data-robot></div><div class="amia-est">⏳ Enviando tu video…</div>';
+      g.__jnPensandoEn = out.querySelector('[data-robot]');
       var imagenes = refs.slice(0, 3).map(function (x) { return { mediaType: x.mediaType, data: x.data }; });
       var s = { segundos: segundos };
       return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agente: 'diseno-higgsfield', accion: 'enviar', confirmar: true, modo: 'texto', imagenes: imagenes, cliente: o.cliente, prompt: prompt, segundos: s.segundos, formato: '9:16', resolucion: '720p', audio: true }) })
@@ -369,7 +375,7 @@
           enCurso.set(id, { out: out, item: item, opts: o, segundos: s.segundos, prompt: prompt });
           seguir(id, Date.now());
         })
-        .catch(function (e) { out.innerHTML = '<div class="amia-est">⚠️ ' + esc(e.message) + '</div>'; robot(''); })
+        .catch(function (e) { out.innerHTML = '<div class="amia-est">⚠️ ' + esc(e.message) + '</div>'; if (o.enPreview) o.enPreview(false); robot(''); })
         .then(function () { if (btn) btn.disabled = false; });
     });
   }
@@ -378,7 +384,7 @@
   function reanudarEn(out, o) {
     var lista = o.item.videosPendientes || [];
     if (!lista.length || !out) return;
-    css(); out.hidden = false;
+    css(); out.hidden = false; if (o.enPreview) o.enPreview(true);
     lista.forEach(function (p) {
       var v = enCurso.get(p.id);
       if (v) { v.out = out; v.opts = o; v.item = o.item; return; }
