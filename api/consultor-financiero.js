@@ -801,6 +801,16 @@ function tipoDeLamina(n, total) {
 // Tamaños que se pueden pedir (los mismos de js/formatos-imagen.js; 'reel' y 'post' quedan por compatibilidad).
 const IMGGEN_TAMANOS = ['cuadrado', 'post', 'reel', 'historia', 'portada', 'carrusel'];
 
+// Quita el código interno del inicio de un título (VIS3_002_ A_ , CA_01_ , etc.) para que no salga en la imagen.
+function quitarCodigoPieza(t) {
+  let x = (t == null ? '' : String(t)).replace(/\s+/g, ' ').trim();
+  for (let i = 0; i < 3; i++) {
+    const y = x.replace(/^[A-Za-z]{1,6}\d{0,3}_\d{1,4}_?\s*/, '').replace(/^[A-Za-z]{1,2}_\s+/, '').replace(/^[A-Za-z]{1,2}_(?=[A-ZÁÉÍÓÚÑ¿¡])/, '').trim();
+    if (y === x) break;
+    x = y;
+  }
+  return x;
+}
 async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina, forma, marca) {
   // Un carrusel puede ser cuadrado (1:1), el oficial del feed (4:5, por defecto) o de historias (9:16).
   const formaC = tamano === 'carrusel' ? (['cuadrado', 'historia'].includes(forma) ? forma : 'carrusel') : '';
@@ -865,7 +875,9 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina, f
     if (logo) lineas.push(`La última imagen adjunta es el logo REAL de la marca: colócalo pequeño y exactamente igual (sin redibujarlo ni cambiar sus colores) ${mDonde}. La escena es nueva: no copies la composición del logo.`);
     else if (dataLogo) lineas.push(`No dibujes ni inventes un logo: deja un espacio limpio ${mDonde} para pegar el logo real después.`);
   }
-  const titulo = post && (post.titulo || '').toString().trim().slice(0, 90);
+  // El título interno de la pieza suele llevar el código de la publicación (ej. «VIS3_002_ A_ Manejas tu óptica…»):
+  // eso es de uso interno y nunca debe salir escrito en la imagen.
+  const titulo = post && quitarCodigoPieza(post.titulo).slice(0, 90);
   const contexto = post && (post.contexto || '').toString().trim().slice(0, 2500);
   if (titulo) {
     lineas.push(`La imagen es para esta publicación y debe tener relación directa con su tema:\n${contexto || titulo}`);
@@ -876,7 +888,7 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina, f
       lineas.push('Jerarquía del texto: el titular grande y contundente pero sin llenar la lámina (que no ocupe más de un tercio del alto) y la línea de apoyo bastante más chica. Mucho aire alrededor; una sola idea por lámina.');
       if (p.visual) lineas.push(`Idea visual de esta lámina: ${p.visual}`);
       if (p.otras) lineas.push(`Las otras láminas del carrusel dicen: ${p.otras}. Esta no repite su idea ni su acomodo.`);
-    } else if (!lamina || lamina.n === 1) lineas.push(`Incluye como titular, bien legible y sin errores de ortografía, exactamente este texto: «${titulo}».`);
+    } else if (!lamina || lamina.n === 1) lineas.push(`Incluye como titular, bien legible y sin errores de ortografía, exactamente este texto: «${titulo}». Nunca escribas en la imagen códigos, claves ni nombres internos de la publicación (por ejemplo algo como «VIS3_002», «A_», «Ca_»): solo texto que un cliente entienda.`);
     else lineas.push('Los textos van en español, bien legibles y sin errores de ortografía.');
   }
   const sizeFija = vertical ? IMGGEN_SIZE_VERTICAL : IMGGEN_SIZE;
