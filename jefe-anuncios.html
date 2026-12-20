@@ -185,6 +185,26 @@
   .alc-gen{width:100%;height:54px;box-sizing:border-box;border:none;border-radius:100px;background:#1A1A1A;color:#C0F800;font:800 15px 'Inter Tight',sans-serif;cursor:pointer;transition:filter .15s,transform .15s;}
   .alc-gen:hover{filter:brightness(1.25);transform:translateY(-1px);}
   .alc-gen:disabled{opacity:.6;cursor:wait;transform:none;}
+  .alc-gen-fila{display:flex;align-items:center;gap:10px;}
+  .alc-gen-fila .alc-gen{flex:1 1 auto;min-width:0;}
+  .alc-ojo{flex:0 0 auto;width:54px;height:54px;border-radius:50%;border:1.5px solid #E4E6DB;background:#fff;color:#1A1A1A;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .15s,border-color .15s;}
+  .alc-ojo:hover{background:#F4FBD9;border-color:#1A1A1A;}
+  .ia-fondo{position:fixed;inset:0;z-index:3000;background:rgba(16,16,58,.45);display:flex;align-items:center;justify-content:center;padding:24px;}
+  .ia-caja{background:#fff;border-radius:22px;width:min(760px,100%);max-height:calc(100vh - 48px);display:flex;flex-direction:column;box-shadow:0 30px 80px rgba(0,0,0,.35);overflow:hidden;font-family:'Barlow',sans-serif;}
+  .ia-head{padding:20px 24px 8px;}
+  .ia-head h2{margin:0;font:800 22px 'Inter Tight',sans-serif;}
+  .ia-head p{margin:4px 0 0;color:#5D6055;font-size:15px;}
+  .ia-lista{overflow:auto;padding:8px 24px 16px;display:flex;flex-direction:column;gap:6px;}
+  .ia-et{font:800 14px 'Inter Tight',sans-serif;margin:12px 0 4px;color:#4E7A00;text-transform:uppercase;letter-spacing:.04em;}
+  .ia-fila{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid #E4E6DB;border-radius:12px;cursor:pointer;}
+  .ia-fila:hover{background:#F6F7F1;}
+  .ia-fila.ya{opacity:.55;cursor:default;}
+  .ia-fila input{margin-top:3px;width:18px;height:18px;flex:0 0 auto;}
+  .ia-fila b{display:block;font-weight:700;font-size:15px;}
+  .ia-fila small{display:block;color:#5D6055;font-size:13px;margin-top:2px;}
+  .ia-etq{display:inline-block;background:#F1FBCB;color:#4E7A00;border-radius:100px;padding:1px 8px;font:700 11.5px 'Barlow',sans-serif;margin-right:6px;}
+  .ia-pie{display:flex;gap:10px;justify-content:flex-end;align-items:center;padding:14px 24px;border-top:1px solid #E4E6DB;}
+  .ia-pie .ia-cont{margin-right:auto;color:#5D6055;font-size:14px;}
   @media (max-width:900px){.alc-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
   @media (max-width:520px){.alc-grid{grid-template-columns:1fr;}}
   .etapa-box{scroll-margin-top:140px;}
@@ -1306,6 +1326,9 @@ let anguloIdx = '';
 let cantidadPorEtapa = 1; // por defecto 1 por etapa (3 ideas): si no elige nada, el Jefe no hace de más
 let anguloElegido = false, cantidadElegida = false; // los botones se ven lima mientras sigan en lo de por defecto
 let borradorStore = {};
+// Historial de TODAS las ideas que se han propuesto (de cualquier producto o grupo, aunque ya no estén a la vista): [{id, etapa, titulo, hook, porque, scope}]
+const HIST_IDEAS_KEY = CLIENTE_ID + ':anuncios-ideas-historial';
+let historialIdeas = [];
 let cards = [];
 let draggedCardId = null;
 let estructuras = [];
@@ -1484,6 +1507,8 @@ async function cargarInicial(){
     productos366 = new Set((Array.isArray(d.lista) ? d.lista : (Object.keys(d).length ? [d] : [])).filter(Boolean).map(p=>claveNombre(p.nombre)).filter(Boolean));
   }catch(e){ productos366 = new Set(); }
   try{ const r=await window.storage.get(BORRADOR_KEY); borradorStore = r&&r.value?JSON.parse(r.value):{}; }catch(e){ borradorStore={}; }
+  try{ const r=await window.storage.get(HIST_IDEAS_KEY); historialIdeas = r&&r.value?JSON.parse(r.value):[]; if(!Array.isArray(historialIdeas)) historialIdeas=[]; }catch(e){ historialIdeas=[]; }
+  sembrarHistorialIdeas();
   await cargarEstiloRef();
   try{
     const r=await window.storage.get(CARDS_KEY);
@@ -1511,6 +1536,15 @@ async function cargarInicial(){
 // ─── GUARDADO (debounced, igual patrón que jefe-contenido-v2.html) ────────
 let borradorSaveTimer=null;
 function scheduleBorradorSave(){ clearTimeout(borradorSaveTimer); borradorSaveTimer=setTimeout(guardarBorrador,600); }
+function sembrarHistorialIdeas(){
+  const ids = new Set(historialIdeas.map(h=>h.id)); let cambio = false;
+  Object.keys(borradorStore).forEach(k=>ETAPAS.forEach(e=>((borradorStore[k]||{})[e.key]||[]).forEach(it=>{
+    if(!it || !it.id || ids.has(it.id) || !String(it.titulo||'').trim()) return;
+    historialIdeas.push({ id:it.id, etapa:e.key, titulo:it.titulo, hook:it.hook||'', porque:it.porque||'', scope:k });
+    ids.add(it.id); cambio = true;
+  })));
+  if(cambio){ try{ window.storage.set(HIST_IDEAS_KEY, JSON.stringify(historialIdeas)); }catch(e){} }
+}
 async function guardarBorrador(opts){ try{ await window.storage.set(BORRADOR_KEY, JSON.stringify(borradorStore), opts); }catch(e){} }
 
 let cardsSaveTimer=null, cardsPendingSave=false;
@@ -1838,7 +1872,7 @@ function renderGenerador(container){
       <label>Cuántas por etapa</label>
     </div>
     <div class="mode-field">
-      <button class="alc-gen" id="anuncios-gen-btn" type="button">✨ Generar ideas</button>
+      <div class="alc-gen-fila"><button class="alc-gen" id="anuncios-gen-btn" type="button">✨ Generar ideas</button><button type="button" class="alc-ojo" id="anuncios-ver-ideas" title="Ver las ideas que ya se propusieron antes" aria-label="Ver las ideas que ya se propusieron antes"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
       <label aria-hidden="true">&nbsp;</label>
     </div>
     </div>
@@ -1891,6 +1925,7 @@ function renderGenerador(container){
     montarTarjetasAlc(el, (card)=>{ cantidadPorEtapa=parseInt(card.dataset.cant,10)||1; cantidadElegida=true; actualizarEtiquetasAlc(); cerrarPopAlc(); });
   }));
   document.getElementById('anuncios-gen-btn').addEventListener('click', generarIdeas);
+  document.getElementById('anuncios-ver-ideas').addEventListener('click', abrirIdeasAnteriores);
 
   wrap.querySelectorAll('textarea[data-fid]').forEach(ta=>{
     autoGrow(ta);
@@ -1928,6 +1963,48 @@ function renderGenerador(container){
   });
 }
 
+// 👁 Ideas anteriores: todas las que ya se propusieron (de cualquier producto o grupo, aunque ya no estén a la vista).
+// Se eligen las que se quieran trabajar y pasan a la lista de ahora, sin generar ideas nuevas.
+function abrirIdeasAnteriores(){
+  sembrarHistorialIdeas();
+  document.querySelectorAll('.ia-fondo').forEach(x=>x.remove());
+  const actuales = new Set(); const datos = datosActuales();
+  ETAPAS.forEach(e=>(datos[e.key]||[]).forEach(f=>actuales.add(f.id)));
+  const enCampana = h=>{ const t = claveNombre(h.titulo); return !!t && cards.some(c=>claveNombre(c.titulo).includes(t)); };
+  const nombreScope = k=>{ if(!k || k==='general') return 'Todo el ecosistema'; const g = grupos.find(x=>x && x.id===k); return g ? (g.nombre||'Grupo') : 'Otro grupo'; };
+  const fondo = document.createElement('div'); fondo.className = 'ia-fondo';
+  const hay = historialIdeas.length;
+  const bloque = e=>{
+    const fs = historialIdeas.filter(h=>h.etapa===e.key);
+    if(!fs.length) return '';
+    return `<div class="ia-et">${ETAPA_CORTA[e.key]}</div>` + fs.map(h=>{
+      const ya = actuales.has(h.id), camp = enCampana(h);
+      return `<label class="ia-fila${ya?' ya':''}"><input type="checkbox" data-hid="${escHtml(h.id)}" ${ya?'disabled':''}><span><b>${escHtml(h.titulo)}</b><small><span class="ia-etq">${escHtml(nombreScope(h.scope))}</span>${ya?'<span class="ia-etq">Ya está en tu lista</span>':''}${camp?'<span class="ia-etq">Ya es campaña</span>':''}${escHtml(h.hook||'')}</small></span></label>`;
+    }).join('');
+  };
+  fondo.innerHTML = `<div class="ia-caja" role="dialog" aria-modal="true" aria-label="Ideas anteriores">
+    <div class="ia-head"><h2>Ideas que ya se propusieron</h2><p>Elige las que quieras trabajar. Pasan a tu lista de ideas; no se genera nada nuevo.</p></div>
+    <div class="ia-lista">${hay ? ETAPAS.map(bloque).join('') : '<p>Todavía no hay ideas anteriores. Cuando generes ideas, aquí se van guardando todas.</p>'}</div>
+    <div class="ia-pie"><span class="ia-cont">0 elegidas</span><button type="button" class="btn" data-ia-cerrar>Cerrar</button><button type="button" class="btn btn-solid" data-ia-usar disabled>Trabajar con estas</button></div>
+  </div>`;
+  document.body.appendChild(fondo);
+  const cerrar = ()=>{ fondo.remove(); document.removeEventListener('keydown', tecla, true); };
+  const tecla = e=>{ if(e.key==='Escape'){ e.preventDefault(); cerrar(); } };
+  document.addEventListener('keydown', tecla, true);
+  fondo.addEventListener('click', e=>{ if(e.target===fondo) cerrar(); });
+  fondo.querySelector('[data-ia-cerrar]').addEventListener('click', cerrar);
+  const usar = fondo.querySelector('[data-ia-usar]'), cont = fondo.querySelector('.ia-cont');
+  const elegidas = ()=>Array.from(fondo.querySelectorAll('input[data-hid]:checked')).map(i=>i.dataset.hid);
+  fondo.addEventListener('change', ()=>{ const n = elegidas().length; cont.textContent = n+' elegida'+(n===1?'':'s'); usar.disabled = !n; });
+  usar.addEventListener('click', ()=>{
+    const ids = new Set(elegidas()); let n = 0; const d = datosActuales();
+    historialIdeas.filter(h=>ids.has(h.id) && !actuales.has(h.id)).forEach(h=>{
+      d[h.etapa].push({ id:h.id, titulo:h.titulo, hook:h.hook||'', porque:h.porque||'', selected:false }); n++;
+    });
+    cerrar();
+    if(n){ genStatus = `✅ Pasé ${n} idea(s) anterior(es) a tu lista: desarróllalas con «✨ Desarrollar».`; scheduleBorradorSave(); render(); }
+  });
+}
 function updateSelCount(){
   const el = document.getElementById('anuncios-sel-count');
   if(el) el.textContent = `${seleccionadas().length} idea(s) seleccionada(s)`;
@@ -1960,6 +2037,7 @@ async function generarIdeas(){
       });
     });
     genStatus = `✅ ${total} idea(s) generadas — revísalas, edítalas y marca las que quieras desarrollar.`;
+    sembrarHistorialIdeas();
     scheduleBorradorSave();
     render();
     const primera = document.querySelector('.etapa-box'); if(primera) primera.scrollIntoView({ behavior:'smooth', block:'start' });
