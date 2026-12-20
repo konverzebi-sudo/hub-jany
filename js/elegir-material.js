@@ -259,7 +259,7 @@
       var file = new File([blob], f.name, { type: f.mimeType || blob.type });
       var dt = new DataTransfer(); dt.items.add(file);
       input.files = dt.files;
-      input.dispatchEvent(new Event('change', { bubbles: true }));
+      input.__deDrive = true; input.dispatchEvent(new Event('change', { bubbles: true }));
     }).catch(function () { avisoFlotante('⚠️ No pude traer el archivo. Intenta de nuevo.'); setTimeout(function () { avisoFlotante(''); }, 3500); });
   }
   // Varios archivos de una vez: como links (uno por uno, en orden) o como archivos juntos en el mismo input (si acepta varios).
@@ -273,7 +273,7 @@
       avisoFlotante('');
       var dt = new DataTransfer(); files.forEach(function (x) { dt.items.add(x); });
       input.files = dt.files;
-      input.dispatchEvent(new Event('change', { bubbles: true }));
+      input.__deDrive = true; input.dispatchEvent(new Event('change', { bubbles: true }));
     }).catch(function () { avisoFlotante('⚠️ No pude traer los archivos. Intenta de nuevo.'); setTimeout(function () { avisoFlotante(''); }, 3500); });
   }
   document.addEventListener('click', function (e) {
