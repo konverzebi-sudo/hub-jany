@@ -79,6 +79,9 @@ const IMGGEN_SIZE = '1024x1024';
 const IMGGEN_SIZE_VERTICAL = '1024x1536'; // lo más cercano a un reel (9:16) que da gpt-image-1
 // Medida a la medida (múltiplos de 16, como piden los modelos nuevos de OpenAI) con la proporción exacta de cada red:
 // así casi no se recorta y el texto no se pierde. Si el modelo no las acepta, se usa la medida fija de arriba.
+// Zona segura oficial de Meta para 9:16 (Reels e Historias de Instagram y Facebook): 14% arriba, 35% abajo y 6% a cada lado.
+// La imagen se hace a tamaño de Reel (1080×1920): lo de arriba y lo de abajo es solo relleno; la información va en el centro.
+const ZONA_REEL = 'ZONA SEGURA DE REEL (medidas oficiales de Meta para 9:16 en Instagram y Facebook): deja libres el 14% superior (≈269 px), el 35% inferior (≈672 px) y el 6% de cada lado (≈65 px), porque ahí la app pone su interfaz y el texto de la publicación. TODO lo importante (titular, texto, rostro, producto, logotipo) va dentro del área central de ≈950×979 px (de 269 a 1248 px de alto). Arriba y abajo solo continúa el fondo o la escena como relleno, sin texto, logotipo, rostros ni objetos clave, para que al publicarlo como Reel no se corte nada.';
 const IMGGEN_SIZE_EXACTA = { carrusel: '1088x1360', post: '1088x1360', historia: '1088x1920', portada: '1088x1920', reel: '1088x1920' };
 const IMGGEN_FORMATOS_CUADRADOS = ['carrusel', 'imagen']; // el resto (reel, video, historia, campaña) sale vertical
 // Debe reflejar los mismos ids/fuentes que FONT_COMBOS en ADN.html (paso "Logo y Colores").
@@ -845,12 +848,12 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina, f
   else if (tamano === 'post') lineas.push('Formato de post vertical para el feed (4:5): composición vertical con todo lo importante en el centro (los bordes pueden recortarse un poco).');
   else if (tamano === 'carrusel') {
     if (formaC === 'cuadrado') lineas.push('Formato de carrusel cuadrado para el feed (1:1, 1080×1080): composición centrada y equilibrada.');
-    else if (formaC === 'historia') lineas.push('Formato de carrusel de historias (9:16, 1080×1920): composición vertical. Deja libre la franja superior (~14%) y la inferior (~20%), que tapan la app; ahí no va texto ni nada importante.');
+    else if (formaC === 'historia') lineas.push('Formato de carrusel de historias (9:16, 1080×1920): composición vertical. ' + ZONA_REEL);
     else lineas.push('Formato de carrusel para el feed (4:5, 1080×1350): todo lo importante en el centro; la franja de arriba y la de abajo se recortan.');
     if (lamina) lineas.push(`Es la lámina ${lamina.n} de ${lamina.total} del carrusel. ${lamina.tipo.texto} Misma paleta y letras que las demás láminas (que se vea de la misma serie), pero con una composición DISTINTA: no repitas el acomodo de otra lámina. Dirección de arte: 3D moderno y premium, como una campaña de Apple, Spotify o Notion. Elementos 3D renderizados con acabado glossy/vidrio esmerilado (glassmorphism), materiales suaves tipo arcilla o plástico pulido, bordes redondeados, iluminación de estudio suave con luz de borde (rim light) en el color de acento, reflejos y sombras proyectadas realistas, profundidad de campo con elementos flotando en distintos planos (unos nítidos, otros desenfocados), partículas y destellos sutiles. Tipografía bold enorme, con jerarquía clara y una palabra en el color de acento con brillo. Composición con un punto focal claro y mucho aire. Nivel de diseño: agencia de publicidad, jerarquía clara, profundidad (capas, sombras, recortes que se superponen al texto), luz y contraste cuidados. Evita a toda costa el look de plantilla de Canva o de Paint: fondos de un solo color, clip-art, emojis como íconos, cajas con borde genérico y texto centrado sin intención.`);
-  } else if (tamano === 'portada') lineas.push('Portada de Reel (9:16, 1080×1920): titular muy grande y legible. Todo lo importante (titular, rostro, producto) va en el centro de la imagen, porque el perfil la recorta a 3:4 y el feed a 4:5; arriba y abajo solo fondo.');
-  else if (tamano === 'historia') lineas.push('Formato de Historia (9:16, 1080×1920): composición vertical. Deja libre la franja superior (~14%) y la inferior (~20%), que tapan la app; ahí no va texto ni nada importante.');
-  else if (vertical) lineas.push('Formato vertical tipo Reel/Historia (9:16): composición vertical y deja libre la franja superior y la inferior (zonas que tapan las apps) sin elementos importantes.');
+  } else if (tamano === 'portada') lineas.push('Portada de Reel (9:16, 1080×1920): titular muy grande y legible. ' + ZONA_REEL + ' (Así también aguanta el recorte del perfil a 3:4 y del feed a 4:5.)');
+  else if (tamano === 'historia') lineas.push('Formato de Historia (9:16, 1080×1920): composición vertical. ' + ZONA_REEL);
+  else if (vertical) lineas.push('Formato vertical tipo Reel/Historia (9:16): composición vertical. ' + ZONA_REEL);
   const fuente = visual && IMGGEN_FUENTES[visual.tipografia_combo];
   if (fuente) lineas.push(`Texto dentro de la imagen en las letras de la marca: títulos en ${fuente[0]} y texto chico en ${fuente[1]}.`);
   if (visual && Array.isArray(visual.paleta) && visual.paleta.length) lineas.push(`Usa exactamente los colores de la marca: ${visual.paleta.slice(0, 6).join(', ')}.`);
@@ -859,7 +862,7 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina, f
   const mArriba = marca && marca.posicion === 'arriba';
   const esHistoria = tamano === 'historia' || tamano === 'portada' || formaC === 'historia' || (vertical && !tamano);
   const mDonde = (mArriba ? 'ARRIBA AL CENTRO (centrado horizontalmente)' : 'ABAJO AL CENTRO (centrado horizontalmente)')
-    + ', con al menos 8% de aire desde el borde' + (esHistoria ? (mArriba ? ' y por debajo de la franja superior que tapa la app (~14%)' : ' y por encima de la franja inferior que tapa la app (~20%)') : '') + ', completo y nunca cortado';
+    + ', con al menos 8% de aire desde el borde' + (esHistoria ? (mArriba ? ' y por debajo del 14% superior que tapa la app' : ' y por encima del 35% inferior que tapa la app') : '') + ', completo y nunca cortado';
   let logo = null;
   if (mModo === 'arroba') {
     const t = ((marca && marca.texto) || '').toString().replace(/[^\p{L}\p{N}@._-]/gu, '').slice(0, 40);
