@@ -84,7 +84,8 @@
       '.pr-carga-txt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#C9F507;font:800 14px "Inter Tight",sans-serif;}',
       // El robot «Dame un momento…» sale dentro del cuadro, junto al círculo (no flotando abajo).
       '.pr-carga-txt .jnp.jnp-en-contenedor{position:static;transform:none;left:auto;bottom:auto;margin:0;max-width:92%;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:#fff;flex-direction:column;gap:4px;text-align:center;animation:none;pointer-events:none;}',
-      '.pr-carga-txt .jnp svg{width:64px;background:#fff;border-radius:18px;padding:6px;box-sizing:content-box;}',
+      // Sin fondo blanco: el robot va directo sobre el cuadro oscuro, con contorno blanco para que se vea.
+      '.pr-carga-txt .jnp svg{width:76px;background:none;border-radius:0;padding:0;filter:drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) drop-shadow(0 2px 0 #fff) drop-shadow(0 -2px 0 #fff) drop-shadow(1.5px 1.5px 0 #fff) drop-shadow(-1.5px -1.5px 0 #fff) drop-shadow(1.5px -1.5px 0 #fff) drop-shadow(-1.5px 1.5px 0 #fff);}',
       '.pr-carga-txt .jnp .jnp-txt{display:none;}',
       '.pr-spin{width:34px;height:34px;border-radius:50%;border:4px solid rgba(201,245,7,.25);border-top-color:#C9F507;animation:prGira .8s linear infinite;}',
       '@keyframes prGira{to{transform:rotate(360deg);}}',
