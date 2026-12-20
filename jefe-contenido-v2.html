@@ -1245,7 +1245,7 @@
   <script src="/js/formatos-imagen.js"></script>
   <script src="/js/pr-zonas.js?v=3"></script>
   <script src="/js/nombres-drive.js"></script>
-  <script src="/js/nube-drive.js"></script>
+  <script src="/js/nube-drive.js?v=2"></script>
   <script src="/js/guia-jefe.js"></script>
   <script>(async function(){
     var BRANDS=window.__hub.marcas({'rancho-seco':{fallback:'Rancho Seco',color:'#F2C230'},'rim':{fallback:'RIM',color:'#F472B6'},'optica-one':{fallback:'Óptica One',color:'#38BDF8'},'jefeshub':{fallback:'JefesHub',color:'#B8F725'}});
@@ -5867,7 +5867,15 @@ function vistaEnCuadro(caja, src, esVideo, etiqueta){
     v.dataset.k=llave;
     v.innerHTML=(esVideo?`<video src="${src}" muted playsinline preload="metadata"></video>`:`<img src="${src}" alt="" referrerpolicy="no-referrer">`)+`<span class="ed-cuadro-tag">${escHtml(etiqueta)}</span>`;
     const m=v.querySelector('img,video');
-    m.addEventListener('error',()=>{ if(v.dataset.k===llave){ v.remove(); if(vacio) vacio.hidden=false; } },{once:true});
+    const caer=()=>{ if(v.dataset.k===llave){ v.remove(); if(vacio) vacio.hidden=false; } };
+    m.addEventListener('error',()=>{
+      // Archivo privado de Drive: se pide la portada con tu sesión de Drive (si está abierta).
+      const id=(/drive[.]google[.]com\/thumbnail[?]id=([\w-]+)/.exec(src)||[])[1];
+      if(id && !v.dataset.reint && window.JHNube && JHNube.miniaturaDe){
+        v.dataset.reint='1';
+        JHNube.miniaturaDe(id).then(u=>{ if(u && v.dataset.k===llave && v.isConnected){ m.addEventListener('error',caer,{once:true}); m.src=u; } else caer(); });
+      } else caer();
+    },{once:true});
   }
   if(vacio) vacio.hidden=true;
 }

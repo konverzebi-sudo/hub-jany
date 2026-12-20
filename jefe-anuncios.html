@@ -1201,7 +1201,7 @@
   <script>window.__focoConfig = { grupos: true, productos366: true, soloCompletos366: true, campanaLocal: true, pagina: 'anuncios' }; // la pastilla de foco también deja elegir un grupo completo</script>
   <script src="/js/jefes-foco.js"></script>
   <script src="/js/nombres-drive.js"></script>
-  <script src="/js/nube-drive.js"></script>
+  <script src="/js/nube-drive.js?v=2"></script>
   <script src="/js/mapa-campana.js"></script>
   <script>(async function(){
     var BRANDS=window.__hub.marcas({'rancho-seco':{fallback:'Rancho Seco',color:'#F2C230'},'rim':{fallback:'RIM',color:'#F472B6'},'optica-one':{fallback:'Óptica One',color:'#38BDF8'},'jefeshub':{fallback:'JefesHub',color:'#B8F725'}});
@@ -4205,6 +4205,14 @@ function miniDeArchivoAnuncio(f){
   });
 }
 // Lo que se ve dentro del cuadro de Material: solo el material (la miniatura tiene su propio cuadro).
+// Si la portada de un archivo de Drive no carga (es privado), se pide con tu sesión de Drive; si no se puede, se quita.
+function pmVistaFalla(img){
+  const v = img.closest('.pm-mat-vista'), id = (/drive[.]google[.]com\/thumbnail[?]id=([\w-]+)/.exec(img.src)||[])[1];
+  if(id && !img.dataset.reint && window.JHNube && JHNube.miniaturaDe){
+    img.dataset.reint = '1';
+    JHNube.miniaturaDe(id).then(u=>{ if(u && v && v.isConnected) img.src = u; else if(v) v.remove(); });
+  } else if(v) v.remove();
+}
 function vistaSoloMaterial(item){
   const l = linkVista(item); const m = l ? infoMaterial(l.url) : null;
   if(m && m.tipo==='img') return { src:m.src, video:false };
@@ -4301,7 +4309,7 @@ function pintarLinks(item, modal){
     const corto = (l.url||'').replace(/^https?:[/][/](www[.])?/,'').slice(0,46);
     return `<div class="pm-mat-fila"><span class="pm-mat-et">${escHtml(nombreLink(l,i))}</span><a href="${escHtml(linkHref(l.url))}" target="_blank" rel="noopener">${escHtml(corto)}</a></div>`;
   }).join('');
-  const vistaMat = vm ? `<span class="pm-mat-vista" aria-hidden="true">${vm.video?`<video src="${escHtml(vm.src)}" muted playsinline preload="metadata" onerror="this.closest('.pm-mat-vista').remove()"></video>`:`<img src="${escHtml(vm.src)}" alt="" referrerpolicy="no-referrer" onerror="this.closest('.pm-mat-vista').remove()">`}<span class="pm-mat-tag">Clic derecho para editar</span></span>` : '';
+  const vistaMat = vm ? `<span class="pm-mat-vista" aria-hidden="true">${vm.video?`<video src="${escHtml(vm.src)}" muted playsinline preload="metadata" onerror="this.closest('.pm-mat-vista').remove()"></video>`:`<img src="${escHtml(vm.src)}" alt="" referrerpolicy="no-referrer" onerror="pmVistaFalla(this)">`}<span class="pm-mat-tag">Clic derecho para editar</span></span>` : '';
   box.innerHTML = `<div class="pm-dos">
     <div class="pm-dos-col">
       <div class="pm-mat-t">Miniatura <span>(se ve en Próximos posts)</span></div>
