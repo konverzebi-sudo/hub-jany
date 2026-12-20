@@ -406,6 +406,18 @@
   .px-ig-barra{width:100%;max-width:300px;height:8px;border-radius:100px;background:var(--surface-2);overflow:hidden;}
   .px-ig-barra span{display:block;height:100%;width:0;border-radius:100px;background:linear-gradient(90deg,var(--accent),#7DB800);transition:width .5s linear;}
   .px-ig-res{display:flex;flex-direction:column;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px;}
+  /* Opciones acumuladas (Otra igual suma, no reemplaza) y botón Elegir */
+  .px-ig-ops{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%;}
+  .px-ig-op{display:flex;flex-direction:column;gap:6px;width:130px;align-items:stretch;}
+  .px-ig-op img{width:100%;max-height:none;border-radius:12px;outline:3px solid transparent;outline-offset:-3px;cursor:pointer;}
+  .px-ig-op.sel img{outline-color:#C9F507;box-shadow:0 0 0 2px #0F0E0C;}
+  .px-ig-op .elegir{border:2px solid #0F0E0C;background:#C9F507;color:#0F0E0C;border-radius:999px;padding:6px 8px;font:800 12.5px/1.2 'Barlow',sans-serif;cursor:pointer;box-shadow:0 2px 0 #8FAE00;}
+  .px-ig-op.sel .elegir{background:#0F0E0C;color:#C9F507;box-shadow:none;}
+  .px-ig-mej{width:100%;display:flex;flex-direction:column;gap:8px;border:1.5px dashed #1A1A1A;border-radius:16px;padding:12px;background:#fff;box-sizing:border-box;}
+  .px-ig-mej textarea{width:100%;box-sizing:border-box;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;font:500 15px 'Barlow',sans-serif;resize:vertical;min-height:60px;}
+  .px-ig-magia .jnp.jnp-en-contenedor{position:static;transform:none;left:auto;bottom:auto;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;flex-direction:column;animation:none;pointer-events:none;}
+  .px-ig-magia .jnp svg{width:70px;height:auto;}
+  .px-ig-magia .jnp .jnp-txt{display:none;}
   .px-ig-res img{width:auto;max-width:100%;max-height:70vh;object-fit:contain;border-radius:14px;display:block;}
   .px-ig-nota{font-size:12.5px;color:var(--text-dim);}
   @media (max-width:560px){.px-ig-opts{grid-template-columns:repeat(2,minmax(0,1fr));}}
@@ -3237,11 +3249,13 @@ function enlazarImagenPx(m){
   FI.ORDEN.forEach((k) => { const f = FI.FORMATOS[k]; TAM[k] = [FI.figura(k), f.nombre, f.ratio + ' · ' + f.w + '×' + f.h]; });
   // «Mi foto tal cual» se arma en el navegador con estos tamaños (componerFotoPx).
   const TAM_FOTO = { cuadrada: 'cuadrado', carrusel: 'post', portada: 'reel', historia: 'reel' };
-  const st = { paso: 0, tam: '', idea: '', ref: null, refUrl: '', modo: '', texto: '', nombreRef: '', rescatar: '', ultima: null, usadas: null, limite: 15, creando: false, timer: null, avisado: false, laminas: 0, extras: [], pendientes: 0, forma: 'carrusel' };
+  const st = { paso: 0, tam: '', idea: '', ref: null, refUrl: '', modo: '', texto: '', nombreRef: '', rescatar: '', ultima: null, usadas: null, limite: 15, creando: false, timer: null, avisado: false, laminas: 0, extras: [], pendientes: 0, ops: [], sel: 0, mejora: '', pidiendo: false, forma: 'carrusel' };
   const mostrarError = (t) => { err.textContent = '⚠️ ' + t; err.hidden = false; };
   const jefe = (html) => `<div class="px-ig-m jefe">${html}</div>`;
   const yo = (t) => `<div class="px-ig-m yo">${escHtml(t)}</div>`;
   const resumenRef = () => st.ref ? (st.modo === 'foto' ? '📷 Mi foto tal cual, con el diseño de mi marca' : '📎 ' + (st.nombreRef || 'Material de referencia') + (st.rescatar ? ' — rescatar: ' + st.rescatar : '')) : 'Créala desde cero';
+  // Opciones acumuladas: «Otra igual» suma una más (no borra las anteriores) y cada una se puede elegir.
+  const opsHtml = () => (!esSerie() && st.ops.length > 1) ? `<div class="px-ig-ops">${st.ops.map((u, i) => `<div class="px-ig-op${i === st.sel ? ' sel' : ''}"><img src="${u}" alt="Opción ${i + 1}" data-ig="elegir" data-i="${i}"><button type="button" class="elegir" data-ig="elegir" data-i="${i}" aria-pressed="${i === st.sel}">${i === st.sel ? '✓ Elegida para esta publicación' : 'Elegir para esta publicación'}</button></div>`).join('')}</div>` : '';
   const pintar = () => {
     let h = jefe('¡Hola! Te ayudaré a generar una imagen a la medida para tu negocio, con los colores y la tipografía de tu marca. Cuéntame:');
     h += jefe('<b>1.</b> ¿Qué tamaño necesitas?');
@@ -3275,8 +3289,9 @@ function enlazarImagenPx(m){
     }
     if (st.paso >= 3) {
       if (st.creando) h += `<div class="px-ig-magia" id="px-ig-magia"><div class="px-ig-orbe">${paletaMarcaPx.slice(0, 4).map((c, k) => `<i style="background:${c};animation-delay:${k * .35}s"></i>`).join('') || '<i></i><i></i><i></i>'}</div>
-        <div class="px-ig-magia-t" id="px-ig-magia-t">Leyendo los colores y la tipografía de tu marca…</div><div class="px-ig-barra"><span id="px-ig-barra"></span></div><div class="px-ig-nota">Puede tardar hasta un minuto. ¡Ya casi!</div></div>`;
-      else if (st.ultima) h += `<div class="px-ig-res"><img src="${st.ultima}" alt="Imagen creada">${esSerie() ? `<div class="px-ig-tira">${[st.ultima].concat(Array.from({ length: st.laminas - 1 }, (_, i) => st.extras[i])).map((u, i) => `<figure>${u ? `<img src="${u}" alt="Lámina ${i + 1}">` : u === null ? '' : '<div class="px-carga"></div>'}<figcaption>${i + 1}/${st.laminas}${(st.tipos || [])[i] ? ' · ' + escHtml(st.tipos[i]) : ''}</figcaption></figure>`).join('')}</div>` : ''}<div class="px-ig-acc"><button type="button" class="btn btn-solid" data-ig="usar">✅ Usar en el post</button><button type="button" class="btn-guion" data-ig="otra">↻ Otra igual</button><button type="button" class="btn-guion" data-ig="ajustar">✏️ Ajustar la idea</button>${esSerie() && !st.pendientes ? '<button type="button" class="btn-guion" data-ig="bajar-todas">⬇ Descargar todas</button><button type="button" class="btn-guion" data-ig="drive-todas">☁ Guardar todas en Drive</button>' : `<a class="btn-guion" href="${st.ultima}" download="imagen-${st.tam}-${Date.now()}.png">⬇ Descargar</a>`}</div>
+        <div class="px-ig-magia-t" id="px-ig-magia-t">Leyendo los colores y la tipografía de tu marca…</div><div class="px-ig-barra"><span id="px-ig-barra"></span></div><div class="px-ig-nota">Puede tardar hasta un minuto. ¡Ya casi!</div></div>${opsHtml()}`;
+      else if (st.ultima) h += `<div class="px-ig-res"><img src="${st.ultima}" alt="Imagen creada">${opsHtml()}${esSerie() ? `<div class="px-ig-tira">${[st.ultima].concat(Array.from({ length: st.laminas - 1 }, (_, i) => st.extras[i])).map((u, i) => `<figure>${u ? `<img src="${u}" alt="Lámina ${i + 1}">` : u === null ? '' : '<div class="px-carga"></div>'}<figcaption>${i + 1}/${st.laminas}${(st.tipos || [])[i] ? ' · ' + escHtml(st.tipos[i]) : ''}</figcaption></figure>`).join('')}</div>` : ''}<div class="px-ig-acc"><button type="button" class="btn btn-solid" data-ig="usar">✅ Usar en el post</button><button type="button" class="btn-guion" data-ig="otra">↻ Otra igual</button><button type="button" class="btn-guion" data-ig="ajustar">✏️ Ajustar la idea</button>${esSerie() && !st.pendientes ? '<button type="button" class="btn-guion" data-ig="bajar-todas">⬇ Descargar todas</button><button type="button" class="btn-guion" data-ig="drive-todas">☁ Guardar todas en Drive</button>' : `<a class="btn-guion" href="${st.ultima}" download="imagen-${st.tam}-${Date.now()}.png">⬇ Descargar</a>`}</div>
+        ${st.pidiendo ? `<div class="px-ig-mej"><div class="px-ig-q">💬 ¿Qué mejorarías de la imagen? <small>(opcional)</small></div><textarea id="px-ig-mej" rows="2" placeholder="Ej.: menos texto, que se vea el producto en uso, colores más fuertes, otra escena… La nueva se suma a la anterior, no la borra.">${escHtml(st.mejora)}</textarea><div class="px-ig-acc"><button type="button" class="btn btn-solid" data-ig="otra-ok">✨ Diseñar otra</button><button type="button" class="btn-guion" data-ig="otra-no">Cancelar</button></div></div>` : ''}
         <div class="px-ig-nota">${st.usadas != null ? st.usadas + ' de ' + st.limite + ' imágenes de hoy' : ''}</div></div>`;
     }
     chat.innerHTML = h;
@@ -3297,14 +3312,20 @@ function enlazarImagenPx(m){
   };
   // Carrusel creado con IA: varias láminas (con «mi foto tal cual» sale una sola).
   const esSerie = () => st.tam === 'carrusel' && st.laminas > 1 && st.modo !== 'foto';
-  const crear = async () => {
+  const crear = async (mejora) => {
     if (st.creando) return;
     const r = itemPx(); if (!r) return;
+    // Imagen sola: cada «Otra igual» SUMA una opción; carrusel: se rehace completo.
+    const suma = !esSerie() && st.ops.length > 0;
+    const previa = st.ultima;
+    if (!suma) { st.ops = []; st.sel = 0; }
+    st.pidiendo = false; st.mejora = '';
     err.hidden = true; st.creando = true; st.ultima = null; st.extras = []; st.pendientes = 0; st.paso = 3; pintar(); animar();
+    window.__jnPensandoEn = document.getElementById('px-ig-magia'); // el robotcito sale dentro del cuadro de «creando»
     const total = esSerie() ? st.laminas : 1;
     const bancoP = bancoParaEnviar(); // dentro del clic: si hay que reconectar Drive, Google lo permite solo así
     const cuerpo = Object.assign({
-      agente: 'diseno-imagen', prompt: [st.idea || r.promptImagen || ''].filter(Boolean).join('\n\n'), cliente: CLIENTE_ID, tamano: FI.FORMATOS[st.tam].tamano, forma: st.tam === 'carrusel' ? FI.FORMATOS[st.forma].tamano : undefined, rescatar: st.ref ? st.rescatar : '',
+      agente: 'diseno-imagen', prompt: [st.idea || r.promptImagen || '', mejora ? 'MEJORAS QUE PIDE LA PERSONA sobre la versión anterior (aplícalas; genera una versión nueva y distinta): ' + mejora : ''].filter(Boolean).join('\n\n'), cliente: CLIENTE_ID, tamano: FI.FORMATOS[st.tam].tamano, forma: st.tam === 'carrusel' ? FI.FORMATOS[st.forma].tamano : undefined, rescatar: st.ref ? st.rescatar : '',
       post: { titulo: r.gancho || '', productoId: r.productoId || (r.raw || {}).producto_id || '', formato: tab === 'campanas' ? ((r.raw || {}).formato || '') : (r.formato || (tab === 'historias' ? 'historia' : '')), contexto: contextoPostPx(r, tab) },
     }, st.ref ? { imagen: { mediaType: st.ref.mediaType, data: st.ref.data } } : {});
     const letras = await FI.muestraLetras(CLIENTE_ID); // letras del ADN
@@ -3324,8 +3345,10 @@ function enlazarImagenPx(m){
     };
     try { st.ultima = await pedir(total > 1 ? { lamina: { n: 1, total } } : null); }
     catch (e) { mostrarError(e.message); }
-    clearInterval(st.timer); st.creando = false;
+    clearInterval(st.timer); st.creando = false; window.__jnPensandoEn = null;
+    if (!st.ultima && suma) { st.ultima = previa; pintar(); return; } // falló la nueva: se quedan las que ya había
     if (!st.ultima) { st.paso = 2; pintar(); return; }
+    if (total === 1) { st.ops.push(st.ultima); st.sel = st.ops.length - 1; }
     if (total > 1) {
       // Ya se ve la portada; las demás láminas van llegando, con la portada como guía para que combinen.
       st.pendientes = total - 1; pintar();
@@ -3337,7 +3360,7 @@ function enlazarImagenPx(m){
   };
   const componer = async () => {
     if (st.creando || !st.refUrl) return;
-    err.hidden = true; st.creando = true; st.ultima = null; st.paso = 3; pintar();
+    err.hidden = true; st.creando = true; st.ultima = null; st.ops = []; st.sel = 0; st.pidiendo = false; st.paso = 3; pintar();
     try { st.ultima = await componerFotoPx(st.refUrl, TAM_FOTO[st.tam] || 'cuadrado', st.texto || r0.gancho || ''); }
     catch (e) { mostrarError('No pude armar la imagen con tu foto. Prueba con otra.'); }
     st.creando = false; pintar();
@@ -3391,12 +3414,19 @@ function enlazarImagenPx(m){
     else if (a === 'modo') { st.modo = b.dataset.v; pintar(); }
     else if (a === 'componer') { const t = chat.querySelector('#px-ig-texto'); st.texto = t ? t.value.trim() : ''; componer(); }
     else if (a === 'crear') { const t = chat.querySelector('#px-ig-rescatar'); if (t) st.rescatar = t.value.trim(); crear(); }
-    else if (a === 'otra') (st.modo === 'foto' ? componer() : crear());
-    else if (a === 'ajustar') { st.paso = st.modo === 'foto' ? 2 : 1; st.ultima = null; pintar(); }
+    else if (a === 'otra') {
+      if (st.modo === 'foto') componer();
+      else if (!esSerie() && st.ops.length) { st.pidiendo = true; pintar(); const t = chat.querySelector('#px-ig-mej'); if (t) t.focus({ preventScroll: true }); } // primero se pregunta qué mejorar
+      else crear();
+    }
+    else if (a === 'otra-ok') { const t = chat.querySelector('#px-ig-mej'); crear(t ? t.value.trim() : ''); }
+    else if (a === 'otra-no') { st.pidiendo = false; pintar(); }
+    else if (a === 'elegir') { const i = +b.dataset.i; if (st.ops[i]) { st.sel = i; st.ultima = st.ops[i]; pintar(); } }
+    else if (a === 'ajustar') { st.paso = st.modo === 'foto' ? 2 : 1; st.ultima = null; st.ops = []; st.sel = 0; st.pidiendo = false; pintar(); }
     else if (a === 'usar') usar(b);
   });
   chat.addEventListener('change', (e) => { if (e.target.id === 'px-ig-file') { const f = e.target.files && e.target.files[0]; e.target.value = ''; cargarRef(f); } });
-  chat.addEventListener('input', (e) => { if (e.target.id === 'px-ig-rescatar') st.rescatar = e.target.value; if (e.target.id === 'px-ig-texto') st.texto = e.target.value; });
+  chat.addEventListener('input', (e) => { if (e.target.id === 'px-ig-mej') st.mejora = e.target.value; if (e.target.id === 'px-ig-rescatar') st.rescatar = e.target.value; if (e.target.id === 'px-ig-texto') st.texto = e.target.value; });
   // Pegar una imagen (Ctrl+V / ⌘+V) mientras el asistente está abierto: queda como material de referencia.
   m.addEventListener('paste', (e) => {
     if (panel.hidden || st.creando) return;
