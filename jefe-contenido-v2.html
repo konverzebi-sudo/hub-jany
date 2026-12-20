@@ -669,7 +669,12 @@
   .ed-cuadro-box .ed-mat-lista{position:relative;z-index:2;margin:0;padding:10px;justify-content:center;align-items:center;max-width:100%;cursor:auto;}
   .ed-cuadro-box:has(.ed-mat-fila) .ed-cuadro-vacio{display:none;}
   .ed-cuadro-box:has(.ed-cuadro-vista) .ed-mat-lista{display:none;}
-  .ed-cuadro-box.editando .ed-mat-lista{display:flex;position:absolute;inset:0;background:rgba(255,255,255,.94);overflow:auto;}
+  .ed-cuadro-box.con-link:has(.ed-cuadro-vista){height:170px;min-height:0;padding:0;}
+  .ed-cuadro-box:has(.ed-cuadro-vista) .ed-mat-add{display:none;}
+  .ed-cuadro-box.editando .ed-mat-add{display:flex;position:absolute;left:10px;right:10px;bottom:10px;z-index:3;background:#fff;padding:8px;border-radius:12px;width:auto;max-width:none;box-shadow:0 2px 10px rgba(0,0,0,.15);}
+  .ed-mat-menu{position:fixed;z-index:99999;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 22px rgba(0,0,0,.2);padding:6px;display:flex;flex-direction:column;min-width:190px;font:600 14px 'Barlow',sans-serif;}
+  .ed-mat-menu button{border:none;background:none;text-align:left;padding:8px 10px;border-radius:8px;cursor:pointer;color:var(--text);font:inherit;}
+  .ed-mat-menu button:hover{background:var(--accent-soft);}
   .ed-mat-fila{display:flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:14px;}
   .ed-mat-et{flex:0 0 auto;font:700 12px 'Inter Tight',sans-serif;background:var(--accent-soft);color:var(--accent-text);border-radius:100px;padding:3px 10px;}
   .ed-mat-fila a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);}
@@ -4484,31 +4489,57 @@ function enlazarMaterial(ov){
     lista.innerHTML=filas.length ? filas.map(([k,c,l])=>{
       const mi=infoMaterial(d[c]);
       const corto=(d[c]||'').replace(/^https?:[/][/](www[.])?/,'').slice(0,46);
-      return `<div class="ed-mat-fila"><span class="ed-mat-et">${l}</span><a href="${mi?mi.abrir:'#'}" target="_blank" rel="noopener">${escHtml(corto)}</a><button type="button" data-mat-quitar="${c}" aria-label="Quitar" title="Quitar">✕</button></div>`;
+      return `<div class="ed-mat-fila"><span class="ed-mat-et">${l}</span><a href="${mi?mi.abrir:'#'}" target="_blank" rel="noopener">${escHtml(corto)}</a></div>`;
     }).join('') : '';
     const loc=editorCtx && editorCtx.archivoLocal;
     // Archivo local aún no guardado en Drive: se puede quitar (✕) o arrastrar a la caja «Guardar en mi Drive».
-    const filaLocal=(loc && !loc.link) ? `<div class="ed-mat-fila ed-mat-local" draggable="true" title="Arrástralo a «Guardar en mi Drive»"><span class="ed-mat-et">${loc.esVideo?'🎞️ Video':'🖼️ Imagen'}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(loc.file.name||'archivo')} · falta guardarlo en Drive</span><button type="button" data-mat-local-quitar aria-label="Quitar archivo" title="Quitar">✕</button></div>` : '';
+    const filaLocal=(loc && !loc.link) ? `<div class="ed-mat-fila ed-mat-local" draggable="true" title="Arrástralo a «Guardar en mi Drive»"><span class="ed-mat-et">${loc.esVideo?'🎞️ Video':'🖼️ Imagen'}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(loc.file.name||'archivo')} · falta guardarlo en Drive</span></div>` : '';
     lista.innerHTML = filaLocal + lista.innerHTML;
     /* sin leyenda cuando no hay material */
-    lista.querySelectorAll('[data-mat-quitar]').forEach(b=>b.addEventListener('click',()=>{ d[b.dataset.matQuitar]=''; editorCtx.fuente=null; pintar(); actualizarPreviewEditor(); }));
-    const qLocal=lista.querySelector('[data-mat-local-quitar]');
-    if(qLocal) qLocal.addEventListener('click',()=>{ editorCtx.archivoLocal=null; pintar(); actualizarPreviewEditor(); avisoSubidaEditor('Quitaste el archivo del post.'); });
     const fLocal=lista.querySelector('.ed-mat-local');
     if(fLocal) fLocal.addEventListener('dragstart',e=>{ e.dataTransfer.setData('text/x-mat-local','1'); e.dataTransfer.effectAllowed='copy'; });
   };
   // Los links están dentro de la caja (que es un «label»): sus clics no deben abrir el selector de archivos.
   lista.addEventListener('click',e=>e.stopPropagation());
-  // Clic derecho sobre el cuadro: muestra/esconde los links para editarlos o quitarlos.
+  // Clic derecho (o mantener apretado) sobre el cuadro: menú «Editar / Quitar» de cada material.
   const cajaMat=ov.querySelector('#ed-mat-caja');
-  if(cajaMat) cajaMat.addEventListener('contextmenu',e=>{
-    if(!lista.querySelector('.ed-mat-fila')) return;
-    e.preventDefault(); cajaMat.classList.toggle('editando');
-  });
+  let editEtapa='';
+  const cerrarMenu=()=>{ document.querySelectorAll('.ed-mat-menu').forEach(m=>m.remove()); };
+  const abrirMenu=(x,y)=>{
+    cerrarMenu();
+    const items=[];
+    ETAPAS_MATERIAL.forEach(([k,c,l])=>{ if((d[c]||'').trim()){
+      items.push([`✏️ Editar link · ${l}`,()=>{ editEtapa=c; inp.value=d[c]; cajaMat.classList.add('editando'); inp.focus(); inp.select(); }]);
+      items.push([`🗑️ Quitar · ${l}`,()=>{ d[c]=''; editorCtx.fuente=null; pintar(); actualizarPreviewEditor(); }]);
+    }});
+    const loc=editorCtx && editorCtx.archivoLocal;
+    if(loc && !loc.link) items.push(['🗑️ Quitar archivo',()=>{ editorCtx.archivoLocal=null; pintar(); actualizarPreviewEditor(); avisoSubidaEditor('Quitaste el archivo del post.'); }]);
+    if(!items.length) return;
+    const m=document.createElement('div'); m.className='ed-mat-menu';
+    items.forEach(([t,fn])=>{ const b=document.createElement('button'); b.type='button'; b.textContent=t; b.addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); cerrarMenu(); fn(); }); m.appendChild(b); });
+    document.body.appendChild(m);
+    m.style.left=Math.max(8,Math.min(x,innerWidth-m.offsetWidth-8))+'px';
+    m.style.top=Math.max(8,Math.min(y,innerHeight-m.offsetHeight-8))+'px';
+    setTimeout(()=>document.addEventListener('pointerdown',function f(e){ if(m.contains(e.target)) return; cerrarMenu(); document.removeEventListener('pointerdown',f); }),0);
+  };
+  if(cajaMat){
+    cajaMat.addEventListener('contextmenu',e=>{
+      if(e.target.closest('input,button,a')) return;
+      if(!lista.querySelector('.ed-mat-fila')) return;
+      e.preventDefault(); abrirMenu(e.clientX,e.clientY);
+    });
+    let tp=null;
+    cajaMat.addEventListener('pointerdown',e=>{
+      if(e.target.closest('input,button,a') || !lista.querySelector('.ed-mat-fila')) return;
+      const x=e.clientX,y=e.clientY; clearTimeout(tp); tp=setTimeout(()=>{ cajaMat.addEventListener('click',ev=>ev.preventDefault(),{once:true,capture:true}); abrirMenu(x,y); },600);
+    });
+    ['pointerup','pointerleave','pointercancel'].forEach(t=>cajaMat.addEventListener(t,()=>clearTimeout(tp)));
+  }
   const agregar=()=>{
     const url=inp.value.trim();
     if(!url) return;
     if(!/[.]/.test(url) || !infoMaterial(url)){ inp.classList.add('ed-mal'); setTimeout(()=>inp.classList.remove('ed-mal'),1200); return; }
+    if(editEtapa){ d[editEtapa]=url; editEtapa=''; inp.value=''; if(cajaMat) cajaMat.classList.remove('editando'); editorCtx.fuente=null; pintar(); actualizarPreviewEditor(); return; }
     pendiente=url; preg.hidden=false;
     // Se marca cuál etapa ya tiene link (el nuevo la reemplaza) y se lleva la pregunta a la vista con un destello.
     let hayLleno=false;
@@ -4522,7 +4553,7 @@ function enlazarMaterial(ov){
     preg.scrollIntoView({block:'start'});
   };
   ov.querySelector('#ed-mat-agregar').addEventListener('click',agregar);
-  inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); agregar(); } });
+  inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); agregar(); } else if(e.key==='Escape' && editEtapa){ editEtapa=''; inp.value=''; if(cajaMat) cajaMat.classList.remove('editando'); } });
   ov.querySelector('#ed-mat-cancelar').addEventListener('click',()=>{ pendiente=''; preg.hidden=true; });
   preg.querySelectorAll('[data-etapa-mat]').forEach(b=>b.addEventListener('click',()=>{
     const et=ETAPAS_MATERIAL.find(x=>x[0]===b.dataset.etapaMat);
@@ -5621,15 +5652,15 @@ function pintarEditor(){
               </div>
               <div class="ed-cuadro">
                 <div class="ed-label">Material <span class="ed-hint">(video o imagen)</span></div>
-                <label class="ed-cuadro-box" id="ed-mat-caja" title="Toca para elegir un archivo o arrástralo aquí">
+                <label class="ed-cuadro-box con-link" id="ed-mat-caja" title="Toca para elegir un archivo o arrástralo aquí">
                   <span class="ed-cuadro-vacio"><span id="ed-mat-file-txt">🎬 Subir video o imagen</span></span>
                   <div class="ed-mat-lista" id="ed-mat-lista"></div>
+                  <div class="ed-mat-add">
+                    <input type="text" id="ed-mat-url" placeholder="o pega un link…">
+                    <button type="button" class="btn-guion" id="ed-mat-agregar">+ Agregar</button>
+                  </div>
                   <input type="file" accept="video/*,image/*" id="ed-mat-file" data-em="link" hidden>
                 </label>
-                <div class="ed-mat-add">
-                  <input type="text" id="ed-mat-url" placeholder="o pega un link…">
-                  <button type="button" class="btn-guion" id="ed-mat-agregar">+ Agregar</button>
-                </div>
             <div class="ed-mat-pregunta" id="ed-mat-pregunta" hidden>
               <div class="ed-hint ed-mat-q"><b>¿Qué material es?</b> Toca una opción para guardar el link.<span id="ed-mat-aviso"></span></div>
               <div class="ed-chips">${ETAPAS_MATERIAL.map(([k,c,l])=>`<button type="button" class="ed-chip" data-etapa-mat="${k}">${l}</button>`).join('')}<button type="button" class="link-btn" id="ed-mat-cancelar">Cancelar</button></div>
@@ -5857,14 +5888,6 @@ function actualizarPreviewEditor(){
     // Sin miniatura propia: se ve la del material (al subir una imagen, esa manda).
     vistaEnCuadro(document.getElementById('ed-mini'), !draft.miniatura && vm ? vm.src : '', vm&&vm.video, 'Del material · toca para elegir otra');
     const bIA=document.getElementById('ed-mini-ia'); if(bIA && !bIA.disabled) bIA.hidden=!!draft.miniatura;
-    // «o pega un link»: dentro del cuadro mientras no haya material; ya con material, abajo del cuadro.
-    const caja=document.getElementById('ed-mat-caja'), fila=caja && caja.closest('.ed-cuadro').querySelector('.ed-mat-add');
-    if(caja && fila){
-      const hayMat=!!vm || fuentesMaterial(draft).length>0 || !!editorCtx.archivoLocal;
-      const adentro=fila.parentNode===caja;
-      if(!hayMat && !adentro){ caja.appendChild(fila); caja.classList.add('con-link'); }
-      else if(hayMat && adentro){ caja.after(fila); caja.classList.remove('con-link'); }
-    }
   }
   if(scr){
     if(!scr.firstElementChild){ scr.innerHTML='<div class="ed-base" id="ed-base"></div><div class="ed-media-box" id="ed-media-box"></div><div class="ed-ui" id="ed-ui"></div>'; }
