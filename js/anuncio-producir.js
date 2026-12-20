@@ -76,6 +76,8 @@
       '.pr-img img{display:block;width:100%;height:100%;object-fit:cover;}',
       '.pr-it.pr-elegible .pr-img{cursor:pointer;outline:3px solid transparent;outline-offset:-3px;transition:outline-color .12s;}',
       '.pr-it.pr-elegible.pr-sel .pr-img{outline-color:#C9F507;box-shadow:0 0 0 2px #0F0E0C;}',
+      '.pr-elegir{display:block;width:100%;box-sizing:border-box;margin-top:2px;border:2px solid #0F0E0C;background:#C9F507;color:#0F0E0C;border-radius:999px;padding:7px 10px;font:800 13px Barlow,sans-serif;cursor:pointer;text-align:center;line-height:1.2;box-shadow:0 2px 0 #8FAE00;}',
+      '.pr-sel .pr-elegir{background:#0F0E0C;color:#C9F507;box-shadow:none;}',
       '.pr-chk{position:absolute;top:8px;right:8px;z-index:2;width:26px;height:26px;border-radius:50%;background:#fff;border:2px solid #C9C9BD;display:flex;align-items:center;justify-content:center;font:800 15px sans-serif;color:transparent;pointer-events:none;}',
       '.pr-sel .pr-chk{background:#C9F507;border-color:#0F0E0C;color:#0F0E0C;}',
       '.pr-n{align-self:flex-start;background:#0F0B16;color:var(--accent);font:800 12px "Inter Tight",sans-serif;border-radius:100px;padding:3px 10px;}',
@@ -166,7 +168,7 @@
           (elegible ? '<span class="pr-chk" aria-hidden="true">✓</span>' : '') +
           (u ? '<img src="' + u + '" alt="Imagen ' + (i + 1) + '">' : fallo ? '' : '<div class="pr-carga"><span class="pr-carga-txt"><i class="pr-spin"></i>Diseñando…</span></div>') + '</div>' +
           (total > 1 ? '<span class="pr-n">' + (carr ? (i + 1) + '/' + total + (st.tipos[i] ? ' · ' + esc(st.tipos[i]) : '') : 'Opción ' + (i + 1) + (marcada ? ' · elegida' : '')) + '</span>' : '') +
-          (u ? '<div class="pr-acc">' + (carr && total > 1 && !st.creando ? '<button type="button" data-pr-rehacer="' + i + '">↻ Rehacer esta</button>' : '') + '<a href="' + u + '" download="' + esc(nombreArchivo(i)) + '">⬇ Descargar</a></div>' : fallo ? '<div class="pr-err">No salió, intenta de nuevo.</div>' : '') + '</div>';
+          (u ? '<div class="pr-acc">' + (carr && total > 1 && !st.creando ? '<button type="button" data-pr-rehacer="' + i + '">↻ Rehacer esta</button>' : '') + '<a href="' + u + '" download="' + esc(nombreArchivo(i)) + '">⬇ Descargar</a></div>' + (elegible ? '<button type="button" class="pr-elegir" aria-pressed="' + marcada + '">' + (marcada ? '✓ Elegida para esta publicación' : 'Elegir para esta publicación') + '</button>' : '') : fallo ? '<div class="pr-err">No salió, intenta de nuevo.</div>' : '') + '</div>';
       }).join('');
     };
 
