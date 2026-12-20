@@ -101,7 +101,7 @@
     var nombre = base + '-' + f.size + ext;
     N.listar(N.CARPETAS.misref).then(function (fs) {
       if (fs.some(function (x) { return x.name === nombre; })) return;
-      return N.subir(f, nombre, N.CARPETAS.misref).then(function () { if (o.avisar) o.avisar('✅ También quedó guardada en tu Drive (Mis referencias).'); });
+      return N.subir(f, nombre, N.CARPETAS.misref);
     }).catch(function () { /* el respaldo nunca estorba: la foto ya está en el anuncio */ });
   }
 
@@ -115,20 +115,20 @@
       caja.classList.toggle('con', z[k].length > 0);
       caja.classList.toggle('lleno', z[k].length >= MAX[k]);
     };
-    var agregar = function (k, fs) {
+    var agregar = function (k, fs, deDrive) {
       return fs.reduce(function (p, f) {
         return p.then(function () {
           if (!f || !/^image\/(png|jpeg|webp)$/.test(f.type)) { o.avisar('Usa fotos JPG, PNG o WEBP.'); return; }
           if (z[k].length >= MAX[k]) { o.avisar('En «' + TITULO[k] + '» caben hasta ' + MAX[k] + ' fotos.'); return; }
           return leer(f).then(function (u) { return o.FI.chica(u, 1024); }).then(function (x) {
             if (!x) { o.avisar('No pude leer esa foto.'); return; }
-            z[k].push(x); o.avisar(''); pintar(k); respaldar(f, o);
+            z[k].push(x); o.avisar(''); pintar(k); if (!deDrive) respaldar(f, o);
           });
         });
       }, Promise.resolve());
     };
     box.querySelectorAll('[data-prz-file]').forEach(function (inp) {
-      inp.addEventListener('change', function (e) { var fs = Array.prototype.slice.call(e.target.files || []); e.target.value = ''; agregar(inp.dataset.przFile, fs); });
+      inp.addEventListener('change', function (e) { var fs = Array.prototype.slice.call(e.target.files || []); var dd = !!e.target.__deDrive; e.target.__deDrive = false; e.target.value = ''; agregar(inp.dataset.przFile, fs, dd); });
     });
     box.querySelectorAll('[data-prz]').forEach(function (caja) {
       var k = caja.dataset.prz;
