@@ -122,10 +122,13 @@
   }
 
   // Carpeta de una ruta (p. ej. ['Contenido']) dentro de «Hub de Jefes».
+  // Cada hub (marca) tiene su propia carpeta raíz, aunque varios usen el mismo Gmail: jefeshub = «Hub de Jefes»,
+  // los demás = «Hub de Jefes - <hub>». Así el material de una marca nunca se mezcla con el de otra.
+  function nombreRaiz() { var h = hubActual(); return h && h !== 'jefeshub' ? CARPETA + ' - ' + h : CARPETA; }
   function carpeta(ruta) {
-    return buscarOCrear(CARPETA, null).then(function (raiz) {
+    return buscarOCrear(nombreRaiz(), null).then(function (raiz) {
       // Se recuerda el id de «Hub de Jefes» para que el link fijo de la barra abra esa carpeta.
-      try { localStorage.setItem('jh-nube-raiz', raiz); } catch (e) {}
+      try { localStorage.setItem('jh-nube-raiz:' + hubActual(), raiz); } catch (e) {}
       return (ruta || []).reduce(function (p, nombre) {
         return p.then(function (id) { return buscarOCrear(nombre, id); });
       }, Promise.resolve(raiz));
@@ -369,7 +372,7 @@
     host.innerHTML =
       '<div class="nube">' +
         '<div class="nube-conectar" hidden><button type="button" class="nube-btn nube-prim" data-nube="conectar">Conectar mi Google Drive</button>' +
-          '<small>Tus archivos se guardan en tu propio Drive, en la carpeta «' + CARPETA + '».</small></div>' +
+          '<small>Tus archivos se guardan en tu propio Drive, en la carpeta «' + nombreRaiz() + '».</small></div>' +
         '<div class="nube-zona" tabindex="0" hidden>' +
           '<div>Arrastra aquí tus archivos o <button type="button" class="nube-link" data-nube="elegir">elígelos</button></div>' +
           '<small>Se suben a tu Google Drive y desde aquí los puedes ver y descargar.</small>' +
@@ -569,7 +572,7 @@
     hacerAcomodable($('.nube-ex-tabs'), guardarOrden);
     function marcarTab() {
       host.querySelectorAll('.nube-ex-tab').forEach(function (b) { b.classList.toggle('activo', b.dataset.k === actual.k); b.setAttribute('aria-selected', String(b.dataset.k === actual.k)); });
-      $('.nube-ex-dest').textContent = 'Se guardan en: Hub de Jefes / ' + actual.ruta.join(' / ');
+      $('.nube-ex-dest').textContent = 'Se guardan en: ' + nombreRaiz() + ' / ' + actual.ruta.join(' / ');
     }
     // Las imágenes usan la miniatura de Google; si no carga, se baja el archivo. Los videos se cargan al tocar ▶.
     var vistas = {};
@@ -647,5 +650,5 @@
   }
 
   if (config()) { try { cargarGis().catch(function () {}); } catch (e) {} }
-  window.JHNube = { eliminar: eliminar, linkDe: linkDe, usosDe: usosDe, areasOrdenadas: areasOrdenadas, guardarOrden: guardarOrden, hacerAcomodable: hacerAcomodable, miniGrande: miniGrande, montar: montar, migrar: migrar, conectadoAhora: conectadoAhora, yaConecto: yaConecto, renovarSiHaceFalta: renovarSiHaceFalta, listar: listar, bajarBlob: bajarBlob, miniaturaDe: miniaturaDe, subir: subir, descargar: descargar, conectar: conectar, montarExplorador: montarExplorador, CARPETAS: CARPETAS, imagenesDe: imagenesDe, referenciasParaImagen: referenciasParaImagen };
+  window.JHNube = { nombreRaiz: nombreRaiz, eliminar: eliminar, linkDe: linkDe, usosDe: usosDe, areasOrdenadas: areasOrdenadas, guardarOrden: guardarOrden, hacerAcomodable: hacerAcomodable, miniGrande: miniGrande, montar: montar, migrar: migrar, conectadoAhora: conectadoAhora, yaConecto: yaConecto, renovarSiHaceFalta: renovarSiHaceFalta, listar: listar, bajarBlob: bajarBlob, miniaturaDe: miniaturaDe, subir: subir, descargar: descargar, conectar: conectar, montarExplorador: montarExplorador, CARPETAS: CARPETAS, imagenesDe: imagenesDe, referenciasParaImagen: referenciasParaImagen };
 })();
