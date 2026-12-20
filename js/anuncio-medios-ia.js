@@ -284,8 +284,15 @@
           var c = cv.getContext('2d'), margen = Math.round(H * 0.06), arriba = p.posicion === 'arriba';
           var dibujar = function () {
             c.drawImage(vid, 0, 0, W, H);
-            if (logo) { var lw = Math.round(W * 0.24), lh = Math.round(lw * logo.naturalHeight / logo.naturalWidth); c.drawImage(logo, (W - lw) / 2, arriba ? margen : H - margen - lh, lw, lh); }
-            else { var fs = Math.round(W * 0.055); c.font = '700 ' + fs + 'px Barlow, sans-serif'; c.textAlign = 'center'; c.textBaseline = arriba ? 'top' : 'bottom'; c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = fs * 0.4; c.fillStyle = '#fff'; c.fillText(p.texto, W / 2, arriba ? margen : H - margen); c.shadowBlur = 0; }
+            // El logo sale solo en los últimos 3 segundos (el cierre), chico y dentro de la zona segura de Reels
+            // (14% de arriba y 35% de abajo libres). Aparece con un fundido corto.
+            var dur = vid.duration, t = vid.currentTime, alfa = (isFinite(dur) && dur > 4) ? Math.max(0, Math.min(1, (t - (dur - 3)) / 0.5)) : 1;
+            if (alfa <= 0) return;
+            c.globalAlpha = alfa;
+            var yArriba = Math.round(H * 0.14) + Math.round(H * 0.015), yAbajo = Math.round(H * 0.65) - Math.round(H * 0.015);
+            if (logo) { var lw = Math.round(W * 0.16), lh = Math.round(lw * logo.naturalHeight / logo.naturalWidth); if (lh > H * 0.07) { lh = Math.round(H * 0.07); lw = Math.round(lh * logo.naturalWidth / logo.naturalHeight); } c.drawImage(logo, (W - lw) / 2, arriba ? yArriba : yAbajo - lh, lw, lh); }
+            else { var fs = Math.round(W * 0.04); c.font = '700 ' + fs + 'px Barlow, sans-serif'; c.textAlign = 'center'; c.textBaseline = arriba ? 'top' : 'bottom'; c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = fs * 0.4; c.fillStyle = '#fff'; c.fillText(p.texto, W / 2, arriba ? yArriba : yAbajo); c.shadowBlur = 0; }
+            c.globalAlpha = 1;
           };
           var flujo = cv.captureStream(30);
           try { var ac = new (g.AudioContext || g.webkitAudioContext)(); ac.resume(); var dest = ac.createMediaStreamDestination(); ac.createMediaElementSource(vid).connect(dest); dest.stream.getAudioTracks().forEach(function (t) { flujo.addTrack(t); }); } catch (e) {}
