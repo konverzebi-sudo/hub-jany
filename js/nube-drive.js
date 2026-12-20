@@ -689,12 +689,15 @@
       return leerJSON(llaveOcultos()).then(function (a) { ocultos = {}; (Array.isArray(a) ? a : []).forEach(function (id) { ocultos[id] = true; }); ocultosLeidos = true; });
     }
     function guardarOcultos() { if (window.storage) window.storage.set(llaveOcultos(), JSON.stringify(Object.keys(ocultos))).catch(function () {}); }
-    function filtrarVieja() { vieja.archivos = (vieja.todos || []).filter(function (f) { return verOcultos || !ocultos[f.id]; }); }
+    // Código propio del hub (3 primeras letras: visionaria → VIS). Un archivo con OTRO código es de otra marca y se oculta solo.
+    function codigoPropio() { return String(hubActual() || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase(); }
+    function esAjeno(f) { var c = codigoDe(f.name); return !!ocultos[f.id] || (!!c && c !== codigoPropio()); }
+    function filtrarVieja() { vieja.archivos = (vieja.todos || []).filter(function (f) { return verOcultos || !esAjeno(f); }); }
     // Código de 3 letras del nombre del archivo (Cc_VIS_p_27…, VIS3_003_…): dice de qué marca o producto es.
     function codigoDe(n) { var m = /^[A-Za-z]{2}_([A-Z0-9]{3})_/.exec(n || '') || /^([A-Z0-9]{3})[T3]?_\d{3}_/.exec(n || ''); return m ? m[1] : ''; }
     function pintarVieja() {
       var cont = $('.nube-ex-vieja'), hub = hubActual();
-      var nOcultos = (vieja.todos || []).filter(function (f) { return ocultos[f.id]; }).length;
+      var nOcultos = (vieja.todos || []).filter(esAjeno).length;
       if (!vieja.archivos.length && !nOcultos) { cont.hidden = true; cont.innerHTML = ''; return; }
       cont.hidden = false;
       cont.innerHTML = '<h3 class="nube-ex-vt">📦 En tu carpeta anterior «' + esc(CARPETA) + '» (' + vieja.archivos.length + ')</h3>' +
@@ -707,7 +710,7 @@
             '<div class="nube-ex-nom2" title="' + esc(f.name) + '">' + esc(f.name) + '</div><div class="nube-ex-tam2">' + tamano(f.size) + '</div>' +
             '<div class="nube-ex-acc"><button type="button" class="nube-ex-bajar nube-ex-vmover">Es de ' + esc(hub) + '</button></div></div>';
         }).join('') + '</div>' +
-        (nOcultos ? '<p class="nube-ex-ayuda" style="margin-top:14px"><button type="button" class="nube-ex-bajar nube-ex-vver-ocultos">' + (verOcultos ? 'Volver a ocultar' : 'Mostrar') + ' los ' + nOcultos + ' de otra marca</button></p>' : '');
+        (nOcultos ? '<p class="nube-ex-ayuda" style="margin-top:14px">Los archivos con el código de otra marca (por ejemplo JMP) son del Hub de Jefes: ya están en su carpeta y aquí se ocultan solos. <button type="button" class="nube-ex-bajar nube-ex-vver-ocultos">' + (verOcultos ? 'Volver a ocultar' : 'Mostrar') + ' los ' + nOcultos + ' de otra marca</button></p>' : '');
       ponerUsos(vieja.archivos, cont, 'data-vid');
     }
     // Un botón por cada código que aparece en los nombres: el que coincide con el hub va primero y resaltado.
@@ -715,7 +718,7 @@
       var cuenta = {}; vieja.archivos.forEach(function (f) { var c = codigoDe(f.name); if (c) cuenta[c] = (cuenta[c] || 0) + 1; });
       var propio = String(hub || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase();
       return Object.keys(cuenta).sort(function (a, b) { return (b === propio) - (a === propio) || cuenta[b] - cuenta[a]; }).map(function (c) {
-        return (c === propio ? '' : '<button type="button" class="nube-ex-bajar nube-ex-vocultar" data-cod="' + esc(c) + '" title="Ya están en la carpeta «' + esc(CARPETA) + '», que usa el Hub de Jefes. Solo se quitan de esta lista.">Son de otra marca: ocultar los «' + esc(c) + '» (' + cuenta[c] + ')</button>') + '<button type="button" class="nube-ex-bajar nube-ex-vcodigo' + (c === propio ? ' nube-ex-vpropio' : '') + '" data-cod="' + esc(c) + '">Pasar los «' + esc(c) + '» (' + cuenta[c] + ')</button>';
+        return '<button type="button" class="nube-ex-bajar nube-ex-vcodigo' + (c === propio ? ' nube-ex-vpropio' : '') + '" data-cod="' + esc(c) + '">Pasar los «' + esc(c) + '» (' + cuenta[c] + ')</button>';
       }).join('');
     }
     function cargarVieja() {
