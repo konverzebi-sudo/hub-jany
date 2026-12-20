@@ -7,6 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const { sql } = require('@vercel/postgres');
+const { descripcionLetras, reglasEstilo } = require('./_lib/marca-estilo');
 const { sumarAlMes } = require('./_lib/uso-mensual');
 const { revisar: revisarSaldo, cobrar: cobrarSaldo } = require('./_lib/saldo');
 const { formatearCampanaSeleccionada, contextoCampanaModo } = require('./_lib/campana-temporada');
@@ -18,17 +19,6 @@ const PREGUNTAS_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prom
 const ARRANQUE_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-post-ia-arranque.md');
 const MEDIOS_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-prompt-medios.md');
 // Tipografías de cada combo del ADN (mismas que usa el Jefe de Diseño en imágenes): títulos y texto chico.
-const FUENTES_VIDEO = {
-  'bold-impact': ['Bebas Neue', 'Inter'],
-  'modern-clean': ['Montserrat', 'Lato'],
-  'elegant-luxury': ['Playfair Display', 'Raleway'],
-  'sporty-dynamic': ['Oswald', 'Roboto'],
-  'varsity-sport': ['Anton', 'Barlow'],
-  'western-rustic': ['Rye', 'Roboto Slab'],
-  'friendly-rounded': ['Quicksand', 'Nunito'],
-  'tech-digital': ['Space Grotesk', 'Inter'],
-  'warm-editorial': ['DM Serif Display', 'DM Sans'],
-};
 const ARMAR_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-post-ia-armar.md');
 const METODO_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'system-prompt-contenido-metodo.md');
 // Reglas de calidad compartidas (texto que suena a persona, carruseles virales, imágenes de nivel).
@@ -734,8 +724,9 @@ module.exports = async function handler(req, res) {
       {
         const visual = await leerJSON(`${clienteId}:brand-book.visual`).catch(() => null);
         if (visual && Array.isArray(visual.paleta) && visual.paleta.length) lineas.push('', 'COLORES DE LA MARCA (usa EXACTAMENTE estos colores en la escena, no inventes otros): ' + visual.paleta.slice(0, 8).join(', ') + '.');
-        const letras = visual && FUENTES_VIDEO[visual.tipografia_combo];
-        if (letras) lineas.push('', 'LETRAS DE LA MARCA (el texto del video usa estas tipografías, no otras): títulos en ' + letras[0] + ' (mayúsculas y peso fuerte), texto chico en ' + letras[1] + '.');
+        const letras = descripcionLetras(visual), reglas = reglasEstilo(visual);
+        if (letras) lineas.push('', letras);
+        if (reglas) lineas.push('', reglas);
       }
       }
       lineas.push('', 'DISPOSITIVOS REALES (obligatorio): si salen celulares, computadoras, tabletas u otros aparatos, que sean reales y con su tamaño y forma correctos; las manos los agarran de forma natural, con los dedos bien puestos (cinco por mano, sin dedos de más ni fundidos con el aparato); la pantalla se mantiene firme y plana, sin deformarse al moverse; no inventes aparatos ni botones raros.');

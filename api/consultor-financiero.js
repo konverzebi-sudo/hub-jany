@@ -39,6 +39,7 @@ const fs = require('fs');
 const path = require('path');
 const { sql } = require('@vercel/postgres');
 const { sumarAlMes, sumarMedio, usdImagen, usdVideoSegundo } = require('./_lib/uso-mensual');
+const { COMBOS, descripcionLetras, reglasEstilo } = require('./_lib/marca-estilo');
 const { revisar: revisarSaldo, cobrar: cobrarSaldo } = require('./_lib/saldo');
 const { systemConCache, historialConCache, camposUso } = require('./_lib/cache-claude');
 const { conLector: lectorMemoria366, formatearFicha366 } = require('./_lib/memoria-366');
@@ -86,17 +87,6 @@ const IMGGEN_SIZE_EXACTA = { carrusel: '1088x1360', post: '1088x1360', historia:
 const IMGGEN_FORMATOS_CUADRADOS = ['carrusel', 'imagen']; // el resto (reel, video, historia, campaña) sale vertical
 // Debe reflejar los mismos ids/fuentes que FONT_COMBOS en ADN.html (paso "Logo y Colores").
 // Combinación de letras del ADN (paso Logo y Colores): [títulos, texto].
-const IMGGEN_FUENTES = {
-  'bold-impact': ['Bebas Neue', 'Inter'],
-  'modern-clean': ['Montserrat', 'Lato'],
-  'elegant-luxury': ['Playfair Display', 'Raleway'],
-  'sporty-dynamic': ['Oswald', 'Roboto'],
-  'varsity-sport': ['Anton', 'Barlow'],
-  'western-rustic': ['Rye', 'Roboto Slab'],
-  'friendly-rounded': ['Quicksand', 'Nunito'],
-  'tech-digital': ['Space Grotesk', 'Inter'],
-  'warm-editorial': ['DM Serif Display', 'DM Sans'],
-};
 const IMGGEN_QUALITY = ['low', 'medium', 'high'].includes(process.env.IMGGEN_QUALITY) ? process.env.IMGGEN_QUALITY : 'medium'; // calidad media por defecto (decisión de Jany); IMGGEN_QUALITY en Vercel la sobrescribe
 // Imagen de referencia opcional (como subir una foto en ChatGPT): el front la reduce a ~1024px antes de
 // mandarla en base64; este tope protege el limite de 4.5 MB del cuerpo de una funcion en Vercel.
@@ -660,8 +650,7 @@ async function handlePromptVideo(req, res, body) {
   ]);
   // Tipografía real de la marca (ADN): el texto que salga en el video usa estas letras, no otras.
   const visualVideo = await leerJSON(`${clienteId}:brand-book.visual`).catch(() => null);
-  const letrasVideo = visualVideo && IMGGEN_FUENTES[visualVideo.tipografia_combo];
-  const letrasTxt = letrasVideo ? `LETRAS DE LA MARCA (el texto del video usa estas tipografías): títulos en ${letrasVideo[0]} (mayúsculas y peso fuerte), texto chico en ${letrasVideo[1]}.` : '';
+  const letrasTxt = [descripcionLetras(visualVideo), reglasEstilo(visualVideo)].filter(Boolean).join('\n');
   const system = systemConCache(cargarPromptVideo(), [adn, enfoque, letrasTxt].filter(Boolean).join('\n\n'));
 
   const content = [];
@@ -854,8 +843,8 @@ async function indicacionesImagen(clienteId, post, usarEstilo, tamano, lamina, f
   } else if (tamano === 'portada') lineas.push('Portada de Reel (9:16, 1080×1920): titular muy grande y legible. ' + ZONA_REEL + ' (Así también aguanta el recorte del perfil a 3:4 y del feed a 4:5.)');
   else if (tamano === 'historia') lineas.push('Formato de Historia (9:16, 1080×1920): composición vertical. ' + ZONA_REEL);
   else if (vertical) lineas.push('Formato vertical tipo Reel/Historia (9:16): composición vertical. ' + ZONA_REEL);
-  const fuente = visual && IMGGEN_FUENTES[visual.tipografia_combo];
-  if (fuente) lineas.push(`Texto dentro de la imagen en las letras de la marca: títulos en ${fuente[0]} y texto chico en ${fuente[1]}.`);
+  const comboLetras = visual && COMBOS[visual.tipografia_combo], fuente = comboLetras ? [comboLetras.fuente, comboLetras.texto] : undefined; // nombres para la muestra de letras que va adjunta
+  { const letras = descripcionLetras(visual), reglas = reglasEstilo(visual); if (letras) lineas.push(letras); if (reglas) lineas.push(reglas); }
   if (visual && Array.isArray(visual.paleta) && visual.paleta.length) lineas.push(`Usa exactamente los colores de la marca: ${visual.paleta.slice(0, 6).join(', ')}.`);
   // Logotipo o @ de la marca: siempre centrado (abajo por defecto, o arriba) y con margen para que no se corte al publicar.
   const mModo = marca && ['logo', 'arroba', 'ninguno'].includes(marca.modo) ? marca.modo : 'logo';

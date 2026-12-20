@@ -148,20 +148,7 @@ function formatearIdentidad(d) {
   return 'IDENTIDAD DEL NEGOCIO:\n' + lineas.join('\n');
 }
 
-// Debe reflejar los mismos ids/fuentes que FONT_COMBOS en ADN.html (paso "Logo y Colores") -- si
-// se agrega una combinación nueva ahí, agregarla aquí también para que los prompts de imagen/video
-// puedan describirla en vez de inventar una tipografía genérica.
-const FONT_COMBOS_AI = {
-  'bold-impact': { nombre: 'Bold Impact', fuente: 'Bebas Neue', texto: 'Inter' },
-  'modern-clean': { nombre: 'Modern Clean', fuente: 'Montserrat', texto: 'Lato' },
-  'elegant-luxury': { nombre: 'Elegant Luxury', fuente: 'Playfair Display', texto: 'Raleway' },
-  'sporty-dynamic': { nombre: 'Sporty Dynamic', fuente: 'Oswald', texto: 'Roboto' },
-  'varsity-sport': { nombre: 'Varsity Sport', fuente: 'Anton', texto: 'Barlow' },
-  'western-rustic': { nombre: 'Western Rustic', fuente: 'Rye', texto: 'Roboto Slab' },
-  'friendly-rounded': { nombre: 'Friendly Rounded', fuente: 'Quicksand', texto: 'Nunito' },
-  'tech-digital': { nombre: 'Tech Digital', fuente: 'Space Grotesk', texto: 'Inter' },
-  'warm-editorial': { nombre: 'Warm Editorial', fuente: 'DM Serif Display', texto: 'DM Sans' },
-};
+const { descripcionLetras, reglasEstilo } = require('./_lib/marca-estilo');
 
 // Datos reales del paso "Logo y Colores" del ADN (brand-book.visual) -- sin esto los prompts de
 // imagen/video salen genéricos (sin colores ni tipografía de la marca) e incluso inventan un logo
@@ -172,10 +159,8 @@ function formatearVisual(d) {
   if (Array.isArray(d.paleta) && d.paleta.length) {
     lineas.push(`Paleta de colores real de la marca (usa EXACTAMENTE estos colores en prompt_imagen y prompt_video, no inventes otros): ${d.paleta.join(', ')}`);
   }
-  const combo = d.tipografia_combo && FONT_COMBOS_AI[d.tipografia_combo];
-  if (combo) {
-    lineas.push(`Tipografía real de la marca: títulos en ${combo.fuente} y textos en ${combo.texto} (estilo "${combo.nombre}") -- si prompt_imagen describe texto en pantalla, pide los títulos en ${combo.fuente} y el texto chico en ${combo.texto}.`);
-  }
+  const letras = descripcionLetras(d); if (letras) lineas.push(letras);
+  const reglas = reglasEstilo(d); if (reglas) lineas.push(reglas);
   if (d.logo) {
     lineas.push('La marca YA tiene un logo real definido -- en prompt_imagen y prompt_video nunca describas ni inventes un logo, símbolo o ícono de marca nuevo; en vez de eso, si el anuncio lo pide, indica dejar un espacio limpio para pegar el logo real después.');
   }
