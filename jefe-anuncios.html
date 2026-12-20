@@ -4471,6 +4471,16 @@ function enlazarMaterialAnuncio(item, box){
       if(!/^image\//.test(f.type)){ subirArchivo(f); return; }   // un video arrastrado aquí va al material
       if(await ponerMini(f)){ pintarPreviewPost(item); subirArchivo(f); pintarLinks(item); }
     });
+    // Mismo pop que Material: de tu dispositivo / de tu material guardado / un link (js/elegir-material.js).
+    const miniLista = src=>{ item.miniatura = src; guardar(); pintarLinks(item); pintarPreviewPost(item); };
+    fileMini.addEventListener('em-elegido', e=>{
+      const it = e.detail||{}; e.preventDefault();
+      if(it.esImagen && it.mini) miniLista(it.mini); else aviso('La miniatura es una imagen. Elige una foto.');
+    });
+    fileMini.addEventListener('em-link', e=>{
+      const m = infoMaterial(((e.detail&&e.detail.url)||'').trim()); const src = m && (m.tipo==='img' ? m.src : m.thumb);
+      if(src) miniLista(src); else aviso('Ese link no es una imagen que pueda usar de miniatura.');
+    });
     menuAlMantener(cajaMini, ()=>item.miniatura ? [
       ['🖼️ Poner otra imagen', ()=>fileMini.click()],
       ['🗑️ Quitar miniatura', ()=>{ item.miniatura=''; guardar(); pintarLinks(item); pintarPreviewPost(item); }]
@@ -4505,7 +4515,7 @@ function pintarLinks(item, modal){
       <div class="pm-mat-t">Miniatura <span>(se ve en Próximos posts)</span></div>
       <label class="pm-mat-caja pm-mini-caja" title="Toca para elegir una imagen o arrástrala aquí">
         ${item.miniatura ? `<span class="pm-mat-vista" aria-hidden="true"><img src="${escHtml(item.miniatura)}" alt=""></span>` : '<span class="pm-mat-vacio">📷 Subir imagen</span>'}
-        <input type="file" class="pm-mini-file" accept="image/*" hidden>
+        <input type="file" class="pm-mini-file" accept="image/*" data-em="link" data-em-link data-em-uno hidden>
       </label>
     </div>
     <div class="pm-dos-col">
