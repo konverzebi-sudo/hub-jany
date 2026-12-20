@@ -69,6 +69,12 @@ cercano, con CTA directo. Responde SOLO el mensaje, en texto plano, sin comillas
   1-2 segundos con un contraste visual fuerte. Consideración: mostrar el método, la prueba o la respuesta a la objeción.
   Conversión: oferta y acción (CTA) clarísimas. El elemento principal (producto, persona o el dolor) va al centro y en primer
   plano; el texto en pantalla, de 6 palabras o menos, con alto contraste y legible en celular (dentro de la zona segura).
+- **Nada de metáforas al pie de la letra (obligatorio)**: si el título o el gancho usa una comparación o frase figurada (por ejemplo
+  «manejas tu negocio con los ojos cerrados»), NO dibujes el objeto de la comparación (espejos retrovisores, autos, carreteras,
+  tableros de avión, etc.). La imagen muestra el mundo REAL del anuncio: el negocio del cliente (su local, su equipo, su cliente),
+  el PRODUCTO de la pieza en uso (la app, el servicio, lo que se vende, con su pantalla o resultado visible) y la emoción de la
+  idea (el alivio, el control, la preocupación) en las personas o en el gesto. Antes de escribir la escena pregúntate: «¿esto
+  tiene que ver con lo que vende la marca y con la persona a la que le hablamos?». Si no, cámbiala.
 - **Eficiente**: nada de relleno ni adjetivos vacíos. Ordena el prompt así: sujeto → escena → composición y encuadre → luz y
   estilo → paleta con hex → texto en pantalla (titular corto + CTA) → logotipo y su ubicación → formato → "Evita: ...".
 
