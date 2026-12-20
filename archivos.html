@@ -102,12 +102,19 @@
     var slug = partes.length > 1 ? partes[0] : (new URLSearchParams(location.search).get('cliente') || 'jefeshub');
     var IDX = slug + ':productor-galeria-idx', PREF = slug + ':productor-galeria:';
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    // Estas imágenes son «Creaciones IA»: solo se muestran en esa pestaña, no debajo de todas las carpetas.
+    var hayGaleria = false;
+    function actualizarGaleria() {
+      var t = document.querySelector('.nube-ex-tab.activo');
+      document.getElementById('arch-galeria').hidden = !(hayGaleria && t && t.dataset.k === 'ia');
+    }
+    new MutationObserver(actualizarGaleria).observe(document.getElementById('archivos-host'), { subtree: true, attributes: true, attributeFilter: ['class'], childList: true });
     function arrancar() {
       if (!window.storage) return setTimeout(arrancar, 50);
       window.storage.get(IDX).then(function (r) {
         var lista = r && r.value ? JSON.parse(r.value) : [];
         if (!lista.length) return;
-        document.getElementById('arch-galeria').hidden = false;
+        hayGaleria = true; actualizarGaleria();
         return Promise.all(lista.map(function (it) {
           return window.storage.get(PREF + it.id).then(function (x) { return (x && x.value) || null; }).catch(function () { return null; });
         })).then(function (imgs) {
