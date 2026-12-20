@@ -135,6 +135,29 @@
     });
   }
 
+  // ── Carpeta anterior: antes todos los hubs guardaban en «Hub de Jefes». Aquí se leen (sin crear nada) y se pasan,
+  // uno por uno, a la carpeta propia del hub. El id del archivo no cambia, así que sus links siguen funcionando.
+  function buscarSolo(nombre, padreId) {
+    var q = "name='" + nombre.replace(/'/g, "\\'") + "' and mimeType='application/vnd.google-apps.folder' and trashed=false and '" + (padreId || 'root') + "' in parents";
+    return api('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) + '&fields=files(id)').then(function (r) { return r.json(); }).then(function (d) { return d.files && d.files[0] ? d.files[0].id : null; });
+  }
+  function carpetaVieja(ruta) {
+    return (ruta || []).reduce(function (p, nombre) { return p.then(function (id) { return id ? buscarSolo(nombre, id) : null; }); }, buscarSolo(CARPETA, null));
+  }
+  function listarViejos(ruta) {
+    if (hubActual() === 'jefeshub') return Promise.resolve({ id: null, archivos: [] }); // el hub de Jany ya usa «Hub de Jefes»
+    return carpetaVieja(ruta).then(function (id) {
+      if (!id) return { id: null, archivos: [] };
+      var q = "'" + id + "' in parents and trashed=false and mimeType!='application/vnd.google-apps.folder'";
+      return api('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) + '&orderBy=modifiedTime desc&pageSize=200&fields=files(id,name,mimeType,size,thumbnailLink)').then(function (r) { return r.json(); }).then(function (d) { return { id: id, archivos: d.files || [] }; });
+    });
+  }
+  function moverA(fileId, viejoId, ruta) {
+    return carpeta(ruta).then(function (nuevo) {
+      return api('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?addParents=' + encodeURIComponent(nuevo) + '&removeParents=' + encodeURIComponent(viejoId) + '&fields=id', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    });
+  }
+
   function listar(ruta) {
     return carpeta(ruta || CARPETAS.campana).then(function (id) {
       var q = "'" + id + "' in parents and trashed=false";
@@ -460,6 +483,7 @@
     s.textContent =
       '.nube-ex-tab{cursor:grab}.nube-ex-tab.nube-moviendo{opacity:.45;cursor:grabbing}' +
       '.nube-ex-ayuda{font:500 12.5px Barlow,sans-serif;color:#5D6055;margin:-6px 0 12px}' +
+      '.nube-ex-vieja{margin-top:28px;padding-top:18px;border-top:1.5px dashed #CFD2C4}.nube-ex-vt{font:800 17px "Inter Tight",sans-serif;margin:0 0 6px}.nube-ex-vtodos{margin:0 0 14px}' +
       '.nube-ex-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:16px}' +
       '@media (max-width:560px){.nube-ex-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.nube-ex-acc{flex-direction:column}}' +
       '.nube-ex-card{background:#fff;border-radius:22px;padding:8px;box-shadow:0 2px 10px rgba(15,14,12,.08);display:flex;flex-direction:column;gap:8px;position:relative}' +
@@ -565,7 +589,8 @@
       '<p class="nube-ex-ayuda">Acomoda las carpetas arrastrándolas, como te quede más a la mano.</p>' +
       '<div class="pb-card nube-ex-zona" tabindex="0">Arrastra archivos aquí o <label class="nube-ex-elegir">elige archivos<input type="file" multiple hidden></label>' +
       '<small class="nube-ex-dest"></small></div>' +
-      '<p class="nube-ex-estado" aria-live="polite"></p><div class="nube-ex-grid nube-ex-lista"></div></div>';
+      '<p class="nube-ex-estado" aria-live="polite"></p><div class="nube-ex-grid nube-ex-lista"></div>' +
+      '<div class="nube-ex-vieja" hidden></div></div>';
     var $ = function (s) { return host.querySelector(s); };
     var estado = $('.nube-ex-estado'), lista = $('.nube-ex-lista'), zona = $('.nube-ex-zona');
     function aviso(t) { estado.textContent = t || ''; }
@@ -599,6 +624,7 @@
     function porId(id) { return archivos.filter(function (x) { return x.id === id; })[0]; }
     function refrescar() {
       aviso('Cargando…'); lista.innerHTML = ''; estado.classList.remove('nube-ex-falta');
+      cargarVieja();
       return listar(actual.ruta).then(function (fs) {
         archivos = fs;
         var cuenta = {}; fs.forEach(function (f) { if (f.md5Checksum) cuenta[f.md5Checksum] = (cuenta[f.md5Checksum] || 0) + 1; });
@@ -616,6 +642,36 @@
         aviso(sesion ? 'Conecta tu Drive para ver tus archivos.' : 'No pude cargar la carpeta. Intenta de nuevo.');
       });
     }
+    // Archivos que siguen en la carpeta anterior «Hub de Jefes»: se elige cuáles son de esta marca.
+    var vieja = { id: null, archivos: [] };
+    function pintarVieja() {
+      var cont = $('.nube-ex-vieja'), hub = hubActual();
+      if (!vieja.archivos.length) { cont.hidden = true; cont.innerHTML = ''; return; }
+      cont.hidden = false;
+      cont.innerHTML = '<h3 class="nube-ex-vt">📦 En tu carpeta anterior «' + esc(CARPETA) + '» (' + vieja.archivos.length + ')</h3>' +
+        '<p class="nube-ex-ayuda">Antes todas las marcas guardaban aquí y se mezclaban. Pasa a «' + esc(nombreRaiz()) + '» solo los que son de <b>' + esc(hub) + '</b>; los demás se quedan donde están (son de otra marca).</p>' +
+        '<div class="nube-ex-vtodos"><button type="button" class="nube-ex-bajar nube-ex-vmover-todos">Pasar todos a ' + esc(hub) + '</button></div>' +
+        '<div class="nube-ex-grid">' + vieja.archivos.map(function (f) {
+          var esVid = /^video\//.test(f.mimeType || ''), src = miniGrande(f, 400);
+          var th = src ? '<img src="' + esc(src) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<span class="nube-ex-doc">' + (esVid ? '🎬' : '🖼️') + '</span>';
+          return '<div class="nube-ex-card" data-vid="' + esc(f.id) + '"><div class="nube-ex-th">' + th + '</div>' +
+            '<div class="nube-ex-nom2" title="' + esc(f.name) + '">' + esc(f.name) + '</div><div class="nube-ex-tam2">' + tamano(f.size) + '</div>' +
+            '<div class="nube-ex-acc"><button type="button" class="nube-ex-bajar nube-ex-vmover">Es de ' + esc(hub) + '</button></div></div>';
+        }).join('') + '</div>';
+    }
+    function cargarVieja() {
+      vieja = { id: null, archivos: [] }; pintarVieja();
+      return listarViejos(actual.ruta).then(function (r) { vieja = r; pintarVieja(); }).catch(function () { /* sin Drive o sin carpeta anterior: no se muestra */ });
+    }
+    function pasarArchivos(ids) {
+      if (!ids.length || !vieja.id) return Promise.resolve();
+      var hechos = 0;
+      return ids.reduce(function (p, id) {
+        return p.then(function () { aviso('Pasando ' + (hechos + 1) + ' de ' + ids.length + '…'); return moverA(id, vieja.id, actual.ruta).then(function () { hechos++; vieja.archivos = vieja.archivos.filter(function (x) { return x.id !== id; }); }); });
+      }, Promise.resolve()).then(function () { aviso('Listo: ' + hechos + ' archivo(s) pasaron a ' + nombreRaiz() + '.'); })
+        .catch(function () { aviso('No se pudieron pasar todos (' + hechos + ' sí). Intenta de nuevo.'); })
+        .then(function () { pintarVieja(); return refrescar(); });
+    }
     function subirVarios(files) {
       var lis = Array.prototype.slice.call(files || []);
       if (!lis.length) return;
@@ -626,6 +682,9 @@
         .catch(function (e) { aviso(e.message === 'sesion' ? 'Conecta tu Drive primero.' : 'No se pudo subir todo. Revisa e intenta de nuevo.'); });
     }
     host.addEventListener('click', function (e) {
+      var vm = e.target.closest('.nube-ex-vmover');
+      if (vm) { pasarArchivos([vm.closest('.nube-ex-card').dataset.vid]); return; }
+      if (e.target.closest('.nube-ex-vmover-todos')) { pasarArchivos(vieja.archivos.map(function (x) { return x.id; })); return; }
       var card = e.target.closest('.nube-ex-card'), f = card && porId(card.dataset.id);
       if (f && e.target.closest('.nube-ex-play')) { bajarVista(card.querySelector('.nube-ex-th'), f, true); return; }
       var t = e.target.closest('[data-k]');
