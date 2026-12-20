@@ -91,6 +91,20 @@
 
   function leer(f) { return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = no; r.readAsDataURL(f); }); }
 
+  // Respaldo: toda foto que entra desde la computadora se guarda también en el Drive, carpeta «Mis referencias»
+  // (si el Drive ya está conectado; nunca pide conectar solo). El nombre lleva el tamaño para no subir dos veces la misma.
+  function respaldar(f, o) {
+    var N = g.JHNube;
+    if (!N || !N.conectadoAhora || !N.conectadoAhora() || !f || !f.size) return;
+    var ext = ((/\.(png|jpe?g|webp)$/i.exec(f.name || '') || [])[0] || ('.' + (f.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg'))).toLowerCase();
+    var base = String(f.name || 'foto').replace(/\.[A-Za-z0-9]{1,5}$/, '').replace(/[^\w\-áéíóúñÁÉÍÓÚÑ ]+/g, '').trim().slice(0, 50) || 'foto';
+    var nombre = base + '-' + f.size + ext;
+    N.listar(N.CARPETAS.misref).then(function (fs) {
+      if (fs.some(function (x) { return x.name === nombre; })) return;
+      return N.subir(f, nombre, N.CARPETAS.misref).then(function () { if (o.avisar) o.avisar('✅ También quedó guardada en tu Drive (Mis referencias).'); });
+    }).catch(function () { /* el respaldo nunca estorba: la foto ya está en el anuncio */ });
+  }
+
   // o = { FI, avisar(t), alCambiarLaminas(n) } → estado { ref:[], sale:[] } con fotos {mediaType,data,dataUrl}
   function enlazar(box, o) {
     css();
@@ -108,7 +122,7 @@
           if (z[k].length >= MAX[k]) { o.avisar('En «' + TITULO[k] + '» caben hasta ' + MAX[k] + ' fotos.'); return; }
           return leer(f).then(function (u) { return o.FI.chica(u, 1024); }).then(function (x) {
             if (!x) { o.avisar('No pude leer esa foto.'); return; }
-            z[k].push(x); o.avisar(''); pintar(k);
+            z[k].push(x); o.avisar(''); pintar(k); respaldar(f, o);
           });
         });
       }, Promise.resolve());
@@ -137,7 +151,7 @@
         var fs = Array.prototype.slice.call(inp.files || []); if (!fs.length) return;
         if (reemplazar == null) { agregar(k, fs); return; }
         var f = fs[0]; if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { o.avisar('Usa fotos JPG, PNG o WEBP.'); return; }
-        leer(f).then(function (u) { return o.FI.chica(u, 1024); }).then(function (x) { if (x) { z[k][reemplazar] = x; pintar(k); } });
+        leer(f).then(function (u) { return o.FI.chica(u, 1024); }).then(function (x) { if (x) { z[k][reemplazar] = x; pintar(k); respaldar(f, o); } });
       });
       inp.click();
     };
