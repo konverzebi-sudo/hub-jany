@@ -131,6 +131,21 @@
   .scale-ends{display:flex;justify-content:space-between;font-size:10px;color:var(--text-dim);margin-left:142px;margin-top:-6px;margin-bottom:14px;font-family:'Barlow',monospace;}
 
   /* FONT COMBOS */
+  .rol-fichas{display:flex;flex-wrap:wrap;gap:8px;}
+  .rol-ficha{width:36px;height:36px;border-radius:50%;border:2px solid #D9D9D9;cursor:pointer;padding:0;font:700 11px Barlow,sans-serif;color:#555;background:#fff;}
+  .rol-ficha.sel{outline:3px solid #1A1A1A;outline-offset:2px;}
+  .rol-ficha.rol-auto{width:auto;padding:0 12px;border-radius:999px;}
+  .estilo-demo{margin-top:14px;}
+  .demo-marco{display:flex;gap:14px;flex-wrap:wrap;}
+  .demo-cuadro{width:150px;}
+  .demo-cuadro small{display:block;text-align:center;font-size:11px;color:#777;margin-top:4px;}
+  .demo-escena{height:266px;border-radius:14px;overflow:hidden;background:linear-gradient(160deg,#3a3a42,#16161a);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:10px;text-align:center;}
+  .demo-cierre .demo-escena{background:inherit;border:1px solid rgba(128,128,128,.3);}
+  .demo-gancho{font:400 17px/1.1 var(--df);text-shadow:0 1px 6px rgba(0,0,0,.6);}
+  .demo-frase{font:400 13px/1.15 var(--df);padding:5px 9px;}
+  .demo-logo{font:400 19px/1 var(--df);}
+  .demo-boton{font:700 12px var(--dt);padding:7px 14px;}
+  .demo-link{font:600 10px var(--dt);opacity:.85;}
   .estilo-roles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;}
   .estilo-roles label{font-size:12px;font-weight:600;display:block;margin:0 0 4px;}
   .estilo-fila{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px;}
@@ -574,6 +589,7 @@ Al terminar, dame un resumen con etiqueta y respuesta de cada campo, en el mismo
       <div class="field">
         <label>O elige un preset de colores</label>
         <div class="presets" id="paleta-presets"></div>
+        <div class="field-hint" id="preset-msg" style="margin-top:8px;font-weight:600;"></div>
       </div>
     </div>
 
@@ -587,7 +603,8 @@ Al terminar, dame un resumen con etiqueta y respuesta de cada campo, en el mismo
     <p style="font-size:13px;color:var(--text-dim);margin:0 0 14px;">Tus Jefes usan esto en todos los anuncios, imágenes y videos para que siempre se vean iguales. Las letras se describen a la IA (ChatGPT, Gemini, Higgsfield no cargan fuentes), así que no necesitas subir nada.</p>
     <div class="field"><label>Para qué sirve cada color</label>
       <div class="estilo-roles" id="estilo-roles"></div>
-      <div class="field-hint">Si lo dejas en «Automático», el fondo es el color más oscuro y el acento el más vivo.</div></div>
+      <div class="field-hint">Si lo dejas en «Automático», el fondo es el color más oscuro y el acento el más vivo.</div>
+      <div class="estilo-demo" aria-label="Demo de tu estilo"></div></div>
     <div class="estilo-fila">
       <div class="field"><label for="estilo-mayus">Títulos en mayúsculas</label>
         <select id="estilo-mayus"><option value="auto">Según la tipografía</option><option value="si">Siempre en MAYÚSCULAS</option><option value="no">Nunca, normales</option></select></div>
@@ -603,7 +620,8 @@ Al terminar, dame un resumen con etiqueta y respuesta de cada campo, en el mismo
         <input type="text" id="estilo-cierre-frase" maxlength="80" placeholder="Frase (ej.: Hazlo fácil)">
         <input type="text" id="estilo-cierre-cta" maxlength="40" placeholder="Botón (ej.: Agenda tu cita)">
         <input type="text" id="estilo-cierre-link" maxlength="80" placeholder="Link (ej.: tumarca.com)"></div>
-      <div class="field-hint">Se usa cuando un anuncio no trae su propio botón o link.</div></div>
+      <div class="field-hint">Se usa cuando un anuncio no trae su propio botón o link.</div>
+      <div class="estilo-demo" aria-label="Demo de tu estilo"></div></div>
 
     <div style="margin-top:20px;">
       <button class="ask-btn" onclick="saveVisual()">Guardar cambios</button>
@@ -1361,19 +1379,48 @@ function renderEstilo(soloRoles){
   const el = document.getElementById('estilo-roles'); if(!el) return;
   const pal = (visualState.paleta || []).filter(h => /^#[0-9a-f]{6}$/i.test(h));
   const roles = visualState.roles || {};
-  el.innerHTML = ROLES_COLOR.map(([k,n]) => `<div><label for="rol-${k}">${n}</label><select id="rol-${k}" data-rol="${k}"><option value="">Automático</option>${pal.map(h => `<option value="${h}"${(roles[k]||'').toUpperCase()===h.toUpperCase()?' selected':''}>● ${h.toUpperCase()}</option>`).join('')}</select></div>`).join('');
-  el.querySelectorAll('select').forEach(sel => {
-    const c = sel.value; if(c) sel.style.borderLeft = '8px solid ' + c;
-    sel.addEventListener('change', () => {
-      visualState.roles = Object.assign({}, visualState.roles, { [sel.dataset.rol]: sel.value });
-      sel.style.borderLeft = sel.value ? '8px solid ' + sel.value : '';
-    });
-  });
+  el.innerHTML = ROLES_COLOR.map(([k,n]) => `<div class="rol-bloque"><label>${n}</label><div class="rol-fichas" data-rol="${k}">`
+    + `<button type="button" class="rol-ficha rol-auto${!roles[k]?' sel':''}" data-c="" title="Automático">Auto</button>`
+    + pal.map(h => `<button type="button" class="rol-ficha${(roles[k]||'').toUpperCase()===h.toUpperCase()?' sel':''}" data-c="${h}" style="background:${h}" title="${h.toUpperCase()}" aria-label="${n}: ${h.toUpperCase()}"></button>`).join('')
+    + `</div></div>`).join('');
+  el.querySelectorAll('.rol-ficha').forEach(b => b.addEventListener('click', () => {
+    const k = b.parentElement.dataset.rol;
+    visualState.roles = Object.assign({}, visualState.roles, { [k]: b.dataset.c });
+    renderEstilo(true);
+  }));
+  renderDemoEstilo();
   if(soloRoles) return;
   const r = visualState.reglas || {}, v = visualState.video || {}, ci = visualState.cierre || {};
   const set = (id, val) => { const x = document.getElementById(id); if(x) x.value = val || ''; };
   set('estilo-mayus', r.mayus || 'auto'); set('estilo-boton', r.boton); set('estilo-ritmo', v.ritmo); set('estilo-evitar', v.evitar);
   set('estilo-cierre-frase', ci.frase); set('estilo-cierre-cta', ci.cta); set('estilo-cierre-link', ci.link);
+  if(!window.__estiloEscucha){
+    window.__estiloEscucha = true;
+    document.querySelectorAll('#estilo-mayus,#estilo-boton,#estilo-ritmo,#estilo-evitar,#estilo-cierre-frase,#estilo-cierre-cta,#estilo-cierre-link').forEach(x => {
+      x.addEventListener('input', () => { leerEstilo(); renderDemoEstilo(); }); x.addEventListener('change', () => { leerEstilo(); renderDemoEstilo(); });
+    });
+  }
+  renderDemoEstilo();
+}
+// Demo en vivo: así se vería un cuadro de tu video con tu tipografía, colores, botón y cierre.
+function lumEstilo(h){ const m=/^#?([0-9a-f]{6})$/i.exec(h||''); if(!m) return .5; const n=parseInt(m[1],16); return (0.2126*(n>>16)+0.7152*((n>>8)&255)+0.0722*(n&255))/255; }
+function satEstilo(h){ const m=/^#?([0-9a-f]{6})$/i.exec(h||''); if(!m) return 0; const n=parseInt(m[1],16),r=n>>16,g=(n>>8)&255,b=n&255; return Math.max(r,g,b)-Math.min(r,g,b); }
+function renderDemoEstilo(){
+  const cont = document.querySelectorAll('.estilo-demo'); if(!cont.length) return;
+  const pal = (visualState.paleta || []).filter(h => /^#[0-9a-f]{6}$/i.test(h)), ro = visualState.roles || {};
+  const osc = pal.slice().sort((a,b)=>lumEstilo(a)-lumEstilo(b))[0], viv = pal.slice().sort((a,b)=>satEstilo(b)-satEstilo(a))[0];
+  const fondo = ro.fondo || (osc && lumEstilo(osc)<.3 ? osc : '#0B0B0B'), acento = ro.acento || viv || '#FFFFFF';
+  const tinta = ro.texto || (lumEstilo(fondo)<.5 ? '#FFFFFF' : '#111111'), botonTxt = ro.boton || (lumEstilo(acento)>.55 ? '#111111' : '#FFFFFF');
+  const fc = FONT_COMBOS.find(f => f.id === visualState.tipografia_combo) || FONT_COMBOS[0];
+  const rg = visualState.reglas || {}, ci = visualState.cierre || {};
+  const mayus = rg.mayus === 'si' ? true : rg.mayus === 'no' ? false : !!fc.mayus;
+  const rad = rg.boton === 'recto' ? '0' : '999px';
+  const T = t => escapeHtml(mayus ? t.toUpperCase() : t);
+  const cta = (ci.cta || 'Agenda tu cita').slice(0,40), link = (ci.link || 'tumarca.com').slice(0,60), frase = ci.frase || '';
+  const html = `<div class="demo-marco" style="--df:'${escapeHtml(fc.displayFont)}',serif;--dt:'${escapeHtml(fc.bodyFont)}',sans-serif">
+    <div class="demo-cuadro"><div class="demo-escena"><span class="demo-gancho">${T('¿Sigues sumando ticket por ticket?')}</span><span class="demo-frase" style="background:${acento};color:${botonTxt};border-radius:${rg.boton==='recto'?'0':'8px'}">${T('Mismo reporte. Sin el trabajo.')}</span></div><small>Durante el video</small></div>
+    <div class="demo-cuadro demo-cierre" style="background:${fondo};color:${tinta}"><div class="demo-escena"><b class="demo-logo">${escapeHtml(nombreParaMuestra())}</b>${frase?`<span class="demo-gancho" style="font-size:13px">${T(frase)}</span>`:''}<span class="demo-boton" style="background:${acento};color:${botonTxt};border-radius:${rad}">${T(cta)}</span><span class="demo-link">${escapeHtml(link)}</span></div><small>Cierre (últimos 2.5 s)</small></div></div>`;
+  cont.forEach(c => { c.innerHTML = html; });
 }
 function leerEstilo(){
   const g = id => { const x = document.getElementById(id); return x ? x.value.trim() : ''; };
@@ -1452,8 +1499,12 @@ function renderPresets(){
   ).join('');
   el.querySelectorAll('.preset').forEach(p => {
     p.addEventListener('click', () => {
-      visualState.paleta = PALETA_PRESETS[parseInt(p.dataset.i,10)];
+      const i = parseInt(p.dataset.i,10);
+      visualState.paleta = PALETA_PRESETS[i].slice(); // copia: así editar un color no cambia el preset
       renderSwatches();
+      renderPresets();
+      const m = document.getElementById('preset-msg');
+      if(m) m.textContent = '✓ Elegiste «' + (PALETA_PRESET_NOMBRES[i]||('Paleta '+(i+1))).replace(/\s*\S*$/,'').trim() + '». Pulsa «Guardar cambios» o «Siguiente» para conservarla.';
     });
   });
 }
