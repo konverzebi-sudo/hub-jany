@@ -162,6 +162,7 @@ reglas son OBLIGATORIAS:
   escrito entre comillas y en la TIPOGRAFÍA de la marca (IDENTIDAD VISUAL). Va integrado a la escena: con sombra o contorno
   para que se lea, y animado (entra con corte, se revela palabra por palabra, rebota con el ritmo). Prohibido el texto estático
   pegado encima y los globos tipo WhatsApp.
+- **Zona segura del texto (obligatorio)**: TODO texto que aparezca en pantalla (titular, pregunta, subtítulos, llamado a la acción) va dentro de la zona segura del video vertical 9:16: centrado en el 70% central de la pantalla, con el 15% de arriba y el 25% de abajo LIBRES (ahí Instagram, TikTok y Facebook ponen su interfaz y el copy) y al menos 8% de margen en los lados. Nunca pegues un texto a un borde ni lo pongas en la franja de arriba. La acción importante también va al centro, para que el video se vea completo y siga viéndose bien si se recorta a 4:5 en el feed. Escríbelo literalmente en el prompt: "todo el texto en pantalla aparece centrado dentro de la zona segura, completo, sin tocar los bordes ni la franja de arriba".
 - **Duración: mínimo 15 segundos, siempre** (los anuncios de Facebook/Meta piden al menos 15 s). Pide
   explícitamente "duración total de 15 a 20 segundos" y haz que las escenas sumen justo eso — nunca menos de
   15 segundos y nunca más de 20 ni un rango más amplio.
