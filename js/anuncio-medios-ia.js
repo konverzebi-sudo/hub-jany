@@ -267,11 +267,37 @@
       v.out.innerHTML = '<div class="amia-est">⚠️ ' + esc(e.message) + '</div>';
     }).then(function () { var vf = enCurso.get(id) || v0; if (vf.opts && vf.opts.enPreview) vf.opts.enPreview(false); enCurso.delete(id); robot(''); });
   }
-  // Pone el logo (o el @) real de la marca encima del video ya hecho (la IA deforma los logos). Devuelve {blob, ext} o null.
-  function videoConLogo(url, aviso, cliente) {
-    if (!g.MarcaLogo || !g.MediaRecorder) return Promise.resolve(null);
-    var p = g.MarcaLogo.payload(cliente);
-    if (!p || p.modo === 'ninguno') return Promise.resolve(null);
+  // ─── Capa de texto y cierre (la pone la página sobre el video; Higgsfield hace solo las tomas) ───
+  var RE_CAPA = /^[ \t]*TEXTOS PARA LA CAPA[^\n]*$/gim;
+  function textosCapa(item) {
+    var t = String((item && item.prompt_video) || ''), tx = { gancho: '', frase: '', cta: '', link: '' };
+    var g1 = /GANCHO:\s*[«"“]([^»"”\n]+)[»"”]/i.exec(t), f1 = /FRASE:\s*[«"“]([^»"”\n]+)[»"”]/i.exec(t);
+    if (g1) tx.gancho = g1[1].trim(); if (f1) tx.frase = f1[1].trim();
+    if (item) {
+      tx.cta = String(item.cta_boton || '').trim().slice(0, 40);
+      tx.link = String(item.link_destino || '').trim().replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/$/, '').slice(0, 60);
+    }
+    return tx;
+  }
+  function lumin(h) { var m = /^#?([0-9a-f]{6})$/i.exec(h || ''); if (!m) return 0.5; var n = parseInt(m[1], 16); return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; }
+  function sat(h) { var m = /^#?([0-9a-f]{6})$/i.exec(h || ''); if (!m) return 0; var n = parseInt(m[1], 16), r = n >> 16, gg = (n >> 8) & 255, b = n & 255; return Math.max(r, gg, b) - Math.min(r, gg, b); }
+  // Colores de la marca (ADN, paleta): fondo del cierre = el más oscuro, acento = el más vivo. Sin paleta: neutros.
+  function coloresMarca(cliente) {
+    var base = { fondo: '#0B0B0B', acento: '#FFFFFF' };
+    if (!g.storage || !cliente) return Promise.resolve(base);
+    return Promise.resolve(g.storage.get(cliente + ':brand-book.visual')).then(function (r) {
+      var v = r && r.value ? JSON.parse(r.value) : null, pal = (v && Array.isArray(v.paleta) ? v.paleta : []).map(function (x) { x = typeof x === 'string' ? x : (x && (x.hex || x.color)) || ''; x = String(x).trim(); return /^#[0-9a-f]{6}$/i.test(x) ? x : ''; }).filter(Boolean);
+      if (!pal.length) return base;
+      var osc = pal.slice().sort(function (a, b) { return lumin(a) - lumin(b); })[0], viv = pal.slice().sort(function (a, b) { return sat(b) - sat(a); })[0];
+      return { fondo: lumin(osc) < 0.3 ? osc : base.fondo, acento: viv || base.acento };
+    }).catch(function () { return base; });
+  }
+  // Pone sobre el video ya hecho: el gancho (0-2.5 s), la frase clave (a media pantalla) y un cierre con logo, botón y link (últimos 2.5 s).
+  // Todo con las letras y colores de la marca y dentro de la zona segura de Reels. Devuelve {blob, ext} o null.
+  function videoConLogo(url, aviso, cliente, item) {
+    if (!g.MediaRecorder) return Promise.resolve(null);
+    var p = (g.MarcaLogo && g.MarcaLogo.payload(cliente)) || { modo: 'ninguno' }, tx = textosCapa(item);
+    if (p.modo === 'ninguno' && !tx.gancho && !tx.frase && !tx.cta && !tx.link) return Promise.resolve(null);
     var tipo = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(function (t) { return MediaRecorder.isTypeSupported(t); });
     if (!tipo) return Promise.resolve(null);
     var cargarLogo = p.modo === 'logo'
@@ -281,25 +307,66 @@
           return new Promise(function (res) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(false); }; im.src = l.dataUrl; });
         })
       : Promise.resolve(null);
-    return cargarLogo.then(function (logo) {
+    return Promise.all([cargarLogo, coloresMarca(cliente)]).then(function (rs) {
+      var logo = rs[0], col = rs[1];
       if (logo === false) return null;
-      if (aviso) aviso.textContent = '⏳ Poniendo tu logo en el video…';
+      if (aviso) aviso.textContent = '⏳ Poniendo el texto y el logo de tu marca en el video…';
       return fetch(url).then(function (r) { return r.blob(); }).then(function (fuente) {
         var vid = document.createElement('video'); vid.src = URL.createObjectURL(fuente); vid.playsInline = true;
         return new Promise(function (res, rej) { vid.onloadedmetadata = res; vid.onerror = function () { rej(new Error('No pude leer el video.')); }; }).then(function () {
           var W = vid.videoWidth, H = vid.videoHeight, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
           var c = cv.getContext('2d'), margen = Math.round(H * 0.06), arriba = p.posicion === 'arriba';
+          var FUENTE = '"Inter Tight", Barlow, sans-serif';
+          var arrAlto = Math.round(H * 0.14), abAlto = Math.round(H * 0.65), lado = Math.round(W * 0.06);
+          // Parte el texto en renglones que quepan en el ancho seguro.
+          var renglones = function (txt, fs) {
+            c.font = '800 ' + fs + 'px ' + FUENTE; var max = W - 2 * lado - Math.round(W * 0.04), ps = txt.split(/\s+/), ls = [], l = '';
+            ps.forEach(function (w) { var n = l ? l + ' ' + w : w; if (l && c.measureText(n).width > max) { ls.push(l); l = w; } else l = n; });
+            if (l) ls.push(l); return ls;
+          };
+          var fundido = function (t, ini, fin, suave) { return Math.max(0, Math.min(1, (t - ini) / suave, (fin - t) / suave)); };
+          var rect = function (x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+          // Titular con contorno y sombra para que se lea sobre cualquier toma. Devuelve el alto que ocupó.
+          var titular = function (txt, yTop, fs, alfa) {
+            var ls = renglones(txt, fs), lh = Math.round(fs * 1.12);
+            c.save(); c.globalAlpha = alfa; c.font = '800 ' + fs + 'px ' + FUENTE; c.textAlign = 'center'; c.textBaseline = 'top'; c.lineJoin = 'round';
+            ls.forEach(function (l, k) { var y = yTop + k * lh - Math.round((1 - alfa) * fs * 0.25); c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = fs * 0.35; c.lineWidth = fs * 0.16; c.strokeStyle = 'rgba(0,0,0,.85)'; c.strokeText(l, W / 2, y); c.shadowBlur = 0; c.fillStyle = '#fff'; c.fillText(l, W / 2, y); });
+            c.restore(); return ls.length * lh;
+          };
+          // Frase clave en una píldora del color de acento de la marca.
+          var pildora = function (txt, yTop, fs, alfa) {
+            var ls = renglones(txt, fs), lh = Math.round(fs * 1.15), ph = Math.round(fs * 0.5), ancho = 0;
+            c.save(); c.font = '800 ' + fs + 'px ' + FUENTE; ls.forEach(function (l) { ancho = Math.max(ancho, c.measureText(l).width); });
+            var w = Math.min(W - 2 * lado, ancho + ph * 2), h = ls.length * lh + ph, x = (W - w) / 2, y = yTop;
+            c.globalAlpha = alfa; c.fillStyle = col.acento; rect(x, y, w, h, Math.round(fs * 0.45)); c.fill();
+            c.fillStyle = lumin(col.acento) > 0.55 ? '#111' : '#fff'; c.textAlign = 'center'; c.textBaseline = 'top';
+            ls.forEach(function (l, k) { c.fillText(l, W / 2, y + ph / 2 + k * lh + Math.round(fs * 0.06)); }); c.restore(); return h;
+          };
+          var logoCaja = function (anchoMax, altoMax) { var lw = anchoMax, lh = Math.round(lw * logo.naturalHeight / logo.naturalWidth); if (lh > altoMax) { lh = altoMax; lw = Math.round(lh * logo.naturalWidth / logo.naturalHeight); } return { w: lw, h: lh }; };
           var dibujar = function () {
             c.drawImage(vid, 0, 0, W, H);
-            // El logo sale solo en los últimos 3 segundos (el cierre), chico y dentro de la zona segura de Reels
-            // (14% de arriba y 35% de abajo libres). Aparece con un fundido corto.
-            var dur = vid.duration, t = vid.currentTime, alfa = (isFinite(dur) && dur > 4) ? Math.max(0, Math.min(1, (t - (dur - 3)) / 0.5)) : 1;
-            if (alfa <= 0) return;
-            c.globalAlpha = alfa;
-            var yArriba = Math.round(H * 0.14) + Math.round(H * 0.015), yAbajo = Math.round(H * 0.65) - Math.round(H * 0.015);
-            if (logo) { var lw = Math.round(W * 0.16), lh = Math.round(lw * logo.naturalHeight / logo.naturalWidth); if (lh > H * 0.07) { lh = Math.round(H * 0.07); lw = Math.round(lh * logo.naturalWidth / logo.naturalHeight); } c.drawImage(logo, (W - lw) / 2, arriba ? yArriba : yAbajo - lh, lw, lh); }
-            else { var fs = Math.round(W * 0.04); c.font = '700 ' + fs + 'px Barlow, sans-serif'; c.textAlign = 'center'; c.textBaseline = arriba ? 'top' : 'bottom'; c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = fs * 0.4; c.fillStyle = '#fff'; c.fillText(p.texto, W / 2, arriba ? yArriba : yAbajo); c.shadowBlur = 0; }
-            c.globalAlpha = 1;
+            var dur = vid.duration, t = vid.currentTime, larga = isFinite(dur) && dur > 5, CIERRE = 2.5, tc = larga ? dur - CIERRE : Infinity;
+            if (!larga) { // video corto: solo el logo chico, como antes
+              if (logo) { var cj = logoCaja(Math.round(W * 0.16), Math.round(H * 0.07)); c.drawImage(logo, (W - cj.w) / 2, (p.posicion === 'arriba' ? arrAlto + Math.round(H * 0.015) : abAlto - Math.round(H * 0.015) - cj.h), cj.w, cj.h); }
+              else if (p.modo === 'arroba' && p.texto) { titular(p.texto, abAlto - Math.round(H * 0.06), Math.round(W * 0.04), 1); }
+              return;
+            }
+            // Gancho: primeros 2.5 s, arriba (dentro de la zona segura).
+            if (tx.gancho && t < Math.min(2.8, tc)) titular(tx.gancho, arrAlto + Math.round(H * 0.02), Math.round(W * 0.078), fundido(t, -0.1, 2.8, 0.35));
+            // Frase clave: a media pantalla, entre el 42% del video y el inicio del cierre.
+            var ia = dur * 0.42, fb = tc - 0.2;
+            if (tx.frase && t > ia && t < fb) pildora(tx.frase, Math.round(H * 0.5), Math.round(W * 0.062), fundido(t, ia, fb, 0.35));
+            // Cierre: tarjeta con el fondo de la marca, logo, botón y link.
+            if (t >= tc) {
+              var al = Math.min(1, (t - tc) / 0.4);
+              c.save(); c.globalAlpha = al; c.fillStyle = col.fondo; c.fillRect(0, 0, W, H);
+              var y = Math.round(H * 0.24);
+              if (logo) { var cl = logoCaja(Math.round(W * 0.46), Math.round(H * 0.13)); c.drawImage(logo, (W - cl.w) / 2, y, cl.w, cl.h); y += cl.h + Math.round(H * 0.045); }
+              else if (p.modo === 'arroba' && p.texto) { var hh = titular(p.texto, y, Math.round(W * 0.07), al); y += hh + Math.round(H * 0.035); }
+              if (tx.cta) { y += pildora(tx.cta, y, Math.round(W * 0.056), al) + Math.round(H * 0.025); }
+              if (tx.link) { c.globalAlpha = al * 0.9; c.fillStyle = lumin(col.fondo) < 0.5 ? '#fff' : '#111'; c.font = '700 ' + Math.round(W * 0.04) + 'px Barlow, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top'; c.fillText(tx.link, W / 2, y); }
+              c.restore();
+            }
           };
           var flujo = cv.captureStream(30);
           try { var ac = new (g.AudioContext || g.webkitAudioContext)(); ac.resume(); var dest = ac.createMediaStreamDestination(); ac.createMediaElementSource(vid).connect(dest); dest.stream.getAudioTracks().forEach(function (t) { flujo.addTrack(t); }); } catch (e) {}
@@ -322,7 +389,7 @@
       '<button type="button" class="amia-go" data-amia-usar>✅ Usar en el post</button></div><div class="amia-est" data-amia-aviso></div>' +
       '<p class="amia-hint">¿Le cambiarías algo? Escríbelo en «¿Qué le cambiarías al prompt?», mejora el prompt y vuelve a hacer el video.</p>';
     var aviso = out.querySelector('[data-amia-aviso]'), final = { blob: null, ext: 'mp4' };
-    return videoConLogo(url, aviso, o.cliente).then(function (x) {
+    return videoConLogo(url, aviso, o.cliente, o.item).then(function (x) {
       aviso.textContent = '';
       if (x) {
         final = x; var u = URL.createObjectURL(x.blob);
@@ -356,7 +423,7 @@
   }
   // Hace el video con el prompt, los segundos y las fotos que se le den; lo muestra en «out» (barra, video, logo y Drive).
   function hacerVideoEn(out, btn, o, prompt, segundos, refs) {
-    var item = o.item; prompt = (prompt || '').trim(); refs = refs || [];
+    var item = o.item; prompt = (prompt || '').replace(RE_CAPA, '').trim(); refs = refs || [];
     css(); out.hidden = false;
     if (!prompt) { out.textContent = '⚠️ Primero crea el prompt del video.'; return; }
     if (segundos > 15 && !refs.length) { out.textContent = '⚠️ Para más de 15 segundos agrega imágenes: sin imágenes el video llega hasta 15 s.'; return; }
@@ -432,5 +499,5 @@
     if (video) reanudar(host, o);
   }
 
-  g.AnuncioMediosIA = { montar: montar, video: { hacer: hacerVideoEn, reanudar: reanudarEn } };
+  g.AnuncioMediosIA = { capa: videoConLogo, montar: montar, video: { hacer: hacerVideoEn, reanudar: reanudarEn } };
 })(window);

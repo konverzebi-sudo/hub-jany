@@ -1204,10 +1204,17 @@ const HIGGS_DURACION_MAX = 30; // tope de Seedance 2.5 según la documentación 
 function higgsParametros(body, urls, videos) {
   const duracion = Math.min(HIGGS_DURACION_MAX, Math.max(4, parseInt(body.segundos, 10) || 5));
   const formato = HIGGS_FORMATOS.includes(body.formato) ? body.formato : '9:16';
-  // Dirección fija para que no salga un video básico (diapositivas de las fotos) ni con logos inventados.
-  const direccion = urls.length || (videos && videos.length)
-    ? 'DIRECCIÓN: las imágenes son solo referencia de cómo se ven las personas, el producto, las pantallas y el lugar; NO las muestres como diapositivas ni las reproduzcas tal cual. Crea una escena narrativa con arco (gancho, problema, giro, solución, cierre), personajes que actúan y se mueven, cámara dinámica (dolly, whip pan, orbit, zoom a la pantalla), cortes cada 2 a 3 segundos, fondo con profundidad y ambiente real. Si una imagen es una pantalla o interfaz, aparece DENTRO de un monitor o celular de la escena, nunca a cuadro completo. No dibujes ningún logotipo ni mascota de la marca (se agrega después). Todo texto en pantalla, corto y dentro de la zona segura (sin el 14% de arriba ni el 35% de abajo).'
-    : 'DIRECCIÓN: escena narrativa con arco (gancho, problema, giro, solución, cierre), cámara dinámica, cortes cada 2 a 3 segundos, personajes que actúan. No dibujes ningún logotipo de la marca (se agrega después). Todo texto en pantalla, corto y dentro de la zona segura (sin el 14% de arriba ni el 35% de abajo).';
+  // Dirección fija para que no salga un video plano ni con letras/logos inventados. Higgsfield hace SOLO las tomas;
+  // el gancho, la frase y el cierre con logo los pone la página encima (letras perfectas y siempre hay cierre).
+  const tomas = Math.max(3, Math.round(duracion / 2.5));
+  const cada = (duracion / tomas).toFixed(1).replace(/[.]0$/, '');
+  const conRef = urls.length || (videos && videos.length);
+  const direccion = 'DIRECCIÓN DE TOMAS (manda sobre cualquier otra indicación de texto en pantalla): '
+    + `arma el video como ${tomas} tomas distintas de unos ${cada} s cada una, con corte seco entre ellas y una cámara diferente en cada toma (dolly in, whip pan, orbit, macro con rack focus, speed ramp, plano cenital, POV de mano, zoom a una pantalla). `
+    + 'Toma 1 (0-2 s): gancho visual fuerte con movimiento brusco. Después: problema, giro, solución y una última toma limpia y abierta, con el espacio de abajo y de arriba despejado. '
+    + 'Personajes con acción real (caminan, entran, usan el producto, reaccionan); ambiente con profundidad, luz motivada y movimiento en el fondo. Ninguna toma de más de 3 segundos; nunca el mismo plano dos veces seguidas. '
+    + (conRef ? 'Las imágenes de referencia son solo para que se vean igual las personas, el producto, el lugar y las pantallas: NO las muestres como diapositivas ni las animes tal cual; el celular o la computadora aparece DENTRO de la escena, en manos de alguien, y su pantalla no ocupa el cuadro más de 2 segundos seguidos. ' : '')
+    + 'SIN texto: no escribas ninguna palabra, titular, subtítulo, número ni letrero en pantalla (los pone la página después), y no dibujes ningún logotipo ni mascota. Solo imagen, voz y sonido. Mantén la voz que pide el prompt, diciendo exactamente esa frase.';
   const prompt = txtPlan(body.prompt, 2400) + `
 
 ${direccion}

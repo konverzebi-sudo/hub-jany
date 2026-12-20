@@ -205,6 +205,11 @@ reglas son OBLIGATORIAS:
 - En cada parte, escenas numeradas con su tiempo propio (cada parte reinicia en 0 s, por ejemplo "1) 0-2 s: ..."), con qué se ve, la técnica de cámara, el movimiento y el
   ritmo; al final de CADA parte el texto en pantalla, la música sugerida y "Evita: ..." con 4 a 6 cosas (entre ellas: "más de 10
   segundos en esta parte", "video sin voz", "plano fijo de más de 4 segundos" y "estética de comercial genérico de IA").
+- **Línea final de textos (obligatoria, una sola vez, después de la última parte)**: la página pone el gancho y la frase clave
+  encima del video con las letras de la marca, así que cierra TODO el prompt con esta línea exacta (sin nada más en ella):
+  TEXTOS PARA LA CAPA (los pone la página, no se piden al generador) — GANCHO: «...» | FRASE: «...»
+  El GANCHO es la pregunta o frase que detiene el scroll (3 a 7 palabras, sale en los primeros 2 segundos); la FRASE es la idea
+  clave del anuncio (3 a 6 palabras, sale a media pantalla). Deben ser coherentes con la voz y con el anuncio, sin números inventados.
 - Si el FORMATO del anuncio es "imagen estática", responde literalmente "No aplica — formato
   estático."
 Responde SOLO el prompt, en texto plano, sin explicaciones, sin markdown y sin comillas envolviendo
