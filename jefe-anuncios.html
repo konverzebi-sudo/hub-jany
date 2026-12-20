@@ -92,6 +92,9 @@
   .mode-field input[type=text]::placeholder,.mode-field textarea::placeholder{color:var(--text-dim);opacity:.7;}
   .mode-status{font-size:13.5px;font-family:'Barlow',sans-serif;color:var(--text-dim);}
   .mode-status.error{color:#C62828;}
+  .gen-espera{flex-basis:100%;width:100%;display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:10px;}
+  .gen-espera[hidden]{display:none;}
+  .gen-espera-txt{font-family:'Barlow',sans-serif;font-size:13.5px;color:var(--text-dim);}
 
   /* GENERADOR: toolbar + selección */
   .anuncios-toolbar{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:20px 24px;margin-bottom:16px;box-shadow:var(--shadow-card);}
@@ -1877,6 +1880,7 @@ function renderGenerador(container){
     </div>
     </div>
     <span class="mode-status" id="anuncios-gen-status">${escHtml(genStatus)}</span>
+    <div id="anuncios-gen-espera" class="gen-espera" hidden></div>
   `;
   container.appendChild(wrap);
 
@@ -2021,7 +2025,11 @@ async function generarIdeas(){
   const cantidad = cantidadPorEtapa || 1;
   const total = cantidad * 3;
   btn.disabled = true; btn.textContent = 'Generando...';
-  statusEl.className='mode-status'; statusEl.textContent=`⏳ Leyendo ADN + 366 + Radar para armar ${total} idea(s)...`;
+  // El aviso y el robotcito van juntos, dentro del cuadro, debajo de los filtros.
+  const esperaEl = document.getElementById('anuncios-gen-espera');
+  statusEl.className='mode-status'; statusEl.textContent='';
+  if(esperaEl){ esperaEl.innerHTML = `<div class="gen-espera-txt">⏳ Leyendo ADN + 366 + Radar para armar ${total} idea(s)...</div>`; esperaEl.hidden = false; window.__jnPensandoEn = esperaEl; }
+  else statusEl.textContent=`⏳ Leyendo ADN + 366 + Radar para armar ${total} idea(s)...`;
   try{
     const res = await fetch('/api/generar-anuncios', {
       method:'POST', headers:{'Content-Type':'application/json'},
@@ -2045,6 +2053,8 @@ async function generarIdeas(){
     statusEl.textContent='Error de conexión.'; statusEl.classList.add('error');
   }finally{
     btn.disabled=false; btn.textContent='✨ Generar ideas';
+    window.__jnPensandoEn = null;
+    if(esperaEl){ esperaEl.hidden = true; esperaEl.innerHTML = ''; }
   }
 }
 
