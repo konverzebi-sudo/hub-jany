@@ -47,6 +47,7 @@ const MEDIA_TYPES_IMAGEN_VALIDOS = ['image/jpeg', 'image/png', 'image/webp', 'im
 // Base64 crudo tal cual llega en el body -- limita el tamaño para no pegarle al límite de payload
 // de la función serverless (el cliente ya comprime la imagen antes de mandarla).
 const MAX_IMAGEN_BASE64_CHARS = 6 * 1024 * 1024;
+const MAX_CUADROS_ESTILO = 24;
 // Lista fija de botones de CTA que existen de verdad en Meta Ads Manager -- nunca se le pide al
 // modelo que invente uno nuevo, solo que elija de esta lista.
 const CTA_OPTIONS = ['Enviar mensaje', 'Más información', 'Comprar ahora', 'Reservar', 'Solicitar hora', 'Registrarte', 'Contactarnos', 'Llamar ahora', 'Obtener oferta', 'Suscribirse'];
@@ -1183,14 +1184,35 @@ function formatearEstiloReferencia(estilo) {
 // volver a mandar las imágenes (una sola llamada de análisis, luego solo texto).
 async function manejarModoEstilo(body, res) {
   const clienteId = (body.cliente || DEFAULT_CLIENTE).toString();
-  const imagenes = Array.isArray(body.imagenes)
-    ? body.imagenes.filter((img) => img && MEDIA_TYPES_IMAGEN_VALIDOS.includes(img.mediaType) && typeof img.data === 'string' && img.data.length > 0 && img.data.length <= MAX_IMAGEN_BASE64_CHARS).slice(0, 10)
-    : [];
-  if (imagenes.length < 3) return res.status(400).json({ error: 'Sube al menos 3 imágenes (hasta 10) para poder ver tu estilo.' });
-  const partes = imagenes.map((img) => ({ type: 'image', source: { type: 'base64', media_type: img.mediaType, data: img.data } }));
-  partes.push({ type: 'text', text: `Son ${imagenes.length} imágenes de referencia. Escribe la guía de estilo visual en el formato indicado.` });
+  const imgValida = (img) => img && MEDIA_TYPES_IMAGEN_VALIDOS.includes(img.mediaType) && typeof img.data === 'string' && img.data.length > 0 && img.data.length <= MAX_IMAGEN_BASE64_CHARS;
+  const aParte = (img) => ({ type: 'image', source: { type: 'base64', media_type: img.mediaType, data: img.data } });
+  const partes = [];
+  let total = 0;
+  if (Array.isArray(body.referencias) && body.referencias.length) {
+    // Referencias nuevas: imagen, video (cuadros en orden de tiempo) o carrusel (láminas en orden). Máximo 24 cuadros en total.
+    body.referencias.slice(0, 30).forEach((ref, i) => {
+      const tipo = ref && ['imagen', 'video', 'carrusel'].includes(ref.tipo) ? ref.tipo : 'imagen';
+      const imgs = (Array.isArray(ref && ref.imagenes) ? ref.imagenes : []).filter(imgValida).slice(0, Math.max(0, MAX_CUADROS_ESTILO - total));
+      if (!imgs.length) return;
+      const vid = Array.isArray(ref.videos) ? ref.videos : [];
+      total += imgs.length;
+      if (tipo === 'imagen') partes.push({ type: 'text', text: `Referencia ${i + 1}: imagen.` });
+      else if (tipo === 'video') partes.push({ type: 'text', text: `Referencia ${i + 1}: VIDEO. Estos ${imgs.length} cuadros van en orden de tiempo (inicio, desarrollo, final):` });
+      else partes.push({ type: 'text', text: `Referencia ${i + 1}: CARRUSEL de ${imgs.length} láminas. Van en este orden exacto, de la lámina 1 a la ${imgs.length}${vid.some(Boolean) ? ' (las marcadas como video muestran un cuadro representativo)' : ''}:` });
+      imgs.forEach((img, k) => {
+        if (tipo === 'carrusel') partes.push({ type: 'text', text: `Lámina ${k + 1}${vid[k] ? ' (video)' : ''}:` });
+        partes.push(aParte(img));
+      });
+    });
+  } else {
+    const imagenes = Array.isArray(body.imagenes) ? body.imagenes.filter(imgValida).slice(0, 10) : [];
+    total = imagenes.length;
+    imagenes.forEach((img) => partes.push(aParte(img)));
+  }
+  if (total < 3) return res.status(400).json({ error: 'Agrega al menos 3 imágenes o cuadros (hasta 24) para poder ver tu estilo.' });
+  partes.push({ type: 'text', text: `Son ${total} cuadros de referencia en total. Escribe la guía de estilo visual en el formato indicado${body.referencias ? ', incluyendo el orden y el ritmo de los carruseles y videos si los hay' : ''}.` });
   const system = systemConCache(cargarPrompt(PROMPT_PATH_ESTILO), null);
-  const { ok, status, data } = await llamarClaudeConHistorial(system, [{ role: 'user', content: partes }], 900);
+  const { ok, status, data } = await llamarClaudeConHistorial(system, [{ role: 'user', content: partes }], 1100);
   if (!ok) return res.status(status).json({ error: data?.error?.message || 'Error al llamar a la API.' });
   const guia = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
   if (!guia) return res.status(502).json({ error: 'No se pudo analizar el estilo. Intenta de nuevo.' });
