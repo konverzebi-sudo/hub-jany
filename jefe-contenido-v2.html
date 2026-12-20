@@ -1101,8 +1101,16 @@
   .pr-img img{display:block;width:100%;height:100%;object-fit:cover;}
   .pr-n{align-self:flex-start;background:#0F0B16;color:var(--accent);font:800 12px 'Inter Tight',sans-serif;border-radius:100px;padding:3px 10px;}
   .pr-fija.on{color:#1A1A1A !important;background:var(--accent);border-radius:100px;padding:2px 10px;}
-  .pr-carga .jnp{position:static;margin-top:6px;}
-  .pr-carga .jnp svg{width:84px;height:auto;}
+  /* El robot «Dame un momento…» sale dentro del cuadro Diseñando…, junto al círculo: sin fondo blanco, con contorno blanco. */
+  .pr-carga-txt .jnp.jnp-en-contenedor{position:static;transform:none;left:auto;bottom:auto;margin:0;max-width:92%;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:#fff;flex-direction:column;gap:4px;text-align:center;animation:none;pointer-events:none;}
+  .pr-carga-txt .jnp svg{width:76px;height:auto;background:none;border-radius:0;padding:0;filter:drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) drop-shadow(0 2px 0 #fff) drop-shadow(0 -2px 0 #fff) drop-shadow(1.5px 1.5px 0 #fff) drop-shadow(-1.5px -1.5px 0 #fff) drop-shadow(1.5px -1.5px 0 #fff) drop-shadow(-1.5px 1.5px 0 #fff);}
+  .pr-carga-txt .jnp .jnp-txt{display:none;}
+  .pr-it.pr-elegible .pr-img{cursor:pointer;outline:3px solid transparent;outline-offset:-3px;transition:outline-color .12s;}
+  .pr-it.pr-elegible.pr-sel .pr-img{outline-color:#C9F507;box-shadow:0 0 0 2px #0F0E0C;}
+  .pr-chk{position:absolute;top:8px;right:8px;z-index:2;width:26px;height:26px;border-radius:50%;background:#fff;border:2px solid #C9C9BD;display:flex;align-items:center;justify-content:center;font:800 15px sans-serif;color:transparent;pointer-events:none;}
+  .pr-sel .pr-chk{background:#C9F507;border-color:#0F0E0C;color:#0F0E0C;}
+  .pr-elegir{display:block;width:100%;box-sizing:border-box;margin-top:2px;border:2px solid #0F0E0C;background:#C9F507;color:#0F0E0C;border-radius:999px;padding:7px 10px;font:800 13px 'Barlow',sans-serif;cursor:pointer;text-align:center;line-height:1.2;box-shadow:0 2px 0 #8FAE00;}
+  .pr-sel .pr-elegir{background:#0F0E0C;color:#C9F507;box-shadow:none;}
   .ed-medio-ask.generando{align-items:center;justify-content:center;min-height:200px;}
   .ed-medio-ask.generando > :not(.jnp-en-contenedor){display:none !important;}
   .pr-carga{position:absolute;inset:0;background:linear-gradient(110deg,#1A1626 30%,#2C2640 50%,#1A1626 70%);background-size:220% 100%;animation:prBrillo 1.4s linear infinite;}
@@ -5314,6 +5322,11 @@ function producirHTML(draft){
     </div>
     <div class="pr-err" data-pr-err hidden></div>
     <div class="pr-plan" data-pr-plan hidden></div>
+    <div class="pr-retro pr-mej" data-pr-mej hidden>
+      <div class="pr-retro-t">💬 ¿Qué mejorarías de la imagen? <span style="font-weight:500;font-size:13px;">(opcional)</span></div>
+      <textarea data-pr-mej-txt rows="2" placeholder="Ej.: menos texto, que se vea el producto en uso, colores más fuertes, otra escena… La nueva se suma a la anterior, no la borra." aria-label="Qué mejorarías de la imagen"></textarea>
+      <div class="pr-retro-acc"><button type="button" class="pr-go" data-pr-mej-go>✨ Diseñar otra</button><button type="button" class="btn-guion" data-pr-mej-no>Cancelar</button></div>
+    </div>
     <div class="pr-res" data-pr-res></div>
     <div class="pr-pie" data-pr-pie hidden><span data-pr-cuenta></span><span class="pr-drive" data-pr-drive></span><button type="button" class="btn-guion" data-pr-todas hidden>⬇ Descargar todas</button></div>
     <div class="pr-retro" data-pr-retro hidden>
@@ -5330,7 +5343,7 @@ function enlazarProducir(ov,refMini){
   const FI=window.FormatosImagen, box=ov.querySelector('[data-producir-box]'); if(!FI||!box) return;
   FI.estilos();
   const draft=editorCtx.draft;
-  const st={f:formatoInicialProducir(draft.formato), forma:'carrusel', laminas:FI.LAMINAS.inicial, refs:[], creando:false, imgs:[], tipos:[], letras:null, fijas:new Set()};
+  const st={f:formatoInicialProducir(draft.formato), forma:'carrusel', laminas:FI.LAMINAS.inicial, refs:[], creando:false, imgs:[], tipos:[], letras:null, fijas:new Set(), sel:[], fmts:[], links:{}, mejora:''};
   // Tamaño real de cada imagen: en carrusel manda la forma elegida (cuadrado, oficial o historias).
   const fmt=()=>st.f==='carrusel'?st.forma:st.f;
   const $b=s=>box.querySelector(s), res=$b('[data-pr-res]'), err=$b('[data-pr-err]'), go=$b('[data-pr-go]');
@@ -5349,6 +5362,18 @@ function enlazarProducir(ov,refMini){
     if(e.target.closest('[data-pr-mas]')){ st.laminas=Math.min(FI.LAMINAS.max,st.laminas+1); pintarLam(); return; }
     if(e.target.closest('[data-pr-go]')){ producir(); return; }
     if(e.target.closest('[data-pr-todas]')){ st.imgs.filter(Boolean).forEach((u,i)=>{ const a=document.createElement('a'); a.href=u; a.download=nombreArchivo(i); a.click(); }); return; }
+    if(e.target.closest('[data-pr-mej-no]')){ mejBox.hidden=true; return; }
+    if(e.target.closest('[data-pr-mej-go]')){ const tx=$b('[data-pr-mej-txt]'), m=tx.value.trim(); tx.value=''; mejBox.hidden=true; disenar(m); return; }
+    const pk=e.target.closest('[data-pr-pick]');
+    if(pk && !e.target.closest('a,[data-pr-usar]')){
+      const k=+pk.dataset.prPick, ix=st.sel.indexOf(k);
+      if(ix>=0) st.sel.splice(ix,1); else st.sel.push(k);
+      pintarRes(st.imgs.length,[]);
+      // Lo elegido pasa a ser el material del post (su link de Drive, si ya se guardó) y se ve en la vista previa.
+      const primero=st.sel.slice().sort((a,b)=>a-b)[0];
+      if(primero!=null && st.links[primero] && editorCtx){ editorCtx.draft.linkFinal=st.links[primero]; if(editorCtx.pintarMaterial) editorCtx.pintarMaterial(); }
+      guardarProduccion({soloVista:true}); return;
+    }
     const fj=e.target.closest('[data-pr-fija]');
     if(fj){ const i=+fj.dataset.prFija; if(st.fijas.has(i)) st.fijas.delete(i); else st.fijas.add(i); pintarRes(st.imgs.length||st.laminas,[]); return; }
     const rh=e.target.closest('[data-pr-rehacer]');
@@ -5356,6 +5381,7 @@ function enlazarProducir(ov,refMini){
     const usar=e.target.closest('[data-pr-usar]');
     if(usar){ usarComoMiniatura(+usar.dataset.prUsar,usar); }
   });
+  res.addEventListener('keydown',e=>{ if(e.key!=='Enter'&&e.key!==' ') return; const pk=e.target.closest&&e.target.closest('[data-pr-pick]'); if(pk&&e.target===pk){ e.preventDefault(); pk.click(); } });
   $b('[data-pr-ajuste]').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); producir(); } });
   // Nombre de archivo: Cc_<CÓDIGO>_<h|p>_<NN> (NN corrido por marca, ver siguienteNumeroCc)
   const nombreArchivo=i=>{
@@ -5368,19 +5394,20 @@ function enlazarProducir(ov,refMini){
   const tituloPost=()=>(draft.gancho||'').trim()||((draft.caption||'').trim().split('\n')[0]||'').slice(0,80);
   const hayInfo=()=>!!(tituloPost()||contexto()||$b('[data-pr-ajuste]').value.trim()||PrZonas.hay(zonas));
   const pintarRes=(total,estado)=>{
-    const f=FI.FORMATOS[fmt()];
+    const carr=st.f==='carrusel';
     res.innerHTML=Array.from({length:total},(_,i)=>{
-      const u=st.imgs[i], fallo=estado[i]==='error';
-      return `<div class="pr-it${f.w>f.h?' ancha':''}"><div class="pr-img" style="aspect-ratio:${f.w}/${f.h}">${u?`<img src="${u}" alt="Imagen ${i+1}">`:fallo?'':'<div class="pr-carga"><span class="pr-carga-txt"><i class="pr-spin"></i>Diseñando…</span></div>'}</div>
-        ${total>1?`<span class="pr-n">${i+1}/${total}${st.tipos[i]?' · '+escHtml(st.tipos[i]):''}</span>`:''}
-        ${u?`<div class="pr-acc"><button type="button" class="pr-fija${st.fijas.has(i)?' on':''}" data-pr-fija="${i}">${st.fijas.has(i)?'🔒 Aprobada':'👍 Aprobar'}</button>${total>1&&!st.creando?`<button type="button" data-pr-rehacer="${i}">↻ Rehacer esta</button>`:''}<button type="button" data-pr-usar="${i}">${i===0?'Usar como miniatura':'Usar de miniatura'}</button><a href="${u}" download="${nombreArchivo(i)}">⬇ Descargar</a></div>`:fallo?'<div class="pr-err">No salió, intenta de nuevo.</div>':''}</div>`;
+      const f=FI.FORMATOS[(!carr&&st.fmts[i])||fmt()];
+      const u=st.imgs[i], fallo=estado[i]==='error', elegible=!carr&&u, marcada=elegible&&st.sel.includes(i);
+      return `<div class="pr-it${f.w>f.h?' ancha':''}${elegible?' pr-elegible':''}${marcada?' pr-sel':''}"${elegible?` data-pr-pick="${i}" role="button" tabindex="0" aria-pressed="${marcada}" title="Toca para elegir esta imagen"`:''}><div class="pr-img" style="aspect-ratio:${f.w}/${f.h}">${elegible?'<span class="pr-chk" aria-hidden="true">✓</span>':''}${u?`<img src="${u}" alt="Imagen ${i+1}">`:fallo?'':'<div class="pr-carga"><span class="pr-carga-txt"><i class="pr-spin"></i>Diseñando…</span></div>'}</div>
+        ${total>1?`<span class="pr-n">${carr?`${i+1}/${total}${st.tipos[i]?' · '+escHtml(st.tipos[i]):''}`:`Opción ${i+1}${marcada?' · elegida':''}`}</span>`:''}
+        ${u?`<div class="pr-acc">${carr?`<button type="button" class="pr-fija${st.fijas.has(i)?' on':''}" data-pr-fija="${i}">${st.fijas.has(i)?'🔒 Aprobada':'👍 Aprobar'}</button>`:''}${carr&&total>1&&!st.creando?`<button type="button" data-pr-rehacer="${i}">↻ Rehacer esta</button>`:''}<button type="button" data-pr-usar="${i}">${i===0?'Usar como miniatura':'Usar de miniatura'}</button><a href="${u}" download="${nombreArchivo(i)}">⬇ Descargar</a></div>${elegible?`<button type="button" class="pr-elegir" aria-pressed="${marcada}">${marcada?'✓ Elegida para esta publicación':'Elegir para esta publicación'}</button>`:''}`:fallo?'<div class="pr-err">No salió, intenta de nuevo.</div>':''}</div>`;
     }).join('');
   };
   const REF_MIAS_TXT='Es una foto real de la marca (su carpeta «Mis referencias»): úsala tal cual si encaja con el tema de la publicación (su producto, su persona o su lugar); si no encaja, ignórala.';
   const pedir=async(extra)=>{
     const resp=await fetch(API_IMAGEN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({
       agente:'diseno-imagen', cliente:CLIENTE_ID, marca:(window.MarcaLogo?MarcaLogo.payload(CLIENTE_ID):undefined), tamano:FI.FORMATOS[st.f].tamano, forma:st.f==='carrusel'?FI.FORMATOS[st.forma].tamano:undefined,
-      prompt:[$b('[data-pr-ajuste]').value.trim(), draft.promptImagen?('Idea visual: '+draft.promptImagen):''].filter(Boolean).join('\n\n'),
+      prompt:[$b('[data-pr-ajuste]').value.trim(), draft.promptImagen?('Idea visual: '+draft.promptImagen):'', st.mejora?('MEJORAS QUE PIDE LA PERSONA sobre la versión anterior (aplícalas; genera una versión nueva y distinta): '+st.mejora):''].filter(Boolean).join('\n\n'),
       post:{titulo:tituloPost(), productoId:draft.productoId||'', formato:draft.formato||'', contexto:contexto()},
     }, refsPara(extra), st.letras?{letras:{mediaType:st.letras.mediaType,data:st.letras.data}}:{},
     // Carpetas de Drive: «Referencias de estilo» guían el estilo; «Mis referencias» es material real que se usa si encaja.
@@ -5448,7 +5475,13 @@ function enlazarProducir(ov,refMini){
     st.creando=false; go.disabled=false; go.textContent=st.plan?'↻ Nuevo plan':'✨ Diseñar con IA';
     if(rb){ rb.disabled=false; rb.textContent='✨ Mejorar'; }
   };
-  const producir=()=>{ if(st.f==='carrusel') armarPlan(); else disenar(); };
+  const mejBox=$b('[data-pr-mej]');
+  const producir=()=>{
+    if(st.f==='carrusel'){ armarPlan(); return; }
+    // Ya hay una imagen: antes de diseñar otra se pregunta qué mejorarías (opcional). La nueva se suma, no reemplaza.
+    if(st.modoGen==='s'&&st.imgs.some(Boolean)&&!st.creando&&mejBox){ mejBox.hidden=false; $b('[data-pr-mej-txt]').focus(); mejBox.scrollIntoView({block:'nearest',behavior:'smooth'}); return; }
+    disenar();
+  };
   // Dar retro: notas + fotos o cuadros de video de referencia; el Director mejora el plan y se rediseñan las láminas.
   const marcoDeVideo=f=>new Promise(ok=>{
     const u=URL.createObjectURL(f), v=document.createElement('video'); v.muted=true; v.preload='auto'; v.src=u;
@@ -5487,10 +5520,16 @@ function enlazarProducir(ov,refMini){
     $b('[data-pr-retro-txt]').value=''; st.retroImgs=[]; $b('[data-pr-retro-adj]').textContent='📎 Imágenes o videos';
   });
   // Lo que se diseña queda guardado: con el post (miniatura y láminas) y en tu Google Drive (Hub de Jefes / Contenido).
-  const guardarProduccion=async()=>{
-    const ctx=editorCtx, ok=st.imgs.filter(Boolean); if(!ctx||!ok.length) return;
+  // En imagen sola, lo que se ve en el post son las opciones elegidas (si no hay, la última); en carrusel, todas las láminas.
+  // op = { nuevo: índice de la imagen recién hecha (es la que se sube a Drive) } o { soloVista:true } (solo cambia la elección).
+  const guardarProduccion=async(op)=>{
+    const ctx=editorCtx, carr=st.f==='carrusel';
+    const ok=carr?st.imgs.filter(Boolean):(st.sel.length?st.sel.slice().sort((a,b)=>a-b):[st.imgs.length-1]).map(k=>st.imgs[k]).filter(Boolean);
+    if(!ctx||!ok.length) return;
     const fz=FI.FORMATOS[fmt()];
     ctx.produccion={imgs:ok, ratio:+(fz.w/fz.h).toFixed(4)};
+    if(op&&op.soloVista){ actualizarPreviewEditor(); return; }
+    const aSubir=(!carr&&op&&op.nuevo!=null)?[st.imgs[op.nuevo]].filter(Boolean):ok;
     const aviso=$b('[data-pr-drive]');
     try{
       if(!ctx.draft.miniatura){ const m=await reducirDataURL(ok[0]); if(m&&editorCtx===ctx){ ctx.draft.miniatura=m; const im=document.getElementById('ed-mini-img'); if(im){ im.src=m; im.hidden=false; } actualizarPreviewEditor(); } }
@@ -5501,12 +5540,14 @@ function enlazarProducir(ov,refMini){
       try{
         if(!ctx.draft.folio) ctx.draft.folio=nombreFolio(await siguienteNumeroCc(), ctx.tab);
         const links=[];
-        for(let i=0;i<ok.length;i++){
-          const blob=await (await fetch(ok[i])).blob();
+        for(let i=0;i<aSubir.length;i++){
+          const blob=await (await fetch(aSubir[i])).blob();
           const ext=(blob.type.split('/')[1]||'png').replace('jpeg','jpg');
-          const nom=nombreArchivoPost(ctx.draft.folio, ctx.draft.gancho)+(ok.length>1?'-'+(i+1):'')+'.'+ext;
+          const suf=(!carr&&op&&op.nuevo!=null)?(st.imgs.length>1?'-op'+(op.nuevo+1):''):(aSubir.length>1?'-'+(i+1):'');
+          const nom=nombreArchivoPost(ctx.draft.folio, ctx.draft.gancho)+suf+'.'+ext;
           const r=await nube.subir(new File([blob],nom,{type:blob.type||'image/png'}), nom, nube.CARPETAS.contenido);
           links.push('https://drive.google.com/file/d/'+r.id+'/view');
+          if(!carr&&op&&op.nuevo!=null) st.links[op.nuevo]=links[links.length-1];
         }
         if(editorCtx===ctx){
           if(!ctx.draft.linkFinal) ctx.draft.linkFinal=links[0];
@@ -5523,25 +5564,36 @@ function enlazarProducir(ov,refMini){
     else{ aviso.innerHTML='☁️ <button type="button" class="btn-guion" data-pr-drive-otra>Guardar en mi Drive</button>'; aviso.querySelector('[data-pr-drive-otra]').addEventListener('click',subir); }
   };
   const planParaImagen=()=>st.plan&&st.f==='carrusel'?{laminas:st.plan.laminas.map(l=>({n:l.n,tipo:l.tipo,titular:l.titular,apoyo:l.apoyo,visual:l.visual}))}:undefined;
-  const disenar=async()=>{
+  const disenar=async(mejora)=>{
     if(st.creando) return;
     if(!hayInfo()){ avisar('Escribe el copy o la idea del post (o un ajuste) para que sepa qué diseñar.'); return; }
     // Referencias de Drive: se piden aquí, todavía dentro del clic (si hay que reconectar, Google lo permite solo con clic).
     const driveP=window.JHNube?JHNube.referenciasParaImagen():Promise.resolve(null);
     st.creando=true; go.disabled=true; go.textContent='Diseñando…'; avisar('');
-    const total=st.f==='carrusel'?(st.plan?st.plan.laminas.length:st.laminas):1, estado=[];
-    const previas=st.imgs.slice(), tprev=st.tipos.slice();
-    st.fijas=new Set([...st.fijas].filter(i=>i<total && previas[i]));
-    st.imgs=[]; st.tipos=[]; st.fijas.forEach(i=>{ st.imgs[i]=previas[i]; st.tipos[i]=tprev[i]; }); pintarRes(total,estado);
+    const carr=st.f==='carrusel';
+    // Imagen sola: cada «Diseñar otra» SUMA una opción (no borra las anteriores); carrusel: se rehace completo.
+    const nuevo=(!carr&&st.modoGen==='s'&&st.imgs.some(Boolean))?st.imgs.length:0;
+    st.modoGen=carr?'c':'s';
+    st.mejora=typeof mejora==='string'?mejora.trim():'';
+    const total=carr?(st.plan?st.plan.laminas.length:st.laminas):nuevo+1, estado=[];
+    if(!carr) st.fmts[nuevo]=fmt();
+    if(carr||!nuevo){
+      const previas=st.imgs.slice(), tprev=st.tipos.slice();
+      if(!carr) st.fijas.clear();
+      st.fijas=new Set([...st.fijas].filter(i=>i<total && previas[i]));
+      st.imgs=[]; st.tipos=[]; st.sel=[]; st.links={}; if(!carr) st.fmts=[fmt()]; st.fijas.forEach(i=>{ st.imgs[i]=previas[i]; st.tipos[i]=tprev[i]; });
+    }
+    pintarRes(total,estado);
     if(!draft.folio){ st.num=await siguienteNumeroCc(); draft.folio=nombreFolio(st.num, editorCtx.tab); actualizarPreviewEditor(); } // ese número es también el código del post
     $b('[data-pr-pie]').hidden=false; $b('[data-pr-todas]').hidden=true;
     st.letras=await FI.muestraLetras(CLIENTE_ID); // las letras del ADN, para que el texto salga con ellas
     st.drive=await driveP;
-    window.__jnPensandoEn=res.querySelector('.pr-carga'); // el robotcito sale dentro del cuadro «Diseñando…»
+    window.__jnPensandoEn=res.querySelector('.pr-carga-txt'); // el robotcito sale dentro del cuadro «Diseñando…»
     try{
-      if(!st.fijas.has(0)) st.imgs[0]=await pedir(total>1?{lamina:{n:1,total}, plan:planParaImagen()}:null);
+      if(carr){ if(!st.fijas.has(0)) st.imgs[0]=await pedir(total>1?{lamina:{n:1,total}, plan:planParaImagen()}:null); }
+      else { st.imgs[nuevo]=await pedir(null); st.sel=[nuevo]; }
       pintarRes(total,estado);
-      if(total>1){
+      if(carr&&total>1){
         // Las demás láminas salen juntas, con la portada como guía de estilo para que combinen.
         const guia=await FI.chica(st.imgs[0],768);
         await Promise.all(Array.from({length:total-1},(_,k)=>k+2).filter(n=>!st.fijas.has(n-1)).map(n=>
@@ -5549,10 +5601,10 @@ function enlazarProducir(ov,refMini){
             .then(u=>{ st.imgs[n-1]=u; }).catch(e=>{ estado[n-1]='error'; avisar(e.message); })
             .finally(()=>pintarRes(total,estado))));
       }
-    }catch(e){ estado[0]='error'; avisar(e.message); res.innerHTML=''; }
+    }catch(e){ avisar(e.message); if(!nuevo){ estado[0]='error'; res.innerHTML=''; } else if(!st.imgs[nuevo]) pintarRes(nuevo,[]); }
     $b('[data-pr-todas]').hidden=st.imgs.filter(Boolean).length<2;
     if(st.f==='carrusel' && st.imgs.filter(Boolean).length>1){ const fz=FI.FORMATOS[fmt()]; editorCtx.laminas={imgs:st.imgs.filter(Boolean), ratio:+(fz.w/fz.h).toFixed(4)}; actualizarPreviewEditor(); }
-    window.__jnPensandoEn=null; st.creando=false; go.disabled=false; go.textContent=st.f==='carrusel'?'↻ Nuevo plan':'↻ Diseñar otra'; guardarProduccion(); marcarHecho(st.f==='carrusel'?'carrusel':'producir');
+    window.__jnPensandoEn=null; st.mejora=''; st.creando=false; go.disabled=false; go.textContent=st.f==='carrusel'?'↻ Nuevo plan':'↻ Diseñar otra'; guardarProduccion(carr?undefined:{nuevo}); marcarHecho(st.f==='carrusel'?'carrusel':'producir');
   };
   // Rehacer una sola lámina (las demás no se tocan): usa la portada como guía de estilo.
   const rehacerUna=async(i)=>{
