@@ -518,7 +518,7 @@
     s.textContent =
       '.nube-ex-tab{cursor:grab}.nube-ex-tab.nube-moviendo{opacity:.45;cursor:grabbing}' +
       '.nube-ex-ayuda{font:500 12.5px Barlow,sans-serif;color:#5D6055;margin:-6px 0 12px}' +
-      '.nube-ex-vieja{margin-top:28px;padding-top:18px;border-top:1.5px dashed #CFD2C4}.nube-ex-vt{font:800 17px "Inter Tight",sans-serif;margin:0 0 6px}.nube-ex-vtodos{margin:0 0 14px}' +
+      '.nube-ex-vieja{margin-top:28px;padding-top:18px;border-top:1.5px dashed #CFD2C4}.nube-ex-vt{font:800 17px "Inter Tight",sans-serif;margin:0 0 6px}.nube-ex-vtodos{margin:0 0 14px;display:flex;flex-wrap:wrap;gap:8px}.nube-ex-vpropio{background:#C9F507!important;border-color:#C9F507!important}' +
       '.nube-ex-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:16px}' +
       '@media (max-width:560px){.nube-ex-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.nube-ex-acc{flex-direction:column}}' +
       '.nube-ex-card{background:#fff;border-radius:22px;padding:8px;box-shadow:0 2px 10px rgba(15,14,12,.08);display:flex;flex-direction:column;gap:8px;position:relative}' +
@@ -681,13 +681,15 @@
     }
     // Archivos que siguen en la carpeta anterior «Hub de Jefes»: se elige cuáles son de esta marca.
     var vieja = { id: null, archivos: [] };
+    // Código de 3 letras del nombre del archivo (Cc_VIS_p_27…, VIS3_003_…): dice de qué marca o producto es.
+    function codigoDe(n) { var m = /^[A-Za-z]{2}_([A-Z0-9]{3})_/.exec(n || '') || /^([A-Z0-9]{3})[T3]?_\d{3}_/.exec(n || ''); return m ? m[1] : ''; }
     function pintarVieja() {
       var cont = $('.nube-ex-vieja'), hub = hubActual();
       if (!vieja.archivos.length) { cont.hidden = true; cont.innerHTML = ''; return; }
       cont.hidden = false;
       cont.innerHTML = '<h3 class="nube-ex-vt">📦 En tu carpeta anterior «' + esc(CARPETA) + '» (' + vieja.archivos.length + ')</h3>' +
         '<p class="nube-ex-ayuda">Antes todas las marcas guardaban aquí y se mezclaban. Pasa a «' + esc(nombreRaiz()) + '» solo los que son de <b>' + esc(hub) + '</b>; los demás se quedan donde están (son de otra marca).</p>' +
-        '<div class="nube-ex-vtodos"><button type="button" class="nube-ex-bajar nube-ex-vmover-todos">Pasar todos a ' + esc(hub) + '</button></div>' +
+        '<div class="nube-ex-vtodos">' + botonesCodigo(hub) + '<button type="button" class="nube-ex-bajar nube-ex-vmover-todos">Pasar todos a ' + esc(hub) + '</button></div>' +
         '<div class="nube-ex-grid">' + vieja.archivos.map(function (f) {
           var esVid = /^video\//.test(f.mimeType || ''), src = miniGrande(f, 400);
           var th = src ? '<img src="' + esc(src) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<span class="nube-ex-doc">' + (esVid ? '🎬' : '🖼️') + '</span>';
@@ -696,6 +698,14 @@
             '<div class="nube-ex-acc"><button type="button" class="nube-ex-bajar nube-ex-vmover">Es de ' + esc(hub) + '</button></div></div>';
         }).join('') + '</div>';
       ponerUsos(vieja.archivos, cont, 'data-vid');
+    }
+    // Un botón por cada código que aparece en los nombres: el que coincide con el hub va primero y resaltado.
+    function botonesCodigo(hub) {
+      var cuenta = {}; vieja.archivos.forEach(function (f) { var c = codigoDe(f.name); if (c) cuenta[c] = (cuenta[c] || 0) + 1; });
+      var propio = String(hub || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase();
+      return Object.keys(cuenta).sort(function (a, b) { return (b === propio) - (a === propio) || cuenta[b] - cuenta[a]; }).map(function (c) {
+        return '<button type="button" class="nube-ex-bajar nube-ex-vcodigo' + (c === propio ? ' nube-ex-vpropio' : '') + '" data-cod="' + esc(c) + '">Pasar los «' + esc(c) + '» (' + cuenta[c] + ')</button>';
+      }).join('');
     }
     function cargarVieja() {
       vieja = { id: null, archivos: [] }; pintarVieja();
@@ -722,6 +732,8 @@
     host.addEventListener('click', function (e) {
       var vm = e.target.closest('.nube-ex-vmover');
       if (vm) { pasarArchivos([vm.closest('.nube-ex-card').dataset.vid]); return; }
+      var vc = e.target.closest('.nube-ex-vcodigo');
+      if (vc) { pasarArchivos(vieja.archivos.filter(function (x) { return codigoDe(x.name) === vc.dataset.cod; }).map(function (x) { return x.id; })); return; }
       if (e.target.closest('.nube-ex-vmover-todos')) { pasarArchivos(vieja.archivos.map(function (x) { return x.id; })); return; }
       var card = e.target.closest('.nube-ex-card'), f = card && porId(card.dataset.id);
       if (f && e.target.closest('.nube-ex-play')) { bajarVista(card.querySelector('.nube-ex-th'), f, true); return; }
