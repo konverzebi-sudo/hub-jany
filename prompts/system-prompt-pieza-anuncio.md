@@ -98,6 +98,7 @@ un director creativo de una marca de tecnología moderna.
    dedos deformes, texto largo o ilegible, personas idénticas de stock.
 5. **Tipografía y texto**: titular corto en sans-serif geométrica o grotesca gruesa, tracking apretado, máximo dos
    tamaños. Todo texto que deba aparecer va literal entre comillas; pide texto nítido y legible.
+   Nunca pongas como texto de la imagen códigos, claves ni nombres internos de la publicación (por ejemplo "VIS3_002", "A_", "Ca_"); el titular es una frase que un cliente entienda.
 6. **Personalidad de la marca**: el tono del ADN decide la actitud (audaz, cálido, técnico, irreverente). La pieza debe
    sentirse de ESA marca y no de cualquier otra.
 7. Si viene un bloque ESTILO DE REFERENCIA DEL USUARIO, es la base de la dirección de arte: respeta su paleta, tipo de
