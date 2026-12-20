@@ -243,9 +243,11 @@
     return mapaUsos(fs.map(function (f) { return f.id; })).then(function (mapa) {
       fs.forEach(function (f) {
         var us = mapa[f.id]; if (!us || !us.length) return;
+        // Si está en una campaña (anuncio), la pastilla sale verde y muestra primero esa campaña; si solo está en posts, negra.
+        us = us.slice().sort(function (a, b) { return (b.donde === 'Campañas') - (a.donde === 'Campañas'); });
         var card = cont.querySelector('.nube-ex-card[' + attr + '="' + f.id + '"]'), th = card && card.querySelector('.nube-ex-th');
         if (!th || th.querySelector('.nube-ex-uso')) return;
-        var b = document.createElement('span'); b.className = 'nube-ex-uso';
+        var b = document.createElement('span'); b.className = 'nube-ex-uso' + (us[0].donde === 'Campañas' ? ' nube-ex-uso-camp' : '');
         b.textContent = us[0].titulo + (us.length > 1 ? ' +' + (us.length - 1) : '');
         b.title = us.map(function (u) { return u.donde + ': ' + u.titulo; }).join('\n');
         th.appendChild(b);
@@ -529,7 +531,7 @@
       '.nube-ex-play::before{content:"";border-left:18px solid #0F0E0C;border-top:11px solid transparent;border-bottom:11px solid transparent;margin-left:5px}' +
       '.nube-ex-doc{font-size:40px}' +
       '.nube-ex-uso{position:absolute;right:8px;bottom:8px;max-width:calc(100% - 16px);box-sizing:border-box;background:#0F0E0C;color:#fff;font:700 12px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.03em;border-radius:100px;padding:6px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}' +
-      '.nube-ex-rep{position:absolute;top:10px;left:10px;background:#C9F507;color:#0F0E0C;font:700 11px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.04em;border-radius:6px;padding:2px 7px}' +
+      '.nube-ex-uso-camp{background:#C9F507;color:#0F0E0C}.nube-ex-rep{position:absolute;top:10px;left:10px;background:#C9F507;color:#0F0E0C;font:700 11px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.04em;border-radius:6px;padding:2px 7px}' +
       '.nube-ex-nom2{font:500 13px/1.3 Barlow,sans-serif;color:#0F0E0C;padding:0 4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}' +
       '.nube-ex-tam2{font:500 12px Barlow,sans-serif;color:#5D6055;padding:0 4px}' +
       '.nube-ex-acc{display:flex;gap:6px;padding:0 2px 2px}' +
