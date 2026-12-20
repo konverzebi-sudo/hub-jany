@@ -250,22 +250,46 @@
       aviso.innerHTML = '☁️ <button type="button" class="btn-guion" data-pr-drive-ir>Guardar en mi Drive y usar en el anuncio</button>';
       aviso.querySelector('[data-pr-drive-ir]').addEventListener('click', subirDrive);
     };
+    // Al elegir una imagen («Elegir para esta publicación») se guarda sola en Drive y entra al Material del anuncio
+    // (arriba, lo que se va a publicar). Si se quita la elección, sale del Material. Cada imagen se sube una sola vez.
+    st.links = st.links || {};
+    var elegirParaMaterial = function (k, puesta) {
+      var nube = g.JHNube, aviso = $b('[data-pr-drive]');
+      if (!puesta) { if (st.links[k] && o.quitarLink) o.quitarLink(st.links[k]); return; }
+      if (st.links[k]) { o.agregarLink(st.links[k], 'Imagen IA'); return; }
+      if (!nube || !st.imgs[k]) return;
+      aviso.textContent = '⏳ Guardando…';
+      Promise.resolve(nube.conectadoAhora() ? null : nube.conectar()).then(function () { return fetch(st.imgs[k]); })
+        .then(function (r) { return r.blob(); }).then(function (b) {
+          var nom = nombreArchivo(k);
+          return nube.subir(new File([b], nom, { type: b.type || 'image/png' }), nom, nube.CARPETAS.campana);
+        }).then(function (r) {
+          st.links[k] = 'https://drive.google.com/file/d/' + r.id + '/view';
+          aviso.textContent = '';
+          if (st.sel.indexOf(k) >= 0) o.agregarLink(st.links[k], 'Imagen IA');
+        }).catch(function (e) {
+          aviso.innerHTML = '⚠️ No se pudo guardar en Drive (' + esc(e && e.message || 'error') + '). Quita y vuelve a elegir la imagen para intentar otra vez.';
+        });
+    };
     var subirDrive = function () {
       var aviso = $b('[data-pr-drive]'), nube = g.JHNube;
       // En imagen sola se guardan las que elegiste (si no elegiste, la última); en carrusel, todas las láminas.
-      var ok = carr ? st.imgs.filter(Boolean) : (st.sel.length ? st.sel.slice().sort(function (a, b) { return a - b; }) : [st.imgs.length - 1]).map(function (k) { return st.imgs[k]; }).filter(Boolean);
+      var idxs = carr ? [] : (st.sel.length ? st.sel.slice().sort(function (a, b) { return a - b; }) : [st.imgs.length - 1]);
+      var ok = carr ? st.imgs.filter(Boolean) : idxs.map(function (k) { return st.imgs[k]; }).filter(Boolean);
       if (!nube || !ok.length) return;
       aviso.textContent = '⏳ Guardando en tu Drive…';
       var i = 0, primero = '';
       var una = function () {
         if (i >= ok.length) return Promise.resolve();
         var n = i++;
+        if (!carr && st.links[idxs[n]]) { if (!primero) primero = st.links[idxs[n]]; return una(); } // ya está en el Material
         return fetch(ok[n]).then(function (r) { return r.blob(); }).then(function (b) {
           var nom = nombreArchivo(n);
           return nube.subir(new File([b], nom, { type: b.type || 'image/png' }), nom, nube.CARPETAS.campana);
         }).then(function (r) {
           var link = 'https://drive.google.com/file/d/' + r.id + '/view';
           if (!primero) primero = link;
+          if (!carr) st.links[idxs[n]] = link;
           o.agregarLink(link, (carr ? 'Carrusel ' + (n + 1) : 'Imagen IA'));
         }).then(una);
       };
@@ -289,13 +313,13 @@
         var c = res.querySelector('.pr-carga-txt'); g.__jnPensandoEn = c || null;
         if (c && st.creando) robot('Diseñando tu ' + (carr ? 'carrusel' : 'imagen') + '…');
       };
-      if (!nuevo) { st.imgs = []; st.tipos = []; st.sel = []; st.fmts = [st.f]; }
+      if (!nuevo) { st.imgs = []; st.tipos = []; st.sel = []; st.links = {}; st.fmts = [st.f]; }
       pintarRes(total, estado); robotEnCuadro();
       $b('[data-pr-pie]').hidden = false; $b('[data-pr-todas]').hidden = true; $b('[data-pr-drive]').textContent = '';
       Promise.all([FI.muestraLetras ? FI.muestraLetras(o.cliente).catch(function () { return null; }) : null, driveP])
         .then(function (x) { st.letras = x[0]; st.drive = x[1]; return pedir(total > 1 ? { lamina: { n: 1, total: total }, plan: planParaImagen() } : null); })
         .then(function (u) {
-          st.imgs[nuevo] = u; if (!carr) st.sel = [nuevo]; pintarRes(total, estado); robotEnCuadro();
+          st.imgs[nuevo] = u; pintarRes(total, estado); robotEnCuadro();
           if (!carr) return;
           // Las demás láminas salen juntas, con la portada como guía de estilo para que combinen.
           return FI.chica(st.imgs[0], 768).then(function (guia) {
@@ -360,7 +384,8 @@
       if (pk && !e.target.closest('a')) {
         var k = +pk.dataset.prPick, ix = st.sel.indexOf(k);
         if (ix >= 0) st.sel.splice(ix, 1); else st.sel.push(k);
-        pintarRes(st.imgs.length, []); return;
+        pintarRes(st.imgs.length, []);
+        elegirParaMaterial(k, ix < 0); return;
       }
       if (e.target.closest('[data-pr-prompt]')) { hacerPrompt(); return; }
       if (e.target.closest('[data-pr-todas]')) { st.imgs.filter(Boolean).forEach(function (u, i) { var a = document.createElement('a'); a.href = u; a.download = nombreArchivo(i); a.click(); }); return; }
