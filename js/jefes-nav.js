@@ -703,7 +703,7 @@
   var HUB = tenant || 'jefeshub';
   // Link de la carpeta «Hub de Jefes» del Drive del cliente (fijo). Si aún no se ha conectado el Drive, abre Mi unidad.
   function carpetaHubId() {
-    try { return localStorage.getItem('jh-nube-raiz') || ''; } catch (e) { return ''; }
+    try { return localStorage.getItem('jh-nube-raiz:' + HUB) || ''; } catch (e) { return ''; }
   }
   function carpetaHubHref() {
     var id = carpetaHubId();
