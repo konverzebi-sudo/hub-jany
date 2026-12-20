@@ -4602,7 +4602,27 @@ function enlazarMaterial(ov){
     });
   }
   // Video o imagen desde la compu: arrastrado a cualquier parte del editor o con "Subir archivo".
-  ov.querySelector('#ed-mat-file').addEventListener('change',e=>{ const f=(e.target.files||[])[0]; e.target.value=''; if(f) ponerArchivoEnPost(f, true); });
+  // Un clic en cualquier parte del cuadro (también sobre la vista previa) abre «¿De dónde lo tomamos?» para sumar más material.
+  // (El «label» mandaba el clic al cuadro de texto escondido en vez de al selector de archivos.)
+  if(cajaMat) cajaMat.addEventListener('click',e=>{
+    if(e.target.closest('input,button,a,.ed-mat-lista,.ed-mat-add')) return;
+    e.preventDefault(); ov.querySelector('#ed-mat-file').click();
+  });
+  // De tu dispositivo: una o varias fotos/videos. El primero va como material principal; los demás se suman a los campos libres.
+  ov.querySelector('#ed-mat-file').addEventListener('change',async e=>{
+    const fs=Array.from(e.target.files||[]); e.target.value='';
+    if(!fs.length) return;
+    ponerArchivoEnPost(fs[0], true);
+    for(const f of fs.slice(1)){
+      try{
+        if(!window.JHNube) break;
+        if(!d.folio) d.folio=nombreFolio(await siguienteNumeroCc(), editorCtx.tab);
+        const link=await subirArchivoADrive(f, nombreArchivoPost(d.folio, d.gancho)+'-'+f.name.replace(/[^\w.-]+/g,'_').slice(0,20));
+        const campo=['linkArchivo','linkVirgen','linkPub'].find(k=>!d[k]);
+        if(campo&&link){ d[campo]=link; if(editorCtx&&editorCtx.pintarMaterial) editorCtx.pintarMaterial(); actualizarPreviewEditor(); }
+      }catch(_){ avisoSubidaEditor('⚠️ No pude guardar «'+escHtml(f.name)+'» en tu Drive.'); }
+    }
+  });
   // «De tu material guardado» (js/elegir-material.js): se usa el mismo link o la misma imagen, sin volver a subir nada.
   ov.querySelector('#ed-mat-file').addEventListener('em-elegido',e=>{
     const it=e.detail||{}; e.preventDefault();
@@ -5734,7 +5754,7 @@ function pintarEditor(){
                     <input type="text" id="ed-mat-url" placeholder="o pega un link…">
                     <button type="button" class="btn-guion" id="ed-mat-agregar">+ Agregar</button>
                   </div>
-                  <input type="file" accept="video/*,image/*" id="ed-mat-file" data-em="link" data-em-link hidden>
+                  <input type="file" accept="video/*,image/*" id="ed-mat-file" data-em="link" data-em-link multiple hidden>
                 </label>
             <div class="ed-mat-pregunta" id="ed-mat-pregunta" hidden>
               <div class="ed-hint ed-mat-q"><b>¿Qué material es?</b> Toca una opción para guardar el link.<span id="ed-mat-aviso"></span></div>

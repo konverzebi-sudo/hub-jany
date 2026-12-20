@@ -4452,7 +4452,14 @@ function enlazarMaterialAnuncio(item, box){
       agregarMaterialAnuncio(item, 'https://drive.google.com/file/d/'+r.id+'/view', 'Material', '', vista);
     }catch(err){ aviso('⚠️ No se pudo subir. Conecta tu Drive e intenta de nuevo.'); }
   };
-  file.addEventListener('change', e=>{ const f = e.target.files && e.target.files[0]; e.target.value=''; subirArchivo(f); });
+  // De tu dispositivo: una o varias fotos/videos, todos se suman al material.
+  file.addEventListener('change', async e=>{ const fs = Array.from(e.target.files||[]); e.target.value=''; for(const f of fs) await subirArchivo(f); });
+  // Un clic en cualquier parte del cuadro (también sobre la vista previa) abre «¿De dónde lo tomamos?» para sumar más.
+  // (El «label» mandaba el clic al cuadro de texto en vez de al selector de archivos.)
+  caja.addEventListener('click', e=>{
+    if(e.target.closest('input,button,a,.pm-mat-lista,.pm-mat-add')) return;
+    e.preventDefault(); file.click();
+  });
   const soltable = (c, alSoltar)=>{
     c.addEventListener('dragover', e=>{ if(!Array.from(e.dataTransfer?.types||[]).includes('Files')) return; e.preventDefault(); c.classList.add('soltando'); });
     c.addEventListener('dragleave', ()=>c.classList.remove('soltando'));
@@ -4525,7 +4532,7 @@ function pintarLinks(item, modal){
         <div class="pm-mat-lista">${filas}</div>
         <span class="pm-mat-vacio">📎 Subir archivo</span>
         <div class="pm-mat-add"><input type="text" class="pm-mat-url" placeholder="Pega aquí el link…" aria-label="Link del material"><button type="button" class="pm-mat-agregar">+ Agregar</button></div>
-        <input type="file" class="pm-mat-file" accept="video/*,image/*" data-em="link" data-em-link hidden>
+        <input type="file" class="pm-mat-file" accept="video/*,image/*" data-em="link" data-em-link multiple hidden>
       </label>
       <div class="pm-mat-subida" role="status" aria-live="polite"></div>
     </div>
