@@ -665,6 +665,11 @@
   .ed-mat-subida[hidden]{display:none;}
   #ed-overlay.soltando .ed-phone{outline:3px dashed var(--accent,#C6F04E);outline-offset:4px;}
   #ed-overlay.soltando .ed-mat-add{outline:2px dashed var(--accent,#C6F04E);outline-offset:4px;border-radius:12px;}
+  /* Los links viven dentro del cuadro de Material: sin imagen se ven como botón; con imagen se esconden y vuelven con clic derecho. */
+  .ed-cuadro-box .ed-mat-lista{position:relative;z-index:2;margin:0;padding:10px;justify-content:center;align-items:center;max-width:100%;cursor:auto;}
+  .ed-cuadro-box:has(.ed-mat-fila) .ed-cuadro-vacio{display:none;}
+  .ed-cuadro-box:has(.ed-cuadro-vista) .ed-mat-lista{display:none;}
+  .ed-cuadro-box.editando .ed-mat-lista{display:flex;position:absolute;inset:0;background:rgba(255,255,255,.94);overflow:auto;}
   .ed-mat-fila{display:flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:14px;}
   .ed-mat-et{flex:0 0 auto;font:700 12px 'Inter Tight',sans-serif;background:var(--accent-soft);color:var(--accent-text);border-radius:100px;padding:3px 10px;}
   .ed-mat-fila a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);}
@@ -4492,6 +4497,14 @@ function enlazarMaterial(ov){
     const fLocal=lista.querySelector('.ed-mat-local');
     if(fLocal) fLocal.addEventListener('dragstart',e=>{ e.dataTransfer.setData('text/x-mat-local','1'); e.dataTransfer.effectAllowed='copy'; });
   };
+  // Los links están dentro de la caja (que es un «label»): sus clics no deben abrir el selector de archivos.
+  lista.addEventListener('click',e=>e.stopPropagation());
+  // Clic derecho sobre el cuadro: muestra/esconde los links para editarlos o quitarlos.
+  const cajaMat=ov.querySelector('#ed-mat-caja');
+  if(cajaMat) cajaMat.addEventListener('contextmenu',e=>{
+    if(!lista.querySelector('.ed-mat-fila')) return;
+    e.preventDefault(); cajaMat.classList.toggle('editando');
+  });
   const agregar=()=>{
     const url=inp.value.trim();
     if(!url) return;
@@ -5610,6 +5623,7 @@ function pintarEditor(){
                 <div class="ed-label">Material <span class="ed-hint">(video o imagen)</span></div>
                 <label class="ed-cuadro-box" id="ed-mat-caja" title="Toca para elegir un archivo o arrástralo aquí">
                   <span class="ed-cuadro-vacio"><span id="ed-mat-file-txt">🎬 Subir video o imagen</span></span>
+                  <div class="ed-mat-lista" id="ed-mat-lista"></div>
                   <input type="file" accept="video/*,image/*" id="ed-mat-file" data-em="link" hidden>
                 </label>
                 <div class="ed-mat-add">
@@ -5620,7 +5634,6 @@ function pintarEditor(){
               <div class="ed-hint ed-mat-q"><b>¿Qué material es?</b> Toca una opción para guardar el link.<span id="ed-mat-aviso"></span></div>
               <div class="ed-chips">${ETAPAS_MATERIAL.map(([k,c,l])=>`<button type="button" class="ed-chip" data-etapa-mat="${k}">${l}</button>`).join('')}<button type="button" class="link-btn" id="ed-mat-cancelar">Cancelar</button></div>
             </div>
-                <div class="ed-mat-lista" id="ed-mat-lista"></div>
                 <div class="ed-mat-subida" id="ed-mat-subida" role="status" aria-live="polite" hidden></div>
               </div>
             </div>
