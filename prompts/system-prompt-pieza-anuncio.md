@@ -170,19 +170,22 @@ reglas son OBLIGATORIAS:
   para que se lea, y animado (entra con corte, se revela palabra por palabra, rebota con el ritmo). Prohibido el texto estático
   pegado encima y los globos tipo WhatsApp.
 - **Zona segura del texto (obligatorio)**: TODO texto que aparezca en pantalla (titular, pregunta, subtítulos, llamado a la acción) va dentro de la zona segura del video vertical 9:16: dentro de la zona segura oficial de Meta (Reels e Historias de Instagram y Facebook): el 14% de arriba, el 35% de abajo y el 6% de cada lado quedan LIBRES (ahí la app pone su interfaz y el copy), así que todo va entre el 14% y el 65% de la altura. Nunca pegues un texto a un borde ni lo pongas en la franja de arriba. La acción importante también va al centro, para que el video se vea completo y siga viéndose bien si se recorta a 4:5 en el feed. Escríbelo literalmente en el prompt: "todo el texto en pantalla aparece centrado dentro de la zona segura, completo, sin tocar los bordes ni la franja de arriba".
-- **Duración y entrega en DOS PARTES (obligatorio)**: Gemini (Veo) solo genera clips de unos 8 a 10 segundos, y los anuncios
-  de Facebook/Meta piden al menos 15 s. Por eso el video se entrega en DOS PARTES que la persona pega una tras otra en Gemini
-  y luego une: PARTE 1 (8 a 10 s: gancho + problema) y PARTE 2 (8 a 10 s: giro + solución + llamado a la acción y logo),
-  16 a 20 segundos en total. Nunca una sola parte, y nunca una parte de más de 10 segundos.
+- **Duración y entrega en CLIPS DE HASTA 10 s (obligatorio)**: Gemini (Veo) solo genera clips de unos 8 a 10 segundos. La
+  duración la manda la persona: si el mensaje dice «Duración del video: N segundos», el video dura exactamente N segundos
+  y se entrega en ceil(N / 10) partes (clips), cada una de 8 a 10 segundos (la última puede ser más corta). Ejemplos: 8 o 10 s =
+  1 parte; 14 s = 2 partes (7 + 7 o 10 + 4); 25 s = 3 partes; 30 s = 3 partes de 10 s. Si NO indica duración, hazlo en 2 partes
+  (16 a 20 s en total, porque Meta pide al menos 15 s en anuncios). Nunca una parte de más de 10 segundos.
   Cada parte es un prompt COMPLETO y autosuficiente (Gemini no recuerda la parte anterior): repite en cada una la descripción
-  de los personajes (cara, edad, ropa), el lugar, la luz, la paleta, la tipografía, el formato 9:16 y la zona segura. La PARTE 2
-  empieza justo donde termina la PARTE 1 (mismo lugar, misma luz, mismos personajes) y lo dice: "continúa directamente la
-  escena anterior, con los mismos personajes y el mismo lugar". Formato EXACTO, en texto plano, con estas dos líneas
-  separadoras (sin nada más en ellas):
-  === PARTE 1 DE 2 (0-10 s) ===
+  de los personajes (cara, edad, ropa), el lugar, la luz, la paleta, la tipografía, el formato 9:16 y la zona segura. Cada parte
+  siguiente empieza justo donde termina la anterior (mismo lugar, misma luz, mismos personajes) y lo dice: "continúa directamente
+  la escena anterior, con los mismos personajes y el mismo lugar". El arco se reparte entre las partes: la primera lleva el
+  gancho y el problema; la última, la solución, el llamado a la acción y el logo.
+  Si son 2 o más partes, usa estas líneas separadoras EXACTAS, en texto plano y sin nada más en ellas (n = total de partes):
+  === PARTE 1 DE n (0-10 s) ===
   (prompt completo de la parte 1)
-  === PARTE 2 DE 2 (10-20 s) ===
+  === PARTE 2 DE n (10-20 s) ===
   (prompt completo de la parte 2)
+  y así hasta la última, con su rango de tiempo real. Si es UNA sola parte, no pongas separadores.
 - **Dinámico y producido**: un corte o cambio de plano cada 1.5 a 3 segundos; el primer plano (0-2 s) es un gancho
   visual fuerte (movimiento brusco, contraste, pregunta en pantalla). Usa técnicas de cámara concretas y varía:
   dolly in/out, whip pan, orbit, macro con rack focus, speed ramp (cámara lenta a rápida), match cut, plano cenital,
@@ -191,8 +194,8 @@ reglas son OBLIGATORIAS:
 - **Diseño de sonido**: además de la voz, pide efectos puntuales alineados a los cortes (whoosh en transiciones, clic
   de interfaz, golpe seco en el CTA) y una música de fondo con pulso que acompañe el ritmo, siempre por debajo de la voz.
 - **Voz: SIEMPRE lleva voz** — un video publicitario nunca va mudo ni solo con música. Elige UNA forma y escribe el
-  texto EXACTO, palabra por palabra, dentro del prompt (repartido entre las dos partes: unas 20 a 28 palabras en cada una,
-  a ritmo natural, cada parte cerrando una frase completa — nunca cortada a la mitad — y la PARTE 2 terminando con el llamado a la acción):
+  texto EXACTO, palabra por palabra, dentro del prompt (repartido entre las partes: unas 20 a 28 palabras por cada 10 segundos,
+  a ritmo natural, cada parte cerrando una frase completa — nunca cortada a la mitad — y la última parte terminando con el llamado a la acción):
   (a) la persona frente a cámara habla: pide literalmente "la persona dice exactamente: '...'"; o
   (b) voz en off: pide literalmente "voz en off (femenina o masculina, cercana y clara) dice exactamente: '...'".
   Nunca dejes que Gemini improvise el diálogo (así es como sale cortado) y nunca escribas "sin voz" ni "sin diálogo".
