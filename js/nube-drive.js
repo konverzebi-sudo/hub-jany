@@ -350,6 +350,14 @@
   }
 
   // Trae un archivo del Drive del cliente como blob (para compartirlo o bajarlo sin abrir Drive).
+  // Portada de un archivo de TU Drive (sirve aunque el archivo sea privado). Solo si ya hay sesión abierta; si no, devuelve ''.
+  function miniaturaDe(id) {
+    if (!tokenOk()) return Promise.resolve('');
+    return api('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?fields=thumbnailLink')
+      .then(function (r) { return r.json(); })
+      .then(function (f) { return f && f.thumbnailLink ? f.thumbnailLink.replace(/=s\d+$/, '=s640') : ''; })
+      .catch(function () { return ''; });
+  }
   function bajarBlob(id) {
     return api('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?alt=media').then(function (r) { return r.blob(); });
   }
@@ -639,5 +647,5 @@
   }
 
   if (config()) { try { cargarGis().catch(function () {}); } catch (e) {} }
-  window.JHNube = { eliminar: eliminar, linkDe: linkDe, usosDe: usosDe, areasOrdenadas: areasOrdenadas, guardarOrden: guardarOrden, hacerAcomodable: hacerAcomodable, miniGrande: miniGrande, montar: montar, migrar: migrar, conectadoAhora: conectadoAhora, yaConecto: yaConecto, renovarSiHaceFalta: renovarSiHaceFalta, listar: listar, bajarBlob: bajarBlob, subir: subir, descargar: descargar, conectar: conectar, montarExplorador: montarExplorador, CARPETAS: CARPETAS, imagenesDe: imagenesDe, referenciasParaImagen: referenciasParaImagen };
+  window.JHNube = { eliminar: eliminar, linkDe: linkDe, usosDe: usosDe, areasOrdenadas: areasOrdenadas, guardarOrden: guardarOrden, hacerAcomodable: hacerAcomodable, miniGrande: miniGrande, montar: montar, migrar: migrar, conectadoAhora: conectadoAhora, yaConecto: yaConecto, renovarSiHaceFalta: renovarSiHaceFalta, listar: listar, bajarBlob: bajarBlob, miniaturaDe: miniaturaDe, subir: subir, descargar: descargar, conectar: conectar, montarExplorador: montarExplorador, CARPETAS: CARPETAS, imagenesDe: imagenesDe, referenciasParaImagen: referenciasParaImagen };
 })();
