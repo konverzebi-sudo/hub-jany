@@ -89,6 +89,7 @@
       // Sin fondo blanco: el robot va directo sobre el cuadro oscuro, con contorno blanco para que se vea.
       '.pr-carga-txt .jnp svg{width:76px;background:none;border-radius:0;padding:0;filter:drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) drop-shadow(0 2px 0 #fff) drop-shadow(0 -2px 0 #fff) drop-shadow(1.5px 1.5px 0 #fff) drop-shadow(-1.5px -1.5px 0 #fff) drop-shadow(1.5px -1.5px 0 #fff) drop-shadow(-1.5px 1.5px 0 #fff);}',
       '.pr-carga-txt .jnp .jnp-txt{display:none;}',
+      '.pr-carga-txt .jnp{order:-1;} .pr-carga-txt .pr-spin{order:1;}', /* robot arriba, «Diseñando…» en medio, círculo abajo */
       '.pr-spin{width:34px;height:34px;border-radius:50%;border:4px solid rgba(201,245,7,.25);border-top-color:#C9F507;animation:prGira .8s linear infinite;}',
       '@keyframes prGira{to{transform:rotate(360deg);}}',
       '@media (prefers-reduced-motion:reduce){.pr-carga{animation:none;}}',
