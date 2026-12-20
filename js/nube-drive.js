@@ -698,7 +698,8 @@
     function pintarVieja() {
       var cont = $('.nube-ex-vieja'), hub = hubActual();
       var nOcultos = (vieja.todos || []).filter(esAjeno).length;
-      if (!vieja.archivos.length && !nOcultos) { cont.hidden = true; cont.innerHTML = ''; return; }
+      // Si no queda nada de esta marca, no se muestra nada (ni título, ni botones, ni aviso).
+      if (!vieja.archivos.length) { cont.hidden = true; cont.innerHTML = ''; return; }
       cont.hidden = false;
       cont.innerHTML = '<h3 class="nube-ex-vt">📦 En tu carpeta anterior «' + esc(CARPETA) + '» (' + vieja.archivos.length + ')</h3>' +
         '<p class="nube-ex-ayuda">Antes todas las marcas guardaban aquí y se mezclaban. Pasa a «' + esc(nombreRaiz()) + '» solo los que son de <b>' + esc(hub) + '</b>; los demás se quedan donde están (son de otra marca).</p>' +
