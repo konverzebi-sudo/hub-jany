@@ -1160,10 +1160,12 @@
   @keyframes prGira{to{transform:rotate(360deg);}}
   @media (prefers-reduced-motion:reduce){.pr-carga{animation:none;}}
   .pr-acc{display:flex;gap:10px;flex-wrap:wrap;font:700 13px 'Barlow',sans-serif;}
-  .pr-acc.lista{flex-direction:column;align-items:flex-start;gap:8px;font-size:14px;}
+  .pr-acc.lista{flex-direction:column;align-items:flex-start;gap:4px;font-size:14px;}
+  .pr-acc.lista a,.pr-acc.lista button{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:100px;line-height:1.2;}
   .pr-acc.ico{gap:8px;}
   .pr-acc.ico a,.pr-acc.ico button{width:36px;height:36px;border-radius:50%;background:#EFEFEF;color:#1A1A1A;display:inline-flex;align-items:center;justify-content:center;font-size:16px;line-height:1;}
   .pr-acc.ico a:hover,.pr-acc.ico button:hover{background:var(--accent);}
+  .pr-acc.lista .pr-fija.on{background:var(--accent);color:#1A1A1A;}
   .pr-acc.ico .pr-fija.on{background:var(--accent);padding:0;border-radius:50%;}
   .pr-acc a,.pr-acc button{border:none;background:none;color:var(--accent-text);cursor:pointer;font:inherit;padding:0;text-decoration:none;}
   .pr-err{color:#B42318;font:600 13.5px 'Barlow',sans-serif;}
@@ -5551,7 +5553,7 @@ function enlazarProducir(ov,refMini){
   st.plan=null; st.retroImgs=[]; st.bz=[]; // st.bz[i]: retroalimentación de cada boceto {abierto, txt, imgs}
   const matLam=n=>{ const b=st.bz[n-1]; return b&&b.imgs.length?{material:b.imgs.map(x=>({mediaType:x.mediaType,data:x.data}))}:{}; };
   const pintarPlan=()=>{
-    const p=st.plan; if(!p){ planBox.hidden=true; planBox.innerHTML=''; return; }
+    const p=st.plan; if(!p||st.planOculto){ planBox.hidden=true; planBox.innerHTML=''; return; }
     const cambios=new Set(p.cambios||[]);
     const ICO={curiosidad:'💡',contrario:'⚡',número:'🔢',numero:'🔢',historia:'📖'};
     planBox.innerHTML=`<div class="pr-plan-cab">🎬 Plan del carrusel <span class="pr-plan-est">${escHtml(p.estructura||'')}</span></div>
@@ -5640,7 +5642,7 @@ function enlazarProducir(ov,refMini){
         // Con retro, las láminas que no cambiaron quedan fijas (aprobadas) y solo se rehacen las que sí.
         st.fijas=new Set(); d.plan.laminas.forEach((l,i)=>{ if(st.imgs[i] && !d.plan.cambios.includes(l.n)) st.fijas.add(i); });
       } else st.fijas=new Set();
-      st.plan=d.plan; retroBox.hidden=false; pintarPlan(); planBox.scrollIntoView({block:'nearest',behavior:'smooth'});
+      st.plan=d.plan; st.planOculto=false; retroBox.hidden=false; pintarPlan(); planBox.scrollIntoView({block:'nearest',behavior:'smooth'});
     }catch(er){ avisar(er.message); }
     st.creando=false; go.disabled=false; go.textContent=st.plan?'↻ Nuevo plan':'✨ Diseñar con IA';
     if(rb){ rb.disabled=false; rb.textContent='✨ Mejorar'; }
@@ -5658,6 +5660,7 @@ function enlazarProducir(ov,refMini){
     // Sin plan guardado (posts de antes) se arma uno vacío: ya se puede rehacer una lámina escribiendo su texto en la retro.
     st.plan=conPlan?d.plan:{estructura:'',ganchos:[],laminas:d.imgs.map((_,i)=>({n:i+1,tipo:'',titular:'',apoyo:'',visual:''})),cambios:[]};
     pintarLam();
+    st.planOculto=true; // ya hay láminas diseñadas: el plan (bocetos) ya no se muestra
     if(conPlan){ retroBox.hidden=false; pintarPlan(); }
     $b('[data-pr-pie]').hidden=false; $b('[data-pr-todas]').hidden=st.imgs.filter(Boolean).length<2;
     pintarRes(st.imgs.length,[]);
@@ -5770,6 +5773,7 @@ function enlazarProducir(ov,refMini){
     st.creando=true; go.disabled=true; go.textContent='Diseñando…'; avisar('');
     const carr=st.f==='carrusel';
     // Imagen sola: cada «Diseñar otra» SUMA una opción (no borra las anteriores); carrusel: se rehace completo.
+    if(carr){ st.planOculto=true; pintarPlan(); } // al diseñar las láminas reales, el plan (bocetos) desaparece
     const nuevo=(!carr&&st.modoGen==='s'&&st.imgs.some(Boolean))?st.imgs.length:0;
     st.modoGen=carr?'c':'s';
     st.mejora=typeof mejora==='string'?mejora.trim():'';
