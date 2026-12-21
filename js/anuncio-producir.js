@@ -377,7 +377,7 @@
       var fb = e.target.closest('[data-pr-f]');
       if (fb) { st.f = fb.dataset.prF; box.querySelectorAll('[data-pr-f]').forEach(function (b) { var on = b === fb; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }); return; }
       if (e.target.closest('[data-pr-menos]')) { st.laminas = Math.max(FI.LAMINAS.min, st.laminas - 1); pintarLam(); return; }
-      if (e.target.closest('[data-pr-mas]')) { st.laminas = Math.min(FI.LAMINAS.max, st.laminas + 1); pintarLam(); return; }
+      if (e.target.closest('[data-pr-mas]')) { st.laminas = Math.min(FI.LAMINAS.tope || FI.LAMINAS.max, st.laminas + 1); pintarLam(); return; }
       if (e.target.closest('[data-pr-go]')) { producir(); return; }
       if (e.target.closest('[data-pr-mej-no]')) { mejBox.hidden = true; return; }
       if (e.target.closest('[data-pr-mej-go]')) { var tx = $b('[data-pr-mej-txt]'); var m = tx.value.trim(); tx.value = ''; mejBox.hidden = true; disenar(m); return; }

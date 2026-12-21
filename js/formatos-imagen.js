@@ -9,7 +9,7 @@
     carrusel: { id: 'carrusel', tamano: 'carrusel', nombre: 'Carrusel', w: 1080, h: 1350, ratio: '4:5', uso: 'Varias láminas con el mismo estilo', multiple: true },
   };
   const ORDEN = ['cuadrada', 'portada', 'historia', 'carrusel'];
-  const LAMINAS = { min: 2, max: 6, inicial: 3 };
+  const LAMINAS = { min: 2, max: 10, inicial: 3, tope: 20 }; // max = deslizador; tope = hasta donde llega el botón «+»
 
   // Formato del post (en Contenido/Productor) → formato de imagen que se propone de entrada.
   function formatoDePost(formato) {

@@ -84,7 +84,7 @@
     if (t) t.textContent = n + ' láminas';
     if (!r || !b) return;
     r.value = n; b.textContent = n;
-    var min = +r.min, max = +r.max, p = max > min ? (n - min) / (max - min) : 0;
+    var min = +r.min, max = +r.max, p = max > min ? Math.min(1, (n - min) / (max - min)) : 0;
     // La bolita va dentro de la barra (sin pasar el círculo gris del máximo).
     b.style.left = 'calc(22px + (100% - 84px) * ' + p.toFixed(4) + ')';
   }
