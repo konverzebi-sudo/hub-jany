@@ -4606,18 +4606,16 @@ function enlazarMaterial(ov){
   const abrirMenu=(x,y)=>{
     cerrarMenu();
     const items=[];
-    // Un mismo link repetido en varias etapas es UN solo material: sale una sola vez (con todas sus etapas juntas).
+    // Un mismo link repetido en varias etapas es UN solo material. Solo se ofrece «Borrar» (cada imagen, numerada).
     const unicos=[];
     ETAPAS_MATERIAL.forEach(([k,c,l])=>{ const u=(d[c]||'').trim(); if(!u) return;
-      const g=unicos.find(x=>x.u===u); if(g){ g.campos.push(c); g.etiquetas.push(l); } else unicos.push({u,campos:[c],etiquetas:[l]}); });
-    unicos.forEach((g,n)=>{
-      const nom=unicos.length>1?` ${n+1} · ${g.etiquetas[0]}`:'';
-      items.push([`✏️ Editar link${nom}`,()=>{ editEtapa=g.campos[0]; inp.value=g.u; cajaMat.classList.add('editando'); inp.focus(); inp.select(); }]);
-      items.push([`🗑️ Quitar${unicos.length>1?nom:' material'}`,()=>{ g.campos.forEach(c=>{ d[c]=''; }); editorCtx.fuente=null; pintar(); actualizarPreviewEditor(); }]);
-    });
-    if(unicos.length>1) items.push(['🗑️ Quitar todo el material',()=>{ unicos.forEach(g=>g.campos.forEach(c=>{ d[c]=''; })); editorCtx.fuente=null; pintar(); actualizarPreviewEditor(); }]);
-    const loc=editorCtx && editorCtx.archivoLocal;
-    if(loc && !loc.link) items.push(['🗑️ Quitar archivo',()=>{ editorCtx.archivoLocal=null; pintar(); actualizarPreviewEditor(); avisoSubidaEditor('Quitaste el archivo del post.'); }]);
+      const g=unicos.find(x=>x.u===u); if(g){ g.campos.push(c); } else unicos.push({u,campos:[c]}); });
+    const loc=editorCtx && editorCtx.archivoLocal, extras=(editorCtx&&editorCtx.extrasLocal)||[];
+    const total=unicos.length+(loc&&!loc.link?1:0)+extras.length; let n=0;
+    if(loc && !loc.link) items.push([total>1?`🗑️ Borrar imagen ${++n}`:'🗑️ Borrar',()=>{ if(loc.url) URL.revokeObjectURL(loc.url); editorCtx.archivoLocal=null; pintar(); actualizarPreviewEditor(); }]);
+    extras.slice().forEach(x=>items.push([`🗑️ Borrar imagen ${++n}`,()=>{ URL.revokeObjectURL(x.url); editorCtx.extrasLocal=editorCtx.extrasLocal.filter(y=>y!==x); pintar(); actualizarPreviewEditor(); }]));
+    unicos.forEach(g=>items.push([total>1?`🗑️ Borrar imagen ${++n}`:'🗑️ Borrar',()=>{ g.campos.forEach(c=>{ d[c]=''; }); editorCtx.fuente=null; pintar(); actualizarPreviewEditor(); }]));
+    if(total>1) items.push(['🗑️ Borrar todo',()=>{ unicos.forEach(g=>g.campos.forEach(c=>{ d[c]=''; })); if(editorCtx.archivoLocal&&!editorCtx.archivoLocal.link) editorCtx.archivoLocal=null; editorCtx.extrasLocal=[]; editorCtx.fuente=null; pintar(); actualizarPreviewEditor(); }]);
     items.push(['➕ Agregar… (dispositivo, material o link)',()=>ov.querySelector('#ed-mat-file').click()]);
     const m=document.createElement('div'); m.className='ed-mat-menu';
     items.forEach(([t,fn])=>{ const b=document.createElement('button'); b.type='button'; b.textContent=t; b.addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); cerrarMenu(); fn(); }); m.appendChild(b); });
@@ -4693,15 +4691,12 @@ function enlazarMaterial(ov){
     const fs=Array.from(e.target.files||[]); e.target.value='';
     if(!fs.length) return;
     ponerArchivoEnPost(fs[0], true);
+    // Las demás quedan pendientes: no se sube nada a Drive hasta que se dé Guardar al post.
     for(const f of fs.slice(1)){
-      try{
-        if(!window.JHNube) break;
-        if(!d.folio) d.folio=nombreFolio(await siguienteNumeroCc(), editorCtx.tab);
-        const link=await subirArchivoADrive(f, nombreArchivoPost(d.folio, d.gancho)+'-'+f.name.replace(/[^\w.-]+/g,'_').slice(0,20));
-        const campo=['linkArchivo','linkVirgen','linkPub'].find(k=>!d[k]);
-        if(campo&&link){ d[campo]=link; if(editorCtx&&editorCtx.pintarMaterial) editorCtx.pintarMaterial(); actualizarPreviewEditor(); }
-      }catch(_){ avisoSubidaEditor('⚠️ No pude guardar «'+escHtml(f.name)+'» en tu Drive.'); }
+      if(!/^image\//.test(f.type)) continue;
+      (editorCtx.extrasLocal=editorCtx.extrasLocal||[]).push({file:f,url:URL.createObjectURL(f),esVideo:false});
     }
+    if(fs.length>1){ if(editorCtx.pintarMaterial) editorCtx.pintarMaterial(); actualizarPreviewEditor(); avisoSubidaEditor('✅ Listo: '+fs.length+' archivos en el post. Se respaldan en tu Drive cuando le des <b>Guardar</b>.'); }
   });
   // «De tu material guardado» (js/elegir-material.js): se usa el mismo link o la misma imagen, sin volver a subir nada.
   ov.querySelector('#ed-mat-file').addEventListener('em-elegido',e=>{
@@ -4771,32 +4766,27 @@ async function ponerArchivoEnPost(file, desdeClic){
       if(mini && editorCtx===ctx){ ctx.draft.miniatura = mini; const img=document.getElementById('ed-mini-img'); if(img){ img.src=mini; img.hidden=false; } actualizarPreviewEditor(); }
     }catch(e){}
   }
-  const nube = window.JHNube;
-  const nombre = nombreAdjuntos([file]);
-  if(!nube){ avisoSubidaEditor('✅ Listo: '+nombre+' ya está en el post. Dale Publicar para mandarlo a tus redes.'); return; }
-  const subir = async ()=>{
-    avisoSubidaEditor('⏳ Guardando '+nombre+' en tu Google Drive… no cierres la página.');
-    try{
-      if(!ctx.draft.folio) ctx.draft.folio = nombreFolio(await siguienteNumeroCc(), ctx.tab);
-      const link = await subirArchivoADrive(file, nombreArchivoPost(ctx.draft.folio, ctx.draft.gancho));
-      actualizarPreviewEditor();
-      if(editorCtx!==ctx) return;
-      ctx.draft.linkFinal = link;
-      ctx.archivoLocal.link = link;
-      if(ctx.pintarMaterial) ctx.pintarMaterial();
-      actualizarPreviewEditor();
-      avisoSubidaEditor('✅ Listo: '+nombre+' quedó en tu Google Drive (Hub de Jefes / Contenido) y pegado al post. Dale <b>Guardar</b> y luego Publicar.');
-    }catch(err){
-      const m = String(err && err.message || '');
-      const el = avisoSubidaEditor('⚠️ No se pudo guardar en Drive'+(/cancel|permiso|popup|access_denied/i.test(m)?': falta dar permiso en la ventana de Google.':'.')+' <button type="button" class="btn-guion" data-mat-reintentar>Intentar otra vez</button>');
-      const b = el && el.querySelector('[data-mat-reintentar]'); if(b) b.addEventListener('click',subir);
+  avisoSubidaEditor('✅ Listo: '+nombreAdjuntos([file])+' ya está en el post. Se respalda en tu Drive cuando le des <b>Guardar</b>; si no, no se guarda.');
+}
+// Al dar Guardar: lo que se subió y aún no está en Drive se respalda en la carpeta de Contenido (en segundo plano) y
+// el link queda pegado al post (el primero como material final; los demás en los campos de material que estén libres).
+function avisoGlobalDrive(m){ try{ if(typeof mostrarToast==='function') mostrarToast(m); else console.log(m); }catch(e){} }
+async function respaldarMaterialEnDrive(pend, postId, tab, gancho){
+  const nube=window.JHNube; if(!nube||!pend.length) return;
+  try{
+    if(!nube.conectadoAhora()) await nube.conectar();
+    const hit=findItem(postId); if(!hit) return; const row=hit.row;
+    if(!row.folio) row.folio=nombreFolio(await siguienteNumeroCc(), tab);
+    let n=0;
+    for(const m of pend){
+      n++;
+      const link=await subirArchivoADrive(m.file, nombreArchivoPost(row.folio, gancho||row.gancho)+(pend.length>1?'-'+n:''));
+      const campo=!row.linkFinal?'linkFinal':['linkArchivo','linkVirgen','linkPub'].find(k=>!row[k]);
+      if(campo) row[campo]=link;
     }
-  };
-  // Con el permiso de Google vigente se guarda solo. Si no, la ventanita de Google solo abre con un clic (al soltar
-  // un archivo el navegador la bloquea), así que se pide el clic con el botón.
-  if(nube.conectadoAhora() || desdeClic) { subir(); return; }
-  const el = avisoSubidaEditor('✅ '+nombre.charAt(0).toUpperCase()+nombre.slice(1)+' ya está en el post. Para que se quede guardado (y lo veas en tu celular), guárdalo en tu Google Drive: <button type="button" class="btn btn-solid" data-mat-drive>Guardar en mi Drive</button>');
-  const b = el && el.querySelector('[data-mat-drive]'); if(b) b.addEventListener('click',subir);
+    scheduleSave(); refrescarVistas();
+    avisoGlobalDrive('✅ Material respaldado en tu Drive');
+  }catch(e){ avisoGlobalDrive('⚠️ No pude respaldar el material en tu Drive. Ábrelo y dale Guardar otra vez.'); }
 }
 
 // ─── PROMPTS DE IMAGEN Y VIDEO con IA (dentro del editor del post) ─────────────────────────────
@@ -6271,7 +6261,7 @@ function actualizarPreviewEditor(){
     {
       const vistas=[]; const ya=new Set();
       const sumar=x=>{ if(x && x.src && !ya.has(x.src)){ ya.add(x.src); vistas.push(x); } };
-      const loc=editorCtx.archivoLocal; if(loc && loc.url) sumar({src:loc.url, video:!!loc.esVideo});
+      const loc=editorCtx.archivoLocal; if(loc && loc.url) sumar({src:loc.url, video:!!loc.esVideo}); (editorCtx.extrasLocal||[]).forEach(x=>sumar({src:x.url,video:false}));
       fuentesMaterial(draft).forEach(f=>{ const mi2=f.mi; sumar(mi2.tipo==='img'?{src:mi2.src,video:false}:mi2.tipo==='video'?{src:mi2.src,video:true}:mi2.thumb?{src:mi2.thumb,video:false}:null); });
       if(vistas.length>1) vistasEnCuadro(document.getElementById('ed-mat-caja'), vistas.slice(0,4), '');
       else vistaEnCuadro(document.getElementById('ed-mat-caja'), vm&&vm.src, vm&&vm.video, '', (draft.refImgs&&draft.refImgs[0])||'');
@@ -6685,7 +6675,10 @@ function guardarEditor(){
   else if(estadoC){ row.tieneCarrusel=true; try{ window.storage.set(CLIENTE_ID+':contenido-carrusel.'+idGuardado, JSON.stringify(estadoC)).catch(()=>{}); }catch(e){} }
   // Post guardado sin código (nuevo): recibe su Cc_… ahora; antes se gastaba un número cada vez que se abría un post nuevo.
   if(!row.folio && row.productoId){ const tabG=tab; siguienteNumeroCc().then(n=>{ if(!row.folio){ row.folio=nombreFolio(n, tabG); scheduleSave(); refrescarVistas(); } }); }
+  const pendDrive=[]; { const l=editorCtx.archivoLocal; if(l&&!l.link&&l.file) pendDrive.push(l); (editorCtx.extrasLocal||[]).forEach(x=>pendDrive.push(x)); }
+  const tabDrive=tab, ganchoDrive=row.gancho;
   actualizarContadores(); scheduleSave(); cerrarEditor(); refrescarVistas();
+  if(pendDrive.length) respaldarMaterialEnDrive(pendDrive, idGuardado, tabDrive, ganchoDrive);
   return idGuardado;
 }
 
