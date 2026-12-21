@@ -1319,13 +1319,14 @@ async function handleHiggsfield(req, res, body) {
   if (accion === 'estimar') {
     const usd = await higgsEstimar(auth, body, imagenes.length, videos.length);
     const usadas = (await leerJSON(capKey).catch(() => null)) || 0;
-    return res.status(200).json({ usd, usadasHoy: usadas, limiteDiario: HIGGS_DAILY_CAP });
+    return res.status(200).json({ usd, usadasHoy: usadas, limiteDiario: HIGGS_DAILY_CAP, maximoConExtra: HIGGS_DAILY_CAP * 2 });
   }
 
   if (accion !== 'enviar') return res.status(400).json({ error: 'Acción no válida.' });
   if (body.confirmar !== true) return res.status(400).json({ error: 'Falta confirmar el costo del video.' });
   const usadasHoy = (await leerJSON(capKey).catch(() => null)) || 0;
-  if (usadasHoy >= HIGGS_DAILY_CAP) return res.status(429).json({ error: `Ya se alcanzó el límite de ${HIGGS_DAILY_CAP} videos de hoy para esta marca. Vuelve mañana.` });
+  // Pasado el límite diario solo se sigue si la persona lo pidió a propósito (extra) y hasta el doble del límite.
+  if (usadasHoy >= HIGGS_DAILY_CAP && !(body.extra === true && usadasHoy < HIGGS_DAILY_CAP * 2)) return res.status(429).json({ limite: true, error: usadasHoy >= HIGGS_DAILY_CAP * 2 ? `Ya se alcanzó el tope máximo de ${HIGGS_DAILY_CAP * 2} videos de hoy para esta marca. Vuelve mañana.` : `Ya se alcanzó el límite de ${HIGGS_DAILY_CAP} videos de hoy para esta marca. Vuelve mañana.` });
 
   // 1) Subir cada imagen a la URL prefirmada y quedarse con su URL pública.
   const urls = [];
