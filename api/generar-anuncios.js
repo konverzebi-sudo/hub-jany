@@ -1156,6 +1156,26 @@ async function manejarModoChat(body, res) {
 // El detalle base ya no trae estas piezas; el usuario las pide con su botón y solo entonces se gastan
 // los tokens. Recibe la tarjeta (lo ya desarrollado) y, para imagen/video, material real opcional.
 const PIEZAS_VALIDAS = ['guion', 'whatsapp', 'imagen', 'video', 'copy_redes'];
+
+// La voz de un video para Gemini no puede pasar de ~2.4 palabras por segundo: si se pasa, el generador habla atropellado y sale incoherente.
+function excesosDeVoz(texto, duracionPedida) {
+  const t = String(texto || '');
+  const re = /^[ \t]*=== *PARTE *\d+ *DE *\d+ *\((\d+)\s*[-–]\s*(\d+)[^)]*\)[^\n]*===[ \t]*$/gm;
+  const cortes = []; let m;
+  while ((m = re.exec(t))) cortes.push({ ini: m.index, fin: m.index + m[0].length, dur: Math.max(1, +m[2] - +m[1]) });
+  const partes = cortes.length >= 2
+    ? cortes.map((c, i) => ({ dur: c.dur, txt: t.slice(c.fin, i + 1 < cortes.length ? cortes[i + 1].ini : undefined) }))
+    : [{ dur: Math.min(10, duracionPedida || 10), txt: t }];
+  const out = [];
+  partes.forEach((p, i) => {
+    let palabras = 0; const rx = /(?:exactamente|voz en off[^:\n"“«]{0,40}):\s*["“«]([^"”»]+)["”»]/gi; let v;
+    while ((v = rx.exec(p.txt))) palabras += v[1].trim().split(/\s+/).filter(Boolean).length;
+    const maximo = Math.max(8, Math.round(2.4 * p.dur));
+    if (palabras > maximo) out.push({ parte: i + 1, palabras, maximo });
+  });
+  return out;
+}
+
 const PIEZA_MAX_TOKENS = { guion: 1400, whatsapp: 350, imagen: 900, video: 6000, copy_redes: 1200 };
 
 function formatearEstiloReferencia(estilo) {
@@ -1282,8 +1302,24 @@ async function manejarModoPieza(body, res) {
   if (!ok) {
     return res.status(status).json({ error: data?.error?.message || 'Error al llamar a la API.' });
   }
-  const text = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
+  let text = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
   if (!text) return res.status(502).json({ error: 'No se pudo crear la pieza. Intenta de nuevo.' });
+  // Video: si la voz de alguna parte trae demasiadas palabras, se pide recortarla una vez (sin cambiar escenas ni formato).
+  if (tipo === 'video') {
+    const dur = parseInt((/Duración del video:\s*(\d+)/i.exec(String(body.texto || '')) || [])[1], 10) || 0;
+    const pasa = excesosDeVoz(text, dur);
+    if (pasa.length) {
+      const aviso = pasa.map((x) => `PARTE ${x.parte}: ${x.palabras} palabras de voz, máximo ${x.maximo}`).join('; ');
+      const r2 = await llamarClaudeConHistorial(system, [
+        { role: 'user', content: partes },
+        { role: 'assistant', content: text },
+        { role: 'user', content: `La voz es demasiado larga para el tiempo de cada clip (${aviso}). Reescribe el prompt COMPLETO con el mismo formato y las mismas escenas, pero acortando las frases de voz hasta cumplir el máximo por parte (1 o 2 frases cortas por parte; el resto de escenas solo con música y efectos; la última parte sigue cerrando con el llamado a la acción). Responde solo el prompt.` },
+      ], PIEZA_MAX_TOKENS[tipo]);
+      const t2 = r2.ok ? (r2.data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim() : '';
+      if (t2 && !excesosDeVoz(t2, dur).length) text = t2;
+      else if (t2 && excesosDeVoz(t2, dur).length < pasa.length) text = t2;
+    }
+  }
 
   let pieza;
   if (tipo === 'guion') {
