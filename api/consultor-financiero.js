@@ -1267,6 +1267,23 @@ async function handleHiggsfield(req, res, body) {
     if (!r.ok) return res.status(502).json({ error: 'No se pudo consultar el video. Intenta de nuevo.' });
     const d = await r.json().catch(() => ({}));
     const salida = { estado: d.status || 'in_progress' };
+    // Un video que falló o fue rechazado no se cobra, así que tampoco debe gastar uno de los videos del día (una sola vez por pedido).
+    if (d.status === 'failed' || d.status === 'nsfw') {
+      try {
+        const devKey = `${clienteId}:higgsfield-devueltos`;
+        const devueltos = (await leerJSON(devKey).catch(() => null)) || [];
+        if (!devueltos.includes(id)) {
+          const log = (await leerJSON(`${clienteId}:higgsfield-log`).catch(() => null)) || [];
+          const reg = log.find((x) => x && x.request_id === id);
+          if (reg && String(reg.date || '').slice(0, 10) === fechaKeyHoyUtc()) {
+            const usadas = (await leerJSON(capKey).catch(() => null)) || 0;
+            if (usadas > 0) await escribirJSON(capKey, usadas - 1);
+          }
+          devueltos.push(id);
+          await escribirJSON(devKey, devueltos.slice(-100));
+        }
+      } catch (e) { /* si no se puede devolver, el límite sigue como estaba */ }
+    }
     if (d.status === 'completed') {
       const url = d.video && d.video.url;
       if (!url) return res.status(502).json({ error: 'El video terminó pero no trajo archivo. Intenta de nuevo.' });
