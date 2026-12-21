@@ -51,6 +51,12 @@ const MAX_CUADROS_ESTILO = 24;
 // Lista fija de botones de CTA que existen de verdad en Meta Ads Manager -- nunca se le pide al
 // modelo que invente uno nuevo, solo que elija de esta lista.
 const CTA_OPTIONS = ['Enviar mensaje', 'Más información', 'Comprar ahora', 'Reservar', 'Solicitar hora', 'Registrarte', 'Contactarnos', 'Llamar ahora', 'Obtener oferta', 'Suscribirse'];
+// Link de destino real según el botón: los botones de mensaje llevan al WhatsApp; los demás, a la página (landing) del ecosistema.
+function linkHttpsWeb(v) { v = (v || '').toString().trim(); return v ? (/^https?:\/\//i.test(v) ? v : 'https://' + v) : ''; }
+function linkSegunCta(cta, linkWa, linkWeb) {
+  const esMensaje = /mensaje|whatsapp|messenger|contact|llam/i.test((cta || '').toString());
+  return esMensaje ? (linkWa || linkWeb || '') : (linkWeb || linkWa || '');
+}
 function validarCta(valor) {
   const encontrado = CTA_OPTIONS.find((c) => c.toLowerCase() === (valor || '').toString().trim().toLowerCase());
   return encontrado || '';
@@ -655,7 +661,7 @@ function slugOferta366(nombre) {
 }
 
 async function construirContexto(clienteId, grupoId) {
-  const [identidad, tono, audiencia, catalogo, grupos, contexto366, radarHistorial, radarEstilo, conversacionReciente, bloqueRetroalimentacion, bancoConversaciones, redes, visual, ofertas366] = await Promise.all([
+  const [identidad, tono, audiencia, catalogo, grupos, contexto366, radarHistorial, radarEstilo, conversacionReciente, bloqueRetroalimentacion, bancoConversaciones, redes, visual, ofertas366, ecoWeb] = await Promise.all([
     leerJSON(`${clienteId}:brand-book.identidad`).catch(() => null),
     leerJSON(`${clienteId}:brand-book.tono`).catch(() => null),
     leerAudiencias(clienteId).catch(() => []),
@@ -670,10 +676,13 @@ async function construirContexto(clienteId, grupoId) {
     leerJSON(`${clienteId}:brand-book.redes`).catch(() => null),
     leerJSON(`${clienteId}:brand-book.visual`).catch(() => null),
     leerProductos366(clienteId).catch(() => []),
+    leerJSON(`${clienteId}:brand-book.ecosistema-web`).catch(() => null),
   ]);
 
   const bloque366 = contexto366 ? contexto366.texto : null;
-  const linkContacto = resolverLinkContacto(grupoId, contexto366 ? contexto366.comunicaciones : [], redes);
+  const linkContactoWa = resolverLinkContacto(grupoId, contexto366 ? contexto366.comunicaciones : [], redes);
+  const linkWeb = linkHttpsWeb(ecoWeb && (ecoWeb.landing || ecoWeb.producto));
+  const linkContacto = linkContactoWa;
 
   const bloquesNegocio = [
     formatearIdentidad(identidad),
@@ -708,7 +717,7 @@ async function construirContexto(clienteId, grupoId) {
     const notas = [o.que_vendemos, o.oferta_irresistible && `Oferta irresistible: ${o.oferta_irresistible}`].filter(Boolean).join(' | ');
     catalogoConOfertas.push({ id: '366-' + slugOferta366(nombre), nombre, tipo: 'Oferta 366', grupo_id: o.grupo_id || '', notas: truncar(notas, 700) });
   });
-  return { contexto: truncar(partes.join('\n\n---\n\n'), CONTEXT_CHAR_LIMIT), catalogo: catalogoConOfertas, linkContacto };
+  return { contexto: truncar(partes.join('\n\n---\n\n'), CONTEXT_CHAR_LIMIT), catalogo: catalogoConOfertas, linkContacto, linkWeb };
 }
 
 function extractJson(text) {
@@ -862,7 +871,7 @@ async function manejarModoDetalle(body, res) {
   }));
 
   const promptFijo = cargarPrompt(PROMPT_PATH_DETALLE);
-  const { contexto, catalogo, linkContacto } = await construirContexto(clienteId, grupoId);
+  const { contexto, catalogo, linkContacto, linkWeb } = await construirContexto(clienteId, grupoId);
   const bloqueProducto = await conCampanaTemporada(clienteId, productoId, formatearProducto(catalogo, productoId, 'el detalle debe girar en torno a este producto puntual'), body.campanaId);
   const bloqueTexto = formatearProductoTexto(body, 'el detalle debe girar en torno a este producto');
 
@@ -915,7 +924,7 @@ async function manejarModoDetalle(body, res) {
       titulo_anuncio: (d && d.titulo_anuncio) || '',
       descripcion_anuncio: (d && d.descripcion_anuncio) || '',
       cta_boton: validarCta(d && d.cta_boton) || 'Más información',
-      link_destino: linkContacto || '',
+      link_destino: linkSegunCta(validarCta(d && d.cta_boton) || 'Más información', linkContacto, linkWeb),
     };
   });
 
@@ -1006,7 +1015,7 @@ async function manejarModoCompletarMeta(body, res) {
   }));
 
   const promptFijo = cargarPrompt(PROMPT_PATH_CAMPOS_META);
-  const { contexto, linkContacto } = await construirContexto(clienteId, grupoId);
+  const { contexto, linkContacto, linkWeb } = await construirContexto(clienteId, grupoId);
 
   const listaAnuncios = tarjetas.map((t, i) =>
     `${i + 1}. id="${t.id}"\n   Título: ${t.titulo}\n   Hook: ${t.hook}\n   Objetivo: ${t.objetivo || 'sin especificar'}\n   CTA del guion: ${t.cta || 'sin especificar'}\n   Copy: ${t.copy_publicacion || '(sin copy)'}`
@@ -1036,7 +1045,7 @@ async function manejarModoCompletarMeta(body, res) {
     titulo_anuncio: (d && d.titulo_anuncio) || '',
     descripcion_anuncio: (d && d.descripcion_anuncio) || '',
     cta_boton: validarCta(d && d.cta_boton) || 'Más información',
-    link_destino: linkContacto || '',
+    link_destino: linkSegunCta(validarCta(d && d.cta_boton) || 'Más información', linkContacto, linkWeb),
   }));
 
   await registrarUsoTokens(clienteId, 'generar-anuncios-completar-meta', data.usage);
