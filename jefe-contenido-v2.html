@@ -1086,6 +1086,10 @@
   .pr-bz-pan>textarea,.pr-bz-vis textarea{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;font:500 14px 'Barlow',sans-serif;resize:vertical;}
   .pr-bz-vis summary{font:600 12.5px 'Barlow',sans-serif;color:#7A7A7A;cursor:pointer;margin-bottom:4px;}
   .pr-bz-pan .pr-go{align-self:flex-start;padding:10px 20px;font-size:15px;}
+  .pr-rl{display:flex;flex-direction:column;gap:8px;border:1.5px dashed #1A1A1A;border-radius:16px;padding:10px;background:#fff;margin-top:6px;}
+  .pr-rl-c{display:flex;flex-direction:column;gap:4px;font:700 12.5px 'Barlow',sans-serif;color:#7A7A7A;}
+  .pr-rl-c input{border:1.5px solid var(--line);border-radius:12px;padding:7px 10px;font:700 14px 'Inter Tight',sans-serif;color:#1A1A1A;}
+  .pr-rl textarea{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;font:500 14px 'Barlow',sans-serif;resize:vertical;}
   .pr-bz-imgs{display:flex;gap:6px;flex-wrap:wrap;}
   .pr-bz-imgs:empty{display:none;}
   .pr-bz-im{position:relative;width:52px;height:52px;}
@@ -5452,9 +5456,28 @@ function enlazarProducir(ov,refMini){
     const fj=e.target.closest('[data-pr-fija]');
     if(fj){ const i=+fj.dataset.prFija; if(st.fijas.has(i)) st.fijas.delete(i); else st.fijas.add(i); pintarRes(st.imgs.length||st.laminas,[]); return; }
     const rh=e.target.closest('[data-pr-rehacer]');
-    if(rh){ rehacerUna(+rh.dataset.prRehacer); return; }
+    if(rh){ const i=+rh.dataset.prRehacer; if(st.creando) return; st.bz[i]=st.bz[i]||{abierto:false,txt:'',imgs:[]}; st.retroLam=st.retroLam===i?null:i; pintarRes(st.imgs.length||st.laminas,[]); const t=res.querySelector('[data-rl-txt]'); if(t) t.focus(); return; }
+    const rlNo=e.target.closest('[data-rl-no]');
+    if(rlNo){ st.retroLam=null; pintarRes(st.imgs.length||st.laminas,[]); return; }
+    const rlGo=e.target.closest('[data-rl-go]');
+    if(rlGo){ generarLamina(+rlGo.dataset.rlGo,true); return; }
+    const rlQ=e.target.closest('[data-rl-quitar]');
+    if(rlQ){ const [i,j]=rlQ.dataset.rlQuitar.split(':').map(Number); st.bz[i].imgs.splice(j,1); pintarRes(st.imgs.length||st.laminas,[]); return; }
     const usar=e.target.closest('[data-pr-usar]');
     if(usar){ usarComoMiniatura(+usar.dataset.prUsar,usar); }
+  });
+  res.addEventListener('input',e=>{
+    const t=e.target; if(!t.dataset) return;
+    if(t.dataset.rlTxt!==undefined&&st.bz[+t.dataset.rlTxt]) st.bz[+t.dataset.rlTxt].txt=t.value;
+    // Corregir el texto de la lámina: se guarda en el plan y la nueva versión sale con ese texto exacto.
+    const l=st.plan&&st.plan.laminas[+(t.dataset.rlT!==undefined?t.dataset.rlT:t.dataset.rlA)];
+    if(l&&t.dataset.rlT!==undefined) l.titular=t.value; else if(l&&t.dataset.rlA!==undefined) l.apoyo=t.value;
+  });
+  res.addEventListener('change',e=>{ const t=e.target; if(t.dataset&&t.dataset.bzFile!==undefined){ const fs=[...(t.files||[])]; t.value=''; sumarImgsLam(+t.dataset.bzFile,fs); } });
+  res.addEventListener('paste',e=>{
+    const t=e.target; if(!t.dataset||t.dataset.rlTxt===undefined) return;
+    const fs=[]; for(const it of (e.clipboardData&&e.clipboardData.items)||[]){ if(it.kind==='file'&&/^image\/(png|jpeg|webp)$/.test(it.type)){ const f=it.getAsFile(); if(f) fs.push(f); } }
+    if(!fs.length) return; e.preventDefault(); sumarImgsLam(+t.dataset.rlTxt,fs);
   });
   res.addEventListener('keydown',e=>{ if(e.key!=='Enter'&&e.key!==' ') return; const pk=e.target.closest&&e.target.closest('[data-pr-pick]'); if(pk&&e.target===pk){ e.preventDefault(); pk.click(); } });
   $b('[data-pr-ajuste]').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); producir(); } });
@@ -5475,7 +5498,12 @@ function enlazarProducir(ov,refMini){
       const u=st.imgs[i], fallo=estado[i]==='error', elegible=!carr&&u, marcada=elegible&&st.sel.includes(i);
       return `<div class="pr-it${f.w>f.h?' ancha':''}${elegible?' pr-elegible':''}${marcada?' pr-sel':''}"${elegible?` data-pr-pick="${i}" role="button" tabindex="0" aria-pressed="${marcada}" title="Toca para elegir esta imagen"`:''}><div class="pr-img" style="aspect-ratio:${f.w}/${f.h}">${elegible?'<span class="pr-chk" aria-hidden="true">✓</span>':''}${u?`<img src="${u}" alt="Imagen ${i+1}">`:fallo?'':'<div class="pr-carga"><span class="pr-carga-txt"><i class="pr-spin"></i>Diseñando…</span></div>'}</div>
         ${total>1?`<span class="pr-n">${carr?`${i+1}/${total}${st.tipos[i]?' · '+escHtml(st.tipos[i]):''}`:`Opción ${i+1}${marcada?' · elegida':''}`}</span>`:''}
-        ${u?`<div class="pr-acc">${carr?`<button type="button" class="pr-fija${st.fijas.has(i)?' on':''}" data-pr-fija="${i}">${st.fijas.has(i)?'🔒 Aprobada':'👍 Aprobar'}</button>`:''}${carr&&total>1&&!st.creando?`<button type="button" data-pr-rehacer="${i}">↻ Rehacer esta</button>`:''}<button type="button" data-pr-usar="${i}">${i===0?'Usar como miniatura':'Usar de miniatura'}</button><a href="${u}" download="${nombreArchivo(i)}">⬇ Descargar</a></div>${elegible?`<button type="button" class="pr-elegir" aria-pressed="${marcada}">${marcada?'✓ Elegida para esta publicación':'Elegir para esta publicación'}</button>`:''}`:fallo?'<div class="pr-err">No salió, intenta de nuevo.</div>':''}</div>`;
+        ${u?`<div class="pr-acc">${carr?`<button type="button" class="pr-fija${st.fijas.has(i)?' on':''}" data-pr-fija="${i}">${st.fijas.has(i)?'🔒 Aprobada':'👍 Aprobar'}</button>`:''}${carr&&total>1&&!st.creando?`<button type="button" data-pr-rehacer="${i}">↻ Rehacer esta</button>`:''}<button type="button" data-pr-usar="${i}">${i===0?'Usar como miniatura':'Usar de miniatura'}</button><a href="${u}" download="${nombreArchivo(i)}">⬇ Descargar</a></div>${carr&&st.retroLam===i&&st.bz[i]?`<div class="pr-rl"><div class="pr-retro-t">💬 ¿Qué quieres mejorar de esta lámina?</div>
+          ${st.plan&&st.plan.laminas[i]?`<label class="pr-rl-c">Texto de la lámina (corrígelo si quieres)<input type="text" data-rl-t="${i}" maxlength="90" value="${escHtml(st.plan.laminas[i].titular)}" aria-label="Titular de la lámina ${i+1}"><input type="text" data-rl-a="${i}" maxlength="160" value="${escHtml(st.plan.laminas[i].apoyo)}" placeholder="Línea de apoyo (opcional)" aria-label="Apoyo de la lámina ${i+1}"></label>`:''}
+          <textarea data-rl-txt="${i}" rows="3" placeholder="Ej.: menos texto, otro fondo, que se vea el producto, letras más grandes… (opcional)" aria-label="Qué mejorar de la lámina ${i+1}">${escHtml(st.bz[i].txt)}</textarea>
+          <div class="pr-bz-imgs">${st.bz[i].imgs.map((x,j)=>`<span class="pr-bz-im"><img src="${x.dataUrl}" alt="Imagen que sale en la lámina ${i+1}"><button type="button" data-rl-quitar="${i}:${j}" aria-label="Quitar imagen">✕</button></span>`).join('')}</div>
+          <label class="pr-ref" title="Imágenes que quieres que salgan en esta lámina (hasta 3)"><span>📎 Imágenes que salgan aquí${st.bz[i].imgs.length?' ('+st.bz[i].imgs.length+')':''}</span><input type="file" accept="image/png,image/jpeg,image/webp" multiple hidden data-bz-file="${i}"></label>
+          <div class="pr-retro-acc"><button type="button" class="pr-go" data-rl-go="${i}">↻ Generar</button><button type="button" class="btn-guion" data-rl-no>Cancelar</button></div></div>`:''}${elegible?`<button type="button" class="pr-elegir" aria-pressed="${marcada}">${marcada?'✓ Elegida para esta publicación':'Elegir para esta publicación'}</button>`:''}`:fallo?'<div class="pr-err">No salió, intenta de nuevo.</div>':''}</div>`;
     }).join('');
   };
   const REF_MIAS_TXT='Es una foto real de la marca (su carpeta «Mis referencias»): úsala tal cual si encaja con el tema de la publicación (su producto, su persona o su lugar); si no encaja, ignórala.';
@@ -5553,7 +5581,7 @@ function enlazarProducir(ov,refMini){
       if(!/^image\/(png|jpeg|webp)$/.test(f.type)) continue;
       const du=await leerImagenComoDataURL(f); const x=du?await FI.chica(du,1024):null; if(x) b.imgs.push(x);
     }
-    pintarPlan();
+    pintarPlan(); if(st.retroLam===i) pintarRes(st.imgs.length||st.laminas,[]);
   };
   planBox.addEventListener('change',e=>{ const t=e.target; if(t.dataset.bzFile===undefined) return; const fs=[...(t.files||[])]; t.value=''; sumarImgsLam(+t.dataset.bzFile,fs); });
   planBox.addEventListener('paste',e=>{
@@ -5561,14 +5589,14 @@ function enlazarProducir(ov,refMini){
     const fs=[]; for(const it of (e.clipboardData&&e.clipboardData.items)||[]){ if(it.kind==='file'&&/^image\/(png|jpeg|webp)$/.test(it.type)){ const f=it.getAsFile(); if(f) fs.push(f); } }
     if(!fs.length) return; e.preventDefault(); sumarImgsLam(+t.dataset.bzTxt,fs);
   });
-  const generarLamina=async(i)=>{
+  const generarLamina=async(i,libre)=>{
     const b=st.bz[i], p=st.plan, l=p&&p.laminas[i]; if(!b||!l||st.creando) return;
     const t=b.txt.trim();
-    if(!t&&!b.imgs.length){ avisar('Cuéntame qué cambiarías de esta lámina o agrega una imagen.'); return; }
+    if(!t&&!b.imgs.length&&!libre){ avisar('Cuéntame qué cambiarías de esta lámina o agrega una imagen.'); return; }
     if(st.imgs[i]&&st.imgs[0]){
       // Ya está diseñada: se vuelve a diseñar solo esta lámina, con la nota y las imágenes.
       if(t) l.visual=((l.visual||'')+' CAMBIO PEDIDO: '+t).trim();
-      b.txt=''; pintarPlan(); await rehacerUna(i); return;
+      b.txt=''; st.retroLam=null; pintarPlan(); await rehacerUna(i); return;
     }
     // Todavía es boceto: se rehace el texto de esta lámina; las imágenes quedan para cuando se diseñe.
     st.retroImgs=b.imgs.slice();
