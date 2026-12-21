@@ -3144,6 +3144,17 @@ function quitarLineasIntroChat(texto){
   }
   return lineas.join('\n').trim() || texto.trim();
 }
+// ¿El chat habló de un carrusel? Si sí, el post queda como Carrusel y con su número de láminas (para que el panel de diseño ya lo traiga).
+function carruselDeRespuestaChat(texto, pregunta){
+  const t=(texto||'')+'\n'+(pregunta||'');
+  if(!/carrusel|carousel/i.test(texto||'')) return null;
+  let n=0, m;
+  if((m=/carrusel(?:\s+(?:de|con))?\s+(\d{1,2})\s*(?:l[aá]minas|slides|im[aá]genes|p[aá]ginas)?/i.exec(t))) n=+m[1];
+  if(!n && (m=/(\d{1,2})\s*(?:l[aá]minas|slides|diapositivas)/i.exec(t))) n=+m[1];
+  if(!n){ const re=/l[aá]mina\s*(\d{1,2})/gi; let x; while((x=re.exec(t))) n=Math.max(n,+x[1]); }
+  const FI=window.FormatosImagen, L=FI&&FI.LAMINAS?FI.LAMINAS:{min:2,tope:20};
+  return {laminas: n>=L.min ? Math.min(n, L.tope||20) : 0};
+}
 function usarRespuestaChatEnContenido(idx, opts){
   const msg = guionOrgChat[idx];
   if(!msg || msg.role!=='assistant' || msg.usada) return;
@@ -3171,6 +3182,8 @@ function usarRespuestaChatEnContenido(idx, opts){
     agregadoEn: Date.now()
   });
   const itemNuevo = state.contenido[state.contenido.length-1];
+  const carr = carruselDeRespuestaChat(msg.content, preguntaPrevia);
+  if(carr){ itemNuevo.formato='carrusel'; itemNuevo.formatos=['carrusel']; if(carr.laminas) itemNuevo.laminas=carr.laminas; }
   const focoChat = window.__foco ? window.__foco.get() : null;
   const productoDetectado = (focoChat && focoChat.productoId) || detectarProductoAuto(itemNuevo);
   if(productoDetectado){ itemNuevo.productoId = productoDetectado; itemNuevo.productoNombre = nombreProducto(productoDetectado); }
@@ -4175,7 +4188,7 @@ function draftDeItem(tab, r){
     linkVirgen:r.linkVirgen||'', linkArchivo:r.linkArchivo||'', linkFinal:r.linkFinal||'', linkPub:r.linkPub||'', linkRef:r.linkRef||'',
     productoId:r.productoId||'', folio:r.folio||'', copyIA:!!r.copyIA,
     notas:(r.notas!=null && r.notas!=='') ? r.notas : [r.instrucciones,r.recomendacion].filter(Boolean).join('\n\n'),
-    etapa:r.etapa||d.etapa, semana:semanaDeFase(r.fase),
+    etapa:r.etapa||d.etapa, semana:semanaDeFase(r.fase), laminas:+r.laminas||0,
   };
 }
 
@@ -5364,13 +5377,15 @@ const FORMAS_CARRUSEL=[{id:'cuadrada',nombre:'Cuadrado',ratio:'1:1'},{id:'carrus
 // En Contenido solo hay tres tamaños: cuadrada, historia y carrusel (la portada de reel mide lo mismo que historia).
 const ORDEN_CONT=['cuadrada','historia','carrusel'];
 function formatoInicialProducir(f){ const x=window.FormatosImagen?FormatosImagen.formatoDePost(f):'cuadrada'; return x==='portada'?'historia':x; }
+// Si el chat dijo «carrusel de 8 láminas», el panel de diseño ya viene con 8 (solo falta picar Diseñar).
+function laminasIniciales(draft,FI){ const n=+draft.laminas; return n>=FI.LAMINAS.min ? Math.min(n,FI.LAMINAS.tope||FI.LAMINAS.max) : FI.LAMINAS.inicial; }
 function producirHTML(draft){
   const FI=window.FormatosImagen; if(!FI) return '<div data-producir-box hidden></div>';
   const ini=formatoInicialProducir(draft.formato);
   return `<div class="ed-medio-box pr-box" data-producir-box hidden>
     <div class="pr-formatos" role="radiogroup" aria-label="Formato de la imagen">${ORDEN_CONT.map(k=>{const f=FI.FORMATOS[k];
       return `<button type="button" class="pr-f${k===ini?' on':''}" data-pr-f="${k}" role="radio" aria-checked="${k===ini}" title="${f.uso}">${FI.figura(k)}<span>${f.nombre}</span><small>${f.w}×${f.h}</small></button>`;}).join('')}</div>
-    ${window.PrZonas?PrZonas.html({lamVisible:ini==='carrusel', laminas:FI.LAMINAS.inicial, min:FI.LAMINAS.min, max:FI.LAMINAS.max}):''}
+    ${window.PrZonas?PrZonas.html({lamVisible:ini==='carrusel', laminas:laminasIniciales(draft,FI), min:FI.LAMINAS.min, max:FI.LAMINAS.max}):''}
     <div class="pr-prompt-box" data-pr-prompt-box hidden>
       <div class="pr-prompt-nota">Copia este prompt y úsalo en la app que prefieras (ChatGPT, Gemini, Canva, Midjourney…).</div>
       <textarea data-pr-prompt-txt aria-label="Prompt para tu app de imágenes"></textarea>
@@ -5399,7 +5414,7 @@ function enlazarProducir(ov,refMini){
   const FI=window.FormatosImagen, box=ov.querySelector('[data-producir-box]'); if(!FI||!box) return;
   FI.estilos();
   const draft=editorCtx.draft;
-  const st={f:formatoInicialProducir(draft.formato), forma:'carrusel', laminas:FI.LAMINAS.inicial, refs:[], creando:false, imgs:[], tipos:[], letras:null, fijas:new Set(), sel:[], fmts:[], links:{}, mejora:''};
+  const st={f:formatoInicialProducir(draft.formato), forma:'carrusel', laminas:laminasIniciales(draft,FI), refs:[], creando:false, imgs:[], tipos:[], letras:null, fijas:new Set(), sel:[], fmts:[], links:{}, mejora:''};
   // Tamaño real de cada imagen: en carrusel manda la forma elegida (cuadrado, oficial o historias).
   const fmt=()=>st.f==='carrusel'?st.forma:st.f;
   const $b=s=>box.querySelector(s), res=$b('[data-pr-res]'), err=$b('[data-pr-err]'), go=$b('[data-pr-go]');
@@ -5407,6 +5422,7 @@ function enlazarProducir(ov,refMini){
   const pintarLam=()=>{ $b('[data-pr-lam]').hidden=st.f!=='carrusel'; PrZonas.lam(box,st.laminas); };
   // Los dos cuadros de material (js/pr-zonas.js): referencia y lo que sí o sí debe salir.
   const zonas=PrZonas.enlazar(box,{FI, avisar, alCambiarLaminas:n=>{ st.laminas=n; }});
+  pintarLam();
   const refsPara=extra=>PrZonas.cuerpo(zonas,extra);
   box.addEventListener('click',e=>{
     const fb=e.target.closest('[data-pr-f]');
