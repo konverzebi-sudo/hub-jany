@@ -5430,7 +5430,7 @@ function producirHTML(draft){
       <div class="pr-retro-acc"><button type="button" class="pr-go" data-pr-mej-go>✨ Diseñar otra</button><button type="button" class="btn-guion" data-pr-mej-no>Cancelar</button></div>
     </div>
     <div class="pr-res" data-pr-res></div>
-    <div class="pr-pie" data-pr-pie hidden><span data-pr-cuenta></span><span class="pr-drive" data-pr-drive></span><button type="button" class="btn-guion" data-pr-todas hidden>⬇ Descargar todas</button></div>
+    <div class="pr-pie" data-pr-pie hidden><span data-pr-cuenta></span><span class="pr-drive" data-pr-drive></span><button type="button" class="btn-guion" data-pr-todas hidden>⬇ Descargar todas</button><button type="button" class="btn-guion" data-pr-prom-todas hidden>📋 Prompts de todas las láminas</button><button type="button" class="btn-guion" data-pr-prom-copiar-todos hidden>📋 Copiar todos</button></div>
     <div class="pr-retro" data-pr-retro hidden>
       <div class="pr-retro-t">💬 Dar retro</div>
       <textarea data-pr-retro-txt rows="2" placeholder="¿Qué mejoramos? Ej.: gancho más fuerte, menos texto en la lámina 3, hazlo más concreto… (puedes subir o pegar con Ctrl+V imágenes de referencia)" aria-label="Retro para mejorar"></textarea>
@@ -5481,6 +5481,9 @@ function enlazarProducir(ov,refMini){
     if(fj){ const i=+fj.dataset.prFija; if(st.fijas.has(i)) st.fijas.delete(i); else st.fijas.add(i); pintarRes(st.imgs.length||st.laminas,[]); return; }
     const rh=e.target.closest('[data-pr-rehacer]');
     if(rh){ const i=+rh.dataset.prRehacer; if(st.creando) return; st.bz[i]=st.bz[i]||{abierto:false,txt:'',imgs:[]}; st.retroLam=st.retroLam===i?null:i; pintarRes(st.imgs.length||st.laminas,[]); const t=res.querySelector('[data-rl-txt]'); if(t) t.focus(); return; }
+    if(e.target.closest('[data-pr-prom-todas]')){ promptsTodas(); return; }
+    const pcT=e.target.closest('[data-pr-prom-copiar-todos]');
+    if(pcT){ const t=st.promLam.map((x,i)=>x&&x.txt?`LÁMINA ${i+1}:\n${x.txt}`:'').filter(Boolean).join('\n\n'); if(t) navigator.clipboard.writeText(t).then(()=>{ const antes=pcT.textContent; pcT.textContent='✅ Copiados'; setTimeout(()=>{ pcT.textContent=antes; },1500); }); return; }
     const pm=e.target.closest('[data-pr-prom]');
     if(pm){ const i=+pm.dataset.prProm; const pl=st.promLam[i]=st.promLam[i]||{abierto:false,txt:''}; pl.abierto=!pl.abierto; pintarRes(st.imgs.length||st.laminas,[]); if(pl.abierto&&!pl.txt&&!pl.cargando) promptLamina(i); return; }
     const pmR=e.target.closest('[data-prom-rehacer]'); if(pmR){ promptLamina(+pmR.dataset.promRehacer); return; }
@@ -5543,6 +5546,8 @@ function enlazarProducir(ov,refMini){
           <div class="pr-bz-imgs">${st.bz[i].imgs.map((x,j)=>`<span class="pr-bz-im"><img src="${x.dataUrl}" alt="Imagen que sale en la lámina ${i+1}"><button type="button" data-rl-quitar="${i}:${j}" aria-label="Quitar imagen">✕</button></span>`).join('')}</div>
           <div class="pr-retro-acc"><button type="button" class="pr-go" data-rl-go="${i}">↻ Generar</button><button type="button" class="btn-guion" data-rl-no>Cancelar</button></div></div>`:''}${elegible?`<button type="button" class="pr-elegir" aria-pressed="${marcada}">${marcada?'✓ Elegida para esta publicación':'Elegir para esta publicación'}</button>`:''}`:fallo?'<div class="pr-err">No salió, intenta de nuevo.</div>':''}</div>`;
     }).join('');
+    const pt=$b('[data-pr-prom-todas]'); if(pt) pt.hidden=!(carr&&total>1&&st.imgs.some(Boolean));
+    const pc=$b('[data-pr-prom-copiar-todos]'); if(pc) pc.hidden=!(carr&&st.promLam.some(x=>x&&x.txt));
   };
   const REF_MIAS_TXT='Es una foto real de la marca (su carpeta «Mis referencias»): úsala tal cual si encaja con el tema de la publicación (su producto, su persona o su lugar); si no encaja, ignórala.';
   const pedir=async(extra)=>{
@@ -5878,6 +5883,31 @@ function enlazarProducir(ov,refMini){
       pl.txt=d.text;
     }catch(e){ avisar(e.message); }
     pl.cargando=false; pintarRes(st.imgs.length||st.laminas,[]);
+  };
+  // Prompts de TODAS las láminas en una sola petición: así comparten estilo, colores, letras y personaje y combinan entre sí.
+  const promptsTodas=async()=>{
+    if(st.creando) return;
+    const total=st.imgs.length||st.laminas, f=FI.FORMATOS[fmt()], btn=$b('[data-pr-prom-todas]');
+    const lams=Array.from({length:total},(_,i)=>{ const l=st.plan&&st.plan.laminas[i], nota=((st.bz[i]||{}).txt||'').trim();
+      return `Lámina ${i+1}: ${l&&l.titular?`titular «${l.titular}»${l.apoyo?`, apoyo «${l.apoyo}»`:''}. `:''}${l&&l.visual?`Idea visual: ${l.visual}. `:''}${nota?`Mejorar: ${nota}.`:''}`.trim(); });
+    btn.disabled=true; btn.textContent='⏳ Armando los prompts…'; avisar('');
+    try{
+      const resp=await fetch('/api/generar-guion-organico',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        cliente:CLIENTE_ID, modo:'prompt-medio', tipo:'imagen',
+        post:{gancho:draft.gancho, formato:(FORMATOS_META[draft.formato]||{}).label||draft.formato, caption:draft.caption, guion:draft.guion, notas:draft.notas},
+        texto:[`Carrusel de ${total} láminas, ${f.w}×${f.h} px (${f.ratio}). Escribe UN prompt por lámina, todos pensados juntos: mismo estilo visual, misma paleta, mismas letras y, si hay persona o personaje, el mismo, para que las láminas combinen entre sí al pasar de una a otra. Cada prompt debe poder pegarse solo en una app de imágenes. Responde con un bloque por lámina que empiece EXACTAMENTE con «LÁMINA 1:», «LÁMINA 2:», etc., sin nada antes ni después.`, ...lams, $b('[data-pr-ajuste]').value.trim()].filter(Boolean).join('\n'),
+        imagenes:PrZonas.todas(zonas,4),
+      })});
+      const d=await resp.json().catch(()=>null);
+      if(!resp.ok||!d||!d.text) throw new Error((d&&d.error)||'No se pudo armar los prompts.');
+      const partes=d.text.split(/(?:^|\n)\s*\**\s*L[ÁA]MINA\s*(\d{1,2})\s*\**\s*[:.\-–]?\s*\**/i);
+      // split con grupo: ['', '1', texto1, '2', texto2, …]
+      let hubo=false;
+      for(let k=1;k<partes.length;k+=2){ const n=+partes[k]-1, t=(partes[k+1]||'').trim(); if(n>=0&&n<total&&t){ st.promLam[n]=Object.assign(st.promLam[n]||{},{abierto:true,txt:t,cargando:false}); hubo=true; } }
+      if(!hubo) throw new Error('No pude separar los prompts por lámina. Inténtalo otra vez.');
+    }catch(e){ avisar(e.message); }
+    btn.disabled=false; btn.textContent='📋 Prompts de todas las láminas';
+    pintarRes(total,[]);
   };
   $b('[data-pr-prompt]').addEventListener('click',hacerPrompt);
   $b('[data-pr-prompt-copiar]').addEventListener('click',e=>{
