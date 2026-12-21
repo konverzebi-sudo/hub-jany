@@ -676,11 +676,46 @@ module.exports = async function handler(req, res) {
   const clienteId = (body.cliente || DEFAULT_CLIENTE).toString();
   const grupoId = body.grupo_id ? body.grupo_id.toString() : '';
   const productoId = body.producto_id ? body.producto_id.toString() : '';
-  const modo = body.modo === 'contenido' ? 'contenido' : body.modo === 'pregunta' ? 'pregunta' : body.modo === 'prompt-medio' ? 'prompt-medio' : 'ideas';
+  const modo = body.modo === 'contenido' ? 'contenido' : body.modo === 'pregunta' ? 'pregunta' : body.modo === 'prompt-medio' ? 'prompt-medio' : body.modo === 'copy-laminas' ? 'copy-laminas' : 'ideas';
   const objetivo = OBJETIVOS_VALIDOS.includes(body.objetivo) ? body.objetivo : 'alcance';
   const esTendencia = objetivo === 'tendencia';
 
   try {
+    if (modo === 'copy-laminas') {
+      // Copy que acompaña a cada lámina de un carrusel (texto editable): todas se piensan juntas para que hilen entre sí.
+      const post = body.post && typeof body.post === 'object' ? body.post : {};
+      const campo = (v, n) => (v == null ? '' : String(v)).trim().slice(0, n);
+      const lams = (Array.isArray(body.laminas) ? body.laminas : []).slice(0, 20).map((l, i) => ({
+        n: parseInt(l && l.n, 10) || i + 1,
+        titular: campo(l && l.titular, 200), apoyo: campo(l && l.apoyo, 300), mejora: campo(l && l.mejora, 400),
+      }));
+      if (!lams.length) return res.status(400).json({ error: 'Faltan las láminas.' });
+      const solo = (Array.isArray(body.solo) ? body.solo : []).map((n) => parseInt(n, 10)).filter(Boolean);
+      const escribir = solo.length ? lams.filter((l) => solo.includes(l.n)) : lams;
+      const lineas = ['POST:'];
+      if (campo(post.gancho, 300)) lineas.push('Título: ' + campo(post.gancho, 300));
+      if (campo(post.caption, 2500)) lineas.push('Caption del post: ' + campo(post.caption, 2500));
+      if (campo(post.notas, 1200)) lineas.push('Notas: ' + campo(post.notas, 1200));
+      lineas.push('', 'CARRUSEL DE ' + lams.length + ' LÁMINAS (lo que dice cada una):');
+      lams.forEach((l) => lineas.push('Lámina ' + l.n + ': ' + [l.titular && 'titular «' + l.titular + '»', l.apoyo && 'apoyo «' + l.apoyo + '»'].filter(Boolean).join(', ')));
+      const ajuste = campo(body.texto, 800);
+      if (ajuste) lineas.push('', 'LO QUE PIDE LA PERSONA: ' + ajuste);
+      escribir.forEach((l) => { if (l.mejora) lineas.push('Cambio pedido para la lámina ' + l.n + ': ' + l.mejora); });
+      lineas.push('', 'Escribe el copy SOLO de las láminas: ' + escribir.map((l) => l.n).join(', ') + '. Un bloque por lámina que empiece EXACTAMENTE con «LÁMINA N:» (N = su número), sin nada antes ni después.');
+      const sistema = [
+        'Eres el Jefe de Contenido. Escribes el COPY (texto) que acompaña a cada lámina de un carrusel de redes sociales, no el prompt de la imagen.',
+        'Reglas: español natural, en el tono de la marca (CONTEXTO DEL NEGOCIO). Cada copy: 1 a 3 líneas cortas que complementen lo que dice la lámina sin repetirla palabra por palabra; el carrusel debe leerse como una historia que va de una lámina a la siguiente (gancho → desarrollo → cierre).',
+        'Emojis estratégicos y justos (1 a 2 por lámina, solo para dar pausa visual, nunca uno por línea). La última lámina cierra con un CTA claro y directo y termina con 3 a 5 hashtags relevantes; las demás no llevan hashtags.',
+        'Nunca inventes datos, precios ni promesas que el contexto no traiga. No menciones Jefes ni plataformas internas.',
+      ].join('\n');
+      const { contexto } = await construirContexto(clienteId, grupoId);
+      const system = systemConCache(sistema, contexto);
+      const { texto, usage } = await llamarClaudeTexto({ system, messages: [{ role: 'user', content: [{ type: 'text', text: lineas.join('\n') }] }], maxTokens: Math.min(4000, 400 + escribir.length * 260), conBusqueda: false });
+      if (!texto) return res.status(502).json({ error: 'No se pudo escribir el copy. Intenta de nuevo.' });
+      await registrarUsoTokens(clienteId, 'generar-guion-organico-copy-laminas', usage);
+      return res.status(200).json({ text: texto });
+    }
+
     if (modo === 'prompt-medio') {
       const tipo = body.tipo === 'video' ? 'video' : 'imagen';
       const post = body.post && typeof body.post === 'object' ? body.post : {};
