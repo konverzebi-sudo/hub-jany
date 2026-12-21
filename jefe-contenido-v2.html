@@ -4782,8 +4782,9 @@ async function respaldarMaterialEnDrive(pend, postId, tab, gancho){
       n++;
       const link=await subirArchivoADrive(m.file, nombreArchivoPost(row.folio, gancho||row.gancho)+(pend.length>1?'-'+n:''));
       const campo=!row.linkFinal?'linkFinal':['linkArchivo','linkVirgen','linkPub'].find(k=>!row[k]);
-      if(campo) row[campo]=link;
+      if(campo){ row[campo]=link; if(editorCtx&&editorCtx.id===postId) editorCtx.draft[campo]=link; }
     }
+    if(editorCtx&&editorCtx.id===postId){ if(row.folio) editorCtx.draft.folio=row.folio; if(editorCtx.pintarMaterial) editorCtx.pintarMaterial(); }
     scheduleSave(); refrescarVistas();
     avisoGlobalDrive('✅ Material respaldado en tu Drive');
   }catch(e){ avisoGlobalDrive('⚠️ No pude respaldar el material en tu Drive. Ábrelo y dale Guardar otra vez.'); }
@@ -6600,7 +6601,7 @@ Reglas: tono cercano y personal, como un mensaje a una sola persona; de 2 a 5 l�
   });
   ov.querySelector('#ed-x').addEventListener('click',cerrarEditor);
   ov.querySelector('#ed-cancel').addEventListener('click',cerrarEditor);
-  ov.querySelector('#ed-save').addEventListener('click',guardarEditor);
+  ov.querySelector('#ed-save').addEventListener('click',()=>guardarEditor({quedarse:true}));
   const del=ov.querySelector('#ed-del');
   if(del) del.addEventListener('click',()=>{
     if(!confirm('¿Eliminar esto? No se puede deshacer.')) return;
@@ -6634,7 +6635,8 @@ async function cargarLaminasPost(id,ctx){
     const d=JSON.parse(r.value); if(d&&Array.isArray(d.imgs)&&d.imgs.length>1){ ctx.laminas=d; actualizarPreviewEditor(); if(ctx.hidratarCarr) ctx.hidratarCarr(d); }
   }catch(e){}
 }
-function guardarEditor(){
+function guardarEditor(op){
+  const quedarse=!!(op&&op.quedarse)&&!EMBED_MAPA; // Guardar deja el post abierto; solo se cierra con Cancelar o la X
   const {tab,id,draft}=editorCtx;
   let row;
   if(id){
@@ -6675,9 +6677,13 @@ function guardarEditor(){
   else if(estadoC){ row.tieneCarrusel=true; try{ window.storage.set(CLIENTE_ID+':contenido-carrusel.'+idGuardado, JSON.stringify(estadoC)).catch(()=>{}); }catch(e){} }
   // Post guardado sin código (nuevo): recibe su Cc_… ahora; antes se gastaba un número cada vez que se abría un post nuevo.
   if(!row.folio && row.productoId){ const tabG=tab; siguienteNumeroCc().then(n=>{ if(!row.folio){ row.folio=nombreFolio(n, tabG); scheduleSave(); refrescarVistas(); } }); }
-  const pendDrive=[]; { const l=editorCtx.archivoLocal; if(l&&!l.link&&l.file) pendDrive.push(l); (editorCtx.extrasLocal||[]).forEach(x=>pendDrive.push(x)); }
+  const pendDrive=[]; { const l=editorCtx.archivoLocal; if(l&&!l.link&&l.file&&!l.guardado) pendDrive.push(l); (editorCtx.extrasLocal||[]).filter(x=>!x.guardado).forEach(x=>pendDrive.push(x)); }
+  pendDrive.forEach(x=>{ x.guardado=true; });
   const tabDrive=tab, ganchoDrive=row.gancho;
-  actualizarContadores(); scheduleSave(); cerrarEditor(); refrescarVistas();
+  actualizarContadores(); scheduleSave();
+  if(quedarse){ editorCtx.id=idGuardado; if(!editorCtx.draft.folio&&row.folio) editorCtx.draft.folio=row.folio; avisoSubidaEditor('✅ Guardado'); }
+  else cerrarEditor();
+  refrescarVistas();
   if(pendDrive.length) respaldarMaterialEnDrive(pendDrive, idGuardado, tabDrive, ganchoDrive);
   return idGuardado;
 }
