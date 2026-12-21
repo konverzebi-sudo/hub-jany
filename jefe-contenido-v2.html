@@ -5539,6 +5539,14 @@ function enlazarProducir(ov,refMini){
     }).join('');
     const pt=$b('[data-pr-prom-todas]'); if(pt) pt.hidden=!(carr&&total>1&&st.imgs.some(Boolean));
     const pc=$b('[data-pr-prom-copiar-todos]'); if(pc) pc.hidden=!(carr&&st.promLam.some(x=>x&&x.txt));
+    // El cuadro «Material» del post muestra las láminas aprobadas (o todas, si aún no hay aprobadas): lo mismo que se ve abajo.
+    if(editorCtx){
+      const hechas=st.imgs.map((u,i)=>({u,i})).filter(x=>x.u);
+      const ap=hechas.filter(x=>st.fijas.has(x.i));
+      const lista=carr&&hechas.length?(ap.length?ap:hechas).map(x=>x.u):null;
+      const llave=lista?lista.length+'|'+lista.map(u=>u.length+u.slice(-24)).join(','):'';
+      if(llave!==(editorCtx.materialLamsK||'')){ editorCtx.materialLams=lista; editorCtx.materialLamsK=llave; actualizarPreviewEditor(); }
+    }
   };
   const REF_MIAS_TXT='Es una foto real de la marca (su carpeta «Mis referencias»): úsala tal cual si encaja con el tema de la publicación (su producto, su persona o su lugar); si no encaja, ignórala.';
   const pedir=async(extra)=>{
@@ -6254,9 +6262,14 @@ function actualizarPreviewEditor(){
     {
       const vistas=[]; const ya=new Set();
       const sumar=x=>{ if(x && x.src && !ya.has(x.src)){ ya.add(x.src); vistas.push(x); } };
+      const lamsMat=editorCtx.materialLams;
+      if(lamsMat&&lamsMat.length){ lamsMat.forEach(u=>sumar({src:u,video:false})); } // láminas hechas con el Jefe de Diseño: mandan sobre links viejos
+      else {
       const loc=editorCtx.archivoLocal; if(loc && loc.url) sumar({src:loc.url, video:!!loc.esVideo}); (editorCtx.extrasLocal||[]).forEach(x=>sumar({src:x.url,video:false}));
       fuentesMaterial(draft).forEach(f=>{ const mi2=f.mi; sumar(mi2.tipo==='img'?{src:mi2.src,video:false}:mi2.tipo==='video'?{src:mi2.src,video:true}:mi2.thumb?{src:mi2.thumb,video:false}:null); });
-      if(vistas.length>1) vistasEnCuadro(document.getElementById('ed-mat-caja'), vistas.slice(0,4), '');
+      }
+      if(vistas.length>1) vistasEnCuadro(document.getElementById('ed-mat-caja'), vistas.slice(0,lamsMat&&lamsMat.length?8:4), '');
+      else if(lamsMat&&lamsMat.length===1) vistaEnCuadro(document.getElementById('ed-mat-caja'), lamsMat[0], false, '');
       else vistaEnCuadro(document.getElementById('ed-mat-caja'), vm&&vm.src, vm&&vm.video, '', (draft.refImgs&&draft.refImgs[0])||'');
     }
     // Sin miniatura propia: se ve la del material (al subir una imagen, esa manda).
