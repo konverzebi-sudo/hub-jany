@@ -4269,7 +4269,7 @@ function abrirEditor(tab, id, opts){
   }
   if(opts.relleno) Object.assign(draft, opts.relleno);
   editorCtx={tab,id:id||null,draft,fuente:null};
-  if(id){ const h0=findItem(id); if(h0&&h0.row.tieneLaminas) cargarLaminasPost(id,editorCtx); }
+  if(id){ const h0=findItem(id); if(h0&&h0.row.tieneLaminas) cargarLaminasPost(id,editorCtx); else if(h0&&h0.row.tieneCarrusel) cargarCarruselPlan(id,editorCtx); }
   pintarEditor();
   precargarVideoParaPublicar();
   if(opts.autoCopy){ const bc=document.querySelector('#ed-overlay [data-copy-canal="redes"]'); if(bc) setTimeout(()=>bc.click(),150); }
@@ -5636,11 +5636,12 @@ function enlazarProducir(ov,refMini){
     if(rb){ rb.disabled=false; rb.textContent='✨ Mejorar'; }
   };
   // Al volver a abrir un carrusel guardado: sus láminas (y su plan, si se guardó) regresan al panel para poder seguir editándolas.
-  editorCtx.estadoCarr=()=>st.f==='carrusel'&&st.imgs.some(Boolean)?{plan:st.plan||undefined, tipos:st.tipos.slice(), fijas:[...st.fijas], nLaminas:st.laminas}:null;
+  editorCtx.estadoCarr=()=>st.f==='carrusel'&&(st.plan||st.imgs.some(Boolean))?{plan:st.plan||undefined, tipos:st.tipos.slice(), fijas:[...st.fijas], nLaminas:st.laminas, forma:st.forma, ajuste:$b('[data-pr-ajuste]').value}:null;
+  const ponForma=k=>{ if(!k||!FI.FORMATOS[k]||k==='carrusel') return; st.forma=k; box.querySelectorAll('[data-pr-forma]').forEach(b=>{ const on=b.dataset.prForma===k; b.classList.toggle('on',on); b.setAttribute('aria-checked',on); }); const fz=FI.FORMATOS[k], chico=box.querySelector('[data-pr-f="carrusel"] small'); if(chico) chico.textContent=fz.w+'×'+fz.h; };
+  const ponEstadoBase=d=>{ st.f='carrusel'; box.querySelectorAll('[data-pr-f]').forEach(b=>{ const on=b.dataset.prF==='carrusel'; b.classList.toggle('on',on); b.setAttribute('aria-checked',on); }); ponForma(d.forma); if(d.ajuste) $b('[data-pr-ajuste]').value=d.ajuste; };
   const hidratar=d=>{
     if(!d||!Array.isArray(d.imgs)||d.imgs.length<2||st.imgs.some(Boolean)||st.creando) return;
-    st.f='carrusel'; st.modoGen='c';
-    box.querySelectorAll('[data-pr-f]').forEach(b=>{ const on=b.dataset.prF==='carrusel'; b.classList.toggle('on',on); b.setAttribute('aria-checked',on); });
+    st.modoGen='c'; ponEstadoBase(d);
     st.imgs=d.imgs.slice(); st.tipos=Array.isArray(d.tipos)?d.tipos.slice():[]; st.laminas=d.imgs.length;
     if(Array.isArray(d.fijas)) st.fijas=new Set(d.fijas.filter(i=>st.imgs[i]));
     const conPlan=d.plan&&Array.isArray(d.plan.laminas)&&d.plan.laminas.length===d.imgs.length;
@@ -5654,6 +5655,14 @@ function enlazarProducir(ov,refMini){
   };
   editorCtx.hidratarCarr=hidratar;
   if(editorCtx.laminas) hidratar(editorCtx.laminas);
+  // Plan hecho pero todavía sin láminas diseñadas: también se queda guardado con el post y regresa al abrir «Carrusel con IA».
+  const hidratarPlan=d=>{
+    if(!d||!d.plan||!Array.isArray(d.plan.laminas)||!d.plan.laminas.length||st.plan||st.imgs.some(Boolean)||st.creando) return;
+    ponEstadoBase(d); st.plan=d.plan; st.laminas=Math.min(d.nLaminas||d.plan.laminas.length, FI.LAMINAS.tope||FI.LAMINAS.max);
+    pintarLam(); retroBox.hidden=false; pintarPlan(); go.textContent='↻ Nuevo plan';
+  };
+  editorCtx.hidratarPlan=hidratarPlan;
+  if(editorCtx.carruselPlan) hidratarPlan(editorCtx.carruselPlan);
   const mejBox=$b('[data-pr-mej]');
   const producir=()=>{
     if(st.f==='carrusel'){ armarPlan(); return; }
@@ -6541,6 +6550,13 @@ async function guardarLaminasPost(id,lams,row,extra){
     if(!row.miniatura){ const m=await reducirDataURL(lams.imgs[0]); if(m){ row.miniatura=m; scheduleSave(); refrescarVistas(); } }
   }catch(e){}
 }
+async function cargarCarruselPlan(id,ctx){
+  try{
+    const r=await window.storage.get(CLIENTE_ID+':contenido-carrusel.'+id);
+    if(!r||!r.value||editorCtx!==ctx) return;
+    const d=JSON.parse(r.value); if(d&&d.plan){ ctx.carruselPlan=d; if(ctx.hidratarPlan) ctx.hidratarPlan(d); }
+  }catch(e){}
+}
 async function cargarLaminasPost(id,ctx){
   try{
     const r=await window.storage.get(CLIENTE_ID+':contenido-laminas.'+id);
@@ -6584,7 +6600,9 @@ function guardarEditor(){
   const idGuardado=row.id;
   if(editorCtx.archivoLocal) videosPorPost.set(idGuardado, editorCtx.archivoLocal.file);
   const lamsPost=editorCtx.produccion&&editorCtx.produccion.imgs&&editorCtx.produccion.imgs.length>1?editorCtx.produccion:(editorCtx.laminas&&editorCtx.laminas.imgs&&editorCtx.laminas.imgs.length>1?editorCtx.laminas:null);
-  if(lamsPost){ row.tieneLaminas=true; guardarLaminasPost(idGuardado,lamsPost,row, editorCtx.estadoCarr?editorCtx.estadoCarr():null); }
+  const estadoC=editorCtx.estadoCarr?editorCtx.estadoCarr():null;
+  if(lamsPost){ row.tieneLaminas=true; guardarLaminasPost(idGuardado,lamsPost,row, estadoC); }
+  else if(estadoC){ row.tieneCarrusel=true; try{ window.storage.set(CLIENTE_ID+':contenido-carrusel.'+idGuardado, JSON.stringify(estadoC)).catch(()=>{}); }catch(e){} }
   // Post guardado sin código (nuevo): recibe su Cc_… ahora; antes se gastaba un número cada vez que se abría un post nuevo.
   if(!row.folio && row.productoId){ const tabG=tab; siguienteNumeroCc().then(n=>{ if(!row.folio){ row.folio=nombreFolio(n, tabG); scheduleSave(); refrescarVistas(); } }); }
   actualizarContadores(); scheduleSave(); cerrarEditor(); refrescarVistas();
