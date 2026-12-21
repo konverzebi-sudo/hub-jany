@@ -235,6 +235,10 @@ Responde ÚNICAMENTE con este JSON (sin texto antes ni después, sin markdown, s
 
 Te darán UNA idea ya elegida (con sus 7 ángulos), un OBJETIVO y un FORMATO. Debes entregar:
 
+- **Zona segura (obligatorio, en todo lo que se vea)**: todo texto en pantalla, de láminas de carrusel o de video, el logotipo y lo
+  importante van COMPLETOS dentro de la zona que siempre se ve en la vida real, nunca pegados a una orilla. Reel/historia 9:16: deja
+  libre 14% arriba, 35% abajo y 6% a los lados (todo entre el 14% y el 65% de la altura). Post 4:5: 8% a los lados, 8% arriba y 10%
+  abajo. Cuadrado 1:1: 10% a los lados y 8% arriba y abajo. Textos cortos para que quepan grandes y legibles.
 - **Caption**: texto listo para publicar en redes junto a la imagen/video — dinámico, con
   personalidad, potencial viral, breve (no un párrafo largo), y un CTA claro (la frase que invita a
   hacer algo: escribir, comentar, agendar, visitar el link, etc.).

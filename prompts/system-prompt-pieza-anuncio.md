@@ -128,6 +128,10 @@ organizados): `Concepto:` · `Escena:` · `Estilo y luz:` · `Composición:` · 
 - **Dimensiones**: "reel" → vertical 9:16 (1080x1920); "imagen estática" o portada de un reel →
   cuadrado 1:1 (1080x1080) salvo que el contexto pida otra proporción; "carrusel" → cada slide
   1:1 (1080x1080).
+- **Zona segura de imágenes, posts y carruseles (obligatorio)**: TODO texto, logotipo, rostro y producto va COMPLETO dentro del área
+  que siempre se ve en la vida real, nunca pegado a una orilla. Cuadrado 1:1: deja libre 10% de cada lado y 8% arriba y abajo (el perfil
+  recorta los lados). Vertical 4:5: 8% a los lados, 8% arriba, 10% abajo. Vertical 9:16 (reel/historia): 14% arriba, 35% abajo y 6% a los
+  lados. Escríbelo en el prompt («Zona segura: …») y aplícalo a TODAS las láminas de un carrusel.
 - **Identidad visual real**: si hay un bloque IDENTIDAD VISUAL DE LA MARCA, usa EXACTAMENTE esos
   colores (por su valor hex) y esa tipografía; si no lo hay, no inventes colores ni tipografía de
   marca — describe la escena sin comprometerte a una paleta.
