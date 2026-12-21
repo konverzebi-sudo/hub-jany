@@ -1070,6 +1070,27 @@
   .pr-plan-c input:focus,.pr-plan-c textarea:focus{outline:none;border-bottom-color:#1A1A1A;}
   .pr-plan-c details summary{font:600 12.5px 'Barlow',sans-serif;color:#7A7A7A;cursor:pointer;}
   .pr-plan-c textarea{font:500 13px 'Barlow',sans-serif;color:#444;resize:vertical;margin-top:4px;}
+  /* Bocetos del plan: tarjeta lima lisa (como las ideas de Anuncios) + retroalimentar debajo de cada una. */
+  .pr-bzs{display:flex;flex-wrap:wrap;align-items:flex-start;gap:22px 18px;}
+  .pr-bz{width:190px;display:flex;flex-direction:column;gap:8px;}
+  .pr-bz.abierto{width:290px;}
+  .pr-bz-card{position:relative;width:190px;aspect-ratio:4/5;background:#C8FF00;border-radius:22px;padding:34px 14px 14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;box-shadow:0 8px 22px rgba(0,0,0,.12);}
+  .pr-bz-card.cambio{outline:3px solid #1A1A1A;outline-offset:2px;}
+  .pr-bz-n{position:absolute;top:10px;left:14px;font:800 14px 'Inter Tight',sans-serif;color:#0F0F0F;}
+  .pr-bz-card textarea{width:100%;border:0;background:transparent;text-align:center;resize:none;color:#0F0F0F;padding:3px;overflow:hidden;field-sizing:content;border-radius:8px;}
+  .pr-bz-t{font:800 15px/1.3 'Inter Tight',sans-serif;}
+  .pr-bz-a{font:500 12.5px/1.3 'Barlow',sans-serif;opacity:.8;}
+  .pr-bz-card textarea:focus{outline:none;background:rgba(255,255,255,.4);}
+  .pr-bz-rb{align-self:flex-start;border:0;border-radius:100px;padding:8px 12px;background:#EFEFEF;color:#1A1A1A;font:800 13px 'Barlow',sans-serif;cursor:pointer;}
+  .pr-bz-pan{display:flex;flex-direction:column;gap:8px;border:1.5px dashed #1A1A1A;border-radius:16px;padding:10px;background:#fff;}
+  .pr-bz-pan>textarea,.pr-bz-vis textarea{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;font:500 14px 'Barlow',sans-serif;resize:vertical;}
+  .pr-bz-vis summary{font:600 12.5px 'Barlow',sans-serif;color:#7A7A7A;cursor:pointer;margin-bottom:4px;}
+  .pr-bz-pan .pr-go{align-self:flex-start;padding:10px 20px;font-size:15px;}
+  .pr-bz-imgs{display:flex;gap:6px;flex-wrap:wrap;}
+  .pr-bz-imgs:empty{display:none;}
+  .pr-bz-im{position:relative;width:52px;height:52px;}
+  .pr-bz-im img{width:100%;height:100%;object-fit:cover;border-radius:10px;border:1px solid var(--line);}
+  .pr-bz-im button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border:0;border-radius:50%;background:#1A1A1A;color:#fff;font-size:10px;cursor:pointer;padding:0;}
   .pr-plan-acc{display:flex;gap:10px;flex-wrap:wrap;align-items:center;}
   /* Dar retro: mejorar lo que ya salió, con notas y referencias nuevas. */
   .pr-retro{margin-top:14px;border:1.5px dashed #1A1A1A;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px;background:#fff;}
@@ -5458,7 +5479,8 @@ function enlazarProducir(ov,refMini){
   };
   // ---- Director de carrusel: primero el plan (texto, barato y editable), luego las láminas con ese texto exacto ----
   const planBox=$b('[data-pr-plan]'), retroBox=$b('[data-pr-retro]');
-  st.plan=null; st.retroImgs=[];
+  st.plan=null; st.retroImgs=[]; st.bz=[]; // st.bz[i]: retroalimentación de cada boceto {abierto, txt, imgs}
+  const matLam=n=>{ const b=st.bz[n-1]; return b&&b.imgs.length?{material:b.imgs.map(x=>({mediaType:x.mediaType,data:x.data}))}:{}; };
   const pintarPlan=()=>{
     const p=st.plan; if(!p){ planBox.hidden=true; planBox.innerHTML=''; return; }
     const cambios=new Set(p.cambios||[]);
@@ -5466,10 +5488,19 @@ function enlazarProducir(ov,refMini){
     planBox.innerHTML=`<div class="pr-plan-cab">🎬 Plan del carrusel <span class="pr-plan-est">${escHtml(p.estructura||'')}</span></div>
       ${(p.ganchos&&p.ganchos.length)?`<div class="pr-plan-sec">Gancho de la portada</div><div class="pr-plan-g">${p.ganchos.map((g,i)=>`<button type="button" class="pr-plan-gb${g.elegido?' on':''}" data-pl-g="${i}"><span class="pr-plan-ic">${ICO[(g.formula||'').toLowerCase()]||'✨'}</span><span>${escHtml(g.texto)}</span></button>`).join('')}</div>`:''}
       <div class="pr-plan-sec">Qué dice cada lámina</div>
-      <div class="pr-plan-ls">${p.laminas.map((l,i)=>`<div class="pr-plan-l${cambios.has(l.n)?' cambio':''}"><span class="pr-plan-n">${l.n}</span>
-        <div class="pr-plan-c"><input type="text" data-pl-t="${i}" value="${escHtml(l.titular)}" maxlength="90" aria-label="Titular de la lámina ${l.n}">
-        <input type="text" class="ap" data-pl-a="${i}" value="${escHtml(l.apoyo)}" maxlength="160" placeholder="Línea de apoyo (opcional)" aria-label="Apoyo de la lámina ${l.n}">
-        <details><summary>Idea visual</summary><textarea data-pl-v="${i}" rows="2" aria-label="Idea visual de la lámina ${l.n}">${escHtml(l.visual)}</textarea></details></div></div>`).join('')}</div>
+      <div class="pr-bzs">${p.laminas.map((l,i)=>{
+        const b=st.bz[i]||(st.bz[i]={abierto:false,txt:'',imgs:[]});
+        return `<div class="pr-bz${b.abierto?' abierto':''}"><div class="pr-bz-card${cambios.has(l.n)?' cambio':''}"><span class="pr-bz-n">${l.n}</span>
+        <textarea class="pr-bz-t" data-pl-t="${i}" rows="3" maxlength="90" aria-label="Titular de la lámina ${l.n}">${escHtml(l.titular)}</textarea>
+        <textarea class="pr-bz-a" data-pl-a="${i}" rows="2" maxlength="160" placeholder="Línea de apoyo (opcional)" aria-label="Apoyo de la lámina ${l.n}">${escHtml(l.apoyo)}</textarea></div>
+        <button type="button" class="pr-bz-rb" data-bz-ret="${i}" aria-expanded="${b.abierto}">💬 Retroalimentar</button>
+        ${b.abierto?`<div class="pr-bz-pan">
+          <textarea data-bz-txt="${i}" rows="3" placeholder="¿Qué cambiarías de esta lámina? Ej.: menos texto, otro fondo, que se vea el producto…" aria-label="Qué cambiarías de la lámina ${l.n}">${escHtml(b.txt)}</textarea>
+          <div class="pr-bz-imgs">${b.imgs.map((x,j)=>`<span class="pr-bz-im"><img src="${x.dataUrl}" alt="Imagen que sale en la lámina ${l.n}"><button type="button" data-bz-quitar="${i}:${j}" aria-label="Quitar imagen">✕</button></span>`).join('')}</div>
+          <label class="pr-ref" title="Imágenes que quieres que salgan en esta lámina (hasta 3)"><span>📎 Imágenes que salgan aquí${b.imgs.length?' ('+b.imgs.length+')':''}</span><input type="file" accept="image/png,image/jpeg,image/webp" multiple hidden data-bz-file="${i}"></label>
+          <details class="pr-bz-vis"><summary>Idea visual</summary><textarea data-pl-v="${i}" rows="3" aria-label="Idea visual de la lámina ${l.n}">${escHtml(l.visual)}</textarea></details>
+          <button type="button" class="pr-go" data-bz-gen="${i}">↻ Generar</button>
+        </div>`:''}</div>`;}).join('')}</div>
       <div class="pr-plan-acc"><button type="button" class="pr-go" data-pl-ok>${st.fijas.size?`✅ Rehacer solo las ${p.laminas.length-st.fijas.size} sin aprobar`:`✅ Diseñar las ${p.laminas.length} láminas`}</button><span class="pr-plan-nota">${st.fijas.size?`Las ${st.fijas.size} aprobadas no se tocan.`:'Aún no se gasta ninguna imagen.'}</span></div>`;
     planBox.hidden=false;
   };
@@ -5484,8 +5515,46 @@ function enlazarProducir(ov,refMini){
   planBox.addEventListener('click',e=>{
     const g=e.target.closest('[data-pl-g]');
     if(g&&st.plan){ const k=+g.dataset.plG; st.plan.ganchos.forEach((x,j)=>{ x.elegido=j===k; }); st.plan.laminas[0].titular=st.plan.ganchos[k].texto; pintarPlan(); return; }
-    if(e.target.closest('[data-pl-ok]')){ disenar(); }
+    if(e.target.closest('[data-pl-ok]')){ disenar(); return; }
+    const rt=e.target.closest('[data-bz-ret]');
+    if(rt){ const i=+rt.dataset.bzRet, b=st.bz[i]; b.abierto=!b.abierto; pintarPlan(); return; }
+    const qt=e.target.closest('[data-bz-quitar]');
+    if(qt){ const [i,j]=qt.dataset.bzQuitar.split(':').map(Number); st.bz[i].imgs.splice(j,1); pintarPlan(); return; }
+    const ge=e.target.closest('[data-bz-gen]');
+    if(ge) generarLamina(+ge.dataset.bzGen);
   });
+  // Retroalimentar un boceto: nota + imágenes que deben salir en esa lámina; «Generar» la vuelve a diseñar.
+  planBox.addEventListener('input',e=>{ const t=e.target; if(t.dataset.bzTxt!==undefined) st.bz[+t.dataset.bzTxt].txt=t.value; });
+  const sumarImgsLam=async(i,fs)=>{
+    const b=st.bz[i]; if(!b) return;
+    for(const f of fs){
+      if(b.imgs.length>=3){ avisar('Caben hasta 3 imágenes por lámina.'); break; }
+      if(!/^image\/(png|jpeg|webp)$/.test(f.type)) continue;
+      const du=await leerImagenComoDataURL(f); const x=du?await FI.chica(du,1024):null; if(x) b.imgs.push(x);
+    }
+    pintarPlan();
+  };
+  planBox.addEventListener('change',e=>{ const t=e.target; if(t.dataset.bzFile===undefined) return; const fs=[...(t.files||[])]; t.value=''; sumarImgsLam(+t.dataset.bzFile,fs); });
+  planBox.addEventListener('paste',e=>{
+    const t=e.target; if(!t.dataset||t.dataset.bzTxt===undefined) return;
+    const fs=[]; for(const it of (e.clipboardData&&e.clipboardData.items)||[]){ if(it.kind==='file'&&/^image\/(png|jpeg|webp)$/.test(it.type)){ const f=it.getAsFile(); if(f) fs.push(f); } }
+    if(!fs.length) return; e.preventDefault(); sumarImgsLam(+t.dataset.bzTxt,fs);
+  });
+  const generarLamina=async(i)=>{
+    const b=st.bz[i], p=st.plan, l=p&&p.laminas[i]; if(!b||!l||st.creando) return;
+    const t=b.txt.trim();
+    if(!t&&!b.imgs.length){ avisar('Cuéntame qué cambiarías de esta lámina o agrega una imagen.'); return; }
+    if(st.imgs[i]&&st.imgs[0]){
+      // Ya está diseñada: se vuelve a diseñar solo esta lámina, con la nota y las imágenes.
+      if(t) l.visual=((l.visual||'')+' CAMBIO PEDIDO: '+t).trim();
+      b.txt=''; pintarPlan(); await rehacerUna(i); return;
+    }
+    // Todavía es boceto: se rehace el texto de esta lámina; las imágenes quedan para cuando se diseñe.
+    st.retroImgs=b.imgs.slice();
+    await armarPlan('Cambia SOLO la lámina '+(i+1)+': '+(t||'usa las imágenes adjuntas, que deben salir en esa lámina')+'. Las demás láminas déjalas exactamente igual.');
+    st.retroImgs=[];
+    if(err.hidden){ b.txt=''; pintarPlan(); }
+  };
   const armarPlan=async(retro)=>{
     if(st.creando) return;
     if(!hayInfo()){ avisar('Escribe el copy o la idea del post (o un ajuste) para que sepa qué diseñar.'); return; }
@@ -5623,14 +5692,14 @@ function enlazarProducir(ov,refMini){
     st.drive=await driveP;
     window.__jnPensandoEn=res.querySelector('.pr-carga-txt'); // el robotcito sale dentro del cuadro «Diseñando…»
     try{
-      if(carr){ if(!st.fijas.has(0)) st.imgs[0]=await pedir(total>1?{lamina:{n:1,total}, plan:planParaImagen()}:null); }
+      if(carr){ if(!st.fijas.has(0)) st.imgs[0]=await pedir(total>1?Object.assign({lamina:{n:1,total}, plan:planParaImagen()},matLam(1)):null); }
       else { st.imgs[nuevo]=await pedir(null); st.sel=[nuevo]; }
       pintarRes(total,estado);
       if(carr&&total>1){
         // Las demás láminas salen juntas, con la portada como guía de estilo para que combinen.
         const guia=await FI.chica(st.imgs[0],768);
         await Promise.all(Array.from({length:total-1},(_,k)=>k+2).filter(n=>!st.fijas.has(n-1)).map(n=>
-          pedir({lamina:{n,total}, plan:planParaImagen(), estilo:guia?{mediaType:guia.mediaType,data:guia.data}:undefined})
+          pedir(Object.assign({lamina:{n,total}, plan:planParaImagen(), estilo:guia?{mediaType:guia.mediaType,data:guia.data}:undefined},matLam(n)))
             .then(u=>{ st.imgs[n-1]=u; }).catch(e=>{ estado[n-1]='error'; avisar(e.message); })
             .finally(()=>pintarRes(total,estado))));
       }
@@ -5646,7 +5715,7 @@ function enlazarProducir(ov,refMini){
     const guardada=st.imgs[i]; st.imgs[i]=null; const estado=[]; pintarRes(total,estado);
     try{
       st.letras=st.letras||await FI.muestraLetras(CLIENTE_ID);
-      const extra={lamina:{n:i+1,total}, plan:planParaImagen()};
+      const extra=Object.assign({lamina:{n:i+1,total}, plan:planParaImagen()},matLam(i+1));
       if(i>0){ const guia=await FI.chica(st.imgs[0],768); if(guia) extra.estilo={mediaType:guia.mediaType,data:guia.data}; }
       st.imgs[i]=await pedir(extra); st.fijas.delete(i);
     }catch(e){ st.imgs[i]=guardada; avisar(e.message); }
