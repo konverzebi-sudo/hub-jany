@@ -1087,6 +1087,12 @@
   .pr-bz-vis summary{font:600 12.5px 'Barlow',sans-serif;color:#7A7A7A;cursor:pointer;margin-bottom:4px;}
   .pr-bz-pan .pr-go{align-self:flex-start;padding:10px 20px;font-size:15px;}
   .pr-rl{display:flex;flex-direction:column;gap:8px;border:1.5px dashed #1A1A1A;border-radius:16px;padding:10px;background:#fff;margin-top:6px;}
+  .pr-rl-caja{position:relative;}
+  .pr-rl-caja textarea{padding-bottom:38px !important;}
+  .pr-rl-caja.sobre textarea{border-color:#1A1A1A;background:var(--accent-soft);}
+  .pr-rl-clip{position:absolute;right:8px;bottom:8px;min-width:30px;height:30px;border-radius:50%;background:#EFEFEF;display:inline-flex;align-items:center;justify-content:center;gap:3px;cursor:pointer;font-size:15px;padding:0 6px;}
+  .pr-rl-clip:hover{background:var(--accent);}
+  .pr-rl-clip b{font:800 12px 'Inter Tight',sans-serif;}
   .pr-rl-c{display:flex;flex-direction:column;gap:4px;font:700 12.5px 'Barlow',sans-serif;color:#7A7A7A;}
   .pr-rl-c input{border:1.5px solid var(--line);border-radius:12px;padding:7px 10px;font:700 14px 'Inter Tight',sans-serif;color:#1A1A1A;}
   .pr-rl textarea{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;font:500 14px 'Barlow',sans-serif;resize:vertical;}
@@ -5488,6 +5494,13 @@ function enlazarProducir(ov,refMini){
     const fs=[]; for(const it of (e.clipboardData&&e.clipboardData.items)||[]){ if(it.kind==='file'&&/^image\/(png|jpeg|webp)$/.test(it.type)){ const f=it.getAsFile(); if(f) fs.push(f); } }
     if(!fs.length) return; e.preventDefault(); sumarImgsLam(+t.dataset.rlTxt,fs);
   });
+  // Arrastrar imágenes sobre el cuadro de retro de una lámina también las agrega.
+  ['dragover','dragleave','drop'].forEach(ev=>box.addEventListener(ev,e=>{
+    const z=e.target.closest&&e.target.closest('[data-drop-lam]'); if(!z) return;
+    if(ev==='dragover'){ e.preventDefault(); z.classList.add('sobre'); return; }
+    z.classList.remove('sobre');
+    if(ev==='drop'){ e.preventDefault(); sumarImgsLam(+z.dataset.dropLam,[...((e.dataTransfer&&e.dataTransfer.files)||[])]); }
+  }));
   res.addEventListener('keydown',e=>{ if(e.key!=='Enter'&&e.key!==' ') return; const pk=e.target.closest&&e.target.closest('[data-pr-pick]'); if(pk&&e.target===pk){ e.preventDefault(); pk.click(); } });
   $b('[data-pr-ajuste]').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); producir(); } });
   // Nombre de archivo: Cc_<CÓDIGO>_<h|p>_<NN> (NN corrido por marca, ver siguienteNumeroCc)
@@ -5508,10 +5521,8 @@ function enlazarProducir(ov,refMini){
       return `<div class="pr-it${f.w>f.h?' ancha':''}${elegible?' pr-elegible':''}${marcada?' pr-sel':''}"${elegible?` data-pr-pick="${i}" role="button" tabindex="0" aria-pressed="${marcada}" title="Toca para elegir esta imagen"`:''}><div class="pr-img" style="aspect-ratio:${f.w}/${f.h}">${elegible?'<span class="pr-chk" aria-hidden="true">✓</span>':''}${u?`<img src="${u}" alt="Imagen ${i+1}">`:fallo?'':'<div class="pr-carga"><span class="pr-carga-txt"><i class="pr-spin"></i>Diseñando…</span></div>'}</div>
         ${total>1?`<span class="pr-n">${carr?`${i+1}/${total}${st.tipos[i]?' · '+escHtml(st.tipos[i]):''}`:`Opción ${i+1}${marcada?' · elegida':''}`}</span>`:''}
         ${u?`<div class="pr-acc${carr?(i===0?' lista':' ico'):''}">${carr?`<button type="button" class="pr-fija${st.fijas.has(i)?' on':''}" data-pr-fija="${i}"${i>0?` title="${st.fijas.has(i)?'Aprobada':'Aprobar'}" aria-label="${st.fijas.has(i)?'Aprobada':'Aprobar'}"`:''}>${i===0?(st.fijas.has(i)?'🔒 Aprobada':'👍 Aprobar'):(st.fijas.has(i)?'🔒':'👍')}</button>`:''}${carr&&total>1&&!st.creando?`<button type="button" data-pr-rehacer="${i}"${i>0?' title="Rehacer esta" aria-label="Rehacer esta"':''}>${i===0?'↻ Rehacer esta':'↻'}</button>`:''}<button type="button" data-pr-usar="${i}"${carr&&i>0?' title="Usar de miniatura" aria-label="Usar de miniatura"':''}>${carr?(i===0?'⭐ Usar como miniatura':'⭐'):(i===0?'Usar como miniatura':'Usar de miniatura')}</button><a href="${u}" download="${nombreArchivo(i)}"${carr&&i>0?' title="Descargar" aria-label="Descargar"':''}>${carr&&i>0?'⬇':'⬇ Descargar'}</a></div>${carr&&st.retroLam===i&&st.bz[i]?`<div class="pr-rl"><div class="pr-retro-t">💬 ¿Qué quieres mejorar de esta lámina?</div>
-          ${st.plan&&st.plan.laminas[i]?`<label class="pr-rl-c">Texto de la lámina (corrígelo si quieres)<input type="text" data-rl-t="${i}" maxlength="90" value="${escHtml(st.plan.laminas[i].titular)}" aria-label="Titular de la lámina ${i+1}"><input type="text" data-rl-a="${i}" maxlength="160" value="${escHtml(st.plan.laminas[i].apoyo)}" placeholder="Línea de apoyo (opcional)" aria-label="Apoyo de la lámina ${i+1}"></label>`:''}
-          <textarea data-rl-txt="${i}" rows="3" placeholder="Ej.: menos texto, otro fondo, que se vea el producto, letras más grandes… (opcional)" aria-label="Qué mejorar de la lámina ${i+1}">${escHtml(st.bz[i].txt)}</textarea>
+          <div class="pr-rl-caja" data-drop-lam="${i}"><textarea data-rl-txt="${i}" rows="4" placeholder="Ej.: menos texto, otro fondo, que se vea el producto, cambia el título por… (puedes arrastrar o pegar imágenes aquí)" aria-label="Qué mejorar de la lámina ${i+1}">${escHtml(st.bz[i].txt)}</textarea><label class="pr-rl-clip" title="Agregar imágenes que quieres que salgan en esta lámina (hasta 3)">📎${st.bz[i].imgs.length?`<b>${st.bz[i].imgs.length}</b>`:''}<input type="file" accept="image/png,image/jpeg,image/webp" multiple hidden data-bz-file="${i}"></label></div>
           <div class="pr-bz-imgs">${st.bz[i].imgs.map((x,j)=>`<span class="pr-bz-im"><img src="${x.dataUrl}" alt="Imagen que sale en la lámina ${i+1}"><button type="button" data-rl-quitar="${i}:${j}" aria-label="Quitar imagen">✕</button></span>`).join('')}</div>
-          <label class="pr-ref" title="Imágenes que quieres que salgan en esta lámina (hasta 3)"><span>📎 Imágenes que salgan aquí${st.bz[i].imgs.length?' ('+st.bz[i].imgs.length+')':''}</span><input type="file" accept="image/png,image/jpeg,image/webp" multiple hidden data-bz-file="${i}"></label>
           <div class="pr-retro-acc"><button type="button" class="pr-go" data-rl-go="${i}">↻ Generar</button><button type="button" class="btn-guion" data-rl-no>Cancelar</button></div></div>`:''}${elegible?`<button type="button" class="pr-elegir" aria-pressed="${marcada}">${marcada?'✓ Elegida para esta publicación':'Elegir para esta publicación'}</button>`:''}`:fallo?'<div class="pr-err">No salió, intenta de nuevo.</div>':''}</div>`;
     }).join('');
   };
@@ -5553,9 +5564,8 @@ function enlazarProducir(ov,refMini){
         <textarea class="pr-bz-a" data-pl-a="${i}" rows="2" maxlength="160" placeholder="Línea de apoyo (opcional)" aria-label="Apoyo de la lámina ${l.n}">${escHtml(l.apoyo)}</textarea></div>
         <button type="button" class="pr-bz-rb" data-bz-ret="${i}" aria-expanded="${b.abierto}">💬 Retroalimentar</button>
         ${b.abierto?`<div class="pr-bz-pan">
-          <textarea data-bz-txt="${i}" rows="3" placeholder="¿Qué cambiarías de esta lámina? Ej.: menos texto, otro fondo, que se vea el producto…" aria-label="Qué cambiarías de la lámina ${l.n}">${escHtml(b.txt)}</textarea>
+          <div class="pr-rl-caja" data-drop-lam="${i}"><textarea data-bz-txt="${i}" rows="4" placeholder="¿Qué cambiarías de esta lámina? Ej.: menos texto, otro fondo… (puedes arrastrar o pegar imágenes aquí)" aria-label="Qué cambiarías de la lámina ${l.n}">${escHtml(b.txt)}</textarea><label class="pr-rl-clip" title="Agregar imágenes que quieres que salgan en esta lámina (hasta 3)">📎${b.imgs.length?`<b>${b.imgs.length}</b>`:''}<input type="file" accept="image/png,image/jpeg,image/webp" multiple hidden data-bz-file="${i}"></label></div>
           <div class="pr-bz-imgs">${b.imgs.map((x,j)=>`<span class="pr-bz-im"><img src="${x.dataUrl}" alt="Imagen que sale en la lámina ${l.n}"><button type="button" data-bz-quitar="${i}:${j}" aria-label="Quitar imagen">✕</button></span>`).join('')}</div>
-          <label class="pr-ref" title="Imágenes que quieres que salgan en esta lámina (hasta 3)"><span>📎 Imágenes que salgan aquí${b.imgs.length?' ('+b.imgs.length+')':''}</span><input type="file" accept="image/png,image/jpeg,image/webp" multiple hidden data-bz-file="${i}"></label>
           <details class="pr-bz-vis"><summary>Idea visual</summary><textarea data-pl-v="${i}" rows="3" aria-label="Idea visual de la lámina ${l.n}">${escHtml(l.visual)}</textarea></details>
           <button type="button" class="pr-go" data-bz-gen="${i}">↻ Generar</button>
         </div>`:''}</div>`;}).join('')}</div>
