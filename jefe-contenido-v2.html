@@ -6704,6 +6704,20 @@ function bajarArchivo(file){
   a.href=u; a.download=file.name||'post.mp4'; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(u),60000);
 }
+// Las imágenes del post (láminas del carrusel o imagen diseñada): se bajan numeradas en orden para subirlas juntas a la red.
+function imagenesDelPost(){
+  const c=editorCtx; if(!c) return [];
+  const a=c.produccion&&c.produccion.imgs&&c.produccion.imgs.length?c.produccion.imgs:(c.laminas&&c.laminas.imgs)||[];
+  return a.filter(u=>typeof u==='string'&&u.startsWith('data:image'));
+}
+async function bajarImagenesPost(imgs,base){
+  for(let i=0;i<imgs.length;i++){
+    const blob=await (await fetch(imgs[i])).blob();
+    const ext=(blob.type.split('/')[1]||'png').replace('jpeg','jpg');
+    bajarArchivo(new File([blob],(base||'post')+'-'+String(i+1).padStart(2,'0')+'.'+ext,{type:blob.type}));
+    await new Promise(r=>setTimeout(r,350)); // el navegador acepta varias bajadas seguidas si van con un respiro
+  }
+}
 function enlazarPublicar(ov, draft){
   const btn=ov.querySelector('#ed-publicar'), menu=ov.querySelector('#ed-pub-menu'), nota=ov.querySelector('#ed-pub-nota');
   if(!btn||!menu) return;
@@ -6794,7 +6808,12 @@ function enlazarPublicar(ov, draft){
     if(!ventana) window.open(PUBLICAR_URL[formato],'_blank','noopener');
     const pasos=[];
     pasos.push(copiado?'Ya copié tu copy: pégalo en '+nombreRed+'.':(copy?'No pude copiar el copy: cópialo con el botón 📋 Copiar.':'Este post todavía no tiene copy.'));
-    if(archivo && !movil){ bajarArchivo(archivo); pasos.push('Ya bajé tu video a <b>Descargas</b>: arrástralo a '+nombreRed+'.'); }
+    const imgsPost=imagenesDelPost();
+    if(imgsPost.length && !movil && (!archivo || draft.formato==='carrusel')){
+      await bajarImagenesPost(imgsPost, draft.folio||'post');
+      pasos.push(imgsPost.length>1?`Ya bajé tus <b>${imgsPost.length} láminas</b> a <b>Descargas</b>, numeradas en orden: elígelas todas juntas en ${nombreRed}.`:'Ya bajé tu imagen a <b>Descargas</b>: arrástrala a '+nombreRed+'.');
+    }
+    else if(archivo && !movil){ bajarArchivo(archivo); pasos.push('Ya bajé tu video a <b>Descargas</b>: arrástralo a '+nombreRed+'.'); }
     else if(mi) pasos.push(`Sube tu material desde <a href="${mi.abrir}" target="_blank" rel="noopener">tu link</a>.`);
     else pasos.push('Agrega el link de tu material para tenerlo a la mano.');
     if(red!=='tt') pasos.push('En Meta Business Suite elige si va a Facebook, Instagram o a los dos.');
