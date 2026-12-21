@@ -687,7 +687,7 @@ module.exports = async function handler(req, res) {
       const campo = (v, n) => (v == null ? '' : String(v)).trim().slice(0, n);
       const lams = (Array.isArray(body.laminas) ? body.laminas : []).slice(0, 20).map((l, i) => ({
         n: parseInt(l && l.n, 10) || i + 1,
-        titular: campo(l && l.titular, 200), apoyo: campo(l && l.apoyo, 300), mejora: campo(l && l.mejora, 400),
+        titular: campo(l && l.titular, 200), apoyo: campo(l && l.apoyo, 300), mejora: campo(l && l.mejora, 400), chat: campo(l && l.chat, 700),
       }));
       if (!lams.length) return res.status(400).json({ error: 'Faltan las láminas.' });
       const solo = (Array.isArray(body.solo) ? body.solo : []).map((n) => parseInt(n, 10)).filter(Boolean);
@@ -700,6 +700,7 @@ module.exports = async function handler(req, res) {
       lams.forEach((l) => lineas.push('Lámina ' + l.n + ': ' + [l.titular && 'titular «' + l.titular + '»', l.apoyo && 'apoyo «' + l.apoyo + '»'].filter(Boolean).join(', ')));
       const ajuste = campo(body.texto, 800);
       if (ajuste) lineas.push('', 'LO QUE PIDE LA PERSONA: ' + ajuste);
+      escribir.forEach((l) => { if (l.chat) lineas.push('Texto que ya se acordó en el chat para la lámina ' + l.n + ' (PARTE DE ÉL: conserva sus ideas y datos, solo púlelo): ' + l.chat); });
       escribir.forEach((l) => { if (l.mejora) lineas.push('Cambio pedido para la lámina ' + l.n + ': ' + l.mejora); });
       lineas.push('', 'Escribe el copy SOLO de las láminas: ' + escribir.map((l) => l.n).join(', ') + '. Un bloque por lámina que empiece EXACTAMENTE con «LÁMINA N:» (N = su número), sin nada antes ni después.');
       const sistema = [

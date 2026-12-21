@@ -5476,7 +5476,7 @@ function enlazarProducir(ov,refMini){
     const pcT=e.target.closest('[data-pr-prom-copiar-todos]');
     if(pcT){ const t=st.promLam.map((x,i)=>x&&x.txt?`LÁMINA ${i+1}:\n${x.txt}`:'').filter(Boolean).join('\n\n'); if(t) navigator.clipboard.writeText(t).then(()=>{ const antes=pcT.textContent; pcT.textContent='✅ Copiados'; setTimeout(()=>{ pcT.textContent=antes; },1500); }); return; }
     const pm=e.target.closest('[data-pr-prom]');
-    if(pm){ const i=+pm.dataset.prProm; const pl=st.promLam[i]=st.promLam[i]||{abierto:false,txt:''}; pl.abierto=!pl.abierto; pintarRes(st.imgs.length||st.laminas,[]); if(pl.abierto&&!pl.txt&&!pl.cargando) copyLamina(i); return; }
+    if(pm){ const i=+pm.dataset.prProm; const pl=st.promLam[i]=st.promLam[i]||{abierto:false,txt:''}; pl.abierto=!pl.abierto; pintarRes(st.imgs.length||st.laminas,[]); if(pl.abierto&&!pl.txt&&!pl.cargando){ const c=copyDelChat(i); if(c){ pl.txt=c; pintarRes(st.imgs.length||st.laminas,[]); } else copyLamina(i); } return; }
     const pmR=e.target.closest('[data-prom-rehacer]'); if(pmR){ copyLamina(+pmR.dataset.promRehacer); return; }
     const pmC=e.target.closest('[data-prom-copiar]');
     if(pmC){ const i=+pmC.dataset.promCopiar, t=(st.promLam[i]||{}).txt||''; if(t) navigator.clipboard.writeText(t).then(()=>{ const antes=pmC.textContent; pmC.textContent='✅ Copiado'; setTimeout(()=>{ pmC.textContent=antes; },1500); }); return; }
@@ -5857,9 +5857,16 @@ function enlazarProducir(ov,refMini){
   };
   // COPY por lámina (texto que acompaña a cada lámina del carrusel; editable). Siempre se piensan todas juntas para que hilen
   // entre sí, y solo se rellenan las pedidas. No gasta imágenes.
+  // Lo que ya se habló en el chat (el GUION con «Lámina N — …: "texto" Visual: …»): el texto de la lámina, sin la parte «Visual».
+  const copyDelChat=(i)=>{
+    const g=String(draft.guion||''); if(!g) return '';
+    const re=new RegExp('(?:^|\\n)\\s*[*_#\\-]*\\s*L[áa]mina\\s*'+(i+1)+'\\b[^\\n]*?[—–:\\-]\\s*([\\s\\S]*?)(?=\\n\\s*[*_#\\-]*\\s*L[áa]mina\\s*\\d|\\n\\s*\\n\\s*[A-ZÁÉÍÓÚ ]{4,}:|$)','i');
+    const m=re.exec(g); if(!m) return '';
+    return m[1].replace(/\s*Visual\s*:[\s\S]*$/i,'').replace(/^[\s"“”«»]+|[\s"“”«»]+$/g,'').replace(/\s*\n\s*/g,' ').trim();
+  };
   const pedirCopy=async(solo)=>{
     const total=st.imgs.length||st.laminas;
-    const laminas=Array.from({length:total},(_,i)=>{ const l=st.plan&&st.plan.laminas[i]; return {n:i+1,titular:(l&&l.titular)||'',apoyo:(l&&l.apoyo)||'',mejora:((st.bz[i]||{}).txt||'').trim()}; });
+    const laminas=Array.from({length:total},(_,i)=>{ const l=st.plan&&st.plan.laminas[i]; return {n:i+1,titular:(l&&l.titular)||'',apoyo:(l&&l.apoyo)||'',mejora:((st.bz[i]||{}).txt||'').trim(),chat:copyDelChat(i)}; });
     const resp=await fetch('/api/generar-guion-organico',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       cliente:CLIENTE_ID, modo:'copy-laminas', laminas, solo:solo.map(i=>i+1), texto:$b('[data-pr-ajuste]').value.trim(),
       post:{gancho:draft.gancho, formato:(FORMATOS_META[draft.formato]||{}).label||draft.formato, caption:draft.caption, notas:draft.notas},
