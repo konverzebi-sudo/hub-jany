@@ -194,8 +194,13 @@ reglas son OBLIGATORIAS:
 - **Diseño de sonido**: además de la voz, pide efectos puntuales alineados a los cortes (whoosh en transiciones, clic
   de interfaz, golpe seco en el CTA) y una música de fondo con pulso que acompañe el ritmo, siempre por debajo de la voz.
 - **Voz: SIEMPRE lleva voz** — un video publicitario nunca va mudo ni solo con música. Elige UNA forma y escribe el
-  texto EXACTO, palabra por palabra, dentro del prompt (repartido entre las partes: unas 20 a 28 palabras por cada 10 segundos,
-  a ritmo natural, cada parte cerrando una frase completa — nunca cortada a la mitad — y la última parte terminando con el llamado a la acción):
+  texto EXACTO, palabra por palabra, dentro del prompt. **LÍMITE DURO: máximo 24 palabras de voz por cada 10 segundos de video**
+  (2.4 palabras por segundo; un clip de 10 s lleva como máximo 24 palabras EN TOTAL, sumando todas las frases de esa parte).
+  Si pasas de ahí, el generador habla atropellado y las palabras salen incoherentes. CUENTA las palabras de cada parte antes de
+  responder y recorta. La voz NO acompaña cada escena: usa 1 o 2 frases cortas por parte, en las escenas que elijas, y deja el resto
+  de las escenas solo con música y efectos. Cada parte cierra una frase completa (nunca cortada a la mitad) y la última parte termina
+  con el llamado a la acción en una frase corta. Ejemplo válido para un clip de 10 s (22 palabras): escena 1 «Tu óptica, en tu bolsillo.»
+  y escena 4 «Pruébalo gratis 24 horas. Escríbenos por WhatsApp.»
   (a) la persona frente a cámara habla: pide literalmente "la persona dice exactamente: '...'"; o
   (b) voz en off: pide literalmente "voz en off (femenina o masculina, cercana y clara) dice exactamente: '...'".
   Nunca dejes que Gemini improvise el diálogo (así es como sale cortado) y nunca escribas "sin voz" ni "sin diálogo".
