@@ -564,7 +564,7 @@ function normalizarPlan(texto, total) {
 async function handlePlanCarrusel(req, res, body) {
   const clienteId = (body.cliente || DEFAULT_CLIENTE_DISENO).toString();
   if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: 'Falta configurar ANTHROPIC_API_KEY en el servidor.' });
-  const total = Math.min(10, Math.max(2, parseInt(body.laminas, 10) || 5));
+  const total = Math.min(20, Math.max(2, parseInt(body.laminas, 10) || 5));
   const post = body.post && typeof body.post === 'object' ? body.post : {};
   const titulo = txtPlan(post.titulo, 120);
   const contextoPost = (typeof post.contexto === 'string' ? post.contexto : '').trim().slice(0, 2500);
@@ -592,7 +592,7 @@ async function handlePlanCarrusel(req, res, body) {
   });
   content.push({ type: 'text', text: partes.join('\n\n') });
 
-  const r = await llamarClaudeChat({ system, messages: [{ role: 'user', content }], maxTokens: 3000, cacheHistorial: { total: 1, max: 16 } });
+  const r = await llamarClaudeChat({ system, messages: [{ role: 'user', content }], maxTokens: 5000, cacheHistorial: { total: 1, max: 16 } });
   if (!r.ok) return res.status(r.status || 500).json({ error: r.error });
   await registrarUsoTokens(clienteId, 'consultor-produccion-video', r.usage);
   const plan = normalizarPlan(r.text, total);
@@ -944,7 +944,7 @@ async function handleDisenoImagen(req, res, body) {
   const tamano = IMGGEN_TAMANOS.includes(body.tamano) ? body.tamano : '';
   const rescatar = (body.rescatar || '').toString().trim().slice(0, 600);
   // Carrusel: qué lámina es (1 = portada) y, desde la 2, la lámina 1 como guía de estilo para que todas combinen.
-  const total = Math.min(10, Math.max(1, parseInt((body.lamina || {}).total, 10) || 0));
+  const total = Math.min(20, Math.max(1, parseInt((body.lamina || {}).total, 10) || 0));
   const lamina = tamano === 'carrusel' && total > 1
     ? { n: Math.min(total, Math.max(1, parseInt(body.lamina.n, 10) || 1)), total } : null;
   if (lamina) lamina.tipo = tipoDeLamina(lamina.n, lamina.total);
