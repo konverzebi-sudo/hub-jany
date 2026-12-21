@@ -1198,13 +1198,11 @@ function higgsParametros(body, urls, videos) {
   const tomas = Math.max(3, Math.round(duracion / 2.5));
   const cada = (duracion / tomas).toFixed(1).replace(/[.]0$/, '');
   const conRef = urls.length || (videos && videos.length);
-  const direccion = 'DIRECCIÓN DE TOMAS (manda sobre cualquier otra indicación de texto en pantalla): '
-    + `arma el video como ${tomas} tomas distintas de unos ${cada} s cada una, con corte seco entre ellas y una cámara diferente en cada toma (dolly in, whip pan, orbit, macro con rack focus, speed ramp, plano cenital, POV de mano, zoom a una pantalla). `
-    + 'Toma 1 (0-2 s): gancho visual fuerte con movimiento brusco. Después: problema, giro, solución y una última toma limpia y abierta, con el espacio de abajo y de arriba despejado. '
-    + 'Personajes con acción real (caminan, entran, usan el producto, reaccionan); ambiente con profundidad, luz motivada y movimiento en el fondo. Ninguna toma de más de 3 segundos; nunca el mismo plano dos veces seguidas. '
-    + (conRef ? 'Las imágenes de referencia son solo para que se vean igual las personas, el producto, el lugar y las pantallas: NO las muestres como diapositivas ni las animes tal cual; el celular o la computadora aparece DENTRO de la escena, en manos de alguien, y su pantalla no ocupa el cuadro más de 2 segundos seguidos. ' : '')
-    + 'SIN texto: no escribas ninguna palabra, titular, subtítulo, número ni letrero en pantalla (los pone la página después), y no dibujes ningún logotipo ni mascota. Solo imagen, voz y sonido. Mantén la voz que pide el prompt, diciendo exactamente esa frase.';
-  const prompt = txtPlan(body.prompt, 2400) + `
+  // Corta a propósito: una dirección larga + el prompt pasaba de lo que el generador acepta y los videos fallaban.
+  const direccion = `DIRECCIÓN: ${tomas} tomas de unos ${cada} s con corte seco y una cámara distinta en cada una (dolly, whip pan, orbit, macro, speed ramp, cenital, POV); toma 1 (0-2 s) con gancho de movimiento brusco; personajes con acción real; ningún plano de más de 3 s. `
+    + (conRef ? 'Las imágenes son solo referencia de cómo se ven personas, producto y pantallas: no las muestres como diapositivas; las pantallas salen dentro de un celular o monitor de la escena, máximo 2 s seguidos. ' : '')
+    + 'SIN texto, letreros, números ni logos en pantalla (los pone la página). Mantén la voz exacta del prompt.';
+  const prompt = txtPlan(body.prompt, Math.max(1200, 2900 - direccion.length - 70)) + `
 
 ${direccion}
 
@@ -1274,7 +1272,12 @@ async function handleHiggsfield(req, res, body) {
       if (!url) return res.status(502).json({ error: 'El video terminó pero no trajo archivo. Intenta de nuevo.' });
       salida.video = url;
     }
-    if (d.status === 'failed') salida.error = 'No se pudo hacer el video. No se cobraron créditos. Prueba con otro prompt u otras imágenes.';
+    if (d.status === 'failed') {
+      salida.error = 'No se pudo hacer el video. No se cobraron créditos. Prueba con otro prompt u otras imágenes.';
+      // Motivo que da el generador (si lo trae), para saber qué cambiar.
+      const m = [d.error, d.message, d.reason, d.failure_reason, d.detail].map((x) => (typeof x === 'string' ? x : x && (x.message || x.detail || x.reason) || '')).find((x) => typeof x === 'string' && x.trim());
+      if (m) salida.detalle = txtPlan(m, 200);
+    }
     if (d.status === 'nsfw') salida.error = 'El generador de video rechazó este pedido por su revisión de contenido (a veces se equivoca con fotos de personas o rostros). No se cobraron créditos. Prueba otra vez con otras fotos o sin fotos, o cambia el prompt y evita gente en primer plano.';
     return res.status(200).json(salida);
   }
