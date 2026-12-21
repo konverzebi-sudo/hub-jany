@@ -4582,7 +4582,8 @@ function enlazarMaterial(ov){
   const lista=ov.querySelector('#ed-mat-lista'), inp=ov.querySelector('#ed-mat-url'), preg=ov.querySelector('#ed-mat-pregunta');
   let pendiente='';
   const pintar=()=>{
-    const filas=ETAPAS_MATERIAL.filter(([k,c])=>(d[c]||'').trim());
+    const vistos=new Set();
+    const filas=ETAPAS_MATERIAL.filter(([k,c])=>{ const u=(d[c]||'').trim(); if(!u||vistos.has(u)) return false; vistos.add(u); return true; });
     lista.innerHTML=filas.length ? filas.map(([k,c,l])=>{
       const mi=infoMaterial(d[c]);
       const corto=(d[c]||'').replace(/^https?:[/][/](www[.])?/,'').slice(0,46);
@@ -4605,10 +4606,16 @@ function enlazarMaterial(ov){
   const abrirMenu=(x,y)=>{
     cerrarMenu();
     const items=[];
-    ETAPAS_MATERIAL.forEach(([k,c,l])=>{ if((d[c]||'').trim()){
-      items.push([`✏️ Editar link · ${l}`,()=>{ editEtapa=c; inp.value=d[c]; cajaMat.classList.add('editando'); inp.focus(); inp.select(); }]);
-      items.push([`🗑️ Quitar · ${l}`,()=>{ d[c]=''; editorCtx.fuente=null; pintar(); actualizarPreviewEditor(); }]);
-    }});
+    // Un mismo link repetido en varias etapas es UN solo material: sale una sola vez (con todas sus etapas juntas).
+    const unicos=[];
+    ETAPAS_MATERIAL.forEach(([k,c,l])=>{ const u=(d[c]||'').trim(); if(!u) return;
+      const g=unicos.find(x=>x.u===u); if(g){ g.campos.push(c); g.etiquetas.push(l); } else unicos.push({u,campos:[c],etiquetas:[l]}); });
+    unicos.forEach((g,n)=>{
+      const nom=unicos.length>1?` ${n+1} · ${g.etiquetas[0]}`:'';
+      items.push([`✏️ Editar link${nom}`,()=>{ editEtapa=g.campos[0]; inp.value=g.u; cajaMat.classList.add('editando'); inp.focus(); inp.select(); }]);
+      items.push([`🗑️ Quitar${unicos.length>1?nom:' material'}`,()=>{ g.campos.forEach(c=>{ d[c]=''; }); editorCtx.fuente=null; pintar(); actualizarPreviewEditor(); }]);
+    });
+    if(unicos.length>1) items.push(['🗑️ Quitar todo el material',()=>{ unicos.forEach(g=>g.campos.forEach(c=>{ d[c]=''; })); editorCtx.fuente=null; pintar(); actualizarPreviewEditor(); }]);
     const loc=editorCtx && editorCtx.archivoLocal;
     if(loc && !loc.link) items.push(['🗑️ Quitar archivo',()=>{ editorCtx.archivoLocal=null; pintar(); actualizarPreviewEditor(); avisoSubidaEditor('Quitaste el archivo del post.'); }]);
     items.push(['➕ Agregar… (dispositivo, material o link)',()=>ov.querySelector('#ed-mat-file').click()]);
@@ -6902,7 +6909,7 @@ function materialCapaHTML(mi){
 // avanzado que se tenga (primero lo ya publicado, luego lo listo para publicar, para editar y al final el virgen).
 const ETAPAS_MATERIAL = [['virgen','linkVirgen','Material virgen'],['editar','linkArchivo','Listo para editar'],['final','linkFinal','Editado, listo para publicar'],['pub','linkPub','Ya publicado']];
 const FUENTES_DEF = [['pub','linkPub','Ya publicado'],['final','linkFinal','Listo para publicar'],['editar','linkArchivo','Para editar'],['virgen','linkVirgen','Material virgen']];
-function fuentesMaterial(o){ return FUENTES_DEF.map(([k,campo,label])=>({k,label,mi:infoMaterial(o[campo])})).filter(f=>f.mi); }
+function fuentesMaterial(o){ const v=new Set(); return FUENTES_DEF.map(([k,campo,label])=>({k,label,mi:infoMaterial(o[campo]),u:(o[campo]||'').trim()})).filter(f=>f.mi&&!v.has(f.u)&&v.add(f.u)); } // un mismo link en varias etapas cuenta una sola vez
 function fuenteElegida(o, k){
   const fs=fuentesMaterial(o);
   if(!fs.length) return null;
