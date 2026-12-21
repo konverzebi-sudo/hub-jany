@@ -624,8 +624,12 @@
   @keyframes adpBrillo{to{background-position:-120% 0;}}
   .adp-carga-txt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#C9F507;font:800 14px 'Inter Tight',sans-serif;text-align:center;padding:0 12px;}
   .adp-carga-txt .jnp.jnp-en-contenedor{position:static;transform:none;left:auto;bottom:auto;margin:0;max-width:92%;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;flex-direction:column;animation:none;pointer-events:none;order:-1;}
-  .adp-carga-txt .jnp svg{width:76px;height:auto;background:none;border-radius:0;padding:0;filter:drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) drop-shadow(0 2px 0 #fff) drop-shadow(0 -2px 0 #fff) drop-shadow(1.5px 1.5px 0 #fff) drop-shadow(-1.5px -1.5px 0 #fff) drop-shadow(1.5px -1.5px 0 #fff) drop-shadow(-1.5px 1.5px 0 #fff);}
+  .adp-carga-txt svg{width:76px;height:auto;background:none;border-radius:0;padding:0;filter:drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) drop-shadow(0 2px 0 #fff) drop-shadow(0 -2px 0 #fff) drop-shadow(1.5px 1.5px 0 #fff) drop-shadow(-1.5px -1.5px 0 #fff) drop-shadow(1.5px -1.5px 0 #fff) drop-shadow(-1.5px 1.5px 0 #fff);}
   .adp-carga-txt .jnp .jnp-txt{display:none;}
+  .amia-robot{display:flex;justify-content:flex-start;}
+  .amia-robot .jnp.jnp-en-contenedor{position:static;transform:none;left:auto;bottom:auto;margin:0 0 2px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;animation:none;pointer-events:none;}
+  .amia-robot .jnp svg{width:64px;height:auto;}
+  .amia-robot .jnp .jnp-txt{display:none;}
   .adp-spin{order:1;width:34px;height:34px;border-radius:50%;border:4px solid rgba(201,245,7,.25);border-top-color:#C9F507;animation:adpGira .8s linear infinite;}
   @keyframes adpGira{to{transform:rotate(360deg);}}
   @media (prefers-reduced-motion:reduce){.adp-carga{animation:none;}}
@@ -1237,7 +1241,7 @@
   <script src="/js/aviso-copy.js" defer></script>
   <script src="/js/marca-logo.js"></script>
   <script src="/js/formatos-imagen.js?v=2"></script>
-  <script src="/js/anuncio-medios-ia.js?v=10"></script>
+  <script src="/js/anuncio-medios-ia.js?v=11"></script>
   <script src="/js/pr-zonas.js?v=5"></script>
   <script src="/js/anuncio-producir.js?v=4"></script>
   <script>window.__focoConfig = { grupos: true, productos366: true, soloCompletos366: true, campanaLocal: true, pagina: 'anuncios' }; // la pastilla de foco también deja elegir un grupo completo</script>
@@ -4213,7 +4217,7 @@ function pintarPreviewPost(item){
     const media = box.querySelector('.adp-media');
     media.dataset.f = item.formato || 'reel';
     media.style.setProperty('--a', gr[0]); media.style.setProperty('--b', gr[1]);
-    if(generando){ media.innerHTML = `<div class="adp-carga"><span class="adp-carga-txt"><i class="adp-spin"></i>Diseñando tu video…</span></div><span class="pchip">${escHtml(formatosDe(item).join(' + '))}</span>`; box.querySelector('.pm-hint').innerHTML = ''; pintarChipsLinks(item, box); return; }
+    if(generando){ media.innerHTML = `<div class="adp-carga"><span class="adp-carga-txt">${window.__jnRobotSvg||''}<span>Diseñando tu video…</span><i class="adp-spin"></i></span></div><span class="pchip">${escHtml(formatosDe(item).join(' + '))}</span>`; box.querySelector('.pm-hint').innerHTML = ''; pintarChipsLinks(item, box); return; }
     media.innerHTML = `${mi && mi.tipo!=='link' ? '' : `<span class="pm-ico">${FORMATO_ICO[item.formato]||'🎬'}</span>`}${capa}<span class="pchip">${escHtml(formatosDe(item).join(' + '))}</span>`;
     box.querySelector('.pm-hint').innerHTML = !mi
       ? (lv ? 'No pude leer este link: revisa que sea una dirección completa (empieza con https://).' : '')
@@ -4659,13 +4663,14 @@ function enPreviewVideo(item){
   return on=>{
     if(on) vidGenerando.add(item.id); else vidGenerando.delete(item.id);
     if(postModalEl && postModalId===item.id) pintarPreviewPost(item);
-    // El robot de verdad va arriba de la barra de avance (panel de video); en la vista previa se pone una copia suya.
-    if(!on){ window.__jnPensandoEn = null; return; }
-    setTimeout(()=>{
-      const cont = document.querySelector('#pm-preview .adp-carga-txt'), svg = document.querySelector('.amia-robot .jnp svg');
-      if(cont && svg && !cont.querySelector('svg')){ const k = svg.cloneNode(true); k.style.cssText = 'order:-1;width:76px;height:auto;background:none;'; cont.appendChild(k); }
-    }, 400);
+    if(!on) window.__jnPensandoEn = null; // el robot de verdad vive en el panel de abajo; en la miniatura se dibuja el suyo
   };
+}
+// Mientras se crea el prompt del video: el robot sale abajo, donde aparecerá, y la miniatura de la vista previa muestra «Diseñando…».
+function robotCreandoVideo(item, outv, texto){
+  if(outv){ outv.hidden = false; outv.innerHTML = `<div class="amia-robot" data-robot></div><div class="amia-est">⏳ ${texto}</div>`; window.__jnPensandoEn = outv.querySelector('[data-robot]'); }
+  const pv = enPreviewVideo(item); pv(true);
+  return ()=>{ pv(false); window.__jnPensandoEn = null; if(outv){ outv.innerHTML = ''; outv.hidden = true; } };
 }
 const vidAsk = new Set();   // anuncios con la cajita abierta aunque ya tengan prompt («Crear de nuevo»)
 const VID_MAX_IMG = 4;
@@ -4782,8 +4787,10 @@ function bindVideoPanel(item, box){
     if(b.dataset.vidHacer==='actual'){ hacer(b, promptVideoLimpio(item.prompt_video), n); return; }
     // Desde la cajita: primero se arma el prompt con los segundos elegidos y se muestra para revisarlo (no se cobra todavía).
     b.disabled = true; st.textContent = '⏳ Armando el prompt de tu video…';
+    const finRobot = robotCreandoVideo(item, out, 'Armando el prompt de tu video…');
     try{
       const prompt = await pedirPromptVideoAnuncio(item, textoCon(n), imgs());
+      finRobot();
       st.textContent = '';
       out.hidden = false;
       out.innerHTML = `<div class="pm-vid-paso"><b>Paso 2 de 2: revisa la idea de tu video</b><div class="pm-hint-inline">Cambia lo que quieras. Se cobra solo cuando pulses «Hacer video con este prompt».</div>
@@ -4796,7 +4803,7 @@ function bindVideoPanel(item, box){
         hacer(e.currentTarget, txt, n);
       });
       out.scrollIntoView({behavior:'smooth', block:'center'});
-    }catch(err){ st.textContent = '⚠️ ' + (err.message || 'No se pudo armar el prompt del video.'); }
+    }catch(err){ finRobot(); st.textContent = '⚠️ ' + (err.message || 'No se pudo armar el prompt del video.'); }
     b.disabled = false;
   }));
   if(window.AnuncioMediosIA && AnuncioMediosIA.video) AnuncioMediosIA.video.reanudar(out, opts);
@@ -5062,6 +5069,7 @@ async function crearPieza(item, tipo, texto, material, box, promptActual){
   const botones = box.querySelectorAll('.pm-pbtn,[data-pieza-crear],[data-pieza-generar],[data-estilo-gestionar],[data-vid-crear],[data-vid-hacer],[data-vid-mejorar]');
   botones.forEach(b=>b.disabled = true);
   status.textContent = '⏳ ' + PIEZAS[tipo].carga;
+  const finVid = tipo==='video' ? robotCreandoVideo(item, box.querySelector('.pm-vid-out'), PIEZAS[tipo].carga) : ()=>{};
   try{
     const res = await fetch('/api/generar-anuncios', {
       method:'POST', headers:{'Content-Type':'application/json'},
@@ -5093,9 +5101,11 @@ async function crearPieza(item, tipo, texto, material, box, promptActual){
     piezaMaterial[tipo] = null;
     if(tipo==='video'){ vidAdj[item.id] = []; vidAsk.delete(item.id); }
     refsPieza.formato.length = 0; refsPieza.material.length = 0;
+    finVid();
     pintarPiezas(item);
     pintarPreviewPost(item);
   }catch(err){
+    finVid();
     status.textContent = err.tope ? err.message : '⚠️ ' + (err.message || 'No se pudo crear la pieza.');
     botones.forEach(b=>b.disabled = false);
   }
@@ -5656,7 +5666,7 @@ cargarInicial().then(async ()=>{
   if(!ECO_PEDIDO && !tutVisto() && !(function(){ try{ return localStorage.getItem('gj_auto_off')==='1'; }catch(e){ return false; } })()) setTimeout(tutIniciar, 900);
 });
 </script>
-<script src="/js/jefes-nav.js" defer></script>
+<script src="/js/jefes-nav.js?v=2" defer></script>
 <script src="/js/arrastre-tactil.js" defer></script>
 <script src="/js/dictado.js" defer></script>
 </body>

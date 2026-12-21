@@ -265,7 +265,7 @@
       var v = enCurso.get(id) || v0;
       if (e.reintentar !== true) { quitarPendiente(v.item, id); v.opts.guardar(); }
       v.out.innerHTML = '<div class="amia-est">⚠️ ' + esc(e.message) + '</div>';
-    }).then(function () { var vf = enCurso.get(id) || v0; if (vf.opts && vf.opts.enPreview) vf.opts.enPreview(false); enCurso.delete(id); robot(''); });
+    }).then(function () { var vf = enCurso.get(id) || v0; if (vf.opts && vf.opts.enPreview) vf.opts.enPreview(false); enCurso.delete(id); g.__jnPensandoEn = null; robot(''); });
   }
   // ─── Capa de texto y cierre (la pone la página sobre el video; Higgsfield hace solo las tomas) ───
   var RE_CAPA = /^[ \t]*TEXTOS PARA LA CAPA[^\n]*$/gim;
@@ -467,9 +467,10 @@
     if (segundos > 15 && !refs.length) { out.textContent = '⚠️ Para más de 15 segundos agrega imágenes: sin imágenes el video llega hasta 15 s.'; return; }
     confirmarCobro(segundos, refs.length).then(function (ok) {
       if (!ok) return;
-      if (btn) btn.disabled = true; if (o.enPreview) o.enPreview(true); robot('Tu video se está haciendo…');
+      if (btn) btn.disabled = true; if (o.enPreview) o.enPreview(true);
       out.innerHTML = '<div class="amia-robot" data-robot></div><div class="amia-est">⏳ Enviando tu video…</div>';
-      g.__jnPensandoEn = out.querySelector('[data-robot]');
+      g.__jnPensandoEn = out.querySelector('[data-robot]'); // primero el lugar, después el robot: así nace dentro del panel y no flotando
+      robot('Tu video se está haciendo…');
       var imagenes = refs.slice(0, 3).map(function (x) { return { mediaType: x.mediaType, data: x.data }; });
       var s = { segundos: segundos };
       return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agente: 'diseno-higgsfield', accion: 'enviar', confirmar: true, modo: 'texto', imagenes: imagenes, cliente: o.cliente, prompt: prompt, segundos: s.segundos, formato: '9:16', resolucion: '720p', audio: true }) })
@@ -480,7 +481,7 @@
           enCurso.set(id, { out: out, item: item, opts: o, segundos: s.segundos, prompt: prompt });
           seguir(id, Date.now());
         })
-        .catch(function (e) { out.innerHTML = '<div class="amia-est">⚠️ ' + esc(e.message) + '</div>'; if (o.enPreview) o.enPreview(false); robot(''); })
+        .catch(function (e) { out.innerHTML = '<div class="amia-est">⚠️ ' + esc(e.message) + '</div>'; if (o.enPreview) o.enPreview(false); g.__jnPensandoEn = null; robot(''); })
         .then(function () { if (btn) btn.disabled = false; });
     });
   }
