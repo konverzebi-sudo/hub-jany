@@ -5474,6 +5474,12 @@ function enlazarProducir(ov,refMini){
     if(fj){ const i=+fj.dataset.prFija; if(st.fijas.has(i)) st.fijas.delete(i); else st.fijas.add(i); pintarRes(st.imgs.length||st.laminas,[]); return; }
     const rh=e.target.closest('[data-pr-rehacer]');
     if(rh){ const i=+rh.dataset.prRehacer; if(st.creando) return; st.bz[i]=st.bz[i]||{abierto:false,txt:'',imgs:[]}; st.retroLam=st.retroLam===i?null:i; pintarRes(st.imgs.length||st.laminas,[]); const t=res.querySelector('[data-rl-txt]'); if(t) t.focus(); return; }
+    const pm=e.target.closest('[data-pr-prom]');
+    if(pm){ const i=+pm.dataset.prProm; const pl=st.promLam[i]=st.promLam[i]||{abierto:false,txt:''}; pl.abierto=!pl.abierto; pintarRes(st.imgs.length||st.laminas,[]); if(pl.abierto&&!pl.txt&&!pl.cargando) promptLamina(i); return; }
+    const pmR=e.target.closest('[data-prom-rehacer]'); if(pmR){ promptLamina(+pmR.dataset.promRehacer); return; }
+    const pmC=e.target.closest('[data-prom-copiar]');
+    if(pmC){ const i=+pmC.dataset.promCopiar, t=(st.promLam[i]||{}).txt||''; if(t) navigator.clipboard.writeText(t).then(()=>{ const antes=pmC.textContent; pmC.textContent='✅ Copiado'; setTimeout(()=>{ pmC.textContent=antes; },1500); }); return; }
+    const pmX=e.target.closest('[data-prom-cerrar]'); if(pmX){ st.promLam[+pmX.dataset.promCerrar].abierto=false; pintarRes(st.imgs.length||st.laminas,[]); return; }
     const rlNo=e.target.closest('[data-rl-no]');
     if(rlNo){ st.retroLam=null; pintarRes(st.imgs.length||st.laminas,[]); return; }
     const rlGo=e.target.closest('[data-rl-go]');
@@ -5486,6 +5492,7 @@ function enlazarProducir(ov,refMini){
   res.addEventListener('input',e=>{
     const t=e.target; if(!t.dataset) return;
     if(t.dataset.rlTxt!==undefined&&st.bz[+t.dataset.rlTxt]) st.bz[+t.dataset.rlTxt].txt=t.value;
+    if(t.dataset.promTxt!==undefined&&st.promLam[+t.dataset.promTxt]) st.promLam[+t.dataset.promTxt].txt=t.value;
     // Corregir el texto de la lámina: se guarda en el plan y la nueva versión sale con ese texto exacto.
     const l=st.plan&&st.plan.laminas[+(t.dataset.rlT!==undefined?t.dataset.rlT:t.dataset.rlA)];
     if(l&&t.dataset.rlT!==undefined) l.titular=t.value; else if(l&&t.dataset.rlA!==undefined) l.apoyo=t.value;
@@ -5522,7 +5529,9 @@ function enlazarProducir(ov,refMini){
       const u=st.imgs[i], fallo=estado[i]==='error', elegible=!carr&&u, marcada=elegible&&st.sel.includes(i);
       return `<div class="pr-it${f.w>f.h?' ancha':''}${elegible?' pr-elegible':''}${marcada?' pr-sel':''}"${elegible?` data-pr-pick="${i}" role="button" tabindex="0" aria-pressed="${marcada}" title="Toca para elegir esta imagen"`:''}><div class="pr-img" style="aspect-ratio:${f.w}/${f.h}">${elegible?'<span class="pr-chk" aria-hidden="true">✓</span>':''}${u?`<img src="${u}" alt="Imagen ${i+1}">`:fallo?'':'<div class="pr-carga"><span class="pr-carga-txt"><i class="pr-spin"></i>Diseñando…</span></div>'}</div>
         ${total>1?`<span class="pr-n">${carr?`${i+1}/${total}${st.tipos[i]?' · '+escHtml(st.tipos[i]):''}`:`Opción ${i+1}${marcada?' · elegida':''}`}</span>`:''}
-        ${u?`<div class="pr-acc${carr?(i===0?' lista':' ico'):''}">${carr?`<button type="button" class="pr-fija${st.fijas.has(i)?' on':''}" data-pr-fija="${i}"${i>0?` title="${st.fijas.has(i)?'Aprobada':'Aprobar'}" aria-label="${st.fijas.has(i)?'Aprobada':'Aprobar'}"`:''}>${i===0?(st.fijas.has(i)?'🔒 Aprobada':'👍 Aprobar'):(st.fijas.has(i)?'🔒':'👍')}</button>`:''}${carr&&total>1&&!st.creando?`<button type="button" data-pr-rehacer="${i}"${i>0?' title="Rehacer esta" aria-label="Rehacer esta"':''}>${i===0?'↻ Rehacer esta':'↻'}</button>`:''}<button type="button" data-pr-usar="${i}"${carr&&i>0?' title="Usar de miniatura" aria-label="Usar de miniatura"':''}>${carr?(i===0?'⭐ Usar como miniatura':'⭐'):(i===0?'Usar como miniatura':'Usar de miniatura')}</button><a href="${u}" download="${nombreArchivo(i)}"${carr&&i>0?' title="Descargar" aria-label="Descargar"':''}>${carr&&i>0?'⬇':'⬇ Descargar'}</a></div>${carr&&st.retroLam===i&&st.bz[i]?`<div class="pr-rl"><div class="pr-retro-t">💬 ¿Qué quieres mejorar de esta lámina?</div>
+        ${u?`<div class="pr-acc${carr?(i===0?' lista':' ico'):''}">${carr?`<button type="button" class="pr-fija${st.fijas.has(i)?' on':''}" data-pr-fija="${i}"${i>0?` title="${st.fijas.has(i)?'Aprobada':'Aprobar'}" aria-label="${st.fijas.has(i)?'Aprobada':'Aprobar'}"`:''}>${i===0?(st.fijas.has(i)?'🔒 Aprobada':'👍 Aprobar'):(st.fijas.has(i)?'🔒':'👍')}</button>`:''}${carr&&total>1&&!st.creando?`<button type="button" data-pr-rehacer="${i}"${i>0?' title="Rehacer esta" aria-label="Rehacer esta"':''}>${i===0?'↻ Rehacer esta':'↻'}</button>`:''}<button type="button" data-pr-usar="${i}"${carr&&i>0?' title="Usar de miniatura" aria-label="Usar de miniatura"':''}>${carr?(i===0?'⭐ Usar como miniatura':'⭐'):(i===0?'Usar como miniatura':'Usar de miniatura')}</button><a href="${u}" download="${nombreArchivo(i)}"${carr&&i>0?' title="Descargar" aria-label="Descargar"':''}>${carr&&i>0?'⬇':'⬇ Descargar'}</a>${carr?`<button type="button" data-pr-prom="${i}"${i>0?' title="Prompt de esta lámina" aria-label="Prompt de esta lámina"':''}>${i===0?'📋 Prompt de esta lámina':'📋'}</button>`:''}</div>${carr&&st.promLam[i]&&st.promLam[i].abierto?`<div class="pr-rl"><div class="pr-retro-t">📋 Prompt de la lámina ${i+1}</div>
+          ${st.promLam[i].cargando?'<div class="pr-plan-nota">⏳ Armando el prompt…</div>':`<textarea data-prom-txt="${i}" rows="6" aria-label="Prompt de la lámina ${i+1}">${escHtml(st.promLam[i].txt||'')}</textarea>
+          <div class="pr-retro-acc"><button type="button" class="pr-go" data-prom-copiar="${i}">📋 Copiar</button><button type="button" class="btn-guion" data-prom-rehacer="${i}">↻ Hacer otro prompt</button><button type="button" class="btn-guion" data-prom-cerrar="${i}">Cerrar</button></div>`}</div>`:''}${carr&&st.retroLam===i&&st.bz[i]?`<div class="pr-rl"><div class="pr-retro-t">💬 ¿Qué quieres mejorar de esta lámina?</div>
           <div class="pr-rl-caja" data-drop-lam="${i}"><textarea data-rl-txt="${i}" rows="4" placeholder="Ej.: menos texto, otro fondo, que se vea el producto, cambia el título por… (puedes arrastrar o pegar imágenes aquí)" aria-label="Qué mejorar de la lámina ${i+1}">${escHtml(st.bz[i].txt)}</textarea><label class="pr-rl-clip" title="Agregar imágenes que quieres que salgan en esta lámina (hasta 3)">📎${st.bz[i].imgs.length?`<b>${st.bz[i].imgs.length}</b>`:''}<input type="file" accept="image/png,image/jpeg,image/webp" multiple hidden data-bz-file="${i}"></label></div>
           <div class="pr-bz-imgs">${st.bz[i].imgs.map((x,j)=>`<span class="pr-bz-im"><img src="${x.dataUrl}" alt="Imagen que sale en la lámina ${i+1}"><button type="button" data-rl-quitar="${i}:${j}" aria-label="Quitar imagen">✕</button></span>`).join('')}</div>
           <div class="pr-retro-acc"><button type="button" class="pr-go" data-rl-go="${i}">↻ Generar</button><button type="button" class="btn-guion" data-rl-no>Cancelar</button></div></div>`:''}${elegible?`<button type="button" class="pr-elegir" aria-pressed="${marcada}">${marcada?'✓ Elegida para esta publicación':'Elegir para esta publicación'}</button>`:''}`:fallo?'<div class="pr-err">No salió, intenta de nuevo.</div>':''}</div>`;
@@ -5550,7 +5559,7 @@ function enlazarProducir(ov,refMini){
   };
   // ---- Director de carrusel: primero el plan (texto, barato y editable), luego las láminas con ese texto exacto ----
   const planBox=$b('[data-pr-plan]'), retroBox=$b('[data-pr-retro]');
-  st.plan=null; st.retroImgs=[]; st.bz=[]; // st.bz[i]: retroalimentación de cada boceto {abierto, txt, imgs}
+  st.plan=null; st.retroImgs=[]; st.bz=[]; st.promLam=[]; // st.promLam[i]: prompt de la lámina i {abierto, txt, cargando} // st.bz[i]: retroalimentación de cada boceto {abierto, txt, imgs}
   const matLam=n=>{ const b=st.bz[n-1]; return b&&b.imgs.length?{material:b.imgs.map(x=>({mediaType:x.mediaType,data:x.data}))}:{}; };
   const pintarPlan=()=>{
     const p=st.plan; if(!p||st.planOculto){ planBox.hidden=true; planBox.innerHTML=''; return; }
@@ -5842,6 +5851,26 @@ function enlazarProducir(ov,refMini){
       txt.value=d.text; caja.hidden=false;
     }catch(e){ avisar(e.message); }
     btn.disabled=false; btn.textContent='📋 Hacer prompt';
+  };
+  // Prompt de UNA lámina del carrusel (texto, no gasta imágenes): con su titular, apoyo e idea visual y el mismo estilo de las demás.
+  const promptLamina=async(i)=>{
+    const pl=st.promLam[i]=st.promLam[i]||{abierto:true,txt:''}; if(pl.cargando) return;
+    const l=st.plan&&st.plan.laminas[i], f=FI.FORMATOS[fmt()], total=st.imgs.length||st.laminas;
+    pl.cargando=true; pl.abierto=true; pintarRes(total,[]);
+    const nota=((st.bz[i]||{}).txt||'').trim();
+    const texto=[`Lámina ${i+1} de ${total} de un carrusel, ${f.w}×${f.h} px (${f.ratio}). Escribe SOLO el prompt de esta lámina, listo para pegarlo en una app de imágenes, y que combine con las demás láminas (mismo estilo, colores y letras de la marca).`,
+      l&&l.titular?`Texto que debe llevar: titular «${l.titular}»${l.apoyo?`; línea de apoyo «${l.apoyo}»`:''}.`:'', l&&l.visual?`Idea visual: ${l.visual}`:'', nota?`Lo que la persona quiere mejorar: ${nota}`:'', $b('[data-pr-ajuste]').value.trim()].filter(Boolean).join('\n');
+    try{
+      const resp=await fetch('/api/generar-guion-organico',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        cliente:CLIENTE_ID, modo:'prompt-medio', tipo:'imagen',
+        post:{gancho:draft.gancho, formato:(FORMATOS_META[draft.formato]||{}).label||draft.formato, caption:draft.caption, guion:draft.guion, notas:draft.notas},
+        texto, imagenes:PrZonas.todas(zonas,4),
+      })});
+      const d=await resp.json().catch(()=>null);
+      if(!resp.ok||!d||!d.text) throw new Error((d&&d.error)||'No se pudo armar el prompt.');
+      pl.txt=d.text;
+    }catch(e){ avisar(e.message); }
+    pl.cargando=false; pintarRes(st.imgs.length||st.laminas,[]);
   };
   $b('[data-pr-prompt]').addEventListener('click',hacerPrompt);
   $b('[data-pr-prompt-copiar]').addEventListener('click',e=>{
