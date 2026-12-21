@@ -205,6 +205,38 @@
       ov.querySelector('[data-si]').focus();
     });
   }
+  // Aviso del límite diario: gratis (solo consulta el contador). Devuelve {ok, extra}; ok=false si la persona prefiere esperar a mañana.
+  function avisoLimite(o, segundos) {
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agente: 'diseno-higgsfield', accion: 'estimar', cliente: o.cliente, modo: 'texto', prompt: 'consulta', segundos: segundos, imagenes: [] }) })
+      .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+      .then(function (d) {
+        var lim = d && d.limiteDiario, usadas = d && d.usadasHoy, tope = (d && d.maximoConExtra) || (lim ? lim * 2 : 0);
+        if (!lim || usadas == null || usadas < lim - 1) return { ok: true, extra: false };
+        var llegando = usadas === lim - 1, agotado = tope && usadas >= tope;
+        return new Promise(function (resolve) {
+          var ov = document.createElement('div'); ov.className = 'amia-cobro-ov';
+          var txt = llegando
+            ? '<h3 id="amia-lim-t">Este es tu último video de hoy</h3><p>Hoy llevas <b>' + usadas + ' de ' + lim + '</b> videos. Después de este llegas a tu límite diario, que cuida tus créditos.</p>'
+            : agotado
+              ? '<h3 id="amia-lim-t">Ya llegaste al tope de hoy</h3><p>Hoy hiciste <b>' + usadas + ' videos</b>, el máximo permitido por día. Vuelve mañana para hacer más.</p>'
+              : '<h3 id="amia-lim-t">Llegaste a tu límite diario</h3><p>Hoy ya hiciste <b>' + usadas + ' de ' + lim + '</b> videos. Puedes esperar a mañana, o continuar y hacer uno más (se cobra de tus créditos; hasta ' + tope + ' videos por día).</p>';
+          var btns = llegando
+            ? '<button type="button" class="amia-sec" data-no>Cancelar</button><button type="button" class="amia-go" data-si>Continuar</button>'
+            : agotado
+              ? '<button type="button" class="amia-go" data-no>Entendido</button>'
+              : '<button type="button" class="amia-sec" data-no>Esperar a mañana</button><button type="button" class="amia-go" data-si>Continuar de todos modos</button>';
+          ov.innerHTML = '<div class="amia-cobro" role="dialog" aria-modal="true" aria-labelledby="amia-lim-t"><div class="amia-cobro-top" aria-hidden="true">🤖</div>' + txt + '<div class="amia-cobro-btns">' + btns + '</div></div>';
+          var cerrar = function (v) { document.removeEventListener('keydown', tecla); ov.remove(); resolve({ ok: v, extra: v && !llegando }); };
+          var tecla = function (e) { if (e.key === 'Escape') cerrar(false); };
+          ov.querySelector('[data-no]').addEventListener('click', function () { cerrar(false); });
+          var si = ov.querySelector('[data-si]'); if (si) si.addEventListener('click', function () { cerrar(true); });
+          ov.addEventListener('click', function (e) { if (e.target === ov) cerrar(false); });
+          document.addEventListener('keydown', tecla);
+          document.body.appendChild(ov);
+          (si || ov.querySelector('[data-no]')).focus();
+        });
+      });
+  }
   function frase(pct, est) {
     if (est === 'queued') return 'Tu video está en fila, esperando su turno.';
     if (pct < 20) return 'Estamos revisando todos los detalles de tu video.';
@@ -466,7 +498,8 @@
     css(); out.hidden = false;
     if (!prompt) { out.textContent = '⚠️ Primero crea el prompt del video.'; return; }
     if (segundos > 15 && !refs.length) { out.textContent = '⚠️ Para más de 15 segundos agrega imágenes: sin imágenes el video llega hasta 15 s.'; return; }
-    confirmarCobro(segundos, refs.length).then(function (ok) {
+    var extra = false;
+    avisoLimite(o, segundos).then(function (a) { extra = !!a.extra; return a.ok ? confirmarCobro(segundos, refs.length) : false; }).then(function (ok) {
       if (!ok) return;
       if (btn) btn.disabled = true; if (o.enPreview) o.enPreview(true);
       out.innerHTML = '<div class="amia-robot" data-robot></div><div class="amia-est">⏳ Enviando tu video…</div>';
@@ -474,7 +507,7 @@
       robot('Tu video se está haciendo…');
       var imagenes = refs.slice(0, 3).map(function (x) { return { mediaType: x.mediaType, data: x.data }; });
       var s = { segundos: segundos };
-      return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agente: 'diseno-higgsfield', accion: 'enviar', confirmar: true, modo: 'texto', imagenes: imagenes, cliente: o.cliente, prompt: prompt, segundos: s.segundos, formato: '9:16', resolucion: '720p', audio: true }) })
+      return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agente: 'diseno-higgsfield', accion: 'enviar', confirmar: true, extra: extra, modo: 'texto', imagenes: imagenes, cliente: o.cliente, prompt: prompt, segundos: s.segundos, formato: '9:16', resolucion: '720p', audio: true }) })
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok || !d.id) throw new Error(d.error || 'No se pudo enviar el video.'); return d.id; }); })
         .then(function (id) {
           item.videosPendientes = (item.videosPendientes || []).concat([{ id: id, fecha: new Date().toISOString(), segundos: s.segundos, prompt: prompt }]);
