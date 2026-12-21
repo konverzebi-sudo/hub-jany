@@ -1141,6 +1141,10 @@
   .pr-sel .pr-chk{background:#C9F507;border-color:#0F0E0C;color:#0F0E0C;}
   .pr-elegir{display:block;width:100%;box-sizing:border-box;margin-top:2px;border:2px solid #0F0E0C;background:#C9F507;color:#0F0E0C;border-radius:999px;padding:7px 10px;font:800 13px 'Barlow',sans-serif;cursor:pointer;text-align:center;line-height:1.2;box-shadow:0 2px 0 #8FAE00;}
   .pr-sel .pr-elegir{background:#0F0E0C;color:#C9F507;box-shadow:none;}
+  /* Video: el robotcito sale justo donde dice «Describe tu video» (en lugar de su cuadro de texto) mientras se crea el prompt. */
+  .ed-vid-robot:empty{display:none;}
+  .ed-vid-robot:not(:empty){display:flex;justify-content:center;padding:6px 0;}
+  .ed-medio-ask.gen-vid .ed-medio-texto{display:none !important;}
   .ed-medio-ask.generando{align-items:center;justify-content:center;min-height:200px;}
   .ed-medio-ask.generando > :not(.jnp-en-contenedor){display:none !important;}
   .pr-carga{position:absolute;inset:0;background:linear-gradient(110deg,#1A1626 30%,#2C2640 50%,#1A1626 70%);background-size:220% 100%;animation:prBrillo 1.4s linear infinite;}
@@ -4802,7 +4806,7 @@ function medioEditorHTML(tipo, draft){
   const m=MEDIO_META[tipo];
   return `<div class="ed-medio" data-medio="${tipo}">
     <div class="ed-medio-ask" hidden>
-      ${tipo==='video'?'<div class="ed-label ed-vid-t">Describe tu video:</div>':''}
+      ${tipo==='video'?'<div class="ed-label ed-vid-t">Describe tu video:</div><div class="ed-vid-robot"></div>':''}
       <textarea class="ed-medio-texto${tipo==='video'?' ed-vid-t':''}" rows="${tipo==='video'?5:3}" placeholder="${tipo==='video'?'Descríbelo aquí… (qué quieres que pase, el tono, la música, cómo integrar tus imágenes)':'¿Tienes material real que quieras tomar en cuenta? Es opcional: cuéntalo con palabras y agrega imágenes o videos, por ejemplo: la foto de mi local, mi logo en blanco, que salga mi producto…'}"></textarea>
       <div class="ed-medio-adj${tipo==='video'?' ed-vid-o3':''}">
         ${tipo==='video'?'<input type="file" class="ed-medio-file" hidden>':'<label class="btn-guion" style="cursor:pointer;">📎 Agregar imágenes o videos<input type="file" class="ed-medio-file" data-em="img" accept="image/*,video/*" multiple style="display:none;"></label>'}
@@ -4811,7 +4815,7 @@ function medioEditorHTML(tipo, draft){
       </div>
       <div class="ed-medio-go${tipo==='video'?' ed-vid-o4':''}"><button type="button" class="btn btn-solid ed-medio-gen">Crear prompt</button>${tipo==='video'?videoExtrasHTML():''}<span class="ed-medio-status mode-status"></span></div>
     </div>
-    ${tipo==='video'?'<div class="ed-vid-zonas" hidden>'+(window.PrZonas?PrZonas.soloZonas():'')+'<span class="ed-vid-robot"></span></div>':''}
+    ${tipo==='video'?'<div class="ed-vid-zonas" hidden>'+(window.PrZonas?PrZonas.soloZonas():'')+'</div>':''}
     <div class="ed-medio-box" hidden>
       <div class="ed-label${tipo==='video'?' ed-vid-t':''}">${tipo==='video'?'Tu prompt de video <small style="font-weight:500">(edítalo: aquí puedes explicar cómo integrar tus imágenes y todos los detalles)</small>':m.titulo}</div>
       <textarea data-ed="${m.campo}" rows="${tipo==='video'?9:5}"${tipo==='video'?' class="ed-vid-t"':''}>${escHtml(draft[m.campo])}</textarea>
@@ -4976,7 +4980,7 @@ async function generarPromptMedio(tipo, box, retro){
   if(usaMini) imagenes=await imagenDeMiniatura(d);
   btn.disabled=true; st.textContent=retro?'⏳ Mejorando tu prompt…':'⏳ Creando tu prompt…';
   // Mientras se crea, la caja se queda solo con el robotcito en el centro.
-  const cajaAsk=(tipo==='video' && box.querySelector('.ed-vid-robot')) || box.querySelector('.ed-medio-ask'); if(tipo!=='video') cajaAsk.classList.add('generando'); window.__jnPensandoEn=cajaAsk;
+  const cajaAsk=(tipo==='video' && box.querySelector('.ed-vid-robot')) || box.querySelector('.ed-medio-ask'); if(tipo!=='video') cajaAsk.classList.add('generando'); else box.querySelector('.ed-medio-ask').classList.add('gen-vid'); window.__jnPensandoEn=cajaAsk;
   try{
     const resp=await fetch('/api/generar-guion-organico',{
       method:'POST', headers:{'Content-Type':'application/json'},
@@ -4998,7 +5002,7 @@ async function generarPromptMedio(tipo, box, retro){
     if(retro){ const c=box.querySelector('.ed-medio-cambios'); if(c) c.value=''; st.textContent='✅ Prompt mejorado.'; }
     else { ctx.askAbierto[tipo]=false; pintarPanel(); st.textContent=''; }
   }catch(err){ st.textContent='⚠️ '+err.message; }
-  if(tipo!=='video') cajaAsk.classList.remove('generando'); window.__jnPensandoEn=null;
+  if(tipo!=='video') cajaAsk.classList.remove('generando'); else box.querySelector('.ed-medio-ask').classList.remove('gen-vid'); window.__jnPensandoEn=null;
   btn.disabled=false;
 }
 // «Hacer video»: genera el video con el texto del post (gancho, caption, guion, notas y prompt si ya existe).
