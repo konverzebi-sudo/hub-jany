@@ -626,6 +626,10 @@
   .adp-carga-txt .jnp.jnp-en-contenedor{position:static;transform:none;left:auto;bottom:auto;margin:0;max-width:92%;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;flex-direction:column;animation:none;pointer-events:none;order:-1;}
   .adp-carga-txt .jnp svg{width:76px;height:auto;background:none;border-radius:0;padding:0;filter:drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) drop-shadow(0 2px 0 #fff) drop-shadow(0 -2px 0 #fff) drop-shadow(1.5px 1.5px 0 #fff) drop-shadow(-1.5px -1.5px 0 #fff) drop-shadow(1.5px -1.5px 0 #fff) drop-shadow(-1.5px 1.5px 0 #fff);}
   .adp-carga-txt .jnp .jnp-txt{display:none;}
+  .amia-robot{display:flex;justify-content:flex-start;}
+  .amia-robot .jnp.jnp-en-contenedor{position:static;transform:none;left:auto;bottom:auto;margin:0 0 2px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;animation:none;pointer-events:none;}
+  .amia-robot .jnp svg{width:64px;height:auto;}
+  .amia-robot .jnp .jnp-txt{display:none;}
   .adp-spin{order:1;width:34px;height:34px;border-radius:50%;border:4px solid rgba(201,245,7,.25);border-top-color:#C9F507;animation:adpGira .8s linear infinite;}
   @keyframes adpGira{to{transform:rotate(360deg);}}
   @media (prefers-reduced-motion:reduce){.adp-carga{animation:none;}}
@@ -4667,6 +4671,12 @@ function enPreviewVideo(item){
     }, 400);
   };
 }
+// Mientras se crea el prompt del video: el robot sale abajo, donde aparecerá, y la miniatura de la vista previa muestra «Diseñando…».
+function robotCreandoVideo(item, outv, texto){
+  if(outv){ outv.hidden = false; outv.innerHTML = `<div class="amia-robot" data-robot></div><div class="amia-est">⏳ ${texto}</div>`; window.__jnPensandoEn = outv.querySelector('[data-robot]'); }
+  const pv = enPreviewVideo(item); pv(true);
+  return ()=>{ pv(false); window.__jnPensandoEn = null; if(outv){ outv.innerHTML = ''; outv.hidden = true; } };
+}
 const vidAsk = new Set();   // anuncios con la cajita abierta aunque ya tengan prompt («Crear de nuevo»)
 const VID_MAX_IMG = 4;
 function vidSegsHtml(){
@@ -4782,8 +4792,10 @@ function bindVideoPanel(item, box){
     if(b.dataset.vidHacer==='actual'){ hacer(b, promptVideoLimpio(item.prompt_video), n); return; }
     // Desde la cajita: primero se arma el prompt con los segundos elegidos y se muestra para revisarlo (no se cobra todavía).
     b.disabled = true; st.textContent = '⏳ Armando el prompt de tu video…';
+    const finRobot = robotCreandoVideo(item, out, 'Armando el prompt de tu video…');
     try{
       const prompt = await pedirPromptVideoAnuncio(item, textoCon(n), imgs());
+      finRobot();
       st.textContent = '';
       out.hidden = false;
       out.innerHTML = `<div class="pm-vid-paso"><b>Paso 2 de 2: revisa la idea de tu video</b><div class="pm-hint-inline">Cambia lo que quieras. Se cobra solo cuando pulses «Hacer video con este prompt».</div>
@@ -4796,7 +4808,7 @@ function bindVideoPanel(item, box){
         hacer(e.currentTarget, txt, n);
       });
       out.scrollIntoView({behavior:'smooth', block:'center'});
-    }catch(err){ st.textContent = '⚠️ ' + (err.message || 'No se pudo armar el prompt del video.'); }
+    }catch(err){ finRobot(); st.textContent = '⚠️ ' + (err.message || 'No se pudo armar el prompt del video.'); }
     b.disabled = false;
   }));
   if(window.AnuncioMediosIA && AnuncioMediosIA.video) AnuncioMediosIA.video.reanudar(out, opts);
@@ -5062,6 +5074,7 @@ async function crearPieza(item, tipo, texto, material, box, promptActual){
   const botones = box.querySelectorAll('.pm-pbtn,[data-pieza-crear],[data-pieza-generar],[data-estilo-gestionar],[data-vid-crear],[data-vid-hacer],[data-vid-mejorar]');
   botones.forEach(b=>b.disabled = true);
   status.textContent = '⏳ ' + PIEZAS[tipo].carga;
+  const finVid = tipo==='video' ? robotCreandoVideo(item, box.querySelector('.pm-vid-out'), PIEZAS[tipo].carga) : ()=>{};
   try{
     const res = await fetch('/api/generar-anuncios', {
       method:'POST', headers:{'Content-Type':'application/json'},
@@ -5093,9 +5106,11 @@ async function crearPieza(item, tipo, texto, material, box, promptActual){
     piezaMaterial[tipo] = null;
     if(tipo==='video'){ vidAdj[item.id] = []; vidAsk.delete(item.id); }
     refsPieza.formato.length = 0; refsPieza.material.length = 0;
+    finVid();
     pintarPiezas(item);
     pintarPreviewPost(item);
   }catch(err){
+    finVid();
     status.textContent = err.tope ? err.message : '⚠️ ' + (err.message || 'No se pudo crear la pieza.');
     botones.forEach(b=>b.disabled = false);
   }
