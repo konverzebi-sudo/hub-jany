@@ -162,6 +162,9 @@
   .idea-post{position:relative;aspect-ratio:4/5;background:#C8FF00;border-radius:22px;padding:34px 16px 16px;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 22px rgba(0,0,0,.12);}
   .idea-post .idea-num{position:absolute;top:10px;left:14px;font:800 14px 'Inter Tight',sans-serif;color:#0F0F0F;}
   .idea-titulo{margin:0;text-align:center;font:800 15px/1.3 'Inter Tight',sans-serif;color:#0F0F0F;}
+  .pm-espera{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 10px;margin-bottom:8px;border:1.5px dashed #1A1A1A;border-radius:16px;background:#fff;}
+  .pm-espera-t{font:800 15px 'Inter Tight',sans-serif;}
+  .pm-espera .jnp{position:static;transform:none;margin:0 auto;}
   .idea-acc{display:flex;flex-wrap:wrap;gap:6px;}
   .idea-acc button{font:800 13px 'Barlow',sans-serif;border-radius:100px;padding:8px 12px;cursor:pointer;border:none;}
   .idea-desarrollar{background:#C8FF00;color:#0F0F0F;}
@@ -1653,7 +1656,7 @@ let cardsSaveTimer=null, cardsPendingSave=false;
 function scheduleCardsSave(){ cardsPendingSave=true; clearTimeout(cardsSaveTimer); cardsSaveTimer=setTimeout(doSaveCards,500); }
 async function doSaveCards(opts){
   clearTimeout(cardsSaveTimer); cardsSaveTimer=null; if(!cardsPendingSave) return;
-  try{ await window.storage.set(CARDS_KEY, JSON.stringify(cards), opts); cardsPendingSave=false; scheduleAgendaSync(); }catch(e){}
+  try{ await window.storage.set(CARDS_KEY, JSON.stringify(cards.filter(c=>!c._generando)), opts); // el anuncio que aún se está armando no se guarda cardsPendingSave=false; scheduleAgendaSync(); }catch(e){}
 }
 
 // Migra fecha "dd/mm" (sin año, formato viejo) a ISO "YYYY-MM-DD" asumiendo
@@ -2178,7 +2181,8 @@ function migrarNombresAnuncios(){
   return cambio;
 }
 
-async function generarDetalleSeleccionadas(){
+async function generarDetalleSeleccionadas(opts){
+  opts = opts||{};
   const statusEl = document.getElementById('anuncios-detalle-status');
   const btn = document.getElementById('anuncios-detalle-btn') || { disabled:false };
   const sel = seleccionadas();
@@ -2189,6 +2193,30 @@ async function generarDetalleSeleccionadas(){
   const formato = formatoSel;
   btn.disabled = true;
   statusEl.className='mode-status'; statusEl.textContent='⏳ Desarrollando el copy y los datos de Meta de '+sel.length+' idea(s)...';
+  // «Desarrollar» una sola idea: el anuncio se abre de inmediato en Campañas guardadas, con el robotcito armando el copy.
+  let adelanto = null;
+  if(opts.abrirEditor && sel.length===1){
+    const it0 = sel[0], base0 = baseCodigoAnuncio(productoId || '', grupoId || '');
+    adelanto = armarCardDesdeIdea(it0, {}, base0, base0.max+1, formato);
+    adelanto._generando = true;
+    cards.unshift(adelanto);
+    currentTab = 'guardadas';
+    document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active', x.dataset.tab==='guardadas'));
+    render();
+    abrirPostModal(adelanto.id);
+    const izq = document.querySelector('#pm-b-copy .pm-copy-izq');
+    if(izq){
+      const esp = document.createElement('div'); esp.id='pm-espera'; esp.className='pm-espera';
+      esp.innerHTML = '<div class="pm-espera-t">✍️ Construyendo tu copy…</div>';
+      izq.insertBefore(esp, izq.firstChild);
+      window.__jnPensandoEn = esp;
+      const ta = izq.querySelector('textarea'); if(ta){ ta.placeholder = 'Aquí va a aparecer tu copy…'; ta.readOnly = true; }
+    }
+  }
+  const quitarAdelanto = ()=>{
+    window.__jnPensandoEn = null;
+    const esp = document.getElementById('pm-espera'); if(esp) esp.remove();
+  };
   try{
     const res = await fetch('/api/generar-anuncios', {
       method:'POST', headers:{'Content-Type':'application/json'},
@@ -2198,7 +2226,12 @@ async function generarDetalleSeleccionadas(){
       }),
     });
     const data = await res.json();
-    if(!res.ok){ statusEl.textContent = res.status===402 ? (data.error||'Llegaste al tope de uso de IA.') : 'Error: '+(data.error||'No se pudo generar.'); statusEl.classList.add('error'); return; }
+    if(!res.ok){
+      const msgErr = res.status===402 ? (data.error||'Llegaste al tope de uso de IA.') : 'Error: '+(data.error||'No se pudo generar.');
+      statusEl.textContent = msgErr; statusEl.classList.add('error');
+      if(adelanto){ descartarAdelanto(adelanto); mostrarToast(escHtml(msgErr)); }
+      return;
+    }
 
     const detallesPorId = {};
     (data.detalles||[]).forEach(d=>{ detallesPorId[d.id]=d; });
@@ -2209,6 +2242,20 @@ async function generarDetalleSeleccionadas(){
     const base = baseCodigoAnuncio(productoId || '', grupoId || '');
     const numeroDe = {}; let consecutivo = base.max;
     sel.forEach(it=>{ if(detallesPorId[it.id]) numeroDe[it.id] = ++consecutivo; });
+    if(adelanto){
+      // El anuncio ya estaba abierto: se llena con lo que llegó y se vuelve a abrir listo para editar.
+      const it1 = sel[0], det1 = detallesPorId[it1.id];
+      if(!det1){ descartarAdelanto(adelanto); mostrarToast('No se pudo armar el anuncio. Inténtalo otra vez.'); return; }
+      const lleno = armarCardDesdeIdea(it1, det1, base, numeroDe[it1.id], data.formato || formato);
+      delete lleno.id; Object.assign(adelanto, lleno); delete adelanto._generando;
+      const lista1 = datosActuales()[it1.etapa];
+      if(lista1){ const ix = lista1.findIndex(f=>f.id===it1.id); if(ix!==-1) lista1.splice(ix,1); }
+      document.getElementById('count-cards').textContent = cards.length;
+      scheduleCardsSave(); scheduleBorradorSave();
+      quitarAdelanto();
+      if(postModalId===adelanto.id) abrirPostModal(adelanto.id);
+      return;
+    }
     [...sel].reverse().forEach(it=>{
       const det = detallesPorId[it.id];
       if(!det) return;
@@ -2259,9 +2306,36 @@ async function generarDetalleSeleccionadas(){
     if(idsNuevos.length >= 2) proponerCampanaParaLote(idsNuevos);
   }catch(e){
     statusEl.textContent='Error de conexión.'; statusEl.classList.add('error');
+    if(adelanto){ descartarAdelanto(adelanto); mostrarToast('Error de conexión. Inténtalo otra vez.'); }
   }finally{
+    quitarAdelanto();
     btn.disabled=false;
   }
+}
+// Si algo falla mientras el anuncio se estaba armando, se quita el anuncio vacío y se regresa al generador (la idea sigue ahí).
+function descartarAdelanto(card){
+  cards = cards.filter(c=>c.id!==card.id);
+  document.getElementById('count-cards').textContent = cards.length;
+  postModalSnapshot = null;
+  currentTab = 'generador';
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active', x.dataset.tab==='generador'));
+  cerrarPostModal();
+}
+// La tarjeta de un anuncio a partir de una idea y el detalle que armó la IA (det puede venir vacío: es el anuncio «en construcción»).
+function armarCardDesdeIdea(it, det, base, numero, formato){
+  return {
+    id: mkCardId(), etapa: it.etapa, formato: formato,
+    grupo_id: grupoId || '', producto_id: productoId || '',
+    titulo: tituloConCodigo(it.titulo, base, numero, it.etapa), hook: it.hook,
+    objetivo: det.objetivo || '', angulo: det.angulo || '', audiencia: det.audiencia || '',
+    guion: det.guion || '', version_15s: det.version_15s || '',
+    hooks_alternativos: Array.isArray(det.hooks_alternativos) ? det.hooks_alternativos : [],
+    visual_sugerido: det.visual_sugerido || '', duracion_sugerida: det.duracion_sugerida || '',
+    copy_publicacion: det.copy_publicacion || '', prompt_imagen: det.prompt_imagen || '', prompt_video: det.prompt_video || '',
+    caption_whatsapp: det.caption_whatsapp || '', titulo_anuncio: det.titulo_anuncio || '', descripcion_anuncio: det.descripcion_anuncio || '',
+    cta_boton: det.cta_boton || '', link_destino: det.link_destino || '',
+    estado: 'idea', fecha: '', retroalimentacion: '', link_archivo_final: '',
+  };
 }
 
 // ─── SUBIR IMAGEN (compartido con el adjunto de Consulta en vivo) ─────────
@@ -2917,7 +2991,7 @@ document.addEventListener('click', (e)=>{
     Object.keys(datos).forEach(k=>(datos[k]||[]).forEach(f=>{ f.selected = false; }));
     const fila = (datos[card.dataset.etapa]||[]).find(f=>f.id===card.dataset.fid);
     if(fila) fila.selected = true;
-    generarDetalleSeleccionadas();
+    generarDetalleSeleccionadas({abrirEditor:true});
     return;
   }
   const ret = e.target.closest('.idea-retro');
