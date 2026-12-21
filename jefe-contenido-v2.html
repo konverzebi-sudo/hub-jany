@@ -5455,7 +5455,9 @@ function enlazarProducir(ov,refMini){
     if(e.target.closest('[data-pr-menos]')){ st.laminas=Math.max(FI.LAMINAS.min,st.laminas-1); pintarLam(); return; }
     if(e.target.closest('[data-pr-mas]')){ st.laminas=Math.min(FI.LAMINAS.tope||FI.LAMINAS.max,st.laminas+1); pintarLam(); return; }
     if(e.target.closest('[data-pr-go]')){ producir(); return; }
-    if(e.target.closest('[data-pr-todas]')){ st.imgs.filter(Boolean).forEach((u,i)=>{ const a=document.createElement('a'); a.href=u; a.download=nombreArchivo(i); a.click(); }); return; }
+    if(e.target.closest('[data-pr-todas]')){ (async()=>{ const l=st.imgs.filter(Boolean); for(let i=0;i<l.length;i++){ await bajarLaminaBuena(editorCtx,l,l[i],nombreArchivo(i)); await new Promise(r=>setTimeout(r,350)); } })(); return; }
+    const dl=e.target.closest('a[download]');
+    if(dl && editorCtx && editorCtx.urlsReducidas && editorCtx.urlsReducidas.has(dl.getAttribute('href'))){ e.preventDefault(); const l=st.imgs.filter(Boolean), u=dl.getAttribute('href'); bajarLaminaBuena(editorCtx,l,u,dl.getAttribute('download')); return; }
     if(e.target.closest('[data-pr-mej-no]')){ mejBox.hidden=true; return; }
     if(e.target.closest('[data-pr-mej-go]')){ const tx=$b('[data-pr-mej-txt]'), m=tx.value.trim(); tx.value=''; mejBox.hidden=true; disenar(m); return; }
     const pk=e.target.closest('[data-pr-pick]');
@@ -5675,6 +5677,7 @@ function enlazarProducir(ov,refMini){
     if(!d||!Array.isArray(d.imgs)||d.imgs.length<2||st.imgs.some(Boolean)||st.creando) return;
     st.modoGen='c'; ponEstadoBase(d);
     st.imgs=d.imgs.slice(); st.tipos=Array.isArray(d.tipos)?d.tipos.slice():[]; st.laminas=d.imgs.length;
+    if(editorCtx){ editorCtx.urlsReducidas=editorCtx.urlsReducidas||new Set(); d.imgs.forEach(u=>editorCtx.urlsReducidas.add(u)); } // copias chicas: la original está en Drive
     if(Array.isArray(d.fijas)) st.fijas=new Set(d.fijas.filter(i=>st.imgs[i]));
     const conPlan=d.plan&&Array.isArray(d.plan.laminas)&&d.plan.laminas.length===d.imgs.length;
     // Sin plan guardado (posts de antes) se arma uno vacío: ya se puede rehacer una lámina escribiendo su texto en la retro.
@@ -6637,7 +6640,7 @@ async function cargarLaminasPost(id,ctx){
   try{
     const r=await window.storage.get(CLIENTE_ID+':contenido-laminas.'+id);
     if(!r||!r.value||editorCtx!==ctx||ctx.laminas) return;
-    const d=JSON.parse(r.value); if(d&&Array.isArray(d.imgs)&&d.imgs.length>1){ ctx.laminas=d; actualizarPreviewEditor(); if(ctx.hidratarCarr) ctx.hidratarCarr(d); }
+    const d=JSON.parse(r.value); if(d&&Array.isArray(d.imgs)&&d.imgs.length>1){ ctx.laminas=d; ctx.urlsReducidas=ctx.urlsReducidas||new Set(); d.imgs.forEach(u=>ctx.urlsReducidas.add(u)); actualizarPreviewEditor(); if(ctx.hidratarCarr) ctx.hidratarCarr(d); }
   }catch(e){}
 }
 function guardarEditor(op){
@@ -6774,6 +6777,28 @@ function bajarArchivo(file){
   a.href=u; a.download=file.name||'post.mp4'; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(u),60000);
 }
+// Las láminas que se ven al reabrir un post salen de una copia chica (720 px) guardada con el post; la original, en calidad
+// completa, está en el Drive del cliente («Láminas en Drive» en las notas). Para descargar o publicar se trae la original.
+async function laminaOriginalDeDrive(ctx, lista, u){
+  try{
+    if(!ctx||!ctx.urlsReducidas||!ctx.urlsReducidas.has(u)||!window.JHNube||!JHNube.bajarBlob) return null;
+    const ms=[...String((ctx.draft&&ctx.draft.notas)||'').matchAll(/Láminas en Drive:\s*([^\n]+)/g)];
+    const links=ms.length?ms[ms.length-1][1].trim().split(/\s+/):[];
+    const i=lista.indexOf(u);
+    if(i<0||links.length!==lista.length) return null;
+    const id=(/\/file\/d\/([\w-]+)/.exec(links[i])||[])[1]; if(!id) return null;
+    if(!JHNube.conectadoAhora()) await JHNube.conectar();
+    const blob=await JHNube.bajarBlob(id);
+    return blob&&blob.size?blob:null;
+  }catch(e){ return null; }
+}
+async function bajarLaminaBuena(ctx, lista, u, nombre){
+  const orig=await laminaOriginalDeDrive(ctx, lista, u);
+  const href=orig?URL.createObjectURL(orig):u;
+  const a=document.createElement('a'); a.href=href; a.download=nombre; document.body.appendChild(a); a.click(); a.remove();
+  if(orig) setTimeout(()=>URL.revokeObjectURL(href),60000);
+  return !!orig;
+}
 // Las imágenes del post (láminas del carrusel o imagen diseñada): se bajan numeradas en orden para subirlas juntas a la red.
 function imagenesDelPost(){
   const c=editorCtx; if(!c) return [];
@@ -6782,7 +6807,8 @@ function imagenesDelPost(){
 }
 async function bajarImagenesPost(imgs,base){
   for(let i=0;i<imgs.length;i++){
-    const blob=await (await fetch(imgs[i])).blob();
+    const orig=await laminaOriginalDeDrive(editorCtx, imgs, imgs[i]);
+    const blob=orig||await (await fetch(imgs[i])).blob();
     const ext=(blob.type.split('/')[1]||'png').replace('jpeg','jpg');
     bajarArchivo(new File([blob],(base||'post')+'-'+String(i+1).padStart(2,'0')+'.'+ext,{type:blob.type}));
     await new Promise(r=>setTimeout(r,350)); // el navegador acepta varias bajadas seguidas si van con un respiro
