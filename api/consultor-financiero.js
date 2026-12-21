@@ -1096,7 +1096,12 @@ async function handleDisenoImagen(req, res, body) {
   }
 
   if (!openaiRes.ok) {
-    return res.status(openaiRes.status).json({ error: data?.error?.message || 'Error al generar la imagen.' });
+    // La cuenta del generador de imágenes (OpenAI) se quedó sin saldo: es de la plataforma, no del tope de cada hub.
+    const msg = data?.error?.message || '';
+    if (/no credits|insufficient_quota|exceeded your current quota|billing|add credits/i.test(msg + ' ' + (data?.error?.code || ''))) {
+      return res.status(503).json({ error: 'El generador de imágenes se quedó sin saldo. Avísale a Jany para que lo recargue; en cuanto se recargue vuelve a funcionar (tu trabajo no se perdió).', sinSaldoImagenes: true });
+    }
+    return res.status(openaiRes.status).json({ error: msg || 'Error al generar la imagen.' });
   }
   const b64 = data?.data?.[0]?.b64_json;
   if (!b64) return res.status(502).json({ error: 'El generador no devolvió ninguna imagen.' });
