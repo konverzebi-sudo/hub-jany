@@ -1194,9 +1194,12 @@
   .ed-carr{position:absolute;inset:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;}
   .ed-carr::-webkit-scrollbar{display:none;}
   .ed-carr img{flex:0 0 100%;width:100%;height:100%;object-fit:cover;scroll-snap-align:center;}
-  .ed-carr-pts{position:absolute;left:0;right:0;bottom:8px;display:flex;justify-content:center;gap:5px;pointer-events:none;}
-  .ed-carr-pts i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.55);}
-  .ed-carr-pts i.on{background:#fff;}
+  .ed-carr-pts{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:7px;pointer-events:none;}
+  .ed-carr-pts button{pointer-events:auto;width:9px;height:9px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.6);box-shadow:0 0 0 1px rgba(0,0,0,.35);cursor:pointer;}
+  .ed-carr-pts button.on{background:#fff;transform:scale(1.25);}
+  .ed-carr-fl{position:absolute;top:50%;transform:translateY(-50%);width:34px;height:34px;border:0;border-radius:50%;background:rgba(255,255,255,.88);color:#1A1A1A;font:800 22px/1 'Inter Tight',sans-serif;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);display:grid;place-items:center;padding:0 0 3px;}
+  .ed-carr-fl[hidden]{display:none;}
+  .ed-carr-fl.ant{left:8px;}.ed-carr-fl.sig{right:8px;}
   .ed-card-av{width:38px;height:38px;border-radius:50%;background:var(--accent);color:#1A1A1A;display:flex;align-items:center;justify-content:center;font:800 16px 'Inter Tight',sans-serif;flex:0 0 auto;}
   .ed-card-quien{display:flex;flex-direction:column;line-height:1.2;min-width:0;}
   .ed-card-quien b{font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
@@ -5595,6 +5598,25 @@ function enlazarProducir(ov,refMini){
     st.creando=false; go.disabled=false; go.textContent=st.plan?'↻ Nuevo plan':'✨ Diseñar con IA';
     if(rb){ rb.disabled=false; rb.textContent='✨ Mejorar'; }
   };
+  // Al volver a abrir un carrusel guardado: sus láminas (y su plan, si se guardó) regresan al panel para poder seguir editándolas.
+  editorCtx.estadoCarr=()=>st.f==='carrusel'&&st.imgs.some(Boolean)?{plan:st.plan||undefined, tipos:st.tipos.slice(), fijas:[...st.fijas], nLaminas:st.laminas}:null;
+  const hidratar=d=>{
+    if(!d||!Array.isArray(d.imgs)||d.imgs.length<2||st.imgs.some(Boolean)||st.creando) return;
+    st.f='carrusel'; st.modoGen='c';
+    box.querySelectorAll('[data-pr-f]').forEach(b=>{ const on=b.dataset.prF==='carrusel'; b.classList.toggle('on',on); b.setAttribute('aria-checked',on); });
+    st.imgs=d.imgs.slice(); st.tipos=Array.isArray(d.tipos)?d.tipos.slice():[]; st.laminas=d.imgs.length;
+    if(Array.isArray(d.fijas)) st.fijas=new Set(d.fijas.filter(i=>st.imgs[i]));
+    const conPlan=d.plan&&Array.isArray(d.plan.laminas)&&d.plan.laminas.length===d.imgs.length;
+    // Sin plan guardado (posts de antes) se arma uno vacío: ya se puede rehacer una lámina escribiendo su texto en la retro.
+    st.plan=conPlan?d.plan:{estructura:'',ganchos:[],laminas:d.imgs.map((_,i)=>({n:i+1,tipo:'',titular:'',apoyo:'',visual:''})),cambios:[]};
+    pintarLam();
+    if(conPlan){ retroBox.hidden=false; pintarPlan(); }
+    $b('[data-pr-pie]').hidden=false; $b('[data-pr-todas]').hidden=st.imgs.filter(Boolean).length<2;
+    pintarRes(st.imgs.length,[]);
+    go.textContent='↻ Nuevo plan';
+  };
+  editorCtx.hidratarCarr=hidratar;
+  if(editorCtx.laminas) hidratar(editorCtx.laminas);
   const mejBox=$b('[data-pr-mej]');
   const producir=()=>{
     if(st.f==='carrusel'){ armarPlan(); return; }
@@ -6149,9 +6171,16 @@ function actualizarPreviewEditor(){
     if(box.dataset.mat!==llave){
       box.dataset.mat=llave;
       if(lams){
-        box.innerHTML='<div class="ed-carr" id="ed-carr">'+lams.imgs.map((u,i)=>'<img src="'+u+'" alt="Lámina '+(i+1)+'">').join('')+'</div><div class="ed-carr-pts">'+lams.imgs.map((_,i)=>'<i class="'+(i?'':'on')+'"></i>').join('')+'</div>';
-        const carr=box.querySelector('#ed-carr'), pts=box.querySelectorAll('.ed-carr-pts i');
-        carr.addEventListener('scroll',()=>{ const n=Math.round(carr.scrollLeft/carr.clientWidth); pts.forEach((p,i)=>p.classList.toggle('on',i===n)); },{passive:true});
+        box.innerHTML='<div class="ed-carr" id="ed-carr">'+lams.imgs.map((u,i)=>'<img src="'+u+'" alt="Lámina '+(i+1)+'">').join('')+'</div><button type="button" class="ed-carr-fl ant" aria-label="Lámina anterior" hidden>‹</button><button type="button" class="ed-carr-fl sig" aria-label="Lámina siguiente">›</button><div class="ed-carr-pts">'+lams.imgs.map((_,i)=>'<button type="button" class="'+(i?'':'on')+'" aria-label="Ir a la lámina '+(i+1)+'"></button>').join('')+'</div>';
+        // Puntitos y flechas: se pica para pasar de lámina (con el mouse no hay dedo para deslizar).
+        const carr=box.querySelector('#ed-carr'), pts=box.querySelectorAll('.ed-carr-pts button'), fAnt=box.querySelector('.ed-carr-fl.ant'), fSig=box.querySelector('.ed-carr-fl.sig');
+        const actual=()=>Math.round(carr.scrollLeft/carr.clientWidth);
+        const ir=n=>carr.scrollTo({left:Math.max(0,Math.min(pts.length-1,n))*carr.clientWidth,behavior:'smooth'});
+        const marcar=()=>{ const n=actual(); pts.forEach((p,i)=>p.classList.toggle('on',i===n)); fAnt.hidden=n<=0; fSig.hidden=n>=pts.length-1; };
+        carr.addEventListener('scroll',marcar,{passive:true});
+        pts.forEach((p,i)=>p.addEventListener('click',e=>{ e.stopPropagation(); ir(i); }));
+        fAnt.addEventListener('click',e=>{ e.stopPropagation(); ir(actual()-1); });
+        fSig.addEventListener('click',e=>{ e.stopPropagation(); ir(actual()+1); });
       }
       else if(usarLocal) box.innerHTML=loc.esVideo?`<video class="ed-media" src="${loc.url}" controls playsinline preload="metadata"></video>`:`<img class="ed-media" src="${loc.url}" alt="">`;
       else if(!mi || mi.tipo==='link') box.innerHTML='';
@@ -6466,11 +6495,11 @@ Reglas: tono cercano y personal, como un mensaje a una sola persona; de 2 a 5 l�
 }
 
 // Las láminas del carrusel se guardan con el post (en una llave aparte, en tamaño reducido) para que reaparezcan al abrirlo.
-async function guardarLaminasPost(id,lams,row){
+async function guardarLaminasPost(id,lams,row,extra){
   try{
     const imgs=[]; for(const u of lams.imgs){ const r=await reducirDataURL(u,720,0.74); if(r) imgs.push(r); }
     if(imgs.length<2) return;
-    await window.storage.set(CLIENTE_ID+':contenido-laminas.'+id, JSON.stringify({imgs, ratio:lams.ratio}));
+    await window.storage.set(CLIENTE_ID+':contenido-laminas.'+id, JSON.stringify(Object.assign({imgs, ratio:lams.ratio}, extra||{})));
     if(row.estado==='idea'){ row.estado='proceso'; scheduleSave(); refrescarVistas(); }
     if(!row.miniatura){ const m=await reducirDataURL(lams.imgs[0]); if(m){ row.miniatura=m; scheduleSave(); refrescarVistas(); } }
   }catch(e){}
@@ -6479,7 +6508,7 @@ async function cargarLaminasPost(id,ctx){
   try{
     const r=await window.storage.get(CLIENTE_ID+':contenido-laminas.'+id);
     if(!r||!r.value||editorCtx!==ctx||ctx.laminas) return;
-    const d=JSON.parse(r.value); if(d&&Array.isArray(d.imgs)&&d.imgs.length>1){ ctx.laminas=d; actualizarPreviewEditor(); }
+    const d=JSON.parse(r.value); if(d&&Array.isArray(d.imgs)&&d.imgs.length>1){ ctx.laminas=d; actualizarPreviewEditor(); if(ctx.hidratarCarr) ctx.hidratarCarr(d); }
   }catch(e){}
 }
 function guardarEditor(){
@@ -6518,7 +6547,7 @@ function guardarEditor(){
   const idGuardado=row.id;
   if(editorCtx.archivoLocal) videosPorPost.set(idGuardado, editorCtx.archivoLocal.file);
   const lamsPost=editorCtx.produccion&&editorCtx.produccion.imgs&&editorCtx.produccion.imgs.length>1?editorCtx.produccion:(editorCtx.laminas&&editorCtx.laminas.imgs&&editorCtx.laminas.imgs.length>1?editorCtx.laminas:null);
-  if(lamsPost){ row.tieneLaminas=true; guardarLaminasPost(idGuardado,lamsPost,row); }
+  if(lamsPost){ row.tieneLaminas=true; guardarLaminasPost(idGuardado,lamsPost,row, editorCtx.estadoCarr?editorCtx.estadoCarr():null); }
   // Post guardado sin código (nuevo): recibe su Cc_… ahora; antes se gastaba un número cada vez que se abría un post nuevo.
   if(!row.folio && row.productoId){ const tabG=tab; siguienteNumeroCc().then(n=>{ if(!row.folio){ row.folio=nombreFolio(n, tabG); scheduleSave(); refrescarVistas(); } }); }
   actualizarContadores(); scheduleSave(); cerrarEditor(); refrescarVistas();
