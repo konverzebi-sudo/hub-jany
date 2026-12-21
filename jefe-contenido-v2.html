@@ -5421,7 +5421,7 @@ function producirHTML(draft){
       <div class="pr-retro-acc"><button type="button" class="pr-go" data-pr-mej-go>✨ Diseñar otra</button><button type="button" class="btn-guion" data-pr-mej-no>Cancelar</button></div>
     </div>
     <div class="pr-res" data-pr-res></div>
-    <div class="pr-pie" data-pr-pie hidden><span data-pr-cuenta></span><span class="pr-drive" data-pr-drive></span><button type="button" class="btn-guion" data-pr-todas hidden>⬇ Descargar todas</button><button type="button" class="btn-guion" data-pr-prom-todas hidden>📋 Prompts de todas las láminas</button><button type="button" class="btn-guion" data-pr-prom-copiar-todos hidden>📋 Copiar todos</button></div>
+    <div class="pr-pie" data-pr-pie hidden><span data-pr-cuenta></span><span class="pr-drive" data-pr-drive></span><button type="button" class="btn-guion" data-pr-todas hidden>⬇ Descargar todas</button><button type="button" class="btn-guion" data-pr-prom-todas hidden>✍️ Copy de todas las láminas</button><button type="button" class="btn-guion" data-pr-prom-copiar-todos hidden>📋 Copiar todos</button></div>
     <div class="pr-retro" data-pr-retro hidden>
       <div class="pr-retro-t">💬 Dar retro</div>
       <textarea data-pr-retro-txt rows="2" placeholder="¿Qué mejoramos? Ej.: gancho más fuerte, menos texto en la lámina 3, hazlo más concreto… (puedes subir o pegar con Ctrl+V imágenes de referencia)" aria-label="Retro para mejorar"></textarea>
@@ -5472,12 +5472,12 @@ function enlazarProducir(ov,refMini){
     if(fj){ const i=+fj.dataset.prFija; if(st.fijas.has(i)) st.fijas.delete(i); else st.fijas.add(i); pintarRes(st.imgs.length||st.laminas,[]); return; }
     const rh=e.target.closest('[data-pr-rehacer]');
     if(rh){ const i=+rh.dataset.prRehacer; if(st.creando) return; st.bz[i]=st.bz[i]||{abierto:false,txt:'',imgs:[]}; st.retroLam=st.retroLam===i?null:i; pintarRes(st.imgs.length||st.laminas,[]); const t=res.querySelector('[data-rl-txt]'); if(t) t.focus(); return; }
-    if(e.target.closest('[data-pr-prom-todas]')){ promptsTodas(); return; }
+    if(e.target.closest('[data-pr-prom-todas]')){ copyTodas(); return; }
     const pcT=e.target.closest('[data-pr-prom-copiar-todos]');
     if(pcT){ const t=st.promLam.map((x,i)=>x&&x.txt?`LÁMINA ${i+1}:\n${x.txt}`:'').filter(Boolean).join('\n\n'); if(t) navigator.clipboard.writeText(t).then(()=>{ const antes=pcT.textContent; pcT.textContent='✅ Copiados'; setTimeout(()=>{ pcT.textContent=antes; },1500); }); return; }
     const pm=e.target.closest('[data-pr-prom]');
-    if(pm){ const i=+pm.dataset.prProm; const pl=st.promLam[i]=st.promLam[i]||{abierto:false,txt:''}; pl.abierto=!pl.abierto; pintarRes(st.imgs.length||st.laminas,[]); if(pl.abierto&&!pl.txt&&!pl.cargando) promptLamina(i); return; }
-    const pmR=e.target.closest('[data-prom-rehacer]'); if(pmR){ promptLamina(+pmR.dataset.promRehacer); return; }
+    if(pm){ const i=+pm.dataset.prProm; const pl=st.promLam[i]=st.promLam[i]||{abierto:false,txt:''}; pl.abierto=!pl.abierto; pintarRes(st.imgs.length||st.laminas,[]); if(pl.abierto&&!pl.txt&&!pl.cargando){ const c=copyDelChat(i); if(c){ pl.txt=c; pintarRes(st.imgs.length||st.laminas,[]); } else copyLamina(i); } return; }
+    const pmR=e.target.closest('[data-prom-rehacer]'); if(pmR){ copyLamina(+pmR.dataset.promRehacer); return; }
     const pmC=e.target.closest('[data-prom-copiar]');
     if(pmC){ const i=+pmC.dataset.promCopiar, t=(st.promLam[i]||{}).txt||''; if(t) navigator.clipboard.writeText(t).then(()=>{ const antes=pmC.textContent; pmC.textContent='✅ Copiado'; setTimeout(()=>{ pmC.textContent=antes; },1500); }); return; }
     const pmX=e.target.closest('[data-prom-cerrar]'); if(pmX){ st.promLam[+pmX.dataset.promCerrar].abierto=false; pintarRes(st.imgs.length||st.laminas,[]); return; }
@@ -5530,9 +5530,9 @@ function enlazarProducir(ov,refMini){
       const u=st.imgs[i], fallo=estado[i]==='error', elegible=!carr&&u, marcada=elegible&&st.sel.includes(i);
       return `<div class="pr-it${f.w>f.h?' ancha':''}${elegible?' pr-elegible':''}${marcada?' pr-sel':''}"${elegible?` data-pr-pick="${i}" role="button" tabindex="0" aria-pressed="${marcada}" title="Toca para elegir esta imagen"`:''}><div class="pr-img" style="aspect-ratio:${f.w}/${f.h}">${elegible?'<span class="pr-chk" aria-hidden="true">✓</span>':''}${u?`<img src="${u}" alt="Imagen ${i+1}">`:fallo?'':'<div class="pr-carga"><span class="pr-carga-txt"><i class="pr-spin"></i>Diseñando…</span></div>'}</div>
         ${total>1?`<span class="pr-n">${carr?`${i+1}/${total}${st.tipos[i]?' · '+escHtml(st.tipos[i]):''}`:`Opción ${i+1}${marcada?' · elegida':''}`}</span>`:''}
-        ${u?`<div class="pr-acc${carr?' ico':''}">${carr?`<button type="button" class="pr-fija${st.fijas.has(i)?' on':''}" data-pr-fija="${i}"${` title="${st.fijas.has(i)?'Aprobada':'Aprobar'}" aria-label="${st.fijas.has(i)?'Aprobada':'Aprobar'}"`}>${st.fijas.has(i)?'🔒':'👍'}</button>`:''}${carr&&total>1&&!st.creando?`<button type="button" data-pr-rehacer="${i}"${' title="Rehacer esta" aria-label="Rehacer esta"'}>↻</button>`:''}<button type="button" data-pr-usar="${i}"${carr?' title="Usar como miniatura" aria-label="Usar como miniatura"':''}>${carr?'⭐':(i===0?'Usar como miniatura':'Usar de miniatura')}</button><a href="${u}" download="${nombreArchivo(i)}"${carr?' title="Descargar" aria-label="Descargar"':''}>${carr?'⬇':'⬇ Descargar'}</a>${carr?`<button type="button" data-pr-prom="${i}"${' title="Prompt de esta lámina" aria-label="Prompt de esta lámina"'}>📋</button>`:''}</div>${carr&&st.promLam[i]&&st.promLam[i].abierto?`<div class="pr-rl"><div class="pr-retro-t">📋 Prompt de la lámina ${i+1}</div>
-          ${st.promLam[i].cargando?'<div class="pr-plan-nota">⏳ Armando el prompt…</div>':`<textarea data-prom-txt="${i}" rows="6" aria-label="Prompt de la lámina ${i+1}">${escHtml(st.promLam[i].txt||'')}</textarea>
-          <div class="pr-retro-acc"><button type="button" class="pr-go" data-prom-copiar="${i}">📋 Copiar</button><button type="button" class="btn-guion" data-prom-rehacer="${i}">↻ Hacer otro prompt</button><button type="button" class="btn-guion" data-prom-cerrar="${i}">Cerrar</button></div>`}</div>`:''}${carr&&st.retroLam===i&&st.bz[i]?`<div class="pr-rl"><div class="pr-retro-t">💬 ¿Qué quieres mejorar de esta lámina?</div>
+        ${u?`<div class="pr-acc${carr?' ico':''}">${carr?`<button type="button" class="pr-fija${st.fijas.has(i)?' on':''}" data-pr-fija="${i}"${` title="${st.fijas.has(i)?'Aprobada':'Aprobar'}" aria-label="${st.fijas.has(i)?'Aprobada':'Aprobar'}"`}>${st.fijas.has(i)?'🔒':'👍'}</button>`:''}${carr&&total>1&&!st.creando?`<button type="button" data-pr-rehacer="${i}"${' title="Rehacer esta" aria-label="Rehacer esta"'}>↻</button>`:''}<button type="button" data-pr-usar="${i}"${carr?' title="Usar como miniatura" aria-label="Usar como miniatura"':''}>${carr?'⭐':(i===0?'Usar como miniatura':'Usar de miniatura')}</button><a href="${u}" download="${nombreArchivo(i)}"${carr?' title="Descargar" aria-label="Descargar"':''}>${carr?'⬇':'⬇ Descargar'}</a>${carr?`<button type="button" data-pr-prom="${i}"${' title="Copy de esta lámina" aria-label="Copy de esta lámina"'}>✍️</button>`:''}</div>${carr&&st.promLam[i]&&st.promLam[i].abierto?`<div class="pr-rl"><div class="pr-retro-t">✍️ Copy de la lámina ${i+1} <span style="font-weight:500;color:#777">(puedes editarlo)</span></div>
+          ${st.promLam[i].cargando?'<div class="pr-plan-nota">⏳ Escribiendo el copy…</div>':`<textarea data-prom-txt="${i}" rows="6" aria-label="Copy de la lámina ${i+1}">${escHtml(st.promLam[i].txt||'')}</textarea>
+          <div class="pr-retro-acc"><button type="button" class="pr-go" data-prom-copiar="${i}">📋 Copiar copy</button><button type="button" class="btn-guion" data-prom-rehacer="${i}">↻ Hacer otro copy</button><button type="button" class="btn-guion" data-prom-cerrar="${i}">Cerrar</button></div>`}</div>`:''}${carr&&st.retroLam===i&&st.bz[i]?`<div class="pr-rl"><div class="pr-retro-t">💬 ¿Qué quieres mejorar de esta lámina?</div>
           <div class="pr-rl-caja" data-drop-lam="${i}"><textarea data-rl-txt="${i}" rows="4" placeholder="Ej.: menos texto, otro fondo, que se vea el producto, cambia el título por… (puedes arrastrar o pegar imágenes aquí)" aria-label="Qué mejorar de la lámina ${i+1}">${escHtml(st.bz[i].txt)}</textarea><label class="pr-rl-clip" title="Agregar imágenes que quieres que salgan en esta lámina (hasta 3)">📎${st.bz[i].imgs.length?`<b>${st.bz[i].imgs.length}</b>`:''}<input type="file" accept="image/png,image/jpeg,image/webp" multiple hidden data-bz-file="${i}"></label></div>
           <div class="pr-bz-imgs">${st.bz[i].imgs.map((x,j)=>`<span class="pr-bz-im"><img src="${x.dataUrl}" alt="Imagen que sale en la lámina ${i+1}"><button type="button" data-rl-quitar="${i}:${j}" aria-label="Quitar imagen">✕</button></span>`).join('')}</div>
           <div class="pr-retro-acc"><button type="button" class="pr-go" data-rl-go="${i}">↻ Generar</button><button type="button" class="btn-guion" data-rl-no>Cancelar</button></div></div>`:''}${elegible?`<button type="button" class="pr-elegir" aria-pressed="${marcada}">${marcada?'✓ Elegida para esta publicación':'Elegir para esta publicación'}</button>`:''}`:fallo?'<div class="pr-err">No salió, intenta de nuevo.</div>':''}</div>`;
@@ -5855,49 +5855,41 @@ function enlazarProducir(ov,refMini){
     }catch(e){ avisar(e.message); }
     btn.disabled=false; btn.textContent='📋 Hacer prompt';
   };
-  // Prompt de UNA lámina del carrusel (texto, no gasta imágenes): con su titular, apoyo e idea visual y el mismo estilo de las demás.
-  const promptLamina=async(i)=>{
+  // COPY por lámina (texto que acompaña a cada lámina del carrusel; editable). Siempre se piensan todas juntas para que hilen
+  // entre sí, y solo se rellenan las pedidas. No gasta imágenes.
+  // Lo que ya se habló en el chat (el GUION con «Lámina N — …: "texto" Visual: …»): el texto de la lámina, sin la parte «Visual».
+  const copyDelChat=(i)=>{
+    const g=String(draft.guion||''); if(!g) return '';
+    const re=new RegExp('(?:^|\\n)\\s*[*_#\\-]*\\s*L[áa]mina\\s*'+(i+1)+'\\b[^\\n]*?[—–:\\-]\\s*([\\s\\S]*?)(?=\\n\\s*[*_#\\-]*\\s*L[áa]mina\\s*\\d|\\n\\s*\\n\\s*[A-ZÁÉÍÓÚ ]{4,}:|$)','i');
+    const m=re.exec(g); if(!m) return '';
+    return m[1].replace(/\s*Visual\s*:[\s\S]*$/i,'').replace(/^[\s"“”«»]+|[\s"“”«»]+$/g,'').replace(/\s*\n\s*/g,' ').trim();
+  };
+  const pedirCopy=async(solo)=>{
+    const total=st.imgs.length||st.laminas;
+    const laminas=Array.from({length:total},(_,i)=>{ const l=st.plan&&st.plan.laminas[i]; return {n:i+1,titular:(l&&l.titular)||'',apoyo:(l&&l.apoyo)||'',mejora:((st.bz[i]||{}).txt||'').trim(),chat:copyDelChat(i)}; });
+    const resp=await fetch('/api/generar-guion-organico',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      cliente:CLIENTE_ID, modo:'copy-laminas', laminas, solo:solo.map(i=>i+1), texto:$b('[data-pr-ajuste]').value.trim(),
+      post:{gancho:draft.gancho, formato:(FORMATOS_META[draft.formato]||{}).label||draft.formato, caption:draft.caption, notas:draft.notas},
+    })});
+    const d=await resp.json().catch(()=>null);
+    if(!resp.ok||!d||!d.text) throw new Error((d&&d.error)||'No se pudo escribir el copy.');
+    const partes=d.text.split(/(?:^|\n)\s*\**\s*L[ÁA]MINA\s*(\d{1,2})\s*\**\s*[:.\-–]?\s*\**/i);
+    let hubo=false;
+    for(let k=1;k<partes.length;k+=2){ const n=+partes[k]-1, t=(partes[k+1]||'').trim(); if(n>=0&&n<total&&t&&solo.includes(n)){ st.promLam[n]=Object.assign(st.promLam[n]||{},{abierto:true,txt:t,cargando:false}); hubo=true; } }
+    if(!hubo) throw new Error('No pude separar el copy por lámina. Inténtalo otra vez.');
+  };
+  const copyLamina=async(i)=>{
     const pl=st.promLam[i]=st.promLam[i]||{abierto:true,txt:''}; if(pl.cargando) return;
-    const l=st.plan&&st.plan.laminas[i], f=FI.FORMATOS[fmt()], total=st.imgs.length||st.laminas;
-    pl.cargando=true; pl.abierto=true; pintarRes(total,[]);
-    const nota=((st.bz[i]||{}).txt||'').trim();
-    const texto=[`Lámina ${i+1} de ${total} de un carrusel, ${f.w}×${f.h} px (${f.ratio}). Escribe SOLO el prompt de esta lámina, listo para pegarlo en una app de imágenes, y que combine con las demás láminas (mismo estilo, colores y letras de la marca).`,
-      l&&l.titular?`Texto que debe llevar: titular «${l.titular}»${l.apoyo?`; línea de apoyo «${l.apoyo}»`:''}.`:'', l&&l.visual?`Idea visual: ${l.visual}`:'', nota?`Lo que la persona quiere mejorar: ${nota}`:'', $b('[data-pr-ajuste]').value.trim()].filter(Boolean).join('\n');
-    try{
-      const resp=await fetch('/api/generar-guion-organico',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-        cliente:CLIENTE_ID, modo:'prompt-medio', tipo:'imagen',
-        post:{gancho:draft.gancho, formato:(FORMATOS_META[draft.formato]||{}).label||draft.formato, caption:draft.caption, guion:draft.guion, notas:draft.notas},
-        texto, imagenes:PrZonas.todas(zonas,4),
-      })});
-      const d=await resp.json().catch(()=>null);
-      if(!resp.ok||!d||!d.text) throw new Error((d&&d.error)||'No se pudo armar el prompt.');
-      pl.txt=d.text;
-    }catch(e){ avisar(e.message); }
+    pl.cargando=true; pl.abierto=true; pintarRes(st.imgs.length||st.laminas,[]);
+    try{ await pedirCopy([i]); }catch(e){ avisar(e.message); }
     pl.cargando=false; pintarRes(st.imgs.length||st.laminas,[]);
   };
-  // Prompts de TODAS las láminas en una sola petición: así comparten estilo, colores, letras y personaje y combinan entre sí.
-  const promptsTodas=async()=>{
+  const copyTodas=async()=>{
     if(st.creando) return;
-    const total=st.imgs.length||st.laminas, f=FI.FORMATOS[fmt()], btn=$b('[data-pr-prom-todas]');
-    const lams=Array.from({length:total},(_,i)=>{ const l=st.plan&&st.plan.laminas[i], nota=((st.bz[i]||{}).txt||'').trim();
-      return `Lámina ${i+1}: ${l&&l.titular?`titular «${l.titular}»${l.apoyo?`, apoyo «${l.apoyo}»`:''}. `:''}${l&&l.visual?`Idea visual: ${l.visual}. `:''}${nota?`Mejorar: ${nota}.`:''}`.trim(); });
-    btn.disabled=true; btn.textContent='⏳ Armando los prompts…'; avisar('');
-    try{
-      const resp=await fetch('/api/generar-guion-organico',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-        cliente:CLIENTE_ID, modo:'prompt-medio', tipo:'imagen',
-        post:{gancho:draft.gancho, formato:(FORMATOS_META[draft.formato]||{}).label||draft.formato, caption:draft.caption, guion:draft.guion, notas:draft.notas},
-        texto:[`Carrusel de ${total} láminas, ${f.w}×${f.h} px (${f.ratio}). Escribe UN prompt por lámina, todos pensados juntos: mismo estilo visual, misma paleta, mismas letras y, si hay persona o personaje, el mismo, para que las láminas combinen entre sí al pasar de una a otra. Cada prompt debe poder pegarse solo en una app de imágenes. Responde con un bloque por lámina que empiece EXACTAMENTE con «LÁMINA 1:», «LÁMINA 2:», etc., sin nada antes ni después.`, ...lams, $b('[data-pr-ajuste]').value.trim()].filter(Boolean).join('\n'),
-        imagenes:PrZonas.todas(zonas,4),
-      })});
-      const d=await resp.json().catch(()=>null);
-      if(!resp.ok||!d||!d.text) throw new Error((d&&d.error)||'No se pudo armar los prompts.');
-      const partes=d.text.split(/(?:^|\n)\s*\**\s*L[ÁA]MINA\s*(\d{1,2})\s*\**\s*[:.\-–]?\s*\**/i);
-      // split con grupo: ['', '1', texto1, '2', texto2, …]
-      let hubo=false;
-      for(let k=1;k<partes.length;k+=2){ const n=+partes[k]-1, t=(partes[k+1]||'').trim(); if(n>=0&&n<total&&t){ st.promLam[n]=Object.assign(st.promLam[n]||{},{abierto:true,txt:t,cargando:false}); hubo=true; } }
-      if(!hubo) throw new Error('No pude separar los prompts por lámina. Inténtalo otra vez.');
-    }catch(e){ avisar(e.message); }
-    btn.disabled=false; btn.textContent='📋 Prompts de todas las láminas';
+    const total=st.imgs.length||st.laminas, btn=$b('[data-pr-prom-todas]');
+    btn.disabled=true; btn.textContent='⏳ Escribiendo el copy…'; avisar('');
+    try{ await pedirCopy(Array.from({length:total},(_,i)=>i)); }catch(e){ avisar(e.message); }
+    btn.disabled=false; btn.textContent='✍️ Copy de todas las láminas';
     pintarRes(total,[]);
   };
   $b('[data-pr-prompt]').addEventListener('click',hacerPrompt);
