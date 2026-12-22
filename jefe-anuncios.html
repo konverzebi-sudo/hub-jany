@@ -543,6 +543,12 @@
     .pm-mat-vistas{position:absolute;inset:0;display:flex;gap:6px;padding:6px;pointer-events:none;background:#fff;}
   .pm-mat-vistas .pm-mat-vista{position:relative;inset:auto;flex:1 1 0;min-width:0;height:100%;border-radius:10px;overflow:hidden;background:#fff;}
   .pm-mat-vistas .pm-mat-vista video,.pm-mat-vistas .pm-mat-vista img{background:#fff;}
+  .pm-mat-ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:26px;background:#F1F3E8;}
+  .pm-mat-vistas.muchos{flex-wrap:wrap;overflow:auto;align-content:flex-start;pointer-events:none;}
+  .pm-mat-vistas.muchos .pm-mat-vista{flex:0 0 calc(25% - 5px);height:calc(50% - 4px);}
+  .pm-mat-desc{margin-top:8px;}
+  .pm-mat-bajar{border:0;background:#EEF6D6;color:#3F6500;font:700 14px 'Barlow',sans-serif;border-radius:100px;padding:8px 16px;cursor:pointer;}
+  .pm-mat-bajar:hover{background:var(--accent,#C8FF00);}
   .pm-mat-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.92);color:#1A1A1A;display:flex;align-items:center;justify-content:center;font-size:14px;padding-left:2px;}
   .pm-mat-caja:has(.pm-mat-vistas) .pm-mat-lista,.pm-mat-caja:has(.pm-mat-vistas) .pm-mat-add{display:none;}
   .pm-mat-tag{position:absolute;left:8px;bottom:8px;background:rgba(15,14,12,.78);color:#fff;font:600 12px 'Barlow',sans-serif;border-radius:999px;padding:3px 10px;}
@@ -4467,6 +4473,8 @@ function fotoDeVideoAnuncio(f){
 }
 // Lo que se ve dentro del cuadro de Material: solo el material (la miniatura tiene su propio cuadro).
 // Si la portada de un archivo de Drive no carga (es privado), se pide con tu sesión de Drive; si no se puede, se quita.
+// Un material que no se puede previsualizar sigue contando: se queda su cuadro (no desaparece) para poder descargarlo.
+function pmVistaVacia(v){ if(!v) return; v.innerHTML='<span class="pm-mat-ph">📄</span>'; }
 function pmVistaFalla(img){
   const v = img.closest('.pm-mat-vista'), id = (/drive[.]google[.]com\/thumbnail[?]id=([\w-]+)/.exec(img.src)||[])[1];
   if(id && !img.dataset.reint && window.JHNube && JHNube.miniaturaDe){
@@ -4474,10 +4482,10 @@ function pmVistaFalla(img){
     JHNube.miniaturaDe(id).then(u=>{
       if(u && v && v.isConnected) img.src = u;
       else if(img.dataset.respaldo && v && v.isConnected){ const r = img.dataset.respaldo; img.dataset.respaldo = ''; img.src = r; }
-      else if(v) v.remove();
+      else if(v) pmVistaVacia(v);
     });
   } else if(img.dataset.respaldo){ const r = img.dataset.respaldo; img.dataset.respaldo = ''; img.src = r; }
-  else if(v) v.remove();
+  else if(v) pmVistaVacia(v);
 }
 // El prompt de video para Gemini viene en 2 partes (Gemini hace clips de ~10 s): «=== PARTE 1 DE 2 (0-10 s) ===» … «=== PARTE 2 DE 2 (10-20 s) ===».
 const RE_CAPA_TEXTOS = /^[ \t]*TEXTOS PARA LA CAPA[^\n]*$/gim; // línea con el gancho y la frase: la usa la capa de texto, no Gemini
@@ -4500,7 +4508,7 @@ function vistaDeLink(l){
 }
 // Todo el material del anuncio (se acumula: una imagen y un video, etc.), del más nuevo al más viejo.
 function vistasTodoMaterial(item){
-  return linksConUrl(item).map(l=>{ const v = vistaDeLink(l); return v ? Object.assign({ respaldo:l.vista||'' }, v) : null; }).filter(Boolean).slice(0,4);
+  return linksConUrl(item).map(l=>{ const v = vistaDeLink(l) || { src:'', video:false, play:!!l.video, vacio:true }; return Object.assign({ respaldo:l.vista||'' }, v); }).filter(Boolean).slice(0,12);
 }
 function vistaSoloMaterial(item){
   const l = linkVista(item); const m = l ? infoMaterial(l.url) : null;
@@ -4509,6 +4517,32 @@ function vistaSoloMaterial(item){
   if(m && m.thumb) return { src:m.thumb, video:false, play:!!l.video };
   if(l && l.vista) return { src:l.vista, video:false, play:!!l.video };
   return null;
+}
+// Descarga el material en su calidad original (el archivo de tu Drive, no la miniatura): uno por uno, numerados.
+async function descargarMaterialAnuncio(item, btn, soloId){
+  const ls = linksConUrl(item).filter(l=>!soloId || l.id===soloId);
+  if(!ls.length) return;
+  const antes = btn ? btn.textContent : '';
+  if(btn){ btn.disabled = true; btn.textContent = '⏳ Preparando…'; }
+  let fallos = 0;
+  for(let i=0;i<ls.length;i++){
+    const l = ls[i];
+    try{
+      let blob = null;
+      const id = (/drive[.]google[.]com\/file\/d\/([\w-]+)/.exec(l.url)||[])[1];
+      if(id && window.JHNube && JHNube.bajarBlob){ if(!JHNube.conectadoAhora()) await JHNube.conectar(); blob = await JHNube.bajarBlob(id); }
+      else { const m = infoMaterial(l.url); const src = m && (m.tipo==='img'||m.tipo==='video') ? m.src : l.url; blob = await (await fetch(src)).blob(); }
+      if(!blob || !blob.size) throw new Error('vacío');
+      const ext = ((blob.type||'').split('/')[1]||'png').replace('jpeg','jpg').replace('quicktime','mov').split(';')[0];
+      const href = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = href; a.download = nombreArchivoAnuncio(item)+(ls.length>1?'-'+String(i+1).padStart(2,'0'):'')+'.'+ext;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(href),60000);
+      await new Promise(r=>setTimeout(r,350));
+    }catch(e){ fallos++; window.open(linkHref(l.url),'_blank','noopener'); }
+  }
+  if(btn){ btn.disabled = false; btn.textContent = antes; }
+  if(fallos) mostrarToast('⚠️ '+fallos+' archivo(s) no se pudieron bajar directo: se abrieron en otra pestaña para descargarlos de ahí.');
+  else mostrarToast('✅ Descargado en calidad original');
 }
 function enlazarMaterialAnuncio(item, box){
   const caja = box.querySelector('.pm-mat-caja-m'), cajaMini = box.querySelector('.pm-mini-caja');
@@ -4601,7 +4635,8 @@ function enlazarMaterialAnuncio(item, box){
   menuAlMantener(caja, ()=>{
     const it = [];
     linksConUrl(item).forEach((l,i)=>{
-      const n = nombreLink(l, i);
+      const n = nombreLink(l, i)+(linksConUrl(item).length>1?' '+(i+1):'');
+      it.push(['⬇ Descargar · '+n, ()=>descargarMaterialAnuncio(item, null, l.id)]);
       it.push(['✏️ Editar link · '+n, ()=>{ editId = l.id; inp.value = l.url; caja.classList.add('editando'); inp.focus(); inp.select(); }]);
       it.push(['🗑️ Quitar · '+n, ()=>{ item.links = linksDe(item).filter(x=>x.id!==l.id); guardar(); pintarLinks(item); pintarPreviewPost(item); }]);
     });
@@ -4633,8 +4668,8 @@ function pintarLinks(item, modal){
     return `<div class="pm-mat-fila"><span class="pm-mat-et">${escHtml(nombreLink(l,i))}</span><a href="${escHtml(linkHref(l.url))}" target="_blank" rel="noopener">${escHtml(corto)}</a></div>`;
   }).join('');
   const vms = vistasTodoMaterial(item);
-  const tile = v=>`<span class="pm-mat-vista" aria-hidden="true">${v.video?`<video src="${escHtml(v.src)}" muted playsinline preload="metadata" onerror="this.closest('.pm-mat-vista').remove()"></video>`:`<img src="${escHtml(v.src)}" alt="" referrerpolicy="no-referrer" data-respaldo="${escHtml(v.respaldo)}" onerror="pmVistaFalla(this)">`}${(v.video||v.play)?'<span class="pm-mat-play">▶</span>':''}</span>`;
-  const vistaMat = vms.length ? `<span class="pm-mat-vistas${vms.length>1?' varios':''}">${vms.map(tile).join('')}</span>` : '';
+  const tile = v=>`<span class="pm-mat-vista" aria-hidden="true">${v.vacio?'<span class="pm-mat-ph">'+(v.play?'🎬':'📄')+'</span>':v.video?`<video src="${escHtml(v.src)}" muted playsinline preload="metadata" onerror="pmVistaVacia(this.closest('.pm-mat-vista'))"></video>`:`<img src="${escHtml(v.src)}" alt="" referrerpolicy="no-referrer" data-respaldo="${escHtml(v.respaldo)}" onerror="pmVistaFalla(this)">`}${(v.video||v.play)?'<span class="pm-mat-play">▶</span>':''}</span>`;
+  const vistaMat = vms.length ? `<span class="pm-mat-vistas${vms.length>1?' varios':''}${vms.length>4?' muchos':''}">${vms.map(tile).join('')}</span>` : '';
   box.innerHTML = `<div class="pm-dos">
     <div class="pm-dos-col">
       <div class="pm-mat-t">Miniatura <span>(se ve en Próximos posts)</span></div>
@@ -4653,9 +4688,11 @@ function pintarLinks(item, modal){
         <input type="file" class="pm-mat-file" accept="video/*,image/*" data-em="link" data-em-link multiple hidden>
       </label>
       <div class="pm-mat-subida" role="status" aria-live="polite"></div>
+      ${links.length?`<div class="pm-mat-desc"><button type="button" class="pm-mat-bajar">⬇ ${links.length>1?'Descargar todo ('+links.length+')':'Descargar'}</button></div>`:''}
     </div>
   </div>`;
   enlazarMaterialAnuncio(item, box);
+  const bajar = box.querySelector('.pm-mat-bajar'); if(bajar) bajar.addEventListener('click', e=>{ e.preventDefault(); descargarMaterialAnuncio(item, bajar); });
   detectarVideosMaterial(item, modal);
 }
 
