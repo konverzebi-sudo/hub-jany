@@ -4467,6 +4467,18 @@ function fotoDeVideoAnuncio(f){
 }
 // Lo que se ve dentro del cuadro de Material: solo el material (la miniatura tiene su propio cuadro).
 // Si la portada de un archivo de Drive no carga (es privado), se pide con tu sesión de Drive; si no se puede, se quita.
+// Último recurso cuando no hay foto del material (archivo privado de Drive y sin sesión): el mismo reproductor de Drive que ya se ve en la vista previa. Sin id, se quita la vista y, si no queda ninguna, vuelve el cuadro «Agregar».
+function pmVistaSinFoto(v, id){
+  if(!v || !v.isConnected) return;
+  if(id){
+    v.innerHTML = '<iframe src="https://drive.google.com/file/d/'+id+'/preview" tabindex="-1" scrolling="no" aria-hidden="true" allow="autoplay" referrerpolicy="no-referrer" style="position:absolute;left:50%;top:50%;width:480px;height:854px;border:0;background:#000;max-width:none;"></iframe>';
+    const f = v.firstChild, k = Math.min(v.clientWidth/480, v.clientHeight/854) || .5;
+    f.style.transform = 'translate(-50%,-50%) scale('+k.toFixed(4)+')';
+    return;
+  }
+  const wrap = v.parentElement; v.remove();
+  if(wrap && wrap.classList.contains('pm-mat-vistas') && !wrap.querySelector('.pm-mat-vista')) wrap.remove();
+}
 function pmVistaFalla(img){
   const v = img.closest('.pm-mat-vista'), id = (/drive[.]google[.]com\/thumbnail[?]id=([\w-]+)/.exec(img.src)||[])[1];
   if(id && !img.dataset.reint && window.JHNube && JHNube.miniaturaDe){
@@ -4474,10 +4486,10 @@ function pmVistaFalla(img){
     JHNube.miniaturaDe(id).then(u=>{
       if(u && v && v.isConnected) img.src = u;
       else if(img.dataset.respaldo && v && v.isConnected){ const r = img.dataset.respaldo; img.dataset.respaldo = ''; img.src = r; }
-      else if(v) v.remove();
+      else pmVistaSinFoto(v, id);
     });
   } else if(img.dataset.respaldo){ const r = img.dataset.respaldo; img.dataset.respaldo = ''; img.src = r; }
-  else if(v) v.remove();
+  else pmVistaSinFoto(v, id);
 }
 // El prompt de video para Gemini viene en 2 partes (Gemini hace clips de ~10 s): «=== PARTE 1 DE 2 (0-10 s) ===» … «=== PARTE 2 DE 2 (10-20 s) ===».
 const RE_CAPA_TEXTOS = /^[ \t]*TEXTOS PARA LA CAPA[^\n]*$/gim; // línea con el gancho y la frase: la usa la capa de texto, no Gemini
@@ -4654,7 +4666,7 @@ function pintarLinks(item, modal){
     return `<div class="pm-mat-fila"><span class="pm-mat-et">${escHtml(nombreLink(l,i))}</span><a href="${escHtml(linkHref(l.url))}" target="_blank" rel="noopener">${escHtml(corto)}</a></div>`;
   }).join('');
   const vms = vistasTodoMaterial(item);
-  const tile = v=>`<span class="pm-mat-vista" aria-hidden="true">${v.video?`<video src="${escHtml(v.src)}" muted playsinline preload="metadata" onerror="this.closest('.pm-mat-vista').remove()"></video>`:`<img src="${escHtml(v.src)}" alt="" referrerpolicy="no-referrer" data-respaldo="${escHtml(v.respaldo)}" onerror="pmVistaFalla(this)">`}${(v.video||v.play)?'<span class="pm-mat-play">▶</span>':''}</span>`;
+  const tile = v=>`<span class="pm-mat-vista" aria-hidden="true">${v.video?`<video src="${escHtml(v.src)}" muted playsinline preload="metadata" onerror="pmVistaSinFoto(this.closest('.pm-mat-vista'))"></video>`:`<img src="${escHtml(v.src)}" alt="" referrerpolicy="no-referrer" data-respaldo="${escHtml(v.respaldo)}" onerror="pmVistaFalla(this)">`}${(v.video||v.play)?'<span class="pm-mat-play">▶</span>':''}</span>`;
   const vistaMat = vms.length ? `<span class="pm-mat-vistas${vms.length>1?' varios':''}">${vms.map(tile).join('')}</span>` : '';
   box.innerHTML = `<div class="pm-dos">
     <div class="pm-dos-col">
