@@ -4542,6 +4542,7 @@ function enlazarMaterialAnuncio(item, box){
     if(it.ultimo!==false) mostrarToast((it.total>1) ? '✅ Listo: tomé '+it.total+' archivos de tu material guardado. No se volvió a subir nada.' : '✅ Listo: tomé «'+escHtml(it.titulo||'tu material')+'» de tu material guardado. No se volvió a subir nada.');
   });
   // De tu dispositivo (o arrastrado a un cuadro): se sube a tu Drive (carpeta Anuncios) y queda su link como respaldo.
+  let sustituirId = '';   // si viene del menú «Sustituir»: el material que se reemplaza
   const subirArchivo = async f=>{
     if(!f) return;
     const N = window.JHNube;
@@ -4554,10 +4555,11 @@ function enlazarMaterialAnuncio(item, box){
       aviso('');
       let vista = ''; try{ vista = /^video\//.test(f.type) ? await fotoDeVideoAnuncio(f) : await miniDeArchivoAnuncio(f); }catch(_){}
       agregarMaterialAnuncio(item, 'https://drive.google.com/file/d/'+r.id+'/view', 'Material', '', vista, /^video\//.test(f.type));
+      if(sustituirId){ const viejo = sustituirId; sustituirId=''; item.links = linksDe(item).filter(x=>x.id!==viejo); guardar(); pintarLinks(item); pintarPreviewPost(item); }
     }catch(err){ aviso('⚠️ No se pudo subir. Conecta tu Drive e intenta de nuevo.'); }
   };
   // De tu dispositivo: una o varias fotos/videos, todos se suman al material.
-  file.addEventListener('change', async e=>{ const fs = Array.from(e.target.files||[]); e.target.value=''; for(const f of fs) await subirArchivo(f); });
+  file.addEventListener('change', async e=>{ const fs = Array.from(e.target.files||[]); e.target.value=''; if(!fs.length) sustituirId=''; for(const f of fs) await subirArchivo(f); sustituirId=''; });
   // Un clic en cualquier parte del cuadro (también sobre la vista previa) abre «¿De dónde lo tomamos?» para sumar más.
   // (El «label» mandaba el clic al cuadro de texto en vez de al selector de archivos.)
   caja.addEventListener('click', e=>{
@@ -4597,17 +4599,36 @@ function enlazarMaterialAnuncio(item, box){
       ['🗑️ Quitar miniatura', ()=>{ item.miniatura=''; guardar(); pintarLinks(item); pintarPreviewPost(item); }]
     ] : []);
   }
-  // Material: clic derecho o mantener apretado = editar o quitar cada link.
+  // Material: clic derecho o mantener apretado = Eliminar, Agregar, Sustituir o Descargar.
   menuAlMantener(caja, ()=>{
-    const it = [];
-    linksConUrl(item).forEach((l,i)=>{
-      const n = nombreLink(l, i);
-      it.push(['✏️ Editar link · '+n, ()=>{ editId = l.id; inp.value = l.url; caja.classList.add('editando'); inp.focus(); inp.select(); }]);
-      it.push(['🗑️ Quitar · '+n, ()=>{ item.links = linksDe(item).filter(x=>x.id!==l.id); guardar(); pintarLinks(item); pintarPreviewPost(item); }]);
+    const it = [], ls = linksConUrl(item), uno = ls.length===1;
+    ls.forEach((l,i)=>{
+      const suf = uno ? '' : ' · '+nombreLink(l, i);
+      const dr = /drive\.google\.com\/file\/d\/([\w-]+)/.exec(l.url||'');
+      it.push(['🗑️ Eliminar'+suf, ()=>{ item.links = linksDe(item).filter(x=>x.id!==l.id); guardar(); pintarLinks(item); pintarPreviewPost(item); }]);
+      if(i===ls.length-1) it.push(['➕ Agregar', ()=>{ sustituirId=''; file.click(); }]);
+      it.push(['🔁 Sustituir'+suf, ()=>{ sustituirId = l.id; file.click(); }]);
+      it.push(['⬇️ Descargar'+suf+' (original)', ()=>bajarMaterialOriginal(item, l, dr&&dr[1])]);
     });
-    it.push(['➕ Agregar… (dispositivo, material o link)', ()=>file.click()]);
+    if(!ls.length) it.push(['➕ Agregar', ()=>{ sustituirId=''; file.click(); }]);
     return it;
   });
+}
+// Descarga el archivo ORIGINAL (el que se subió, sin copia chica) para publicarlo tal cual. De Drive se baja con tu sesión; si no se puede, se abre el link de descarga directa.
+async function bajarMaterialOriginal(item, l, idDrive){
+  const abrir = ()=>window.open(idDrive ? 'https://drive.google.com/uc?export=download&id='+idDrive : linkHref(l.url), '_blank', 'noopener');
+  const N = window.JHNube;
+  if(!idDrive || !N || !N.bajarBlob){ abrir(); return; }
+  try{
+    if(!N.conectadoAhora()) await N.conectar();
+    mostrarToast('⏳ Bajando el original…');
+    const b = await N.bajarBlob(idDrive);
+    const ext = ({'image/png':'.png','image/jpeg':'.jpg','image/webp':'.webp','video/mp4':'.mp4','video/quicktime':'.mov','video/webm':'.webm'})[b.type] || '';
+    const u = URL.createObjectURL(b), a = document.createElement('a');
+    a.href = u; a.download = nombreArchivoAnuncio(item)+ext; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(u), 30000);
+    mostrarToast('✅ Original descargado, listo para publicar.');
+  }catch(_){ abrir(); }
 }
 // Material que ya estaba guardado sin saber si es video: se pregunta una vez a Drive para poner el ▶ donde toca.
 const _vdVistos = new WeakSet();
