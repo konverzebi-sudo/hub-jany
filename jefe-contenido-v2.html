@@ -6807,9 +6807,25 @@ function imagenesDelPost(){
   const a=c.produccion&&c.produccion.imgs&&c.produccion.imgs.length?c.produccion.imgs:(c.laminas&&c.laminas.imgs)||[];
   return a.filter(u=>typeof u==='string'&&u.startsWith('data:image'));
 }
-async function bajarImagenesPost(imgs,base){
+// Las imágenes originales del post en calidad completa: primero los archivos que se acaban de subir (sin tocar) y, si no
+// están a la mano, los de Drive (links de material). Solo imágenes. Nunca la copia chica que se guarda para las miniaturas.
+async function originalesImagenesPost(draft){
+  const out=[], c=editorCtx;
+  if(c&&c.archivoLocal&&c.archivoLocal.file&&/^image\//.test(c.archivoLocal.file.type)) out.push(c.archivoLocal.file);
+  ((c&&c.extrasLocal)||[]).forEach(x=>{ if(x&&x.file&&/^image\//.test(x.file.type)) out.push(x.file); });
+  if(out.length) return out;
+  if(!(window.JHNube&&JHNube.bajarBlob)||!draft) return [];
+  const ids=[];
+  for(const campo of ['linkFinal','linkArchivo','linkVirgen','linkPub']){ const m=/drive\.google\.com\/file\/d\/([\w-]+)/.exec(draft[campo]||''); if(m&&!ids.includes(m[1])) ids.push(m[1]); }
+  if(!ids.length) return [];
+  try{ if(!JHNube.conectadoAhora()) await JHNube.conectar(); }catch(e){ return []; }
+  for(const id of ids){ try{ const b=await JHNube.bajarBlob(id); if(b&&b.size&&/^image\//.test(b.type)) out.push(new File([b],'original',{type:b.type})); }catch(e){} }
+  return out;
+}
+async function bajarImagenesPost(imgs,base,originales){
+  originales=originales||[];
   for(let i=0;i<imgs.length;i++){
-    const orig=await laminaOriginalDeDrive(editorCtx, imgs, imgs[i]);
+    const orig=(await laminaOriginalDeDrive(editorCtx, imgs, imgs[i])) || (originales.length===imgs.length?originales[i]:null);
     const blob=orig||await (await fetch(imgs[i])).blob();
     const ext=(blob.type.split('/')[1]||'png').replace('jpeg','jpg');
     bajarArchivo(new File([blob],(base||'post')+'-'+String(i+1).padStart(2,'0')+'.'+ext,{type:blob.type}));
@@ -6907,9 +6923,14 @@ function enlazarPublicar(ov, draft){
     const pasos=[];
     pasos.push(copiado?'Ya copié tu copy: pégalo en '+nombreRed+'.':(copy?'No pude copiar el copy: cópialo con el botón 📋 Copiar.':'Este post todavía no tiene copy.'));
     const imgsPost=imagenesDelPost();
+    const originalesImg=(!movil)?await originalesImagenesPost(draft):[];
     if(imgsPost.length && !movil && (!archivo || draft.formato==='carrusel')){
-      await bajarImagenesPost(imgsPost, draft.folio||'post');
+      await bajarImagenesPost(imgsPost, draft.folio||'post', originalesImg);
       pasos.push(imgsPost.length>1?`Ya bajé tus <b>${imgsPost.length} láminas</b> a <b>Descargas</b>, numeradas en orden: elígelas todas juntas en ${nombreRed}.`:'Ya bajé tu imagen a <b>Descargas</b>: arrástrala a '+nombreRed+'.');
+    }
+    else if(!imgsPost.length && originalesImg.length>1 && !movil){
+      for(let i=0;i<originalesImg.length;i++){ const b=originalesImg[i]; const ext=(b.type.split('/')[1]||'png').replace('jpeg','jpg'); bajarArchivo(new File([b],(draft.folio||'post')+'-'+String(i+1).padStart(2,'0')+'.'+ext,{type:b.type})); await new Promise(r=>setTimeout(r,350)); }
+      pasos.push(`Ya bajé tus <b>${originalesImg.length} imágenes originales</b> (sin perder calidad) a <b>Descargas</b>, numeradas en orden: elígelas todas juntas en ${nombreRed}.`);
     }
     else if(archivo && !movil){ bajarArchivo(archivo); pasos.push('Ya bajé tu video a <b>Descargas</b>: arrástralo a '+nombreRed+'.'); }
     else if(mi) pasos.push(`Sube tu material desde <a href="${mi.abrir}" target="_blank" rel="noopener">tu link</a>.`);
