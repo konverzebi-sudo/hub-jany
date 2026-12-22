@@ -387,7 +387,7 @@
           var W = vid.videoWidth, H = vid.videoHeight, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
           var c = cv.getContext('2d'), margen = Math.round(H * 0.06), arriba = p.posicion === 'arriba';
           var FUENTE = '"' + col.fuente + '", Barlow, sans-serif', PESO = col.peso, may = function (t) { return col.mayus ? String(t).toUpperCase() : t; };
-          var arrAlto = Math.round(H * 0.14), abAlto = Math.round(H * 0.65), lado = Math.round(W * 0.06);
+          var arrAlto = Math.round(H * 0.18), abAlto = Math.round(H * 0.65), lado = Math.round(W * 0.08);
           // Parte el texto en renglones que quepan en el ancho seguro.
           var renglones = function (txt, fs) {
             c.font = PESO + ' ' + fs + 'px ' + FUENTE; var max = W - 2 * lado - Math.round(W * 0.04), ps = txt.split(/\s+/), ls = [], l = '';
