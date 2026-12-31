@@ -153,7 +153,7 @@
   .btn-pin:hover{ border-color:var(--negro); }
   .btn-pin[aria-pressed="true"]{ background:var(--negro); color:var(--lima); border-color:var(--negro); }
   /* Burbuja de chat del Jefe de Contenido: escribe una idea, pega un link o adjunta una foto */
-  .w-burbuja{ margin:0 0 12px; display:flex; flex-direction:column; gap:8px; }
+  .w-burbuja{ position:relative; margin:0 0 12px; display:flex; flex-direction:column; gap:8px; }
   .wb-fila{ display:flex; align-items:flex-end; gap:8px; background:#fff; border:1.5px solid var(--borde); border-radius:22px; padding:6px 6px 6px 8px; }
   .wb-fila:focus-within{ border-color:var(--negro); }
   .wb-fila textarea{ flex:1; min-width:0; border:0; outline:0; resize:none; font:500 15px 'Barlow'; padding:8px 4px; background:transparent; max-height:120px; }
@@ -194,16 +194,18 @@
   .w-cuerpo .wa-in{ position:relative; background:var(--fondo); border:1.5px solid var(--borde); border-radius:16px; padding:12px; margin-bottom:12px; }
   .w-cuerpo .wa-in:focus-within{ border-color:var(--negro); }
   .w-cuerpo .wa-in textarea{ width:100%; border:0; outline:0; resize:vertical; min-height:70px; background:transparent; font:500 16px/1.45 'Barlow'; color:var(--negro); }
-  .w-cuerpo .wa-proy:empty{ display:none; }
+  .w-cuerpo .wa-proy:empty, .w-burbuja .wa-proy:empty{ display:none; }
   .w-cuerpo .wa-proy{ margin-bottom:8px; }
+  .w-burbuja .wa-proy span{ display:inline-flex; align-items:center; gap:6px; background:#B8F725; color:#111; border-radius:999px; padding:4px 6px 4px 12px; font:700 14px Barlow,system-ui,sans-serif; }
+  .w-burbuja .wa-proy button{ background:transparent; border:0; color:#111; font:800 16px Barlow,sans-serif; cursor:pointer; padding:0 4px; }
   .w-cuerpo .wa-proy span{ display:inline-flex; align-items:center; gap:6px; background:#B8F725; color:#111; border-radius:999px; padding:4px 6px 4px 12px; font:700 14px Barlow,system-ui,sans-serif; }
   .w-cuerpo .wa-proy button{ background:transparent; border:0; color:#111; font:800 16px Barlow,sans-serif; cursor:pointer; padding:0 4px; }
-  .w-cuerpo .wa-menu{ position:absolute; left:8px; right:8px; top:100%; margin-top:6px; background:#fff; border:1.5px solid var(--borde); border-radius:14px; box-shadow:0 10px 24px rgba(0,0,0,.12); z-index:5; max-height:260px; overflow:auto; padding:6px; }
-  .w-cuerpo .wa-menu[hidden]{ display:none; }
-  .w-cuerpo .wa-menu .tit{ font:700 11px Barlow,sans-serif; letter-spacing:.12em; text-transform:uppercase; color:#6b6b6b; padding:6px 8px; }
-  .w-cuerpo .wa-menu button{ display:block; width:100%; text-align:left; background:none; border:0; padding:8px; border-radius:10px; cursor:pointer; font:600 15px Barlow,sans-serif; color:#111; }
-  .w-cuerpo .wa-menu button:hover, .w-cuerpo .wa-menu button:focus{ background:#F5F6EE; outline:0; }
-  .w-cuerpo .wa-menu small{ display:block; color:#6b6b6b; font-weight:500; font-size:13px; }
+  .w-cuerpo .wa-menu, .w-burbuja .wa-menu{ position:absolute; left:8px; right:8px; top:100%; margin-top:6px; background:#fff; border:1.5px solid var(--borde); border-radius:14px; box-shadow:0 10px 24px rgba(0,0,0,.12); z-index:5; max-height:260px; overflow:auto; padding:6px; }
+  .w-cuerpo .wa-menu[hidden], .w-burbuja .wa-menu[hidden]{ display:none; }
+  .w-cuerpo .wa-menu .tit, .w-burbuja .wa-menu .tit{ font:700 11px Barlow,sans-serif; letter-spacing:.12em; text-transform:uppercase; color:#6b6b6b; padding:6px 8px; }
+  .w-cuerpo .wa-menu button, .w-burbuja .wa-menu button{ display:block; width:100%; text-align:left; background:none; border:0; padding:8px; border-radius:10px; cursor:pointer; font:600 15px Barlow,sans-serif; color:#111; }
+  .w-cuerpo .wa-menu button:hover, .w-cuerpo .wa-menu button:focus, .w-burbuja .wa-menu button:hover, .w-burbuja .wa-menu button:focus{ background:#F5F6EE; outline:0; }
+  .w-cuerpo .wa-menu small, .w-burbuja .wa-menu small{ display:block; color:#6b6b6b; font-weight:500; font-size:13px; }
   .w-cuerpo .wa-acc{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px; }
   .w-cuerpo .btn-sub{ display:inline-flex; align-items:center; gap:6px; font:600 14px 'Barlow'; background:var(--blanco); border:1.5px solid var(--borde); border-radius:999px; padding:8px 14px; cursor:pointer; }
   .w-cuerpo .btn-sub:hover{ border-color:var(--negro); }
@@ -1030,8 +1032,46 @@
       '<div class="w-acc"><button type="button" class="btn-pin" data-acc="fijar" aria-pressed="' + fijo + '" title="Este resumen sale abierto cada vez que entras">' + (fijo ? '● Fijo' : 'Dejar fijo') + '</button>' +
       '<button type="button" class="btn-x" data-acc="cerrar" aria-label="Cerrar resumen">×</button></div></div>' + burbuja;
   }
+  // @ en una cajita de texto de un widget: abre el listado de productos del 366 y campañas de temporada
+  // y deja la etiqueta elegida arriba de la caja. txt = textarea; antes = dónde va la etiqueta; caja = dónde va el menú.
+  function etiquetaProyecto(txt, antes, caja){
+    let elegidoP = null;
+    const wap = document.createElement('div'); wap.className = 'wa-proy';
+    const wam = document.createElement('div'); wam.className = 'wa-menu'; wam.hidden = true;
+    antes.parentElement.insertBefore(wap, antes);
+    caja.appendChild(wam);
+    const pintaProy = () => {
+      wap.innerHTML = elegidoP ? '<span>' + (elegidoP.tipo === 'producto' ? 'Producto: ' : 'Campaña: ') + esc(elegidoP.nombre) + '<button type="button" aria-label="Quitar etiqueta">×</button></span>' : '';
+      const x = wap.querySelector('button');
+      if (x) x.onclick = () => { elegidoP = null; pintaProy(); txt.focus(); };
+    };
+    const cierraWam = () => { wam.hidden = true; };
+    const pintaWam = () => {
+      const pos = txt.selectionStart, antesTxt = txt.value.slice(0, pos);
+      const m = antesTxt.match(/(^|\s)@([^@\n]*)$/);
+      if (!m) { cierraWam(); return; }
+      const lista = proyectosDe(m[2]);
+      if (!lista.length) { wam.innerHTML = '<div class="tit">' + (D ? 'No encontré ese producto ni campaña' : 'Cargando tus productos…') + '</div>'; wam.hidden = false; return; }
+      wam.innerHTML = '<div class="tit">Producto o campaña</div>' + lista.map((p, i) => '<button type="button" data-i="' + i + '"><b>' + esc(p.nombre) + '</b><small>' + esc(p.sub) + '</small></button>').join('');
+      wam.hidden = false;
+      const ini = pos - m[0].length + m[1].length;   // lugar del @
+      wam.querySelectorAll('button').forEach((b, i) => b.addEventListener('mousedown', e => {
+        e.preventDefault();
+        txt.value = txt.value.slice(0, ini) + txt.value.slice(pos);
+        txt.setSelectionRange(ini, ini);
+        elegidoP = { tipo: lista[i].tipo, nombre: lista[i].nombre };
+        pintaProy(); cierraWam(); txt.focus();
+      }));
+    };
+    txt.addEventListener('input', pintaWam);
+    txt.addEventListener('click', pintaWam);
+    txt.addEventListener('keyup', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') pintaWam(); });
+    txt.addEventListener('keydown', e => { if (e.key === 'Escape') cierraWam(); });
+    txt.addEventListener('blur', () => setTimeout(cierraWam, 150));
+    return { get: () => elegidoP };
+  }
   // Burbuja de chat (Jefe de Contenido): te deja pedirle una idea, pegar un link o adjuntar una foto, y lo manda al Jefe.
-  let wbFoto = null;
+  let wbFoto = null, wbEt = null;
   function burbujaHTML(){
     return '<form class="w-burbuja" id="wbForm" autocomplete="off">' +
       '<div class="wb-prev" id="wbPrev" hidden></div>' +
@@ -1039,7 +1079,7 @@
       '<div class="wb-fila">' +
         '<label class="wb-ic" title="Adjuntar foto" aria-label="Adjuntar foto">📎<input type="file" id="wbFoto" accept="image/*" hidden></label>' +
         '<button type="button" class="wb-ic" id="wbLinkBtn" title="Pegar un link" aria-label="Pegar un link">🔗</button>' +
-        '<textarea id="wbTxt" rows="1" placeholder="Pídele una idea de post, o pega un link o una foto…"></textarea>' +
+        '<textarea id="wbTxt" rows="1" placeholder="Pídele una idea de post, pega un link o una foto… o @ para un producto"></textarea>' +
         '<button type="submit" class="wb-env" aria-label="Enviar al Jefe de Contenido">➤</button>' +
       '</div></form>';
   }
@@ -1067,8 +1107,10 @@
     const crudo = ($('wbLink').hidden ? '' : ($('wbLink').value || '').trim());
     const lin = crudo ? urlSegura(crudo) : '';
     if (crudo && !lin) { aviso('Ese link no se puede usar: pega una dirección web.'); return; }
-    if (!txt && !lin && !wbFoto) { aviso('Escribe algo, pega un link o adjunta una foto.'); return; }
+    if (!txt && !lin && !wbFoto && !(wbEt && wbEt.get())) { aviso('Escribe algo, pega un link o adjunta una foto.'); return; }
     let msg = txt || 'Analiza esta foto y recomiéndame un post.';
+    const wp = wbEt && wbEt.get();
+    if (wp) msg = 'Sobre ' + (wp.tipo === 'producto' ? 'mi producto "' : 'mi campaña "') + wp.nombre + '": ' + (txt || (wbFoto || lin ? msg : 'dame una idea de post'));
     if (lin) msg += '\n\nLink para analizar: ' + lin;
     if (wbFoto) {
       try { const data = await fotoADataURL(wbFoto); sessionStorage.setItem('jh-pregunta-foto', JSON.stringify({ data, nombre: wbFoto.name, t: Date.now() })); }
@@ -1090,6 +1132,8 @@
     W.innerHTML = cabecera(j) + '<div class="w-cuerpo" id="wCuerpo"><div class="cargando"><i></i>Leyendo lo de tu Jefe…</div></div>' +
       '<div class="w-pie"><button type="button" class="btn-pri" data-acc="abrir">Trabajar con ' + esc(j.nombre) + ' ›</button></div>';
     W.hidden = false;
+    wbEt = null; wbFoto = null;
+    if (id === 'contenido' && $('wbTxt')) wbEt = etiquetaProyecto($('wbTxt'), $('wbForm').querySelector('.wb-fila'), $('wbForm'));
     const pinta = html => { if (abierto === id) { const c = $('wCuerpo'); if (c) c.innerHTML = html; } };
     datos.then(d => (WIDGETS[id] || widgetBasico)(d, pinta, j));
   }
@@ -1313,39 +1357,7 @@
         if (it) { e.preventDefault(); ponerImagen(it.getAsFile()); }
       });
       // @ para etiquetar un producto del 366 o una campaña de temporada (mismo listado que el buscador de arriba).
-      let waProy = null;
-      const wap = document.createElement('div'); wap.className = 'wa-proy';
-      const wam = document.createElement('div'); wam.className = 'wa-menu'; wam.hidden = true;
-      txt.parentElement.insertBefore(wap, txt);
-      txt.parentElement.appendChild(wam);
-      const pintaProy = () => {
-        wap.innerHTML = waProy ? '<span>' + (waProy.tipo === 'producto' ? 'Producto: ' : 'Campaña: ') + esc(waProy.nombre) + '<button type="button" aria-label="Quitar etiqueta">×</button></span>' : '';
-        const x = wap.querySelector('button');
-        if (x) x.onclick = () => { waProy = null; pintaProy(); txt.focus(); };
-      };
-      const cierraWam = () => { wam.hidden = true; };
-      const pintaWam = () => {
-        const pos = txt.selectionStart, antes = txt.value.slice(0, pos);
-        const m = antes.match(/(^|\s)@([^@\n]*)$/);
-        if (!m) { cierraWam(); return; }
-        const lista = proyectosDe(m[2]);
-        if (!lista.length) { wam.innerHTML = '<div class="tit">No encontré ese producto ni campaña</div>'; wam.hidden = false; return; }
-        wam.innerHTML = '<div class="tit">Producto o campaña</div>' + lista.map((p, i) => '<button type="button" data-i="' + i + '"><b>' + esc(p.nombre) + '</b><small>' + esc(p.sub) + '</small></button>').join('');
-        wam.hidden = false;
-        const ini = pos - m[0].length + m[1].length;   // lugar del @
-        wam.querySelectorAll('button').forEach((b, i) => b.addEventListener('mousedown', e => {
-          e.preventDefault();
-          txt.value = txt.value.slice(0, ini) + txt.value.slice(pos);
-          txt.setSelectionRange(ini, ini);
-          waProy = { tipo: lista[i].tipo, nombre: lista[i].nombre };
-          pintaProy(); cierraWam(); txt.focus();
-        }));
-      };
-      txt.addEventListener('input', pintaWam);
-      txt.addEventListener('click', pintaWam);
-      txt.addEventListener('keyup', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') pintaWam(); });
-      txt.addEventListener('keydown', e => { if (e.key === 'Escape') cierraWam(); });
-      txt.addEventListener('blur', () => setTimeout(cierraWam, 150));
+      const waEt = etiquetaProyecto(txt, txt, txt.parentElement);
 
       // Separa el formato del Jefe: RESPUESTA LISTA PARA COPIAR / POR QUÉ FUNCIONA / VERSIÓN CORTA / SIGUIENTE SEGUIMIENTO.
       const partes = t => {
@@ -1418,6 +1430,7 @@
         foco366 = null;
         try { const f = JSON.parse(localStorage.getItem('jefeshub_foco_' + HUB) || 'null'); if (f && f.id && f.id !== 'all' && f.nombre && !f.esGrupo) foco366 = { nombre: f.nombre }; } catch (e) {}
         // Si hay producto o campaña etiquetados, el Jefe recibe la pregunta con ese tema escrito.
+        const waProy = waEt.get();
         const de = waProy ? 'Sobre ' + (waProy.tipo === 'producto' ? 'mi producto "' : 'mi campaña "') + waProy.nombre + '"' : '';
         const envia = waProy ? (mensaje ? de + ': ' + mensaje : de + '.') : mensaje;
         // Pregunta nueva: empieza plática nueva.
